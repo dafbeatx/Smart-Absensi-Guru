@@ -2,12 +2,15 @@ import React from 'react';
 import {
   SagaAdminHubIcon,
   SagaAspirationIcon,
+  SagaBellIcon,
   SagaBimtekIcon,
   SagaBookMaterialIcon,
   SagaCalendarAgendaIcon,
   SagaClassroomIcon,
+  SagaClockStatusIcon,
   SagaCounselingIcon,
   SagaCreateExamIcon,
+  SagaDeviceShieldIcon,
   SagaEditPencilIcon,
   SagaEmergencySosIcon,
   SagaExamCardIcon,
@@ -18,6 +21,7 @@ import {
   SagaHomeroomIcon,
   SagaLeavePermitIcon,
   SagaMapPinIcon,
+  SagaMedalRankIcon,
   SagaMoodFaceIcon,
   SagaMoreAppsIcon,
   SagaNotulenIcon,
@@ -237,11 +241,68 @@ function resolveQuickMenuVisual(id: string): QuickMenuVisualMeta {
         icon: <SagaAspirationIcon className="w-8 h-8" />,
       };
     case 'sarpras_inventory':
+    case 'sarpras':
       return {
         id,
         label: 'Sarpras',
         tileClass: WHITE_DOODLE_TILE,
         icon: <SagaSarprasIcon className="w-8 h-8" />,
+      };
+    case 'approvals':
+      return {
+        id,
+        label: 'Approval',
+        tileClass: WHITE_DOODLE_TILE,
+        icon: <SagaLeavePermitIcon className="w-8 h-8" />,
+      };
+    case 'unabsented':
+      return {
+        id,
+        label: 'Belum Absen',
+        tileClass: WHITE_DOODLE_TILE,
+        icon: <SagaClockStatusIcon className="w-8 h-8" />,
+      };
+    case 'monitoring':
+      return {
+        id,
+        label: 'Statistik',
+        tileClass: WHITE_DOODLE_TILE,
+        icon: <SagaHistoryIcon className="w-8 h-8" />,
+      };
+    case 'teachers':
+      return {
+        id,
+        label: 'Data Guru',
+        tileClass: WHITE_DOODLE_TILE,
+        icon: <SagaStudentsIcon className="w-8 h-8" />,
+      };
+    case 'broadcast':
+      return {
+        id,
+        label: 'Broadcast',
+        tileClass: WHITE_DOODLE_TILE,
+        icon: <SagaBellIcon className="w-8 h-8" />,
+      };
+    case 'poster_qr':
+      return {
+        id,
+        label: 'Poster QR',
+        tileClass: WHITE_DOODLE_TILE,
+        icon: <SagaScheduleIcon className="w-8 h-8" />,
+      };
+    case 'kepsek_reward':
+      return {
+        id,
+        label: 'Juara 1 AI',
+        tileClass: WHITE_DOODLE_TILE,
+        icon: <SagaMedalRankIcon className="w-8 h-8" />,
+      };
+    case 'dev_test':
+      return {
+        id,
+        label: 'Mode Tes',
+        tileClass: WHITE_DOODLE_TILE,
+        icon: <SagaDeviceShieldIcon className="w-8 h-8" />,
       };
     case 'lainnya':
     default:
@@ -256,31 +317,37 @@ function resolveQuickMenuVisual(id: string): QuickMenuVisualMeta {
 
 export interface GuruQuickMenuGridProps {
   menuIds: string[];
+  title?: string;
+  rightActionLabel?: string;
   activeEmergenciesCount?: number;
   oralAssignmentsCount?: number;
+  badgeCounts?: Record<string, number>;
   onSelectMenu: (menuId: string) => void;
   onOpenCustomize: () => void;
 }
 
 export const GuruQuickMenuGrid: React.FC<GuruQuickMenuGridProps> = ({
   menuIds,
+  title = 'Layanan Utama',
+  rightActionLabel = 'Atur Menu',
   activeEmergenciesCount = 0,
   oralAssignmentsCount = 0,
+  badgeCounts,
   onSelectMenu,
   onOpenCustomize,
 }) => {
   return (
-    <section aria-label="Menu Layanan Utama Guru" className="pt-1">
+    <section aria-label={title} className="pt-1">
       <div className="flex items-center justify-between px-0.5 mb-3">
         <h2 className="text-sm sm:text-base font-bold text-[#0F172A]">
-          Layanan Utama
+          {title}
         </h2>
         <button
           type="button"
           onClick={onOpenCustomize}
           className="min-h-9 px-2.5 rounded-lg text-xs font-semibold text-[#0D5C46] hover:bg-emerald-50 active:bg-emerald-100 transition-colors cursor-pointer"
         >
-          Atur Menu
+          {rightActionLabel}
         </button>
       </div>
 
@@ -289,6 +356,7 @@ export const GuruQuickMenuGrid: React.FC<GuruQuickMenuGridProps> = ({
           const item = resolveQuickMenuVisual(id);
           const hasSosAlert = id === 'emergency' && activeEmergenciesCount > 0;
           const hasOralBadge = id === 'oral_exam' && oralAssignmentsCount > 0;
+          const genericBadgeCount = badgeCounts?.[id] ?? 0;
 
           return (
             <button
@@ -313,6 +381,14 @@ export const GuruQuickMenuGrid: React.FC<GuruQuickMenuGridProps> = ({
                     className="absolute -top-1 -right-1 min-w-4 h-4 px-1 text-[9px] font-bold bg-[#0D5C46] text-white rounded-full ring-2 ring-white flex items-center justify-center leading-none"
                   >
                     {oralAssignmentsCount}
+                  </span>
+                )}
+                {!hasOralBadge && genericBadgeCount > 0 && (
+                  <span
+                    aria-label={`${genericBadgeCount} item perlu tindakan`}
+                    className="absolute -top-1 -right-1 min-w-4.5 h-4.5 px-1 text-[9px] font-bold bg-[#DC2626] text-white rounded-full ring-2 ring-white flex items-center justify-center leading-none"
+                  >
+                    {genericBadgeCount > 99 ? '99+' : genericBadgeCount}
                   </span>
                 )}
               </div>

@@ -12,6 +12,7 @@ export interface GuruDashboardHeaderProps {
   dateLabel: string;
   unreadCount: number;
   isDualRoleUser?: boolean;
+  roleModeLabel?: string;
   onSwitchRoleMode?: () => void;
   onOpenNotifications: () => void;
 }
@@ -25,6 +26,7 @@ export const GuruDashboardHeader: React.FC<GuruDashboardHeaderProps> = ({
   dateLabel,
   unreadCount,
   isDualRoleUser = false,
+  roleModeLabel = 'Mode Guru',
   onSwitchRoleMode,
   onOpenNotifications,
 }) => {
@@ -81,7 +83,7 @@ export const GuruDashboardHeader: React.FC<GuruDashboardHeaderProps> = ({
               title="Beralih Peran (Mode Guru / Admin)"
             >
               <SagaRoleSwitchIcon className="w-4 h-4 text-[#0D5C46] shrink-0" />
-              <span className="hidden min-[380px]:inline">Mode Guru</span>
+              <span className="hidden min-[380px]:inline">{roleModeLabel}</span>
             </button>
           )}
 

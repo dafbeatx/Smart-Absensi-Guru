@@ -16,6 +16,9 @@ export interface GuruAttendanceHeroCardProps {
   isOnline: boolean;
   gpsStatus: 'READY' | 'REFINING' | 'OFF' | 'INVALID';
   gpsText: string;
+  thirdActionLabel?: string;
+  thirdActionIcon?: React.ReactNode;
+  thirdActionBadge?: number;
   onScanQr: () => void;
   onBiometric: () => void;
   onLeave: () => void;
@@ -31,6 +34,9 @@ export const GuruAttendanceHeroCard: React.FC<GuruAttendanceHeroCardProps> = ({
   isOnline,
   gpsStatus,
   gpsText,
+  thirdActionLabel = 'Izin / Sakit',
+  thirdActionIcon,
+  thirdActionBadge = 0,
   onScanQr,
   onBiometric,
   onLeave,
@@ -122,10 +128,18 @@ export const GuruAttendanceHeroCard: React.FC<GuruAttendanceHeroCardProps> = ({
         <button
           type="button"
           onClick={onLeave}
-          className="min-h-13 rounded-xl px-2 py-2.5 saga-btn-hero-action border border-white/15 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 font-bold text-xs sm:text-sm transition-colors cursor-pointer"
+          className="relative min-h-13 rounded-xl px-2 py-2.5 saga-btn-hero-action border border-white/15 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 font-bold text-xs sm:text-sm transition-colors cursor-pointer"
         >
-          <SagaLeavePermitIcon tone="dark" className="w-6.5 h-6.5 shrink-0" />
-          <span className="whitespace-nowrap">Izin / Sakit</span>
+          {thirdActionIcon || <SagaLeavePermitIcon tone="dark" className="w-6.5 h-6.5 shrink-0" />}
+          <span className="whitespace-nowrap">{thirdActionLabel}</span>
+          {thirdActionBadge > 0 && (
+            <span
+              aria-label={`${thirdActionBadge} menunggu persetujuan`}
+              className="absolute -top-1.5 -right-1 min-w-5 h-5 px-1 rounded-full bg-[#DC2626] text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-[#0D5C46]"
+            >
+              {thirdActionBadge > 99 ? '99+' : thirdActionBadge}
+            </span>
+          )}
         </button>
       </div>
     </section>

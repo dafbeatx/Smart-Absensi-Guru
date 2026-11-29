@@ -9,16 +9,25 @@ import {
 
 export type GuruMainTab = 'BERANDA' | 'RIWAYAT' | 'ADMIN' | 'NOTIFIKASI' | 'AKUN';
 
+export interface GuruNavLabels {
+  secondTab?: string;
+  secondDesktopTab?: string;
+  thirdTab?: string;
+  thirdDesktopTab?: string;
+}
+
 export interface GuruBottomNavBarProps {
   activeTab: GuruMainTab;
   onSelectTab: (tab: Exclude<GuruMainTab, 'NOTIFIKASI'>) => void;
   onPressAbsen: () => void;
+  labels?: GuruNavLabels;
 }
 
 export const GuruDesktopNavBar: React.FC<GuruBottomNavBarProps> = ({
   activeTab,
   onSelectTab,
   onPressAbsen,
+  labels,
 }) => {
   const navItems: Array<{
     id: Exclude<GuruMainTab, 'NOTIFIKASI'>;
@@ -32,12 +41,12 @@ export const GuruDesktopNavBar: React.FC<GuruBottomNavBarProps> = ({
     },
     {
       id: 'RIWAYAT',
-      label: 'Riwayat',
+      label: labels?.secondDesktopTab || 'Riwayat',
       renderIcon: (active) => <SagaNavHistoryIcon active={active} className="w-5 h-5" />,
     },
     {
       id: 'ADMIN',
-      label: 'Administrasi Guru',
+      label: labels?.thirdDesktopTab || 'Administrasi Guru',
       renderIcon: (active) => <SagaNavAdminIcon active={active} className="w-5 h-5" />,
     },
     {
@@ -91,11 +100,15 @@ export const GuruBottomNavBar: React.FC<GuruBottomNavBarProps> = ({
   activeTab,
   onSelectTab,
   onPressAbsen,
+  labels,
 }) => {
+  const secondLabel = labels?.secondTab || 'Riwayat';
+  const thirdLabel = labels?.thirdTab || 'Admin';
+
   return (
     <nav
       id="app-bottom-nav"
-      aria-label="Bilah Navigasi Bawah Guru"
+      aria-label="Bilah Navigasi Bawah"
       className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 pb-[max(8px,env(safe-area-inset-bottom))]"
     >
       <div className="w-full max-w-120 mx-auto grid grid-cols-5 items-end px-1 pt-1.5">
@@ -120,7 +133,7 @@ export const GuruBottomNavBar: React.FC<GuruBottomNavBarProps> = ({
           }`}
         >
           <SagaNavHistoryIcon active={activeTab === 'RIWAYAT'} className="w-6 h-6" />
-          <span className="text-[11px] leading-none whitespace-nowrap">Riwayat</span>
+          <span className="text-[11px] leading-none whitespace-nowrap">{secondLabel}</span>
         </button>
 
         <div className="min-w-0 flex flex-col items-center justify-end pb-1">
@@ -146,7 +159,7 @@ export const GuruBottomNavBar: React.FC<GuruBottomNavBarProps> = ({
           }`}
         >
           <SagaNavAdminIcon active={activeTab === 'ADMIN'} className="w-6 h-6" />
-          <span className="text-[11px] leading-none whitespace-nowrap">Admin</span>
+          <span className="text-[11px] leading-none whitespace-nowrap">{thirdLabel}</span>
         </button>
 
         <button

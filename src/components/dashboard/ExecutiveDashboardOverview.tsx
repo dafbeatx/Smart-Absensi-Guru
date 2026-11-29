@@ -1,19 +1,18 @@
 import React, { useMemo, useState, useEffect } from 'react';
-import type { UserProfile, LeaveRequest, AttendanceRecord, AttendanceStatus } from '../../types/database.types';
+import type { UserProfile, LeaveRequest, AttendanceRecord } from '../../types/database.types';
 import { PendingApprovalWidget } from '../../features/leave/components/PendingApprovalWidget';
 import { NotificationPermissionBanner } from './NotificationPermissionBanner';
 import { EarlyWarningSystemWidget } from './EarlyWarningSystemWidget';
 import { ExecutiveSurveySummaryWidget } from './ExecutiveSurveySummaryWidget';
 import { DailySurveyReminderBanner } from '../survey/DailySurveyReminderBanner';
 import { BurnoutEarlyWarningWidget } from '../../features/kepsek/components/BurnoutEarlyWarningWidget';
-import { evaluateAttendanceStatus, getTodayDateInJakarta, isDateOffDay, isAutoAttendanceRecord } from '../../utils/time.utils';
+import { getTodayDateInJakarta, isDateOffDay } from '../../utils/time.utils';
 import {
-  isTeacherLeaveMatch,
-  isTeacherRecordMatch,
-  normalizeDateToJakarta,
-  isLeaveApprovedStatus,
-  isLeavePendingStatus,
-} from '../../services/analytics.service';
+  computeAttendanceTrendData,
+  computeExecutiveDailySummary,
+  computeRecentScannedTeachers,
+  type ExecutiveTimeRangeOption,
+} from '../../utils/executive-analytics.utils';
 import { CONSTANTS } from '../../config/constants';
 import { ProviderFactory } from '../../providers/provider-factory';
 
@@ -109,6 +108,9 @@ export const ExecutiveDashboardOverview: React.FC<ExecutiveDashboardOverviewProp
     }
   };
 
+  type TimeRangeOption = ExecutiveTimeRangeOption;
+  const [timeRange, setTimeRange] = React.useState<TimeRangeOption>('7_DAYS');
+
   const {
     hadirCount,
     terlambatCount,
@@ -117,386 +119,48 @@ export const ExecutiveDashboardOverview: React.FC<ExecutiveDashboardOverviewProp
     totalPresentCount,
     completeCheckOutCount,
     pendingCheckOutCount,
+    attendancePercentage,
+    hadirPercentage,
+    terlambatPercentage,
+    izinPercentage,
+    belumPercentage,
   } = useMemo(() => {
-    let hadir = 0;
-    let terlambat = 0;
-    let izin = 0;
-    let completeCheckOut = 0;
-    let pendingCheckOut = 0;
-
-    const todayUserMap = new Map<string, AttendanceRecord>();
-
-    // Deduplicate by user_id for TODAY ONLY
-    for (const rec of attendanceRecords) {
-      if (rec.date === todayStr) {
-        todayUserMap.set(rec.user_id, rec);
-      }
-    }
-
-    // Merge approved leaves for today into todayUserMap if teacher has no explicit attendance record yet
-    const leavesMap = new Map<string, LeaveRequest>();
-    for (const l of [...allLeaves, ...pendingRequests]) {
-      if (l && l.id) leavesMap.set(l.id, l);
-    }
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = localStorage.getItem('smart_absensi_leaves');
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) {
-            for (const item of parsed) {
-              if (item && item.id) {
-                const existing = leavesMap.get(item.id);
-                if (!existing || isLeaveApprovedStatus(item) || (!isLeaveApprovedStatus(existing) && isLeavePendingStatus(item))) {
-                  leavesMap.set(item.id, item);
-                }
-              }
-            }
-          }
-        }
-      } catch (e) {}
-    }
-    const leavesToEvaluate = Array.from(leavesMap.values());
-
-    const activeEligible = (teachers || []).filter((t) => t.is_active !== false);
-
-    for (const teacher of activeEligible) {
-      // Check if teacher has explicit attendance record for today
-      const existingRec = attendanceRecords.find((r) => r.date === todayStr && isTeacherRecordMatch(teacher, r));
-
-      const approvedLeave = leavesToEvaluate.find((leave) => {
-        if (!isLeaveApprovedStatus(leave)) return false;
-        if (!isTeacherLeaveMatch(teacher, leave)) return false;
-        const startStr = normalizeDateToJakarta(leave.start_date);
-        const endStr = normalizeDateToJakarta(leave.end_date);
-        return startStr <= todayStr && todayStr <= endStr;
-      });
-
-      const canOverrideRecord = !existingRec || isAutoAttendanceRecord(existingRec) || (approvedLeave && approvedLeave.leave_type !== 'KOREKSI_ABSEN');
-      if (approvedLeave && canOverrideRecord) {
-        if (existingRec && existingRec.user_id !== teacher.id) {
-          todayUserMap.delete(existingRec.user_id);
-        }
-        let leaveStatus: AttendanceStatus = 'IZIN';
-        if (approvedLeave.leave_type === 'SAKIT') {
-          leaveStatus = 'SAKIT';
-        } else if (approvedLeave.leave_type === 'DINAS_LUAR') {
-          leaveStatus = 'DINAS_LUAR';
-        } else if (approvedLeave.leave_type === 'KOREKSI_ABSEN') {
-          const reasonText = approvedLeave.reason || '';
-          if (reasonText.includes('menjadi HADIR') || reasonText.includes('Target Koreksi') || !reasonText.includes('menjadi ')) {
-            leaveStatus = 'HADIR';
-          } else if (reasonText.includes('menjadi SAKIT')) {
-            leaveStatus = 'SAKIT';
-          } else if (reasonText.includes('menjadi DINAS_LUAR')) {
-            leaveStatus = 'DINAS_LUAR';
-          } else if (reasonText.includes('menjadi ALFA')) {
-            leaveStatus = 'ALFA';
-          }
-        }
-        todayUserMap.set(teacher.id, {
-          id: 'rec_leave_' + approvedLeave.id,
-          user_id: teacher.id,
-          date: todayStr,
-          check_in_time: null,
-          check_out_time: null,
-          status: leaveStatus,
-          check_in_lat: null,
-          check_in_lng: null,
-          check_in_distance_meters: null,
-          verification_method: 'MANUAL_OPERATOR',
-          attendance_source: 'MANUAL',
-          is_offline: false,
-          notes: approvedLeave.reason,
-          created_at: approvedLeave.created_at,
-        });
-      }
-    }
-
-    todayUserMap.forEach((rec) => {
-      const effectiveStatus = evaluateAttendanceStatus(rec.check_in_time, checkinEnd, rec.status);
-      if (effectiveStatus === 'HADIR') hadir++;
-      else if (effectiveStatus === 'TERLAMBAT') terlambat++;
-      else if (effectiveStatus === 'IZIN' || effectiveStatus === 'SAKIT' || effectiveStatus === 'DINAS_LUAR') izin++;
-
-      // Check if BOTH check-in and check-out exist
-      if (rec.check_in_time && rec.check_out_time) {
-        completeCheckOut++;
-      } else if (rec.check_in_time && !rec.check_out_time) {
-        pendingCheckOut++;
-      }
+    void leaveSyncKey;
+    return computeExecutiveDailySummary({
+      teachers,
+      attendanceRecords,
+      allLeaves,
+      pendingRequests,
+      todayStr,
+      checkinEnd,
     });
-
-    const totalPresent = hadir + terlambat;
-    const offCheck = isDateOffDay(todayStr);
-    const belum = offCheck.isOff ? 0 : Math.max(0, totalGuruCount - (hadir + terlambat + izin));
-
-    return {
-      hadirCount: hadir,
-      terlambatCount: terlambat,
-      izinCount: izin,
-      belumAbsenCount: belum,
-      totalPresentCount: totalPresent,
-      completeCheckOutCount: completeCheckOut,
-      pendingCheckOutCount: pendingCheckOut,
-    };
-  }, [attendanceRecords, allLeaves, pendingRequests, teachers, totalGuruCount, todayStr, checkinEnd, leaveSyncKey]);
-
-  // Full 100% requires both check-in AND check-out. Check-in only gets 50% weight.
-  const weightedScore = (completeCheckOutCount + izinCount) + (pendingCheckOutCount * 0.5);
-  const rawPercentage = totalGuruCount > 0
-    ? Math.round((weightedScore / totalGuruCount) * 100)
-    : 0;
-
-  const attendancePercentage = Math.min(100, Math.max(0, rawPercentage));
-
-  const hadirPercentage = totalGuruCount > 0 ? Math.min(100, Math.round((hadirCount / totalGuruCount) * 100)) : 0;
-  const terlambatPercentage = totalGuruCount > 0 ? Math.min(100, Math.round((terlambatCount / totalGuruCount) * 100)) : 0;
-  const izinPercentage = totalGuruCount > 0 ? Math.min(100, Math.round((izinCount / totalGuruCount) * 100)) : 0;
-  const belumPercentage = totalGuruCount > 0 ? Math.min(100, Math.round((belumAbsenCount / totalGuruCount) * 100)) : 0;
+  }, [attendanceRecords, allLeaves, pendingRequests, teachers, todayStr, checkinEnd, leaveSyncKey]);
 
   const offCheck = useMemo(() => isDateOffDay(todayStr), [todayStr]);
 
-  type TimeRangeOption = '1_DAY' | '7_DAYS' | '1_MONTH' | '1_YEAR';
-  const [timeRange, setTimeRange] = React.useState<TimeRangeOption>('7_DAYS');
-
-  const trendData = useMemo(() => {
-    const totalGuru = totalGuruCount || 12;
-    const now = new Date();
-
-    if (timeRange === '1_DAY') {
-      // 1 Hari: Breakdown by check-in time windows for today
-      const todayISO = todayStr;
-      const todayRecs = attendanceRecords.filter((r) => r.date === todayISO);
-
-      const slots = [
-        { label: '< 07:00', min: 0, max: 7 * 60 },
-        { label: '07:00-07:15', min: 7 * 60, max: 7 * 60 + 15 },
-        { label: '07:15-07:30', min: 7 * 60 + 15, max: 7 * 60 + 30 },
-        { label: '> 07:30', min: 7 * 60 + 30, max: 24 * 60 },
-      ];
-
-      return slots.map((slot) => {
-        let count = 0;
-        todayRecs.forEach((r) => {
-          if (r.check_in_time) {
-            const [h, m] = r.check_in_time.split(':').map(Number);
-            const mins = (h || 0) * 60 + (m || 0);
-            if (mins >= slot.min && mins < slot.max) count++;
-          }
-        });
-        const pct = totalGuru > 0 && todayRecs.length > 0
-          ? Math.min(100, Math.round((count / totalGuru) * 100))
-          : 0;
-        return {
-          label: slot.label,
-          percentage: pct,
-          count,
-          totalGuru,
-          info: `${count} Guru (${pct}%)`,
-        };
-      });
-    }
-
-    if (timeRange === '7_DAYS') {
-      // 7 Hari Terakhir
-      const result = [];
-      for (let i = 6; i >= 0; i--) {
-        const d = new Date(now);
-        d.setDate(now.getDate() - i);
-        const dateStr = d.toISOString().split('T')[0];
-        const dateLabel = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
-
-        const dayRecs = attendanceRecords.filter((r) => r.date === dateStr);
-        const userMap = new Map<string, AttendanceRecord>();
-        dayRecs.forEach((r) => userMap.set(r.user_id, r));
-
-        let dayScore = 0;
-        let presentCount = 0;
-        userMap.forEach((r) => {
-          if (r.status === 'HADIR' || r.status === 'TERLAMBAT' || r.check_in_time) {
-            presentCount++;
-            // 1.0 if check-out exists (or leave), 0.5 if check-in only
-            if (r.check_out_time || r.status === 'IZIN' || r.status === 'SAKIT' || r.status === 'DINAS_LUAR') {
-              dayScore += 1.0;
-            } else {
-              dayScore += 0.5;
-            }
-          }
-        });
-
-        const pct = totalGuru > 0 && userMap.size > 0
-          ? Math.min(100, Math.round((dayScore / totalGuru) * 100))
-          : 0;
-
-        result.push({
-          label: dateLabel,
-          percentage: pct,
-          count: presentCount,
-          totalGuru,
-          info: userMap.size > 0 ? `${presentCount}/${totalGuru} Guru (Nilai Presensi: ${pct}%)` : 'Belum Ada Data Presensi (0%)',
-        });
-      }
-      return result;
-    }
-
-    if (timeRange === '1_MONTH') {
-      // 1 Bulan (Sebulan): 6 buckets of 5-day intervals
-      const result = [];
-      for (let i = 5; i >= 0; i--) {
-        const dStart = new Date(now);
-        dStart.setDate(now.getDate() - (i * 5 + 4));
-        const dEnd = new Date(now);
-        dEnd.setDate(now.getDate() - i * 5);
-
-        const label = `${dStart.getDate()}/${dStart.getMonth() + 1}-${dEnd.getDate()}/${dEnd.getMonth() + 1}`;
-
-        let totalScore = 0;
-        let totalPresent = 0;
-        let dayCount = 0;
-        let hasData = false;
-
-        for (let dayOffset = 0; dayOffset < 5; dayOffset++) {
-          const curD = new Date(dStart);
-          curD.setDate(dStart.getDate() + dayOffset);
-          const curISO = curD.toISOString().split('T')[0];
-
-          const dayRecs = attendanceRecords.filter((r) => r.date === curISO);
-          if (dayRecs.length > 0) hasData = true;
-          const userMap = new Map<string, AttendanceRecord>();
-          dayRecs.forEach((r) => userMap.set(r.user_id, r));
-
-          let dayPresent = 0;
-          let dayScore = 0;
-          userMap.forEach((r) => {
-            if (r.status === 'HADIR' || r.status === 'TERLAMBAT' || r.check_in_time) {
-              dayPresent++;
-              if (r.check_out_time || r.status === 'IZIN' || r.status === 'SAKIT' || r.status === 'DINAS_LUAR') {
-                dayScore += 1.0;
-              } else {
-                dayScore += 0.5;
-              }
-            }
-          });
-
-          totalPresent += dayPresent;
-          totalScore += dayScore;
-          dayCount++;
-        }
-
-        const avgScore = dayCount > 0 ? totalScore / dayCount : 0;
-        const avgPresent = dayCount > 0 ? Math.round(totalPresent / dayCount) : 0;
-        const pct = hasData && totalGuru > 0
-          ? Math.min(100, Math.round((avgScore / totalGuru) * 100))
-          : 0;
-
-        result.push({
-          label,
-          percentage: pct,
-          count: avgPresent,
-          totalGuru,
-          info: hasData ? `Rata-rata Presensi Lengkap: ${pct}%` : 'Belum Ada Data Presensi (0%)',
-        });
-      }
-      return result;
-    }
-
-    // 1_YEAR (Setahun): 12 Months
-    const result = [];
-    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-    for (let i = 11; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const mIdx = d.getMonth();
-      const yStr = String(d.getFullYear()).slice(-2);
-      const label = `${monthNames[mIdx]} '${yStr}`;
-
-      const monthStr = String(mIdx + 1).padStart(2, '0');
-      const yearStr = String(d.getFullYear());
-
-      const monthRecs = attendanceRecords.filter((r) => {
-        const parts = r.date.split('-');
-        return parts[0] === yearStr && parts[1] === monthStr;
-      });
-
-      let avgPct = 0;
-      let estimatedGuru = 0;
-      let hasData = false;
-
-      if (monthRecs.length > 0) {
-        hasData = true;
-        const userMap = new Map<string, { totalDays: number; completeDays: number }>();
-        monthRecs.forEach((r) => {
-          if (r.status === 'HADIR' || r.status === 'TERLAMBAT' || r.check_in_time) {
-            const cur = userMap.get(r.user_id) || { totalDays: 0, completeDays: 0 };
-            cur.totalDays += 1;
-            if (r.check_out_time || r.status === 'IZIN' || r.status === 'SAKIT' || r.status === 'DINAS_LUAR') {
-              cur.completeDays += 1;
-            } else {
-              cur.completeDays += 0.5;
-            }
-            userMap.set(r.user_id, cur);
-          }
-        });
-        const totalWeightedDays = Array.from(userMap.values()).reduce((a, b) => a + b.completeDays, 0);
-        const avgDays = totalWeightedDays / (userMap.size || 1);
-        avgPct = Math.min(100, Math.round((avgDays / 22) * 100));
-        estimatedGuru = Math.round((avgPct / 100) * totalGuru);
-      }
-
-      result.push({
-        label,
-        percentage: avgPct,
-        count: estimatedGuru,
-        totalGuru,
-        info: hasData ? `Rata-rata Presensi Lengkap: ${avgPct}%` : 'Belum Ada Data Presensi (0%)',
-      });
-    }
-    return result;
-  }, [attendanceRecords, totalGuruCount, timeRange, todayStr]);
+  const trendData = useMemo(
+    () =>
+      computeAttendanceTrendData({
+        attendanceRecords,
+        totalGuruCount,
+        timeRange,
+        todayStr,
+      }),
+    [attendanceRecords, totalGuruCount, timeRange, todayStr]
+  );
 
   // Synchronized 5 Latest Teachers Scanned Today
-  const recentlyScannedTeachers = useMemo(() => {
-    const todayISO = todayStr;
-    const todayRecs = attendanceRecords.filter(
-      (r) => r.date === todayISO && (r.check_in_time || r.status)
-    );
-
-    // Sort by check-in time descending (latest scan first)
-    const sorted = [...todayRecs].sort((a, b) => {
-      const timeA = a.check_in_time || '00:00';
-      const timeB = b.check_in_time || '00:00';
-      return timeB.localeCompare(timeA);
-    });
-
-    const teacherMap = new Map<string, UserProfile>();
-    teachers.forEach((t) => teacherMap.set(t.id, t));
-
-    const scanned = [];
-    for (const rec of sorted) {
-      const teacherObj = teacherMap.get(rec.user_id) || {
-        id: rec.user_id,
-        full_name: 'Guru Pengajar',
-        position: 'Tenaga Pendidik',
-        role: 'GURU',
-        phone_number: '',
-        nip: null,
-        avatar_url: null,
-        is_active: true,
-        created_at: new Date().toISOString(),
-      };
-
-      const effectiveStatus = evaluateAttendanceStatus(rec.check_in_time, checkinEnd, rec.status);
-      scanned.push({
-        teacher: teacherObj,
-        record: rec,
-        status: effectiveStatus,
-      });
-
-      if (scanned.length >= 5) break;
-    }
-
-    return scanned;
-  }, [attendanceRecords, teachers, todayStr, checkinEnd]);
+  const recentlyScannedTeachers = useMemo(
+    () =>
+      computeRecentScannedTeachers({
+        teachers,
+        attendanceRecords,
+        todayStr,
+        checkinEnd,
+        limit: 5,
+      }),
+    [attendanceRecords, teachers, todayStr, checkinEnd]
+  );
 
   return (
     <div className="space-y-6">
