@@ -248,3 +248,67 @@ export const SAMPLE_MANUAL_ESSAY_RUBRIC_TEMPLATE = `// Format: Nomor. Kriteria J
 1. Menjelaskan secara lengkap perbedaan perubahan fisika dan kimia beserta 2 contoh nyata (Skor: 20)
 2. Menghitung luas permukaan tabung dengan rumus dan langkah pengerjaan runtut (Skor: 20)
 3. Menguraikan faktor penyebab pencemaran lingkungan dan solusi pelestariannya (Skor: 20)`;
+
+export const MCQ_PRESET_COUNTS = [15, 20, 25, 30] as const;
+export const MIN_CUSTOM_MCQ_COUNT = 1;
+export const MAX_CUSTOM_MCQ_COUNT = 100;
+export const DEFAULT_MCQ_COUNT = 25;
+
+/**
+ * Sanitizes custom multiple-choice question count input string (digits only, 1-100).
+ * Keeps empty string or bare '0' while typing so the user isn't interrupted mid-edit.
+ */
+export function parseCustomMcqCountInput(rawValue: string): {
+  displayText: string;
+  validCount: number | null;
+} {
+  const digitsOnly = rawValue.replace(/\D/g, '');
+  if (!digitsOnly) {
+    return { displayText: '', validCount: null };
+  }
+  const parsed = parseInt(digitsOnly, 10);
+  if (parsed < MIN_CUSTOM_MCQ_COUNT) {
+    return { displayText: '0', validCount: null };
+  }
+  const clamped = Math.min(MAX_CUSTOM_MCQ_COUNT, parsed);
+  return { displayText: String(clamped), validCount: clamped };
+}
+
+/**
+ * Normalizes custom multiple-choice question count on blur so state stays valid.
+ */
+export function normalizeCustomMcqCountOnBlur(
+  customInput: string,
+  currentMcqCount: number
+): { displayText: string; count: number } {
+  const trimmed = customInput.trim();
+  const isPreset = (MCQ_PRESET_COUNTS as readonly number[]).includes(currentMcqCount);
+  if (!trimmed) {
+    return {
+      displayText: '',
+      count: isPreset ? currentMcqCount : DEFAULT_MCQ_COUNT,
+    };
+  }
+  const parsed = parseInt(trimmed, 10);
+  const clamped = Number.isNaN(parsed)
+    ? DEFAULT_MCQ_COUNT
+    : Math.max(MIN_CUSTOM_MCQ_COUNT, Math.min(MAX_CUSTOM_MCQ_COUNT, parsed));
+  return {
+    displayText: String(clamped),
+    count: clamped,
+  };
+}
+
+/**
+ * Counts how many manual answer keys are filled within the active question range (1..mcqCount).
+ */
+export function countFilledManualMcqKeys(
+  keysMap: Record<number, 'A' | 'B' | 'C' | 'D'>,
+  mcqCount: number
+): number {
+  let count = 0;
+  for (let i = 1; i <= mcqCount; i++) {
+    if (keysMap[i]) count++;
+  }
+  return count;
+}

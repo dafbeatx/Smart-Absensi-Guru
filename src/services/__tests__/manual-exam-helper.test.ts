@@ -12,6 +12,9 @@ import {
   parseManualKisiKisiText,
   parseManualEssayRubrics,
   applyManualKeysAndKisiKisi,
+  parseCustomMcqCountInput,
+  normalizeCustomMcqCountOnBlur,
+  countFilledManualMcqKeys,
 } from '../../utils/manual-exam-helper.utils';
 import type { ExamPaperData } from '../../services/exam-paper-docx.service';
 
@@ -139,5 +142,25 @@ describe('Manual Exam Helper Utility Suite', () => {
 
     assert.strictEqual(updated.essayQuestions[0].expectedAnswer, 'Kriteria Manual Lengkap');
     assert.strictEqual(updated.essayQuestions[0].maxScore, 30);
+  });
+
+  it('7. parseCustomMcqCountInput & normalizeCustomMcqCountOnBlur support custom PG counts cleanly', () => {
+    assert.deepStrictEqual(parseCustomMcqCountInput(''), { displayText: '', validCount: null });
+    assert.deepStrictEqual(parseCustomMcqCountInput('0'), { displayText: '0', validCount: null });
+    assert.deepStrictEqual(parseCustomMcqCountInput('12a'), { displayText: '12', validCount: 12 });
+    assert.deepStrictEqual(parseCustomMcqCountInput('40'), { displayText: '40', validCount: 40 });
+    assert.deepStrictEqual(parseCustomMcqCountInput('250'), { displayText: '100', validCount: 100 });
+
+    assert.deepStrictEqual(normalizeCustomMcqCountOnBlur('', 15), { displayText: '', count: 15 });
+    assert.deepStrictEqual(normalizeCustomMcqCountOnBlur('', 40), { displayText: '', count: 25 });
+    assert.deepStrictEqual(normalizeCustomMcqCountOnBlur('0', 25), { displayText: '1', count: 1 });
+    assert.deepStrictEqual(normalizeCustomMcqCountOnBlur('35', 25), { displayText: '35', count: 35 });
+  });
+
+  it('8. countFilledManualMcqKeys ignores keys outside active mcqCount range', () => {
+    const keys: Record<number, 'A' | 'B' | 'C' | 'D'> = { 1: 'A', 5: 'B', 20: 'C', 35: 'D' };
+    assert.strictEqual(countFilledManualMcqKeys(keys, 40), 4);
+    assert.strictEqual(countFilledManualMcqKeys(keys, 20), 3);
+    assert.strictEqual(countFilledManualMcqKeys(keys, 10), 2);
   });
 });

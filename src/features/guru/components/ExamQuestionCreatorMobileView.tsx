@@ -29,6 +29,10 @@ import { OFFICIAL_SCHOOL_SUBJECTS } from '../../../config/school-subjects.config
 import type { ExamPaperData } from '../../../services/exam-paper-docx.service';
 import { KOP_LOGO_BASE64 } from '../../../assets/kop-logo.base64';
 import { SagaCreateExamIcon } from '../../../components/ui/SagaServiceIcons';
+import {
+  MCQ_PRESET_COUNTS,
+  countFilledManualMcqKeys,
+} from '../../../utils/manual-exam-helper.utils';
 
 export type WizardStep = 'PARAMS' | 'INPUT_CONTENT' | 'PREVIEW_AND_ACTION';
 export type PreviewTab = 'PAPER' | 'KEYS' | 'KISI_KISI' | 'LEMBAR_JAWABAN';
@@ -61,7 +65,11 @@ export interface ExamQuestionCreatorMobileViewProps {
   category: 'EKSAK' | 'NON_EKSAK';
   setCategory: (c: 'EKSAK' | 'NON_EKSAK') => void;
   mcqCount: number;
-  setMcqCount: (n: number) => void;
+  customMcqInput: string;
+  isCustomMcqActive: boolean;
+  onSelectMcqPreset: (n: number) => void;
+  onCustomMcqInputChange: (val: string) => void;
+  onCustomMcqBlur: () => void;
   essayCount: number;
   setEssayCount: (n: number) => void;
   durationMinutes: number;
@@ -135,7 +143,11 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
   category,
   setCategory,
   mcqCount,
-  setMcqCount,
+  customMcqInput,
+  isCustomMcqActive,
+  onSelectMcqPreset,
+  onCustomMcqInputChange,
+  onCustomMcqBlur,
   essayCount,
   setEssayCount,
   durationMinutes,
@@ -574,7 +586,10 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
 
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-xs font-bold text-[#0F172A]">
+                    <label
+                      htmlFor="mobile-custom-mcq-count"
+                      className="text-xs font-bold text-[#0F172A]"
+                    >
                       Pilihan Ganda (PG)
                     </label>
                     <span className="text-[11px] font-bold text-[#0D5C46] bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 tabular-nums">
@@ -582,13 +597,13 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                     </span>
                   </div>
                   <div className="grid grid-cols-4 gap-2">
-                    {[15, 20, 25, 30].map((num) => (
+                    {MCQ_PRESET_COUNTS.map((num) => (
                       <button
                         key={num}
                         type="button"
-                        onClick={() => setMcqCount(num)}
+                        onClick={() => onSelectMcqPreset(num)}
                         className={`h-11 rounded-xl text-xs font-bold border transition-colors cursor-pointer tabular-nums ${
-                          mcqCount === num
+                          !isCustomMcqActive && mcqCount === num
                             ? 'bg-[#0D5C46] text-white border-[#0D5C46]'
                             : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                         }`}
@@ -596,6 +611,27 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                         {num}
                       </button>
                     ))}
+                  </div>
+                  <div className="mt-2 relative">
+                    <Edit3 className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="mobile-custom-mcq-count"
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      value={customMcqInput}
+                      onChange={(e) => onCustomMcqInputChange(e.target.value)}
+                      onBlur={onCustomMcqBlur}
+                      placeholder="Ketik jumlah PG sendiri (misal: 10, 35, 40)..."
+                      className={`w-full h-11 pl-9 pr-14 saga-input-light rounded-xl text-base sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0D5C46] tabular-nums ${
+                        isCustomMcqActive
+                          ? 'border-2 border-[#0D5C46]'
+                          : 'border border-slate-300'
+                      }`}
+                    />
+                    <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500">
+                      Butir
+                    </span>
                   </div>
                 </div>
 
@@ -930,7 +966,7 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                             : 'text-slate-600 hover:text-[#0F172A]'
                         }`}
                       >
-                        Kunci PG ({Object.keys(manualMcqKeys).length}/{mcqCount})
+                        Kunci PG ({countFilledManualMcqKeys(manualMcqKeys, mcqCount)}/{mcqCount})
                       </button>
                       <button
                         type="button"
@@ -994,7 +1030,7 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                               Pilih per Nomor
                             </span>
                             <span className="text-[11px] text-[#0D5C46] font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 tabular-nums">
-                              {Object.keys(manualMcqKeys).length}/{mcqCount} Terisi
+                              {countFilledManualMcqKeys(manualMcqKeys, mcqCount)}/{mcqCount} Terisi
                             </span>
                           </div>
                           <div className="max-h-56 overflow-y-auto border border-slate-200 rounded-xl px-3 bg-slate-50">

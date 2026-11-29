@@ -54,6 +54,11 @@ import {
   applyManualKeysAndKisiKisi,
   SAMPLE_MANUAL_KISIKISI_TEMPLATE,
   SAMPLE_MANUAL_ESSAY_RUBRIC_TEMPLATE,
+  MCQ_PRESET_COUNTS,
+  DEFAULT_MCQ_COUNT,
+  parseCustomMcqCountInput,
+  normalizeCustomMcqCountOnBlur,
+  countFilledManualMcqKeys,
 } from '../../../utils/manual-exam-helper.utils';
 
 interface ExamQuestionCreatorModalProps {
@@ -125,7 +130,8 @@ export const ExamQuestionCreatorModal: React.FC<ExamQuestionCreatorModalProps> =
   const [semester, setSemester] = useState<'GANJIL' | 'GENAP'>('GANJIL');
   const [gradeClass, setGradeClass] = useState<string>('8');
   const [category, setCategory] = useState<'EKSAK' | 'NON_EKSAK'>('EKSAK');
-  const [mcqCount, setMcqCount] = useState<number>(25);
+  const [mcqCount, setMcqCount] = useState<number>(DEFAULT_MCQ_COUNT);
+  const [customMcqInput, setCustomMcqInput] = useState<string>('');
   const [essayCount, setEssayCount] = useState<number>(5);
   const [durationMinutes, setDurationMinutes] = useState<number>(90);
 
@@ -204,6 +210,29 @@ export const ExamQuestionCreatorModal: React.FC<ExamQuestionCreatorModalProps> =
   if (!isOpen || typeof document === 'undefined') return null;
 
   const effectiveSubject = subject === 'LAINNYA' ? (customSubject.trim() || 'Mata Pelajaran') : subject;
+  const isCustomMcqActive =
+    customMcqInput.trim().length > 0 ||
+    !(MCQ_PRESET_COUNTS as readonly number[]).includes(mcqCount);
+  const filledManualMcqCount = countFilledManualMcqKeys(manualMcqKeys, mcqCount);
+
+  const handleSelectMcqPreset = (num: number) => {
+    setMcqCount(num);
+    setCustomMcqInput('');
+  };
+
+  const handleCustomMcqInputChange = (rawValue: string) => {
+    const { displayText, validCount } = parseCustomMcqCountInput(rawValue);
+    setCustomMcqInput(displayText);
+    if (validCount !== null) {
+      setMcqCount(validCount);
+    }
+  };
+
+  const handleCustomMcqBlur = () => {
+    const normalized = normalizeCustomMcqCountOnBlur(customMcqInput, mcqCount);
+    setCustomMcqInput(normalized.displayText);
+    setMcqCount(normalized.count);
+  };
 
   // Handler auto-detect eksak vs non-eksak berdasarkan mapel
   const handleSubjectChange = (val: string) => {
@@ -262,6 +291,15 @@ export const ExamQuestionCreatorModal: React.FC<ExamQuestionCreatorModalProps> =
 
   // Generate Action
   const handleStartGeneration = async () => {
+    const normalizedMcq = normalizeCustomMcqCountOnBlur(customMcqInput, mcqCount);
+    const effectiveMcqCount = normalizedMcq.count;
+    if (normalizedMcq.displayText !== customMcqInput) {
+      setCustomMcqInput(normalizedMcq.displayText);
+    }
+    if (effectiveMcqCount !== mcqCount) {
+      setMcqCount(effectiveMcqCount);
+    }
+
     setIsGenerating(true);
     try {
       const params: ExamGenerationParams = {
@@ -271,7 +309,7 @@ export const ExamQuestionCreatorModal: React.FC<ExamQuestionCreatorModalProps> =
         semester,
         gradeClass,
         category,
-        mcqCount,
+        mcqCount: effectiveMcqCount,
         essayCount,
         durationMinutes,
         inputMode,
@@ -283,11 +321,17 @@ export const ExamQuestionCreatorModal: React.FC<ExamQuestionCreatorModalProps> =
 
       // Jika guru memilih opsi MANUAL, terapkan kunci jawaban, rubrik essay, dan matriks kisi-kisi manual
       if (keyAndMatrixMode === 'MANUAL') {
-        const parsedKeys =
+        const rawParsedKeys =
           Object.keys(manualMcqKeys).length > 0
             ? manualMcqKeys
-            : parseManualKeysToMap(manualKeyText, mcqCount);
-        const parsedKisiKisi = parseManualKisiKisiText(manualKisiKisiText, effectiveSubject, mcqCount);
+            : parseManualKeysToMap(manualKeyText, effectiveMcqCount);
+        const parsedKeys: Record<number, 'A' | 'B' | 'C' | 'D'> = {};
+        for (let i = 1; i <= effectiveMcqCount; i++) {
+          if (rawParsedKeys[i]) {
+            parsedKeys[i] = rawParsedKeys[i];
+          }
+        }
+        const parsedKisiKisi = parseManualKisiKisiText(manualKisiKisiText, effectiveSubject, effectiveMcqCount);
         const parsedRubrics = parseManualEssayRubrics(manualEssayText, essayCount);
 
         result = applyManualKeysAndKisiKisi(result, {
@@ -473,7 +517,11 @@ export const ExamQuestionCreatorModal: React.FC<ExamQuestionCreatorModalProps> =
         category={category}
         setCategory={setCategory}
         mcqCount={mcqCount}
-        setMcqCount={setMcqCount}
+        customMcqInput={customMcqInput}
+        isCustomMcqActive={isCustomMcqActive}
+        onSelectMcqPreset={handleSelectMcqPreset}
+        onCustomMcqInputChange={handleCustomMcqInputChange}
+        onCustomMcqBlur={handleCustomMcqBlur}
         essayCount={essayCount}
         setEssayCount={setEssayCount}
         durationMinutes={durationMinutes}
@@ -869,19 +917,27 @@ export const ExamQuestionCreatorModal: React.FC<ExamQuestionCreatorModalProps> =
                   </h3>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                  <div>
-                    <label className="block text-xs font-bold text-[#0F172A] mb-1.5">
+                <div>
+                  <div className="flex items-center justify-between mb-1.5 gap-2">
+                    <label
+                      htmlFor="desktop-custom-mcq-count"
+                      className="text-xs font-bold text-[#0F172A]"
+                    >
                       Pilihan Ganda (PG)
                     </label>
-                    <div className="flex items-center gap-1.5">
-                      {[15, 20, 25, 30].map((num) => (
+                    <span className="text-[11px] font-bold text-[#0D5C46] bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 tabular-nums">
+                      {mcqCount} Butir
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-[1fr_220px] gap-2.5 items-center">
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {MCQ_PRESET_COUNTS.map((num) => (
                         <button
                           key={num}
                           type="button"
-                          onClick={() => setMcqCount(num)}
-                          className={`flex-1 h-11 rounded-xl text-xs font-bold border transition-colors cursor-pointer tabular-nums ${
-                            mcqCount === num
+                          onClick={() => handleSelectMcqPreset(num)}
+                          className={`h-11 rounded-xl text-xs font-bold border transition-colors cursor-pointer tabular-nums ${
+                            !isCustomMcqActive && mcqCount === num
                               ? 'bg-[#0D5C46] text-white border-[#0D5C46]'
                               : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                           }`}
@@ -890,8 +946,32 @@ export const ExamQuestionCreatorModal: React.FC<ExamQuestionCreatorModalProps> =
                         </button>
                       ))}
                     </div>
-                  </div>
 
+                    <div className="relative">
+                      <Edit3 className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        id="desktop-custom-mcq-count"
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        value={customMcqInput}
+                        onChange={(e) => handleCustomMcqInputChange(e.target.value)}
+                        onBlur={handleCustomMcqBlur}
+                        placeholder="Ketik jumlah (1–100)..."
+                        className={`w-full h-11 pl-8 pr-12 saga-input-light rounded-xl text-base sm:text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#0D5C46] tabular-nums ${
+                          isCustomMcqActive
+                            ? 'border-2 border-[#0D5C46]'
+                            : 'border border-slate-300'
+                        }`}
+                      />
+                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-500">
+                        Butir
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
                     <label className="block text-xs font-bold text-[#0F172A] mb-1.5">
                       Soal Uraian (Essay)
@@ -1199,7 +1279,7 @@ export const ExamQuestionCreatorModal: React.FC<ExamQuestionCreatorModalProps> =
                         }`}
                       >
                         <Key className="w-3.5 h-3.5 shrink-0" />
-                        <span>Kunci PG ({Object.keys(manualMcqKeys).length}/{mcqCount})</span>
+                        <span>Kunci PG ({filledManualMcqCount}/{mcqCount})</span>
                       </button>
                       <button
                         type="button"
