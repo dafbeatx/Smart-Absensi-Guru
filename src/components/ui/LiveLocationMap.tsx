@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useCallback } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useReverseGeocode } from '../../services/reverse-geocoding.service';
@@ -15,6 +15,10 @@ export interface LiveLocationMapProps {
   height?: string;
   className?: string;
   showAddressBanner?: boolean;
+  userName?: string;
+  userAvatar?: string | null;
+  showRouteLine?: boolean;
+  gojekAnimation?: boolean;
 }
 
 // Calculate Haversine distance in meters
@@ -49,6 +53,10 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
   height = '280px',
   className = '',
   showAddressBanner = true,
+  userName = 'Anda',
+  userAvatar = null,
+  showRouteLine = true,
+  gojekAnimation = true,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -56,49 +64,82 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
   const accuracyCircleRef = useRef<L.Circle | null>(null);
   const schoolMarkerRef = useRef<L.Marker | null>(null);
   const geofenceCircleRef = useRef<L.Circle | null>(null);
+  const routeLineRef = useRef<L.Polyline | null>(null);
 
   // Hook for user location physical address
   const { address: userAddress, shortAddress: userShortAddress, isLoading: isUserAddressLoading } = useReverseGeocode(userLat, userLng);
 
-  // Custom DivIcon with SVG icons for ultra-crisp UI
-  const createSchoolIcon = () =>
-    L.divIcon({
-      className: 'custom-school-icon',
-      html: `
-        <div class="relative flex items-center justify-center w-10 h-10 rounded-2xl bg-[#023246] text-white shadow-lg ring-4 ring-white border border-[#DDD9D0] transform -translate-x-1/2 -translate-y-1/2">
-          <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5m0 0h4m-4 0V11m0 0h4m-4 0H9m4 0V7m0 0h4m-4 0H9" />
-          </svg>
-        </div>
-      `,
-      iconSize: [40, 40],
-      iconAnchor: [20, 20],
-    });
+  // School Destination Marker in Gojek Style
+  const createSchoolIcon = useCallback(
+    () =>
+      L.divIcon({
+        className: 'custom-school-icon',
+        html: `
+          <div style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 56px; height: 56px; pointer-events: none;">
+            <div style="position: absolute; top: -14px; left: 50%; transform: translateX(-50%); background: #023246; color: white; padding: 2px 8px; border-radius: 9999px; font-size: 10px; font-weight: 700; white-space: nowrap; box-shadow: 0 4px 6px rgba(0,0,0,0.25); border: 1.5px solid rgba(56, 189, 248, 0.5); z-index: 20;">
+              🏫 Pintu Kantor
+            </div>
+            <div style="position: relative; width: 34px; height: 34px; border-radius: 12px; background: #023246; border: 2.5px solid #FFFFFF; box-shadow: 0 4px 10px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; z-index: 10;">
+              <svg style="width: 18px; height: 18px; color: #34D399;" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5m0 0h4m-4 0V11m0 0h4m-4 0H9m4 0V7m0 0h4m-4 0H9" />
+              </svg>
+            </div>
+            <div style="position: absolute; bottom: 6px; width: 22px; height: 6px; border-radius: 9999px; background: rgba(0,0,0,0.25); filter: blur(1.5px);"></div>
+          </div>
+        `,
+        iconSize: [56, 56],
+        iconAnchor: [28, 28],
+      }),
+    []
+  );
 
-  const createUserIcon = (isInside: boolean) =>
-    L.divIcon({
-      className: 'custom-user-icon',
-      html: `
-        <div class="relative flex items-center justify-center w-9 h-9 rounded-full ${
-          isInside ? 'bg-[#287A52]' : 'bg-[#B64040]'
-        } text-white shadow-xl ring-4 ring-white border border-[#DDD9D0] transform -translate-x-1/2 -translate-y-1/2">
-          <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-          </svg>
-          <span class="absolute -top-1 -right-1 flex h-3 w-3">
-            <span class="animate-ping absolute inline-flex h-full w-full rounded-full ${
-              isInside ? 'bg-emerald-400' : 'bg-red-400'
-            } opacity-75"></span>
-            <span class="relative inline-flex rounded-full h-3 w-3 ${
-              isInside ? 'bg-[#287A52]' : 'bg-[#B64040]'
-            }"></span>
-          </span>
-        </div>
-      `,
-      iconSize: [36, 36],
-      iconAnchor: [18, 18],
-    });
+  // Animated Gojek Person Marker
+  const createGojekPersonIcon = useCallback(
+    (isInside: boolean, distance?: number | null) => {
+      const firstName = userName ? userName.split(' ')[0] : 'Anda';
+      const borderColor = isInside ? '#10B981' : '#F43F5E';
+      const bgColor = isInside ? '#0D5C46' : '#991B1B';
+
+      return L.divIcon({
+        className: 'gojek-user-marker-icon',
+        html: `
+          <div style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 64px; height: 64px; pointer-events: none;">
+            <!-- Floating Label Pill above head -->
+            <div style="position: absolute; top: -16px; left: 50%; transform: translateX(-50%); background: rgba(15, 23, 42, 0.94); color: white; padding: 2.5px 8px; border-radius: 9999px; font-size: 10px; font-weight: 700; white-space: nowrap; box-shadow: 0 4px 8px rgba(0,0,0,0.35); border: 1.5px solid ${borderColor}; display: flex; align-items: center; gap: 5px; z-index: 30;">
+              <span style="width: 6px; height: 6px; border-radius: 9999px; background: ${isInside ? '#34D399' : '#FB7185'};"></span>
+              <span>${firstName}</span>
+              ${distance !== null && distance !== undefined ? `<span style="color: ${isInside ? '#6EE7B7' : '#FDA4AF'}; font-family: monospace;">${distance}m</span>` : ''}
+            </div>
+
+            <!-- Radar Outer Ripple Wave -->
+            <div class="animate-gojek-radar" style="position: absolute; width: 56px; height: 56px; border-radius: 9999px; background: ${isInside ? 'rgba(16, 185, 129, 0.28)' : 'rgba(244, 63, 94, 0.28)'}; pointer-events: none;"></div>
+
+            <!-- Radar Inner Halo Wave -->
+            <div style="position: absolute; width: 42px; height: 42px; border-radius: 9999px; background: ${isInside ? 'rgba(5, 150, 105, 0.35)' : 'rgba(225, 29, 72, 0.35)'}; animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; pointer-events: none;"></div>
+
+            <!-- Person Circle with Walking Bob -->
+            <div class="animate-gojek-person" style="position: relative; width: 34px; height: 34px; border-radius: 9999px; background: ${bgColor}; border: 2.5px solid #FFFFFF; box-shadow: 0 4px 12px rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: center; z-index: 20; overflow: hidden;">
+              ${userAvatar ? `
+                <img src="${userAvatar}" alt="${firstName}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.style.display='none'" />
+              ` : `
+                <svg style="width: 18px; height: 18px; color: #FFFFFF;" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M12 2a2.5 2.5 0 100 5 2.5 2.5 0 000-5zm2 7.5h-4c-.8 0-1.5.7-1.5 1.5v4.5c0 .6.4 1 1 1s1-.4 1-1V13h.5v7.5c0 .8.7 1.5 1.5 1.5s1.5-.7 1.5-1.5V13h.5v2.5c0 .6.4 1 1 1s1-.4 1-1V11c0-.8-.7-1.5-1.5-1.5z"/>
+                </svg>
+              `}
+              <!-- Small Status Badge at Top-Right Corner -->
+              <span style="position: absolute; top: -1px; right: -1px; width: 9px; height: 9px; border-radius: 9999px; background: ${isInside ? '#10B981' : '#F43F5E'}; border: 1.5px solid #FFFFFF;"></span>
+            </div>
+
+            <!-- Ground Contact Shadow -->
+            <div style="position: absolute; bottom: 8px; width: 22px; height: 6px; border-radius: 9999px; background: rgba(0,0,0,0.28); filter: blur(1.5px);"></div>
+          </div>
+        `,
+        iconSize: [64, 64],
+        iconAnchor: [32, 32],
+      });
+    },
+    [userName, userAvatar]
+  );
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -115,7 +156,7 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
         attributionControl: false,
       });
 
-      // Add Zoom Control at top-right corner to prevent overlapping top-left legend overlay
+      // Add Zoom Control at top-right corner
       L.control.zoom({ position: 'topright' }).addTo(map);
 
       // OpenStreetMap Tile Layer
@@ -123,12 +164,6 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
         maxZoom: 19,
         subdomains: ['a', 'b', 'c'],
       }).addTo(map);
-
-      // Attribution
-      L.control
-        .attribution({ prefix: false })
-        .addAttribution('&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors')
-        .addTo(map);
 
       mapRef.current = map;
 
@@ -142,28 +177,30 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
 
     const map = mapRef.current;
 
-    // Update School Marker & Geofence Circle
+    // Update School Marker
     if (schoolMarkerRef.current) {
       schoolMarkerRef.current.setLatLng([schoolLat, schoolLng]);
     } else {
       const schoolMarker = L.marker([schoolLat, schoolLng], { icon: createSchoolIcon() }).addTo(map);
-      schoolMarker.bindPopup('<b>🏫 Pintu Utama Sekolah</b><br/><span style="font-size:11px;color:#64748b;">Pusat Geofence Presensi</span>');
+      schoolMarker.bindPopup('<b>🏫 Pintu Kantor Sekolah</b><br/><span style="font-size:11px;color:#64748b;">Lokasi Barcode & Geofence</span>');
       schoolMarkerRef.current = schoolMarker;
     }
 
     // Check if user is inside radius
     let isInside = true;
+    let dist: number | null = null;
     if (userLat && userLng) {
-      const dist = map.distance([userLat, userLng], [schoolLat, schoolLng]);
+      dist = Math.round(map.distance([userLat, userLng], [schoolLat, schoolLng]));
       isInside = dist <= allowedRadius;
     }
 
+    // Update Geofence Circle
     if (geofenceCircleRef.current) {
       geofenceCircleRef.current.setLatLng([schoolLat, schoolLng]);
       geofenceCircleRef.current.setRadius(allowedRadius);
       geofenceCircleRef.current.setStyle({
-        color: isInside ? '#287A52' : '#B64040',
-        fillColor: isInside ? '#287A52' : '#B64040',
+        color: isInside ? '#10B981' : '#F43F5E',
+        fillColor: isInside ? '#10B981' : '#F43F5E',
         fillOpacity: 0.12,
         weight: 2,
         dashArray: '6, 6',
@@ -171,8 +208,8 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
     } else {
       const circle = L.circle([schoolLat, schoolLng], {
         radius: allowedRadius,
-        color: isInside ? '#287A52' : '#B64040',
-        fillColor: isInside ? '#287A52' : '#B64040',
+        color: isInside ? '#10B981' : '#F43F5E',
+        fillColor: isInside ? '#10B981' : '#F43F5E',
         fillOpacity: 0.12,
         weight: 2,
         dashArray: '6, 6',
@@ -180,24 +217,51 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
       geofenceCircleRef.current = circle;
     }
 
+    // Update Route Line (Gojek Animated Dashed Tracking Path)
+    if (showRouteLine && userLat && userLng) {
+      if (routeLineRef.current) {
+        routeLineRef.current.setLatLngs([[userLat, userLng], [schoolLat, schoolLng]]);
+        routeLineRef.current.setStyle({
+          color: isInside ? '#10B981' : '#F43F5E',
+        });
+      } else {
+        const polyline = L.polyline([[userLat, userLng], [schoolLat, schoolLng]], {
+          color: isInside ? '#10B981' : '#F43F5E',
+          weight: 3.5,
+          opacity: 0.85,
+          dashArray: '8, 8',
+          className: 'gojek-tracking-polyline',
+        }).addTo(map);
+        routeLineRef.current = polyline;
+      }
+    } else if (routeLineRef.current) {
+      map.removeLayer(routeLineRef.current);
+      routeLineRef.current = null;
+    }
+
     // Update User Marker & Accuracy Circle
     if (userLat && userLng) {
+      const userIcon = gojekAnimation
+        ? createGojekPersonIcon(isInside, dist)
+        : createGojekPersonIcon(isInside, dist);
+
       const popupHtml = `
         <div style="font-family:inherit;min-width:180px;">
           <b style="color:#023246;font-size:12px;">📍 Posisi Presensi Guru</b><br/>
           <span style="font-size:11px;color:${isInside ? '#166534' : '#991b1b'};font-weight:700;">
             ${isInside ? '🟢 Dalam Radius Aman' : '🔴 Di Luar Radius Sekolah'}
           </span>
+          ${dist !== null ? `<div style="font-size:11px;color:#334155;margin-top:2px;">Jarak: <b>${dist} meter</b> ke gerbang</div>` : ''}
           ${userAddress ? `<div style="margin-top:4px;font-size:10px;color:#475569;border-top:1px solid #e2e8f0;padding-top:3px;">📍 ${userAddress}</div>` : ''}
         </div>
       `;
 
       if (userMarkerRef.current) {
         userMarkerRef.current.setLatLng([userLat, userLng]);
-        userMarkerRef.current.setIcon(createUserIcon(isInside));
+        userMarkerRef.current.setIcon(userIcon);
         userMarkerRef.current.setPopupContent(popupHtml);
       } else {
-        const userMarker = L.marker([userLat, userLng], { icon: createUserIcon(isInside) }).addTo(map);
+        const userMarker = L.marker([userLat, userLng], { icon: userIcon }).addTo(map);
         userMarker.bindPopup(popupHtml);
         userMarkerRef.current = userMarker;
       }
@@ -209,8 +273,8 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
         } else {
           const accCircle = L.circle([userLat, userLng], {
             radius: accuracy,
-            color: '#2457A6',
-            fillColor: '#2457A6',
+            color: '#10B981',
+            fillColor: '#10B981',
             fillOpacity: 0.08,
             weight: 1,
           }).addTo(map);
@@ -221,25 +285,41 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
       // Re-fit bounds to include both user and school
       const bounds = L.latLngBounds([[schoolLat, schoolLng]]);
       bounds.extend([userLat, userLng]);
-      map.fitBounds(bounds, { padding: [40, 40], maxZoom: 18 });
+      map.fitBounds(bounds, { padding: [45, 45], maxZoom: 18 });
     } else {
       map.setView([schoolLat, schoolLng], 17);
     }
 
     // Invalidate map size after render to fix Leaflet container sizing
-    setTimeout(() => {
+    const timer = setTimeout(() => {
       map.invalidateSize();
-    }, 200);
+    }, 250);
 
     return () => {
-      // Map cleanup on unmount
+      clearTimeout(timer);
     };
-  }, [userLat, userLng, schoolLat, schoolLng, allowedRadius, accuracy, interactive, onSelectLocation, userAddress]);
+  }, [
+    userLat,
+    userLng,
+    schoolLat,
+    schoolLng,
+    allowedRadius,
+    accuracy,
+    interactive,
+    onSelectLocation,
+    userAddress,
+    showRouteLine,
+    gojekAnimation,
+    createSchoolIcon,
+    createGojekPersonIcon,
+  ]);
 
   const handleRecenter = () => {
     if (mapRef.current) {
       if (userLat && userLng) {
-        mapRef.current.setView([userLat, userLng], 18, { animate: true });
+        const bounds = L.latLngBounds([[schoolLat, schoolLng]]);
+        bounds.extend([userLat, userLng]);
+        mapRef.current.fitBounds(bounds, { padding: [40, 40], maxZoom: 18 });
       } else {
         mapRef.current.setView([schoolLat, schoolLng], 17, { animate: true });
       }
@@ -252,49 +332,41 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
   const isInsideSafeZone = calculatedDistance !== null ? calculatedDistance <= allowedRadius : true;
 
   return (
-    <div className={`relative rounded-2xl overflow-hidden border border-[#DDD9D0] shadow-xs ${className}`}>
-      <div ref={containerRef} style={{ height, width: '100%' }} className="z-0 bg-slate-100" />
+    <div className={`relative rounded-2xl overflow-hidden border border-slate-700/50 shadow-md ${className}`}>
+      <div ref={containerRef} style={{ height, width: '100%' }} className="z-0 bg-slate-900" />
 
-      {/* Recenter Quick Action Floating Button */}
-      <button
-        type="button"
-        onClick={handleRecenter}
-        className="absolute bottom-3 right-3 z-10 px-3 py-1.5 bg-white/95 backdrop-blur-md hover:bg-white text-slate-800 text-xs font-bold rounded-xl shadow-sm border border-[#DDD9D0] flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
-        title="Pusatkan Peta ke Lokasi Saya"
-      >
-        <svg className="w-4 h-4 text-[#023246]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8 4c0 4.42-3.58 8-8 8s-8-3.58-8-8 3.58-8 8-8 8 3.58 8 8z" />
-        </svg>
-        <span>Recenter</span>
-      </button>
-
-      {/* Legend & Distance Header Overlay */}
-      <div className="absolute top-3 left-3 z-10 max-w-[calc(100%-85px)] px-3 py-1.5 bg-white/95 backdrop-blur-md text-[11px] font-bold rounded-xl shadow-xs border border-[#DDD9D0] flex flex-wrap items-center gap-2 text-slate-700">
-        <span className="flex items-center gap-1">
-          <span className="w-2.5 h-2.5 rounded-full bg-[#023246]" /> Sekolah
-        </span>
-        <span className="flex items-center gap-1">
-          <span className="w-2.5 h-2.5 rounded-full bg-[#287A52]" /> Anda
-        </span>
-        <span className="text-slate-300">|</span>
-        <span className="text-slate-600 font-mono">
-          ⭕ {allowedRadius}m
-        </span>
-        {calculatedDistance !== null && (
-          <span className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
-            isInsideSafeZone
-              ? 'bg-emerald-50 text-[#287A52] border border-emerald-200'
-              : 'bg-red-50 text-[#B64040] border border-red-200'
-          }`}>
-            {isInsideSafeZone ? `🟢 Safe (${calculatedDistance}m)` : `🔴 Out (${calculatedDistance}m)`}
+      {/* Gojek Style Top Floating HUD */}
+      <div className="absolute top-2.5 inset-x-2.5 z-10 flex items-center justify-between pointer-events-none gap-2">
+        <div className="px-3 py-1.5 bg-slate-950/85 backdrop-blur-md text-white text-xs font-bold rounded-xl shadow-md border border-white/15 flex items-center gap-2 pointer-events-auto">
+          <span className="flex h-2.5 w-2.5 relative">
+            <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${isInsideSafeZone ? 'bg-emerald-400' : 'bg-rose-400'} opacity-75`}></span>
+            <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${isInsideSafeZone ? 'bg-emerald-500' : 'bg-rose-500'}`}></span>
           </span>
-        )}
+          <span className="tabular-nums font-mono">
+            {calculatedDistance !== null ? `${calculatedDistance}m ke Sekolah` : 'Menghubungkan GPS...'}
+          </span>
+          <span className="text-slate-500">|</span>
+          <span className={`text-[11px] font-semibold ${isInsideSafeZone ? 'text-emerald-300' : 'text-rose-300'}`}>
+            {isInsideSafeZone ? '🟢 Area Aman' : '🔴 Luar Area'}
+          </span>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleRecenter}
+          className="p-2 bg-slate-950/85 backdrop-blur-md hover:bg-slate-900 text-white rounded-xl shadow-md border border-white/15 pointer-events-auto transition-transform active:scale-95 cursor-pointer shrink-0"
+          title="Pusatkan Peta ke Posisi Anda & Sekolah"
+        >
+          <svg className="w-4 h-4 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8 4c0 4.42-3.58 8-8 8s-8-3.58-8-8 3.58-8 8-8 8 3.58 8 8z" />
+          </svg>
+        </button>
       </div>
 
       {/* Human-Readable Physical Address Bottom Banner */}
       {showAddressBanner && (userAddress || isUserAddressLoading) && (
-        <div className="absolute bottom-3 left-3 z-10 max-w-[calc(100%-120px)] px-3 py-1.5 bg-white/95 backdrop-blur-md text-[10px] font-semibold rounded-xl shadow-xs border border-[#DDD9D0] flex items-center gap-1.5 text-slate-700 truncate">
-          <span className="shrink-0 text-emerald-600">📍</span>
+        <div className="absolute bottom-2.5 left-2.5 z-10 max-w-[calc(100%-20px)] px-2.5 py-1 bg-slate-950/85 backdrop-blur-md text-[10px] font-medium rounded-lg shadow-sm border border-white/15 flex items-center gap-1.5 text-slate-200 truncate">
+          <span className="shrink-0 text-emerald-400">📍</span>
           {isUserAddressLoading ? (
             <span className="text-slate-400 italic">Mendeteksi alamat fisik...</span>
           ) : (
@@ -307,4 +379,3 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
     </div>
   );
 };
-

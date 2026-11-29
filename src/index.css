@@ -257,6 +257,45 @@
   animation: radar-ping-expand 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
 
+/* Gojek Style Tracking Line & Person Pulse Animation */
+@keyframes gojek-dash-flow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+.gojek-tracking-polyline {
+  animation: gojek-dash-flow 1.2s linear infinite !important;
+}
+
+@keyframes gojek-radar-pulse {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+.animate-gojek-radar {
+  animation: gojek-radar-pulse 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@keyframes gojek-person-step {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+.animate-gojek-person {
+  animation: gojek-person-step 1.4s ease-in-out infinite;
+}
+
 /* Super-App Primary Action Surface (#0D5C46) */
 @layer components {
   .saga-btn-primary {
