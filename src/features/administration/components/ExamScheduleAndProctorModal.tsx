@@ -2466,7 +2466,7 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
                     setSelectedPresetId(null);
                   }}
                   placeholder="Contoh: Buatkan jadwal ASTS ganjil 28 September - 2 Oktober 2026, 2 sesi/hari (07:30-09:00, 09:30-11:00)..."
-                  className="w-full bg-white border border-slate-300 rounded-xl p-3.5 text-base sm:text-sm text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D5C46] leading-relaxed resize-y min-h-28"
+                  className="w-full saga-input-light border border-slate-300 rounded-xl p-3.5 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#0D5C46] leading-relaxed resize-y min-h-28"
                 />
                 <div className="text-[11px] text-slate-500 mt-1 tabular-nums">
                   {aiPromptInput.length} karakter

@@ -317,6 +317,15 @@
   .saga-card-interactive:active {
     background-color: #F1F5F9;
   }
+
+  .saga-input-light {
+    background-color: #FFFFFF;
+    color: #0F172A;
+  }
+
+  .saga-input-light::placeholder {
+    color: #94A3B8;
+  }
 }
 
 /* Reduced Motion Accessibility Standard */
