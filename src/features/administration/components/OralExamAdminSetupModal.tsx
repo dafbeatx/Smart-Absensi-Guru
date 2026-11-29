@@ -1,5 +1,5 @@
 /**
- * SMART ABSENSI GURU — PENGATURAN PENGUJI & PENEMPATAN UJIAN LISAN (KHUSUS ADMIN)
+ * SMART ABSENSI GURU - PENGATURAN PENGUJI & PENEMPATAN UJIAN LISAN (KHUSUS ADMIN)
  * Memungkinkan Admin/Operator/Panitia menetapkan siapa yang menjadi penguji,
  * ruangan, kelas, mata uji (Bahasa / BTQ), dan daftar siswa per kelompok penguji.
  * Disinkronkan ke Cloud Supabase agar Guru tinggal siap pakai di HP masing-masing.
@@ -9,10 +9,8 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
-  BookOpen,
-  Calendar,
   Check,
-  Languages,
+  Loader2,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -23,6 +21,11 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import {
+  SagaBookMaterialIcon,
+  SagaCalendarAgendaIcon,
+  SagaOralExamIcon,
+} from '../../../components/ui/SagaServiceIcons';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useToastStore } from '../../../store/useToastStore';
 import { AdministrationRepository } from '../../../repositories/AdministrationRepository';
@@ -383,15 +386,15 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
     <div
       className={
         isPageMode
-          ? 'w-full space-y-4 text-slate-900 font-sans pb-6'
-          : 'w-full h-dvh md:h-auto md:max-h-[92dvh] md:max-w-3xl bg-[#F8FAFC] md:rounded-2xl shadow-2xl flex flex-col overflow-hidden text-slate-900 font-sans'
+          ? 'w-full space-y-4 text-[#0F172A] font-sans pb-6'
+          : 'w-full h-dvh md:h-auto md:max-h-[92dvh] md:max-w-3xl bg-[#F8FAFC] md:rounded-2xl shadow-2xl flex flex-col overflow-hidden text-[#0F172A] font-sans'
       }
     >
-      {/* 1. STICKY HEADER */}
+      {/* 1. NAVIGATION HEADER */}
       <header
         className={
           isPageMode
-            ? 'sticky top-0 z-20 px-3.5 py-2.5 sm:px-4 sm:py-3 bg-white border border-slate-200 rounded-2xl shadow-2xs flex items-center justify-between gap-2'
+            ? 'px-3.5 py-2.5 sm:px-4 sm:py-3 bg-white border border-slate-200 rounded-2xl flex items-center justify-between gap-2'
             : 'h-14 sm:h-16 px-4 pt-[env(safe-area-inset-top)] bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0 sticky top-0 z-20'
         }
       >
@@ -400,18 +403,18 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
             type="button"
             onClick={() => (editingGroup ? setEditingGroup(null) : onClose())}
             aria-label={editingGroup ? 'Kembali ke daftar kelompok' : 'Kembali'}
-            className="w-11 h-11 -ml-1.5 rounded-xl flex items-center justify-center text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
+            className="w-11 h-11 -ml-1.5 rounded-xl flex items-center justify-center text-slate-700 hover:bg-slate-100 active:scale-95 transition-all cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div className="min-w-0">
-            <h2 id="oral-admin-setup-title" className="text-sm sm:text-base font-extrabold text-slate-900 truncate">
-              {editingGroup ? 'Atur Penguji & Peserta' : 'Pengaturan Penguji Ujian Lisan (Admin)'}
+            <h2 id="oral-admin-setup-title" className="text-sm sm:text-base font-bold text-[#0F172A] truncate">
+              {editingGroup ? 'Atur Penguji & Peserta' : 'Pengaturan Penguji Ujian Lisan'}
             </h2>
-            <p className="text-[11px] text-slate-500 truncate">
+            <p className="text-[11px] text-slate-600 truncate">
               {editingGroup
                 ? `${editingGroup.roomNumber} • Kelas ${editingGroup.className}`
-                : `TA ${activeAcademicYear} • Guru tinggal siap pakai sesuai penempatan ini`}
+                : `TA ${activeAcademicYear} • Guru siap pakai sesuai penempatan ini`}
             </p>
           </div>
         </div>
@@ -421,7 +424,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
             type="button"
             onClick={onClose}
             aria-label="Tutup Pengaturan Penguji"
-            className="w-11 h-11 rounded-xl hidden md:flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
+            className="w-11 h-11 rounded-xl hidden md:flex items-center justify-center text-slate-500 hover:text-[#0F172A] hover:bg-slate-100 cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -432,8 +435,11 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
       <div className={isPageMode ? '' : 'flex-1 overflow-y-auto overscroll-contain px-4 py-4'}>
         <div className={isPageMode ? 'w-full max-w-3xl mx-auto space-y-4' : 'w-full max-w-2xl mx-auto space-y-4'}>
             {isLoading ? (
-              <div className="p-8 rounded-xl bg-white border border-slate-200 text-center text-xs font-semibold text-slate-500">
-                Memuat daftar penguji &amp; data siswa...
+              <div className="p-8 rounded-2xl bg-white border border-slate-200 text-center space-y-2">
+                <Loader2 className="w-6 h-6 animate-spin text-[#0D5C46] mx-auto" />
+                <p className="text-xs font-semibold text-slate-600">
+                  Memuat daftar penguji &amp; data siswa...
+                </p>
               </div>
             ) : editingGroup ? (
               /* ==================== SUB-VIEW: EDIT GROUP ==================== */
@@ -457,7 +463,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                           value={teacherSearchQuery}
                           onChange={(e) => setTeacherSearchQuery(e.target.value)}
                           placeholder="Cari nama, NPP, atau mapel di Manajemen Guru..."
-                          className="w-full h-10 pl-9 pr-3 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#023246]"
+                          className="w-full h-11 pl-9 pr-3 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                         />
                       </div>
                     </div>
@@ -470,7 +476,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                     <select
                       value={editingGroup.examinerUserId || ''}
                       onChange={(e) => handleSelectTeacherForGroup(e.target.value)}
-                      className="w-full h-11 px-3 bg-white border border-slate-300 rounded-xl text-base sm:text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#023246]"
+                      className="w-full h-11 px-3 bg-white border border-slate-300 rounded-xl text-base sm:text-sm font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                     >
                       <option value="">
                         {teachers.length > 0
@@ -534,7 +540,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                               });
                               setUseManualExaminerInput(false);
                             }}
-                            className="text-[11px] font-bold text-[#023246] hover:underline cursor-pointer"
+                            className="text-[11px] font-bold text-[#0D5C46] hover:underline cursor-pointer"
                           >
                             Gunakan Nama Manajemen Guru
                           </button>
@@ -545,7 +551,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                         value={editingGroup.examinerName}
                         onChange={(e) => setEditingGroup({ ...editingGroup, examinerName: e.target.value })}
                         placeholder="Ketik nama penguji..."
-                        className="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-xl text-base sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#023246]"
+                        className="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-xl text-base sm:text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                       />
                     </div>
                   )}
@@ -558,7 +564,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                         value={editingGroup.roomNumber}
                         onChange={(e) => setEditingGroup({ ...editingGroup, roomNumber: e.target.value })}
                         placeholder="Ruang 01"
-                        className="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-xl text-base sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#023246]"
+                        className="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-xl text-base sm:text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                       />
                     </div>
                     <div>
@@ -566,7 +572,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                       <select
                         value={editingGroup.className}
                         onChange={(e) => setEditingGroup({ ...editingGroup, className: e.target.value })}
-                        className="w-full h-11 px-3 bg-white border border-slate-300 rounded-xl text-base sm:text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#023246]"
+                        className="w-full h-11 px-3 bg-white border border-slate-300 rounded-xl text-base sm:text-sm font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                       >
                         {AVAILABLE_CLASSES.map((c) => (
                           <option key={c} value={c}>
@@ -586,15 +592,15 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
 
                   <div className="p-3 rounded-xl border border-slate-200 space-y-2.5">
                     <label className="flex items-center justify-between gap-2 cursor-pointer">
-                      <span className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2">
-                        <Languages className="w-4 h-4 text-[#023246]" />
+                      <span className="text-xs sm:text-sm font-bold text-[#0F172A] flex items-center gap-2">
+                        <SagaOralExamIcon className="w-5 h-5 shrink-0" />
                         <span>Ujian Lisan Bahasa (3 Kriteria • 0–100)</span>
                       </span>
                       <input
                         type="checkbox"
                         checked={editingGroup.examTracks.includes('BAHASA')}
                         onChange={() => handleToggleTrack('BAHASA')}
-                        className="w-5 h-5 accent-[#023246] cursor-pointer"
+                        className="w-5 h-5 accent-[#0D5C46] cursor-pointer"
                       />
                     </label>
                     {editingGroup.examTracks.includes('BAHASA') && (
@@ -607,7 +613,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                               bahasaScope: e.target.value as OralExamBahasaScope,
                             })
                           }
-                          className="w-full h-11 px-3 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs font-semibold text-slate-800"
+                          className="w-full h-11 px-3 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                         >
                           <option value="ENGLISH_ONLY">Bahasa Inggris Saja</option>
                           <option value="ARABIC_ONLY">Bahasa Arab Saja</option>
@@ -627,7 +633,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                                   bahasaCriteria: [...DEFAULT_BAHASA_CRITERIA],
                                 })
                               }
-                              className="text-[11px] font-semibold text-[#023246] hover:underline cursor-pointer"
+                              className="text-[11px] font-bold text-[#0D5C46] hover:underline cursor-pointer"
                             >
                               Reset Default
                             </button>
@@ -650,7 +656,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                                     setEditingGroup({ ...editingGroup, bahasaCriteria: next });
                                   }}
                                   placeholder={`Kriteria ${idx + 1}`}
-                                  className="w-full h-10 px-2.5 bg-white border border-slate-300 rounded-lg text-base sm:text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#023246]"
+                                  className="w-full h-10 px-2.5 bg-white border border-slate-300 rounded-lg text-base sm:text-xs font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                                 />
                               );
                             })}
@@ -662,15 +668,15 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
 
                   <div className="p-3 rounded-xl border border-slate-200 space-y-2.5">
                     <label className="flex items-center justify-between gap-2 cursor-pointer">
-                      <span className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2">
-                        <BookOpen className="w-4 h-4 text-[#0D7A5F]" />
+                      <span className="text-xs sm:text-sm font-bold text-[#0F172A] flex items-center gap-2">
+                        <SagaBookMaterialIcon className="w-5 h-5 shrink-0" />
                         <span>Ujian Mengaji BTQ &amp; Hafalan (3 Kriteria • 0–100)</span>
                       </span>
                       <input
                         type="checkbox"
                         checked={editingGroup.examTracks.includes('BTQ')}
                         onChange={() => handleToggleTrack('BTQ')}
-                        className="w-5 h-5 accent-[#0D7A5F] cursor-pointer"
+                        className="w-5 h-5 accent-[#0D5C46] cursor-pointer"
                       />
                     </label>
                     {editingGroup.examTracks.includes('BTQ') && (
@@ -703,7 +709,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                                   btqCriteria: [...DEFAULT_BTQ_CRITERIA],
                                 })
                               }
-                              className="text-[11px] font-semibold text-[#0D7A5F] hover:underline cursor-pointer"
+                              className="text-[11px] font-bold text-[#0D5C46] hover:underline cursor-pointer"
                             >
                               Reset Default
                             </button>
@@ -726,7 +732,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                                     setEditingGroup({ ...editingGroup, btqCriteria: next });
                                   }}
                                   placeholder={`Kriteria ${idx + 1}`}
-                                  className="w-full h-10 px-2.5 bg-white border border-slate-300 rounded-lg text-base sm:text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D7A5F]"
+                                  className="w-full h-10 px-2.5 bg-white border border-slate-300 rounded-lg text-base sm:text-xs font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                                 />
                               );
                             })}
@@ -779,7 +785,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                           onClick={() =>
                             setSelectedMasterIds(new Set(masterStudentsForEditingClass.map((s) => s.id)))
                           }
-                          className="text-xs font-bold text-[#023246] hover:underline cursor-pointer"
+                          className="text-xs font-bold text-[#0D5C46] hover:underline cursor-pointer"
                         >
                           Pilih Semua
                         </button>
@@ -803,7 +809,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                                     return next;
                                   });
                                 }}
-                                className="w-4 h-4 accent-[#023246]"
+                                className="w-4 h-4 accent-[#0D5C46]"
                               />
                               <span className="truncate">{st.fullName}</span>
                             </label>
@@ -814,7 +820,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                         type="button"
                         onClick={handleApplyMasterStudents}
                         disabled={selectedMasterIds.size === 0}
-                        className="w-full h-11 rounded-xl bg-[#023246] hover:bg-[#034560] disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
+                        className="w-full h-11 rounded-xl saga-btn-primary disabled:opacity-40 text-xs font-bold cursor-pointer"
                       >
                         Tambahkan {selectedMasterIds.size} Siswa Terpilih
                       </button>
@@ -828,12 +834,12 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                       value={manualStudentDraft}
                       onChange={(e) => setManualStudentDraft(e.target.value)}
                       placeholder="Ketik nama siswa tambahan..."
-                      className="flex-1 h-11 px-3.5 bg-white border border-slate-300 rounded-xl text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#023246]"
+                      className="flex-1 h-11 px-3.5 bg-white border border-slate-300 rounded-xl text-base sm:text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                     />
                     <button
                       type="button"
                       onClick={handleAddManualStudentToGroup}
-                      className="h-11 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer shrink-0"
+                      className="h-11 px-4 rounded-xl saga-btn-primary text-xs font-bold cursor-pointer shrink-0"
                     >
                       Tambah
                     </button>
@@ -923,8 +929,8 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                               <div className="grid grid-cols-3 gap-1.5">
                                 {(
                                   [
-                                    { value: 'BTQ_ONLY' as const, label: 'BTQ Saja', activeClass: 'bg-[#0D7A5F] border-[#0D7A5F] text-white' },
-                                    { value: 'HAFALAN_ONLY' as const, label: 'Hafalan Saja', activeClass: 'bg-[#023246] border-[#023246] text-white' },
+                                    { value: 'BTQ_ONLY' as const, label: 'BTQ Saja', activeClass: 'bg-[#0D5C46] border-[#0D5C46] text-white' },
+                                    { value: 'HAFALAN_ONLY' as const, label: 'Hafalan Saja', activeClass: 'bg-[#0F172A] border-[#0F172A] text-white' },
                                     { value: 'BOTH' as const, label: 'Keduanya', activeClass: 'bg-slate-800 border-slate-800 text-white' },
                                   ]
                                 ).map((opt) => {
@@ -961,51 +967,69 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
             ) : (
               /* ==================== OVERVIEW: ALL GROUPS ==================== */
               <>
-                <div className="p-3.5 rounded-xl bg-white border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                  <div className="space-y-0.5">
-                    <p className="text-xs font-bold text-slate-900">
-                      Total {assignments.filter((a) => a.isActive).length} Penguji Aktif •{' '}
-                      {assignments.reduce((sum, a) => sum + (a.isActive ? a.students.length : 0), 0)} Siswa
-                    </p>
-                    <p className="text-[11px] font-semibold text-emerald-800 inline-flex items-center gap-1">
-                      <Calendar className="w-3.5 h-3.5 shrink-0" />
-                      <span>Pelaksanaan Resmi: {ORAL_EXAM_SCHEDULE_LABEL}</span>
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      Guru yang ditugaskan akan langsung melihat ruangan &amp; daftar siswanya tanpa pengaturan manual.
-                    </p>
+                <div className="bg-[#0D5C46] text-white rounded-2xl p-4 sm:p-5 border border-[#094736] shadow-xs space-y-3.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#094736] border border-white/15 text-[11px] font-semibold text-emerald-100">
+                      Penempatan Penguji
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-white/15 border border-white/15 text-[11px] font-bold text-white tabular-nums">
+                      TA {activeAcademicYear}
+                    </span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+
+                  <div className="flex items-center gap-3">
+                    <div className="w-11 h-11 rounded-xl bg-white flex items-center justify-center shrink-0">
+                      <SagaOralExamIcon className="w-7 h-7" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-lg sm:text-xl font-bold text-white leading-tight tabular-nums">
+                        {assignments.filter((a) => a.isActive).length} Penguji Aktif •{' '}
+                        {assignments.reduce((sum, a) => sum + (a.isActive ? a.students.length : 0), 0)} Siswa
+                      </h3>
+                      <p className="text-xs text-emerald-100 mt-0.5">
+                        Guru yang ditugaskan langsung melihat ruangan &amp; daftar siswanya.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="bg-[#094736] rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs text-emerald-50 flex-wrap">
+                    <span className="inline-flex items-center gap-1.5 font-medium">
+                      <SagaCalendarAgendaIcon tone="dark" className="w-4 h-4 shrink-0" />
+                      <span>Pelaksanaan: {ORAL_EXAM_SCHEDULE_LABEL}</span>
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleAddNewGroup}
+                      className="min-h-10 px-3.5 rounded-xl bg-white hover:bg-emerald-50 active:bg-emerald-100 text-[#0D5C46] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>Tambah Penguji</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => loadAllData(true)}
                       title="Muat ulang nama guru dari Manajemen Guru & Staf"
-                      className="h-10 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-10 px-3 rounded-xl border border-white/15 saga-btn-hero-action text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                     >
-                      <RefreshCw className="w-3.5 h-3.5" />
+                      <RefreshCw className="w-3.5 h-3.5 text-emerald-200" />
                       <span>Muat Ulang Guru</span>
                     </button>
                     <button
                       type="button"
                       onClick={handleResetDefaults}
-                      className="h-10 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-10 px-3 rounded-xl border border-white/15 saga-btn-hero-action text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                     >
-                      <RotateCcw className="w-3.5 h-3.5" />
+                      <RotateCcw className="w-3.5 h-3.5 text-emerald-200" />
                       <span>12 Kelompok Resmi</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleAddNewGroup}
-                      className="h-10 px-3 rounded-xl bg-[#023246] hover:bg-[#034560] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Penguji</span>
                     </button>
                   </div>
                 </div>
 
                 {syncedWithStaffCount > 0 && (
-                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-medium">
+                  <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-[#0F172A] font-medium">
                     <strong>{syncedWithStaffCount} nama penguji</strong> otomatis diselaraskan dari{' '}
                     <strong>Data Manajemen Guru &amp; Staf</strong> ({teachers.length} akun aktif). Tekan tombol{' '}
                     <strong>Simpan Penempatan ke Server</strong> di bawah agar tersinkron ke seluruh perangkat.
@@ -1019,7 +1043,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     placeholder="Cari nama penguji, ruang, atau nama siswa..."
-                    className="w-full h-11 pl-9 pr-3.5 bg-white border border-slate-200 rounded-xl text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#023246]"
+                    className="w-full h-11 pl-9 pr-3.5 bg-white border border-slate-200 rounded-xl text-base sm:text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                   />
                 </div>
 
@@ -1097,7 +1121,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
         <footer
           className={
             isPageMode
-              ? 'sticky bottom-2 z-20 bg-white/95 backdrop-blur-xs border border-slate-200 rounded-2xl p-3 shadow-lg max-w-3xl mx-auto w-full'
+              ? 'sticky bottom-3 z-20 bg-white/95 backdrop-blur-xs border border-slate-200 rounded-2xl p-3 shadow-lg max-w-3xl mx-auto w-full'
               : 'sticky bottom-0 z-20 bg-white border-t border-slate-200 p-3 pb-[max(12px,env(safe-area-inset-bottom))] shrink-0'
           }
         >
@@ -1107,14 +1131,14 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                 <button
                   type="button"
                   onClick={() => setEditingGroup(null)}
-                  className="h-12 px-4 rounded-xl border border-slate-300 text-slate-700 text-xs sm:text-sm font-bold cursor-pointer"
+                  className="h-12 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-bold cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="button"
                   onClick={handleApplyGroupEdits}
-                  className="flex-1 h-12 px-4 rounded-xl bg-[#023246] hover:bg-[#034560] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="flex-1 h-12 px-4 rounded-xl saga-btn-primary text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Check className="w-4 h-4" />
                   <span>Terapkan Perubahan Kelompok</span>
@@ -1125,7 +1149,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                 <button
                   type="button"
                   onClick={onClose}
-                  className="h-12 px-4 rounded-xl border border-slate-300 text-slate-700 text-xs sm:text-sm font-bold cursor-pointer"
+                  className="h-12 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-bold cursor-pointer"
                 >
                   {isPageMode ? 'Kembali' : 'Tutup'}
                 </button>
@@ -1133,7 +1157,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                   type="button"
                   disabled={isSaving}
                   onClick={handleSaveToCloud}
-                  className="flex-1 h-12 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="flex-1 h-12 px-4 rounded-xl saga-btn-primary disabled:opacity-50 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Save className="w-4 h-4" />
                   <span>
