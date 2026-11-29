@@ -1,9 +1,71 @@
-import React, { useState, useEffect, useRef, useId } from 'react';
+import React, { useState, useEffect, useRef, useId, useCallback } from 'react';
 import { Clock, FileText, HelpCircle, Send, X } from 'lucide-react';
 import { GroqAIService } from '../../services/groq-ai.service';
 import { isFeatureEnabled } from '../../config/feature-flags.config';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useBackHandler, BACK_PRIORITIES } from '../../hooks/useBackNavigation';
+
+const AI_LAUNCHER_POS_KEY = 'smart_absensi_ai_launcher_pos_v1';
+const AI_LAUNCHER_DISMISSED_KEY = 'smart_absensi_ai_launcher_dismissed_session';
+const COMPACT_SIZE = 44;
+const EXPANDED_SIZE = 64;
+const EDGE_MARGIN = 12;
+const DRAG_THRESHOLD_PX = 6;
+
+interface LauncherPosition {
+  x: number;
+  y: number;
+}
+
+const getDefaultLauncherPosition = (): LauncherPosition => {
+  if (typeof window === 'undefined') {
+    return { x: 280, y: 520 };
+  }
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const rightGap = vw >= 640 ? 24 : 14;
+  const bottomGap = vw >= 640 ? 24 : 96;
+  return {
+    x: Math.max(EDGE_MARGIN, vw - COMPACT_SIZE - rightGap),
+    y: Math.max(EDGE_MARGIN, vh - COMPACT_SIZE - bottomGap),
+  };
+};
+
+const clampLauncherPosition = (x: number, y: number, size: number): LauncherPosition => {
+  if (typeof window === 'undefined') {
+    return { x, y };
+  }
+  const maxX = Math.max(EDGE_MARGIN, window.innerWidth - size - EDGE_MARGIN);
+  const maxY = Math.max(EDGE_MARGIN, window.innerHeight - size - EDGE_MARGIN);
+  return {
+    x: Math.min(Math.max(EDGE_MARGIN, x), maxX),
+    y: Math.min(Math.max(EDGE_MARGIN, y), maxY),
+  };
+};
+
+const loadInitialLauncherPosition = (): LauncherPosition => {
+  if (typeof window === 'undefined') {
+    return getDefaultLauncherPosition();
+  }
+  try {
+    const raw = localStorage.getItem(AI_LAUNCHER_POS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (
+        parsed &&
+        typeof parsed.x === 'number' &&
+        Number.isFinite(parsed.x) &&
+        typeof parsed.y === 'number' &&
+        Number.isFinite(parsed.y)
+      ) {
+        return clampLauncherPosition(parsed.x, parsed.y, COMPACT_SIZE);
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return getDefaultLauncherPosition();
+};
 
 const GeminiSparkleIcon: React.FC<{ className?: string }> = ({ className = 'w-6 h-6' }) => {
   const gradId = useId();
@@ -38,6 +100,17 @@ interface Message {
 
 export const AIAssistantDrawer: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
+  const [isLauncherExpanded, setIsLauncherExpanded] = useState(false);
+  const [isDismissed, setIsDismissed] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return sessionStorage.getItem(AI_LAUNCHER_DISMISSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [launcherPos, setLauncherPos] = useState<LauncherPosition>(() => loadInitialLauncherPosition());
+  const [isDragging, setIsDragging] = useState(false);
   const [inputText, setInputText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
@@ -52,19 +125,84 @@ export const AIAssistantDrawer: React.FC = () => {
   const user = useAuthStore((state) => state.user);
   const inputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const launcherWrapperRef = useRef<HTMLDivElement>(null);
+  const dragSessionRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    hasMoved: boolean;
+  } | null>(null);
+  const suppressNextClickRef = useRef(false);
 
   // 🛡️ Mobile Hardware & Gesture Back Button Handler
   useBackHandler({
     id: 'ai_assistant_drawer',
-    isOpen,
+    isOpen: isOpen || isLauncherExpanded,
     priority: BACK_PRIORITIES.DRAWER,
     title: 'AI Assistant Drawer',
-    onBack: () => setIsOpen(false),
+    onBack: () => {
+      if (isOpen) {
+        setIsOpen(false);
+      } else {
+        setIsLauncherExpanded(false);
+      }
+    },
   });
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
+
+  // Clamp launcher inside viewport on window resize / orientation change
+  useEffect(() => {
+    const handleResize = () => {
+      setLauncherPos((prev) => clampLauncherPosition(prev.x, prev.y, COMPACT_SIZE));
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  // Allow external trigger to open AI Assistant even if floating icon was hidden
+  useEffect(() => {
+    const handleExternalOpen = () => {
+      setIsDismissed(false);
+      setIsLauncherExpanded(false);
+      setIsOpen(true);
+      try {
+        sessionStorage.removeItem(AI_LAUNCHER_DISMISSED_KEY);
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('smart_absensi_open_ai_assistant', handleExternalOpen);
+    return () => window.removeEventListener('smart_absensi_open_ai_assistant', handleExternalOpen);
+  }, []);
+
+  // Collapse expanded Gemini button when tapping outside or pressing Escape
+  useEffect(() => {
+    if (!isLauncherExpanded || isOpen) return;
+
+    const handleOutsidePointerDown = (e: PointerEvent) => {
+      if (launcherWrapperRef.current && !launcherWrapperRef.current.contains(e.target as Node)) {
+        setIsLauncherExpanded(false);
+      }
+    };
+
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsLauncherExpanded(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handleOutsidePointerDown);
+    window.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutsidePointerDown);
+      window.removeEventListener('keydown', handleEscape);
+    };
+  }, [isLauncherExpanded, isOpen]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -88,6 +226,93 @@ export const AIAssistantDrawer: React.FC = () => {
       scrollToBottom();
     }
   }, [messages, isLoading, isOpen]);
+
+  const persistLauncherPosition = useCallback((pos: LauncherPosition) => {
+    try {
+      localStorage.setItem(AI_LAUNCHER_POS_KEY, JSON.stringify(pos));
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const handleLauncherPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('[data-ai-dismiss="true"]')) {
+      return;
+    }
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragSessionRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: launcherPos.x,
+      originY: launcherPos.y,
+      hasMoved: false,
+    };
+  };
+
+  const handleLauncherPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragSessionRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.hasMoved && Math.hypot(dx, dy) > DRAG_THRESHOLD_PX) {
+      drag.hasMoved = true;
+      setIsDragging(true);
+    }
+
+    if (drag.hasMoved) {
+      const next = clampLauncherPosition(drag.originX + dx, drag.originY + dy, COMPACT_SIZE);
+      setLauncherPos(next);
+    }
+  };
+
+  const finishLauncherDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragSessionRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+
+    if (drag.hasMoved) {
+      const dx = e.clientX - drag.startX;
+      const dy = e.clientY - drag.startY;
+      const finalPos = clampLauncherPosition(drag.originX + dx, drag.originY + dy, COMPACT_SIZE);
+      setLauncherPos(finalPos);
+      persistLauncherPosition(finalPos);
+      suppressNextClickRef.current = true;
+      setTimeout(() => {
+        suppressNextClickRef.current = false;
+      }, 100);
+    }
+
+    dragSessionRef.current = null;
+    setIsDragging(false);
+  };
+
+  const handleLauncherTap = () => {
+    if (suppressNextClickRef.current) return;
+    if (!isLauncherExpanded) {
+      setIsLauncherExpanded(true);
+    } else {
+      setIsLauncherExpanded(false);
+      setIsOpen(true);
+    }
+  };
+
+  const handleDismissLauncher = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    setIsLauncherExpanded(false);
+    setIsDismissed(true);
+    try {
+      sessionStorage.setItem(AI_LAUNCHER_DISMISSED_KEY, '1');
+    } catch {
+      // ignore
+    }
+  };
 
   if (!isFeatureEnabled('ENABLE_AI_ASSISTANT')) {
     return null;
@@ -131,19 +356,84 @@ export const AIAssistantDrawer: React.FC = () => {
     }
   };
 
+  const currentSize = isLauncherExpanded ? EXPANDED_SIZE : COMPACT_SIZE;
+  const renderedPos = isLauncherExpanded
+    ? clampLauncherPosition(
+        launcherPos.x - (EXPANDED_SIZE - COMPACT_SIZE) / 2,
+        launcherPos.y - (EXPANDED_SIZE - COMPACT_SIZE) / 2,
+        EXPANDED_SIZE
+      )
+    : launcherPos;
+
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 400;
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+  const placeDismissLeft = renderedPos.x + EXPANDED_SIZE / 2 > vw * 0.72;
+  const placeDismissBottom = renderedPos.y < 36 || renderedPos.y + EXPANDED_SIZE / 2 < vh * 0.14;
+
+  const dismissPosClass = [
+    placeDismissBottom ? '-bottom-2' : '-top-2',
+    placeDismissLeft ? '-left-2' : '-right-2',
+  ].join(' ');
+
   return (
     <>
-      {/* Compact Circular Gemini AI Launcher */}
-      {!isOpen && (
-        <button
-          type="button"
-          onClick={() => setIsOpen(true)}
-          className="fixed bottom-24 right-3.5 sm:bottom-6 sm:right-6 z-40 w-11 h-11 rounded-full bg-white hover:bg-slate-50 active:scale-95 border border-slate-200 shadow-lg flex items-center justify-center transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-[#0D5C46]"
-          title="Tanya AI"
-          aria-label="Buka Tanya AI"
+      {/* Draggable Floating Gemini AI Launcher (Compact -> Expand + Dismiss X on Tap) */}
+      {!isOpen && !isDismissed && (
+        <div
+          ref={launcherWrapperRef}
+          onPointerDown={handleLauncherPointerDown}
+          onPointerMove={handleLauncherPointerMove}
+          onPointerUp={finishLauncherDrag}
+          onPointerCancel={finishLauncherDrag}
+          style={{
+            left: `${renderedPos.x}px`,
+            top: `${renderedPos.y}px`,
+            width: `${currentSize}px`,
+            height: `${currentSize}px`,
+            touchAction: 'none',
+          }}
+          className={`fixed z-40 select-none ${
+            isDragging
+              ? 'cursor-grabbing'
+              : 'transition-[left,top,width,height] duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)]'
+          }`}
         >
-          <GeminiSparkleIcon className="w-6 h-6" />
-        </button>
+          <button
+            type="button"
+            onClick={handleLauncherTap}
+            aria-expanded={isLauncherExpanded}
+            aria-label={isLauncherExpanded ? 'Buka Tanya AI' : 'Perbesar ikon Tanya AI'}
+            title={
+              isLauncherExpanded
+                ? 'Ketuk lagi untuk buka chat AI'
+                : 'Tanya AI (geser untuk pindah posisi)'
+            }
+            className={`w-full h-full rounded-full bg-white hover:bg-slate-50 border flex items-center justify-center cursor-grab active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-[#0D5C46] transition-all duration-200 ${
+              isLauncherExpanded
+                ? 'border-[#0D5C46]/40 shadow-[0_10px_28px_rgba(15,23,42,0.22)] ring-4 ring-[#0D5C46]/10'
+                : 'border-slate-200 shadow-lg active:scale-95'
+            }`}
+          >
+            <GeminiSparkleIcon
+              className={`transition-all duration-200 ${
+                isLauncherExpanded ? 'w-9 h-9' : 'w-6 h-6'
+              }`}
+            />
+          </button>
+
+          {isLauncherExpanded && (
+            <button
+              type="button"
+              data-ai-dismiss="true"
+              onClick={handleDismissLauncher}
+              aria-label="Hilangkan ikon Gemini AI"
+              title="Hilangkan ikon"
+              className={`absolute ${dismissPosClass} w-7 h-7 rounded-full bg-[#0F172A] hover:bg-rose-600 active:scale-90 text-white border-2 border-white shadow-md flex items-center justify-center cursor-pointer transition-colors`}
+            >
+              <X className="w-3.5 h-3.5" strokeWidth={2.5} aria-hidden="true" />
+            </button>
+          )}
+        </div>
       )}
 
       {/* Drawer Overlay with Backdrop Click to Exit */}
@@ -264,7 +554,7 @@ export const AIAssistantDrawer: React.FC = () => {
                   onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
                   placeholder="Tulis pertanyaan seputar absensi..."
                   aria-label="Tulis pertanyaan atau pesan untuk Smart AI Assistant"
-                  className="flex-1 min-h-11 bg-slate-100 text-slate-800 text-xs sm:text-sm px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0D5C46] font-medium"
+                  className="flex-1 min-h-11 bg-slate-100 text-slate-800 text-base sm:text-sm px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0D5C46] font-medium"
                 />
                 <button
                   type="button"
