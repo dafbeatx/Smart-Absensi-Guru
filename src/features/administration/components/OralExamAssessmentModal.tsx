@@ -91,6 +91,7 @@ import {
 } from '../../../utils/oral-exam-scoring.utils';
 import { areClassCodesEqual, normalizeClassCode } from '../../../utils/class.utils';
 import type { StudentItem, UserProfile } from '../../../types/database.types';
+import { WebSelect, type WebSelectOption } from '../../../components/ui/WebSelect';
 import { OralExamAdminSetupModal } from './OralExamAdminSetupModal';
 
 export interface OralExamAssessmentModalProps {
@@ -319,7 +320,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
       const ownedGroupIds = new Set(guruAssignments.map((a) => a.id));
       if (session.groupId && ownedGroupIds.has(session.groupId)) return true;
       if (session.examinerUserId && user?.id && session.examinerUserId === user.id) return true;
-      if (!session.examinerUserId && user?.full_name && isPersonNameMatch(session.examinerName, user.full_name)) {
+      if (user?.full_name && isPersonNameMatch(session.examinerName, user.full_name)) {
         return true;
       }
       return false;
@@ -525,19 +526,26 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
 
   const handleOpenSession = (
     session: OralExamSession,
-    initialStudentIndex = 0,
+    initialStudentIndex?: number,
     preferredViewMode?: AssessViewMode
   ) => {
     const cloned: OralExamSession = JSON.parse(JSON.stringify(session));
     const scope = getEffectiveSubjectScope(cloned);
     const editable = canEditSession(cloned);
+    let resolvedIndex = 0;
+    if (typeof initialStudentIndex === 'number') {
+      resolvedIndex = Math.max(0, Math.min(initialStudentIndex, Math.max(0, cloned.students.length - 1)));
+    } else if (editable && cloned.students.length > 0) {
+      const nextUnassessedIdx = cloned.students.findIndex(
+        (st) => !isStudentOralExamCompleted(st, cloned.templateType, scope)
+      );
+      resolvedIndex = nextUnassessedIdx >= 0 ? nextUnassessedIdx : 0;
+    }
     setReturnScreenAfterAssess(screen === 'ALL_RECAP' ? 'ALL_RECAP' : 'LIST');
     setActiveTrack(getOralExamSessionTrack(cloned));
     setCurrentSession(cloned);
     setActiveLanguageTab(scope === 'ARABIC_ONLY' ? 'arabic' : 'english');
-    setActiveStudentIndex(
-      Math.max(0, Math.min(initialStudentIndex, Math.max(0, cloned.students.length - 1)))
-    );
+    setActiveStudentIndex(resolvedIndex);
     setAssessViewMode(preferredViewMode || (editable ? 'FOCUS' : 'ALL'));
     setSearchQuery('');
     setStatusFilter('ALL');
@@ -730,28 +738,15 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
   };
 
   // --- Unified 3-Criteria Direct Scoring Handlers ---
-  const applySubjectCriteriaValue = (
+  const applySubjectCriteriaTuple = (
     studentIndex: number,
     subjectKey: OralExamSubjectScoreKey,
-    criterionIndex: 0 | 1 | 2,
-    scoreValue: number | null
+    nextScoresInput: ReadonlyArray<number | null>
   ) => {
     if (!currentSession || studentIndex < 0 || studentIndex >= currentSession.students.length) return;
     const updatedStudents = [...currentSession.students];
     const target = { ...updatedStudents[studentIndex] };
-
-    const existingCriteria =
-      subjectKey === 'english'
-        ? target.englishCriteria
-        : subjectKey === 'arabic'
-          ? target.arabicCriteria
-          : subjectKey === 'btq'
-            ? target.btqCriteria
-            : target.hafalanCriteria;
-
-    const nextScores = normalizeCriteriaScores(existingCriteria);
-    nextScores[criterionIndex] = scoreValue;
-    const calc = calculateCriteriaAverageAndPredicate(nextScores);
+    const calc = calculateCriteriaAverageAndPredicate(nextScoresInput);
 
     if (subjectKey === 'english') {
       target.englishCriteria = calc.scores;
@@ -776,6 +771,38 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
     updatedStudents[studentIndex] = target;
     setCurrentSession({ ...currentSession, students: updatedStudents });
     setIsDirty(true);
+  };
+
+  const clearStudentSubjectDrafts = (studentId: string, subjectKey: OralExamSubjectScoreKey) => {
+    setScoreDrafts((prev) => {
+      const next = { ...prev };
+      for (const idx of [0, 1, 2] as const) {
+        delete next[`${studentId}:${subjectKey}:${idx}`];
+      }
+      return next;
+    });
+  };
+
+  const applySubjectCriteriaValue = (
+    studentIndex: number,
+    subjectKey: OralExamSubjectScoreKey,
+    criterionIndex: 0 | 1 | 2,
+    scoreValue: number | null
+  ) => {
+    if (!currentSession || studentIndex < 0 || studentIndex >= currentSession.students.length) return;
+    const target = currentSession.students[studentIndex];
+    const existingCriteria =
+      subjectKey === 'english'
+        ? target.englishCriteria
+        : subjectKey === 'arabic'
+          ? target.arabicCriteria
+          : subjectKey === 'btq'
+            ? target.btqCriteria
+            : target.hafalanCriteria;
+
+    const nextScores = normalizeCriteriaScores(existingCriteria);
+    nextScores[criterionIndex] = scoreValue;
+    applySubjectCriteriaTuple(studentIndex, subjectKey, nextScores);
   };
 
   const handleCriterionScoreChange = (
@@ -855,39 +882,19 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
     subjectKey: OralExamSubjectScoreKey
   ) => {
     if (!currentSession || studentIndex < 0 || studentIndex >= currentSession.students.length) return;
-    const student = currentSession.students[studentIndex];
-    setScoreDrafts((prev) => {
-      const next = { ...prev };
-      for (const idx of [0, 1, 2] as const) {
-        delete next[`${student.studentId}:${subjectKey}:${idx}`];
-      }
-      return next;
-    });
+    clearStudentSubjectDrafts(currentSession.students[studentIndex].studentId, subjectKey);
+    applySubjectCriteriaTuple(studentIndex, subjectKey, [null, null, null]);
+  };
 
-    const updatedStudents = [...currentSession.students];
-    const target = { ...updatedStudents[studentIndex] };
-    if (subjectKey === 'english') {
-      target.englishCriteria = [null, null, null];
-      target.englishScore = null;
-      target.englishPredicate = null;
-      target.englishAssessed = false;
-    } else if (subjectKey === 'arabic') {
-      target.arabicCriteria = [null, null, null];
-      target.arabicScore = null;
-      target.arabicPredicate = null;
-      target.arabicAssessed = false;
-    } else if (subjectKey === 'btq') {
-      target.btqCriteria = [null, null, null];
-      target.btqScore = null;
-      target.btqPredicate = null;
-    } else {
-      target.hafalanCriteria = [null, null, null];
-      target.hafalanScore = null;
-      target.hafalanPredicate = null;
-    }
-    updatedStudents[studentIndex] = target;
-    setCurrentSession({ ...currentSession, students: updatedStudents });
-    setIsDirty(true);
+  const handleApplyUniformScoreToCriteria = (
+    studentIndex: number,
+    subjectKey: OralExamSubjectScoreKey,
+    scoreValue: number
+  ) => {
+    if (!currentSession || studentIndex < 0 || studentIndex >= currentSession.students.length) return;
+    clearStudentSubjectDrafts(currentSession.students[studentIndex].studentId, subjectKey);
+    const clamped = Math.round(Math.max(0, Math.min(100, scoreValue)) * 100) / 100;
+    applySubjectCriteriaTuple(studentIndex, subjectKey, [clamped, clamped, clamped]);
   };
 
   const handleNotesChange = (studentIndex: number, notes: string) => {
@@ -1355,6 +1362,107 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
       });
   }, [currentSession, searchQuery, statusFilter, effectiveScope]);
 
+  const recapClassFilterOptions = useMemo<WebSelectOption[]>(
+    () => [
+      { value: 'ALL', label: 'Semua Kelas' },
+      ...recapAvailableClasses.map((cls) => ({
+        value: cls,
+        label: cls === 'SMA' ? 'SMA' : `Kelas ${cls}`,
+      })),
+    ],
+    [recapAvailableClasses]
+  );
+
+  const createClassOptions = useMemo<WebSelectOption[]>(
+    () =>
+      AVAILABLE_CLASSES.map((cls) => ({
+        value: cls,
+        label: cls === 'SMA' ? 'Jenjang SMA (Gabungan)' : `Kelas ${cls}`,
+      })),
+    []
+  );
+
+  const createExaminerOptions = useMemo<WebSelectOption[]>(
+    () => [
+      {
+        value: '',
+        label: examinerName ? `Saat ini: ${examinerName}` : 'Pilih Guru / Staf',
+      },
+      ...staffDirectory.map((t) => ({
+        value: t.id,
+        label: t.full_name,
+        subtitle: t.role,
+      })),
+    ],
+    [staffDirectory, examinerName]
+  );
+
+  const studentSelectOptions = useMemo<WebSelectOption[]>(() => {
+    if (!currentSession) return [];
+    const isBahasa = currentSession.templateType === 'BAHASA_INGGRIS_ARAB';
+    return currentSession.students.map((st, idx) => {
+      const done = isStudentOralExamCompleted(st, currentSession.templateType, effectiveScope);
+      let scoreText: string | undefined;
+      let predicateText: string | undefined;
+
+      if (isBahasa) {
+        const useArabic =
+          effectiveScope === 'ARABIC_ONLY' || (effectiveScope === 'BOTH' && activeLanguageTab === 'arabic');
+        const criteriaCalc = calculateCriteriaAverageAndPredicate(
+          useArabic ? st.arabicCriteria : st.englishCriteria
+        );
+        const rawScore = useArabic ? st.arabicScore : st.englishScore;
+        const rawPred = useArabic ? st.arabicPredicate : st.englishPredicate;
+        const effectiveScore = criteriaCalc.filledCount > 0 ? criteriaCalc.averageScore : rawScore ?? null;
+        const effectivePred = criteriaCalc.filledCount > 0 ? criteriaCalc.predicate : rawPred ?? null;
+        if (effectiveScore !== null && effectiveScore !== undefined && (done || criteriaCalc.filledCount > 0)) {
+          scoreText = String(effectiveScore);
+          predicateText = effectivePred || calculateDirectScorePredicate(effectiveScore) || undefined;
+        }
+      } else {
+        const studentBtq = getEffectiveStudentBtqScope(st, effectiveScope);
+        const useHafalan = studentBtq === 'HAFALAN_ONLY';
+        const criteriaCalc = calculateCriteriaAverageAndPredicate(
+          useHafalan ? st.hafalanCriteria : st.btqCriteria
+        );
+        const rawScore = useHafalan ? st.hafalanScore : st.btqScore;
+        const rawPred = useHafalan ? st.hafalanPredicate : st.btqPredicate;
+        const effectiveScore = criteriaCalc.filledCount > 0 ? criteriaCalc.averageScore : rawScore ?? null;
+        const effectivePred = criteriaCalc.filledCount > 0 ? criteriaCalc.predicate : rawPred ?? null;
+        if (effectiveScore !== null && effectiveScore !== undefined && (done || criteriaCalc.filledCount > 0)) {
+          scoreText = String(effectiveScore);
+          predicateText = effectivePred || calculateDirectScorePredicate(effectiveScore) || undefined;
+        }
+      }
+
+      const btqSub = !isBahasa
+        ? getBtqScopeShortLabel(getEffectiveStudentBtqScope(st, effectiveScope))
+        : undefined;
+
+      const badge = done
+        ? scoreText
+          ? `${scoreText}${predicateText ? ` (${predicateText})` : ''}`
+          : 'Selesai'
+        : scoreText
+          ? `Sebagian (${scoreText})`
+          : 'Belum';
+
+      const badgeClass = done
+        ? 'bg-emerald-50 text-[#0D5C46] border border-emerald-200'
+        : scoreText
+          ? 'bg-amber-50 text-amber-800 border border-amber-200'
+          : 'bg-slate-100 text-slate-600';
+
+      return {
+        value: String(idx),
+        label: `${idx + 1}. ${st.studentName}`,
+        subtitle: btqSub,
+        badge,
+        badgeClass,
+      };
+    });
+  }, [currentSession, effectiveScope, activeLanguageTab]);
+
   const activeFocusStudent =
     currentSession && currentSession.students[activeStudentIndex]
       ? currentSession.students[activeStudentIndex]
@@ -1430,36 +1538,41 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
     const focusRing = 'focus:ring-[#0D5C46]';
 
     return (
-      <div className="space-y-3">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="min-w-0">
-            <h4 className="text-xs sm:text-sm font-extrabold text-slate-900">{subjectTitle}</h4>
-            <p className="text-[11px] text-slate-500">
-              {isCurrentSessionReadOnly
-                ? 'Rincian nilai 3 kriteria skala 0–100 dari penguji:'
-                : 'Penguji langsung isi nilai skala 0–100 untuk 3 kriteria penilaian:'}
-            </p>
-          </div>
+      <div className="space-y-3 w-full min-w-0">
+        <div className="flex items-center justify-between gap-2">
+          <h4 className="text-xs sm:text-sm font-bold text-[#0F172A] truncate">{subjectTitle}</h4>
           {!isCurrentSessionReadOnly && snapshot.filledCount > 0 && (
             <button
               type="button"
               onClick={() => handleClearSubjectCriteria(studentIdx, subjectKey)}
-              className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-bold text-slate-600 inline-flex items-center gap-1 cursor-pointer shrink-0"
+              className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-600 inline-flex items-center gap-1 cursor-pointer shrink-0"
             >
-              <RotateCcw className="w-3 h-3" />
-              <span>Ulangi</span>
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset</span>
             </button>
           )}
         </div>
 
-        {snapshot.hasLegacyOnly && (
-          <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-[#0F172A] font-medium">
-            Data tersimpan sebelumnya: <strong>Nilai {snapshot.effectiveScore}</strong> ({snapshot.effectivePredicate || '-'}).
-            Isi 3 kriteria di bawah jika ingin memperbarui rincian penilaian.
+        {snapshot.hasLegacyOnly && snapshot.effectiveScore !== null && (
+          <div className="p-2.5 rounded-xl bg-emerald-50/80 border border-emerald-200 flex items-center justify-between gap-2 flex-wrap text-xs text-[#0F172A]">
+            <span>
+              Nilai tersimpan: <strong>{snapshot.effectiveScore}</strong> ({snapshot.effectivePredicate || '-'})
+            </span>
+            {!isCurrentSessionReadOnly && (
+              <button
+                type="button"
+                onClick={() =>
+                  handleApplyUniformScoreToCriteria(studentIdx, subjectKey, snapshot.effectiveScore!)
+                }
+                className="h-9 px-2.5 rounded-lg bg-white border border-emerald-300 hover:bg-emerald-100 text-xs font-bold text-[#0D5C46] cursor-pointer shrink-0"
+              >
+                Salin ke 3 Kriteria
+              </button>
+            )}
           </div>
         )}
 
-        <div className="space-y-2.5">
+        <div className="space-y-2.5 w-full min-w-0">
           {([0, 1, 2] as const).map((criterionIdx) => {
             const draftKey = `${student.studentId}:${subjectKey}:${criterionIdx}`;
             const currentVal = snapshot.scores[criterionIdx];
@@ -1470,38 +1583,34 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                   ? String(currentVal)
                   : '';
             const criterionLabel = activeSessionCriteriaLabels[criterionIdx];
-            const defaultLabels = getDefaultCriteriaLabels(isBahasaSession ? 'BAHASA' : 'BTQ');
-            const isDefaultLabel = criterionLabel === defaultLabels[criterionIdx];
 
             return (
               <div
                 key={`${subjectKey}_crit_${criterionIdx}`}
-                className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5"
+                className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 w-full min-w-0 overflow-hidden"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <span className="text-xs sm:text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
-                      <span
-                        className={`w-5 h-5 rounded-md ${accentBg} text-white text-[11px] font-extrabold inline-flex items-center justify-center shrink-0`}
-                      >
-                        {criterionIdx + 1}
-                      </span>
-                      <span className="truncate">{criterionLabel}</span>
+                <div className="flex items-center justify-between gap-2 min-w-0">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <span
+                      className={`w-5 h-5 rounded-md ${accentBg} text-white text-[11px] font-bold inline-flex items-center justify-center shrink-0`}
+                    >
+                      {criterionIdx + 1}
                     </span>
-                    {isDefaultLabel && (
-                      <span className="text-[11px] text-slate-500 block mt-0.5 leading-snug">
-                        {activeSessionCriteriaHelpers[criterionIdx]}
-                      </span>
-                    )}
+                    <span className="text-xs sm:text-sm font-bold text-[#0F172A] truncate">
+                      {criterionLabel}
+                    </span>
                   </div>
-                  <span className="text-[10px] font-bold text-slate-500 bg-white px-2 py-0.5 rounded-md border border-slate-200 shrink-0">
-                    0–100
-                  </span>
+                  {currentVal !== null && currentVal !== undefined && (
+                    <span className="text-xs font-bold text-[#0D5C46] tabular-nums shrink-0">
+                      {currentVal}
+                    </span>
+                  )}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 w-full min-w-0">
                   <input
                     type="text"
+                    size={4}
                     inputMode="decimal"
                     readOnly={isCurrentSessionReadOnly}
                     disabled={isCurrentSessionReadOnly}
@@ -1511,11 +1620,11 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                       handleCriterionScoreChange(studentIdx, subjectKey, criterionIdx, e.target.value)
                     }
                     onBlur={() => handleCriterionScoreBlur(student.studentId, subjectKey, criterionIdx)}
-                    placeholder={isCurrentSessionReadOnly ? '-' : 'Ketik nilai 0 – 100'}
-                    className={`flex-1 h-11 px-3 rounded-xl text-center text-base sm:text-lg font-extrabold focus:outline-none ${
+                    placeholder={isCurrentSessionReadOnly ? '-' : 'Isi 0–100'}
+                    className={`min-w-0 flex-1 w-full h-11 px-3 rounded-xl text-center text-base font-bold focus:outline-none ${
                       isCurrentSessionReadOnly
                         ? 'bg-slate-100 border border-slate-200 text-slate-700 cursor-default'
-                        : `bg-white border border-slate-300 text-slate-900 focus:ring-2 ${focusRing}`
+                        : `bg-white border border-slate-300 text-[#0F172A] focus:ring-2 ${focusRing}`
                     }`}
                   />
                   {!isCurrentSessionReadOnly && displayValue !== '' && (
@@ -1524,7 +1633,8 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                       onClick={() =>
                         handleCriterionScoreChange(studentIdx, subjectKey, criterionIdx, '')
                       }
-                      className="h-11 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-bold text-slate-600 cursor-pointer shrink-0"
+                      aria-label={`Hapus nilai ${criterionLabel}`}
+                      className="h-11 px-3 rounded-xl border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700 text-xs font-semibold text-slate-600 cursor-pointer shrink-0 transition-colors"
                     >
                       Hapus
                     </button>
@@ -1532,7 +1642,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                 </div>
 
                 {!isCurrentSessionReadOnly && (
-                  <div className="grid grid-cols-4 gap-1.5">
+                  <div className="grid grid-cols-4 gap-1.5 w-full">
                     {QUICK_CRITERIA_SCORES.map((val) => {
                       const isSelected = currentVal === val;
                       return (
@@ -1542,10 +1652,10 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                           onClick={() =>
                             handleApplyCriterionQuickScore(studentIdx, subjectKey, criterionIdx, val)
                           }
-                          className={`min-h-10 rounded-lg border text-xs sm:text-sm font-bold transition-colors cursor-pointer active:scale-95 ${
+                          className={`min-h-11 rounded-lg border text-xs sm:text-sm font-bold tabular-nums transition-colors cursor-pointer active:scale-95 ${
                             isSelected
                               ? `${accentBg} border-transparent text-white`
-                              : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-100'
+                              : 'bg-white border-slate-200 text-[#0F172A] hover:bg-slate-100'
                           }`}
                         >
                           {val}
@@ -1559,22 +1669,20 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
           })}
         </div>
 
-        {/* Ringkasan Rata-rata 3 Kriteria Otomatis */}
-        <div className="p-3.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-2 flex-wrap">
-          <div className="space-y-0.5">
-            <span className="text-[11px] font-semibold text-slate-500 block">
-              Nilai Akhir (Rata-rata 3 Kriteria)
-            </span>
-            <p className="text-sm font-extrabold text-slate-900">
+        {/* Ringkasan Rata-rata 3 Kriteria */}
+        <div className="p-3 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <span className="text-[11px] font-medium text-slate-500 block">Nilai Akhir</span>
+            <p className="text-sm font-bold text-[#0F172A] tabular-nums">
               {snapshot.effectiveScore !== null
                 ? snapshot.isComplete
-                  ? `Nilai ${snapshot.effectiveScore} (3/3 Kriteria)`
-                  : `Sementara ${snapshot.effectiveScore} (${snapshot.filledCount}/3 Kriteria)`
-                : 'Belum ada kriteria yang diisi'}
+                  ? `${snapshot.effectiveScore}`
+                  : `${snapshot.effectiveScore} (${snapshot.filledCount}/3)`
+                : 'Belum diisi'}
             </p>
           </div>
           <span
-            className={`px-3 py-1 rounded-lg text-xs font-bold border ${badge.bgClass} ${badge.textClass} ${badge.borderClass}`}
+            className={`px-2.5 py-1 rounded-lg text-xs font-bold border shrink-0 ${badge.bgClass} ${badge.textClass} ${badge.borderClass}`}
           >
             {snapshot.effectivePredicate
               ? snapshot.isComplete
@@ -1594,8 +1702,8 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
     editablePlaceholder: string
   ) => (
     <div className="space-y-1">
-      <label className="text-xs font-bold text-slate-700 block">
-        Catatan Penguji (Opsional)
+      <label className="text-xs font-semibold text-slate-700 block">
+        Catatan (Opsional)
       </label>
       <input
         type="text"
@@ -1603,11 +1711,11 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
         disabled={isCurrentSessionReadOnly}
         value={student.notes || ''}
         onChange={(e) => handleNotesChange(studentIdx, e.target.value)}
-        placeholder={isCurrentSessionReadOnly ? 'Tidak ada catatan penguji' : editablePlaceholder}
-        className={`w-full h-11 px-3.5 border border-slate-200 rounded-xl text-base sm:text-sm focus:outline-none ${
+        placeholder={isCurrentSessionReadOnly ? 'Tidak ada catatan' : editablePlaceholder}
+        className={`w-full min-w-0 h-11 px-3.5 border border-slate-200 rounded-xl text-base sm:text-sm focus:outline-none ${
           isCurrentSessionReadOnly
             ? 'bg-slate-100 text-slate-600 cursor-default'
-            : `bg-white text-slate-900 focus:ring-2 ${focusRingClass}`
+            : `bg-white text-[#0F172A] focus:ring-2 ${focusRingClass}`
         }`}
       />
     </div>
@@ -1635,38 +1743,38 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
     );
 
     return (
-      <div className="space-y-4">
+      <div className="space-y-3.5">
         {showEnglishTab && showArabicTab && (
-          <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 border border-slate-200">
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200">
             <button
               type="button"
               onClick={() => setActiveLanguageTab('english')}
-              className={`min-h-11 px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
+              className={`min-h-11 px-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
                 currentLang === 'english'
-                  ? 'bg-[#0D5C46] text-white shadow-xs'
+                  ? 'bg-[#0D5C46] text-white'
                   : 'text-slate-700 hover:bg-white'
               }`}
             >
-              <span>Bahasa Inggris</span>
+              <span>B. Inggris</span>
               {engDone && (
-                <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-[10px]">
-                  {student.englishScore} ({student.englishPredicate})
+                <span className="px-1.5 py-0.5 rounded bg-black/15 text-[10px] tabular-nums">
+                  {student.englishScore}
                 </span>
               )}
             </button>
             <button
               type="button"
               onClick={() => setActiveLanguageTab('arabic')}
-              className={`min-h-11 px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
+              className={`min-h-11 px-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
                 currentLang === 'arabic'
-                  ? 'bg-[#0D5C46] text-white shadow-xs'
+                  ? 'bg-[#0D5C46] text-white'
                   : 'text-slate-700 hover:bg-white'
               }`}
             >
-              <span>Bahasa Arab</span>
+              <span>B. Arab</span>
               {araDone && (
-                <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-[10px]">
-                  {student.arabicScore} ({student.arabicPredicate})
+                <span className="px-1.5 py-0.5 rounded bg-black/15 text-[10px] tabular-nums">
+                  {student.arabicScore}
                 </span>
               )}
             </button>
@@ -1677,14 +1785,14 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
           student,
           studentIdx,
           currentLang,
-          currentLang === 'english' ? 'Nilai Ujian Lisan Bahasa Inggris' : 'Nilai Ujian Lisan Bahasa Arab'
+          currentLang === 'english' ? 'Bahasa Inggris' : 'Bahasa Arab'
         )}
 
         {renderExaminerNotesField(
           student,
           studentIdx,
           'focus:ring-[#0D5C46]',
-          'Contoh: Pelafalan jelas, kosakata perlu diperkaya...'
+          'Catatan penguji (opsional)...'
         )}
       </div>
     );
@@ -1695,49 +1803,26 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
     const showBtq = studentBtqScope !== 'HAFALAN_ONLY';
     const showHafalan = studentBtqScope !== 'BTQ_ONLY';
 
-    const scopeTheme =
-      studentBtqScope === 'BTQ_ONLY'
-        ? {
-            boxClass: 'bg-emerald-50/80 border-emerald-200',
-            badgeClass: 'bg-[#0D5C46] text-white',
-            badgeText: 'Khusus BTQ Saja',
-            helper: "Siswa ini khusus mengikuti ujian BTQ. Penilaian Hafalan disembunyikan agar tidak salah input.",
-          }
-        : studentBtqScope === 'HAFALAN_ONLY'
-          ? {
-              boxClass: 'bg-slate-100/90 border-slate-300',
-              badgeClass: 'bg-[#0F172A] text-white',
-              badgeText: 'Khusus Hafalan Saja',
-              helper: 'Siswa ini khusus mengikuti ujian Hafalan (Tahfidz). Penilaian BTQ disembunyikan agar tidak salah input.',
-            }
-          : {
-              boxClass: 'bg-slate-50 border-slate-200',
-              badgeClass: 'bg-slate-800 text-white',
-              badgeText: 'BTQ & Hafalan',
-              helper: 'Siswa ini mengikuti ujian BTQ dan Hafalan sekaligus.',
-            };
-
     return (
-      <div className="space-y-4">
-        {/* Penanda & Pengatur Jalur Mengaji Siswa */}
-        <div className={`p-3 rounded-xl border space-y-2.5 ${scopeTheme.boxClass}`}>
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-              Jalur Ujian Siswa Ini
-            </span>
-            <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-extrabold ${scopeTheme.badgeClass}`}>
-              {scopeTheme.badgeText}
-            </span>
+      <div className="space-y-3.5">
+        {/* Pengatur Jalur Siswa */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-slate-600">Jalur Siswa</span>
+            {isCurrentSessionReadOnly && (
+              <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 text-slate-700">
+                {getBtqScopeShortLabel(studentBtqScope)}
+              </span>
+            )}
           </div>
-          <p className="text-[11px] text-slate-700 leading-snug">{scopeTheme.helper}</p>
 
           {!isCurrentSessionReadOnly && (
-            <div className="grid grid-cols-3 gap-1.5 pt-0.5">
+            <div className="grid grid-cols-3 gap-1.5">
               {(
                 [
-                  { value: 'BTQ_ONLY' as const, label: 'BTQ Saja', activeClass: 'bg-[#0D5C46] border-[#0D5C46] text-white' },
-                  { value: 'HAFALAN_ONLY' as const, label: 'Hafalan Saja', activeClass: 'bg-[#0F172A] border-[#0F172A] text-white' },
-                  { value: 'BOTH' as const, label: 'Keduanya', activeClass: 'bg-slate-800 border-slate-800 text-white' },
+                  { value: 'BTQ_ONLY' as const, label: 'BTQ Saja' },
+                  { value: 'HAFALAN_ONLY' as const, label: 'Hafalan' },
+                  { value: 'BOTH' as const, label: 'Keduanya' },
                 ]
               ).map((opt) => {
                 const isSelected = studentBtqScope === opt.value;
@@ -1746,10 +1831,10 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                     key={opt.value}
                     type="button"
                     onClick={() => handleStudentBtqScopeChange(studentIdx, opt.value)}
-                    className={`min-h-10 px-2 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
+                    className={`min-h-11 px-2 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
                       isSelected
-                        ? opt.activeClass
-                        : 'bg-white hover:bg-slate-50 border-slate-300 text-slate-700'
+                        ? 'bg-[#0D5C46] border-[#0D5C46] text-white'
+                        : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
                     }`}
                   >
                     {opt.label}
@@ -1760,13 +1845,13 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
           )}
         </div>
 
-        {showBtq && renderCriteriaSubjectCard(student, studentIdx, 'btq', "Nilai BTQ (Baca Tulis Qur'an)")}
-        {showHafalan && renderCriteriaSubjectCard(student, studentIdx, 'hafalan', 'Nilai Hafalan (Tahfidz)')}
+        {showBtq && renderCriteriaSubjectCard(student, studentIdx, 'btq', 'BTQ (Baca Tulis Qur\'an)')}
+        {showHafalan && renderCriteriaSubjectCard(student, studentIdx, 'hafalan', 'Hafalan (Tahfidz)')}
         {renderExaminerNotesField(
           student,
           studentIdx,
           'focus:ring-[#0D5C46]',
-          'Contoh: Bacaan lancar, perbaiki makhraj...'
+          'Catatan bacaan / makhraj...'
         )}
       </div>
     );
@@ -1924,72 +2009,72 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
 
     return (
       <div className="space-y-3 pt-1">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="min-w-0">
-            <h3 className="text-sm font-bold text-[#0F172A]">
-              {activeTrack === 'BAHASA'
-                ? 'Hasil Penilaian Ujian Bahasa'
-                : 'Hasil Penilaian Ujian BTQ'}
-            </h3>
-            <p className="text-xs text-slate-600 tabular-nums">
-              {trackSessions.length} sesi tersimpan di cloud • TA {activeAcademicYear}
-            </p>
-          </div>
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {allAssignments.some((a) => a.isActive && a.examTracks.includes(activeTrack)) && (
-              <>
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-[#0F172A]">
+                {activeTrack === 'BAHASA' ? 'Hasil Ujian Bahasa' : 'Hasil Ujian BTQ'}
+              </h3>
+              <p className="text-xs text-slate-500 tabular-nums">
+                {trackSessions.length} sesi • TA {activeAcademicYear}
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {allAssignments.some((a) => a.isActive && a.examTracks.includes(activeTrack)) && (
+                <>
+                  <button
+                    type="button"
+                    disabled={isExporting}
+                    onClick={() => void handleExportAllTrackBlanks('DOCX')}
+                    className="min-h-10 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0D5C46] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors disabled:opacity-50"
+                    title="Unduh format Word (.docx) semua penguji"
+                  >
+                    <FileText className="w-4 h-4 shrink-0" />
+                    <span>Word</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isExporting}
+                    onClick={() => void handleExportAllTrackBlanks('PDF')}
+                    className="min-h-10 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0D5C46] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors disabled:opacity-50"
+                    title="Unduh format PDF semua penguji"
+                  >
+                    <SagaPrinterIcon className="w-4 h-4 shrink-0" />
+                    <span>PDF</span>
+                  </button>
+                </>
+              )}
+              {trackSessions.length > 0 && (
                 <button
                   type="button"
-                  disabled={isExporting}
-                  onClick={() => void handleExportAllTrackBlanks('DOCX')}
-                  className="min-h-11 px-3 rounded-xl border border-slate-200 saga-card-interactive text-[#0D5C46] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors disabled:opacity-50"
-                  title="Unduh format Word (.docx) seluruh penguji pada jalur ini"
+                  onClick={async () => {
+                    try {
+                      const { OralExamExportService } = await import('../../../lib/oral-exam-export.lib');
+                      OralExamExportService.exportAllTrackSessionsToExcel(
+                        sessions,
+                        activeTrack,
+                        activeAcademicYear
+                      );
+                      showToast(
+                        'success',
+                        'Rekap Excel Diunduh',
+                        'File Excel gabungan seluruh penguji berhasil disimpan.'
+                      );
+                    } catch {
+                      showToast('error', 'Gagal Ekspor Excel', 'Terjadi kesalahan saat membuat rekap Excel.');
+                    }
+                  }}
+                  className="min-h-10 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0D5C46] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
                 >
-                  <FileText className="w-4 h-4 shrink-0" />
-                  <span>Word (.docx) Semua</span>
+                  <FileSpreadsheet className="w-4 h-4 shrink-0" />
+                  <span>Excel</span>
                 </button>
-                <button
-                  type="button"
-                  disabled={isExporting}
-                  onClick={() => void handleExportAllTrackBlanks('PDF')}
-                  className="min-h-11 px-3 rounded-xl border border-slate-200 saga-card-interactive text-[#0D5C46] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors disabled:opacity-50"
-                  title="Unduh format PDF seluruh penguji pada jalur ini"
-                >
-                  <SagaPrinterIcon className="w-4 h-4 shrink-0" />
-                  <span>PDF Semua</span>
-                </button>
-              </>
-            )}
-            {trackSessions.length > 0 && (
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    const { OralExamExportService } = await import('../../../lib/oral-exam-export.lib');
-                    OralExamExportService.exportAllTrackSessionsToExcel(
-                      sessions,
-                      activeTrack,
-                      activeAcademicYear
-                    );
-                    showToast(
-                      'success',
-                      'Rekap Semua Ruang Diunduh',
-                      'File Excel gabungan seluruh penguji berhasil disimpan.'
-                    );
-                  } catch {
-                    showToast('error', 'Gagal Ekspor Excel', 'Terjadi kesalahan saat membuat rekap Excel.');
-                  }
-                }}
-                className="min-h-11 px-3.5 rounded-xl border border-slate-200 saga-card-interactive text-[#0D5C46] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
-              >
-                <FileSpreadsheet className="w-4 h-4 shrink-0" />
-                <span>Rekap Excel Semua</span>
-              </button>
-            )}
+              )}
+            </div>
           </div>
         </div>
 
-        {/* Switcher: Per Ruang/Penguji vs Cari Semua Siswa */}
+        {/* Switcher: Per Penguji vs Rekap Siswa */}
         <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200">
           <button
             type="button"
@@ -2011,37 +2096,42 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                 : 'text-slate-600 hover:text-[#0F172A] border-transparent'
             }`}
           >
-            Rekap Semua Siswa
+            Semua Siswa
           </button>
         </div>
 
         {trackSessions.length > 0 && (
           <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <div className="relative flex-1 min-w-0">
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
                   value={recapSearchQuery}
                   onChange={(e) => setRecapSearchQuery(e.target.value)}
-                  placeholder="Cari nama siswa, penguji, ruang, atau kelas..."
-                  className="w-full h-11 pl-9 pr-3 bg-white border border-slate-200 rounded-xl text-base sm:text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                  placeholder="Ketik nama siswa, penguji, atau ruang..."
+                  className="w-full min-w-0 h-11 pl-9 pr-8 bg-white border border-slate-200 rounded-xl text-base sm:text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                 />
+                {recapSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setRecapSearchQuery('')}
+                    aria-label="Hapus pencarian"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
               </div>
               {recapAvailableClasses.length > 1 && (
-                <select
-                  aria-label="Filter kelas"
-                  value={recapClassFilter}
-                  onChange={(e) => setRecapClassFilter(e.target.value)}
-                  className="h-11 px-3 bg-white border border-slate-200 rounded-xl text-xs font-bold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
-                >
-                  <option value="ALL">Semua Kelas</option>
-                  {recapAvailableClasses.map((cls) => (
-                    <option key={cls} value={cls}>
-                      {cls === 'SMA' ? 'SMA' : `Kelas ${cls}`}
-                    </option>
-                  ))}
-                </select>
+                <div className="sm:w-44 shrink-0">
+                  <WebSelect
+                    ariaLabel="Filter kelas"
+                    value={recapClassFilter}
+                    onChange={setRecapClassFilter}
+                    options={recapClassFilterOptions}
+                  />
+                </div>
               )}
             </div>
 
@@ -2173,79 +2263,90 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 pt-0.5">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-0.5 w-full min-w-0">
                       <button
                         type="button"
                         onClick={() => handleOpenSession(sess)}
-                        className={`flex-1 h-11 px-3.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                        className={`w-full sm:flex-1 h-11 px-3.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                           editable
                             ? 'saga-btn-primary'
                             : 'bg-[#0F172A] hover:bg-slate-800 text-white'
                         }`}
                       >
                         {!editable && <Eye className="w-4 h-4 shrink-0" />}
-                        <span>{editable ? 'Buka & Nilai' : 'Lihat Nilai'}</span>
+                        <span>
+                          {editable
+                            ? stats.completedStudents > 0
+                              ? 'Buka & Edit Nilai'
+                              : 'Buka & Nilai'
+                            : 'Lihat Nilai'}
+                        </span>
                       </button>
 
-                      <button
-                        type="button"
-                        disabled={isExporting}
-                        onClick={async () => {
-                          try {
-                            setIsExporting(true);
-                            const { OralExamDocxService } = await import('../../../lib/oral-exam-docx.lib');
-                            OralExamDocxService.exportToDocx(sess);
-                            showToast('success', 'Word (.docx) Diunduh', `${sess.examinerName} siap dibuka di Word / WPS.`);
-                          } catch {
-                            showToast('error', 'Gagal Ekspor Word', 'Terjadi kesalahan saat membuat dokumen .docx.');
-                          } finally {
-                            setIsExporting(false);
-                          }
-                        }}
-                        aria-label={`Unduh Word .docx ${sess.examinerName}`}
-                        title="Unduh Format Word (.docx)"
-                        className="w-11 h-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0D5C46] flex items-center justify-center cursor-pointer shrink-0 transition-colors disabled:opacity-50"
-                      >
-                        <FileText className="w-4 h-4" />
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={isExporting}
-                        onClick={async () => {
-                          const { OralExamExportService } = await import('../../../lib/oral-exam-export.lib');
-                          await OralExamExportService.exportToPdf(sess);
-                        }}
-                        aria-label={`Unduh PDF ${sess.examinerName}`}
-                        title="Unduh PDF"
-                        className="w-11 h-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0D5C46] flex items-center justify-center cursor-pointer shrink-0 transition-colors disabled:opacity-50"
-                      >
-                        <SagaPrinterIcon className="w-4 h-4" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const { OralExamExportService } = await import('../../../lib/oral-exam-export.lib');
-                          OralExamExportService.exportToExcel(sess);
-                        }}
-                        aria-label={`Unduh Excel ${sess.examinerName}`}
-                        title="Unduh Excel"
-                        className="w-11 h-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0D5C46] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
-                      >
-                        <FileSpreadsheet className="w-4 h-4" />
-                      </button>
-
-                      {isAdminControl && (
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
-                          onClick={() => handleDeleteSessionById(sess)}
-                          aria-label={`Hapus sesi ${sess.title}`}
-                          className="w-11 h-11 rounded-xl border border-slate-200 hover:bg-rose-50 hover:border-rose-200 text-rose-600 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                          disabled={isExporting}
+                          onClick={async () => {
+                            try {
+                              setIsExporting(true);
+                              const { OralExamDocxService } = await import('../../../lib/oral-exam-docx.lib');
+                              OralExamDocxService.exportToDocx(sess);
+                              showToast('success', 'Word (.docx) Diunduh', `${sess.examinerName} siap dibuka di Word / WPS.`);
+                            } catch {
+                              showToast('error', 'Gagal Ekspor Word', 'Terjadi kesalahan saat membuat dokumen .docx.');
+                            } finally {
+                              setIsExporting(false);
+                            }
+                          }}
+                          aria-label={`Unduh Word .docx ${sess.examinerName}`}
+                          title="Unduh Word (.docx)"
+                          className="flex-1 sm:flex-initial sm:w-11 h-11 px-2.5 sm:px-0 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0D5C46] flex items-center justify-center gap-1 text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <FileText className="w-4 h-4 shrink-0" />
+                          <span className="sm:hidden">Word</span>
                         </button>
-                      )}
+
+                        <button
+                          type="button"
+                          disabled={isExporting}
+                          onClick={async () => {
+                            const { OralExamExportService } = await import('../../../lib/oral-exam-export.lib');
+                            await OralExamExportService.exportToPdf(sess);
+                          }}
+                          aria-label={`Unduh PDF ${sess.examinerName}`}
+                          title="Unduh PDF"
+                          className="flex-1 sm:flex-initial sm:w-11 h-11 px-2.5 sm:px-0 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0D5C46] flex items-center justify-center gap-1 text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50"
+                        >
+                          <SagaPrinterIcon className="w-4 h-4 shrink-0" />
+                          <span className="sm:hidden">PDF</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const { OralExamExportService } = await import('../../../lib/oral-exam-export.lib');
+                            OralExamExportService.exportToExcel(sess);
+                          }}
+                          aria-label={`Unduh Excel ${sess.examinerName}`}
+                          title="Unduh Excel"
+                          className="flex-1 sm:flex-initial sm:w-11 h-11 px-2.5 sm:px-0 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0D5C46] flex items-center justify-center gap-1 text-xs font-semibold cursor-pointer transition-colors"
+                        >
+                          <FileSpreadsheet className="w-4 h-4 shrink-0" />
+                          <span className="sm:hidden">Excel</span>
+                        </button>
+
+                        {isAdminControl && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSessionById(sess)}
+                            aria-label={`Hapus sesi ${sess.title}`}
+                            className="w-11 h-11 rounded-xl border border-slate-200 hover:bg-rose-50 hover:border-rose-200 text-rose-600 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 );
@@ -2310,9 +2411,9 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
               return (
                 <div
                   key={`${sess.id}_${student.studentId}_${originalIndex}`}
-                  className="p-3.5 rounded-xl bg-white border border-slate-200 flex items-start justify-between gap-2.5"
+                  className="p-3.5 rounded-xl bg-white border border-slate-200 flex items-start justify-between gap-2.5 w-full min-w-0"
                 >
-                  <div className="min-w-0 space-y-1">
+                  <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-xs sm:text-sm font-extrabold text-slate-900">
                         {student.studentName}
@@ -2499,24 +2600,22 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
           </button>
           <div className="min-w-0">
             <h2 id="oral-exam-title" className="text-sm sm:text-base font-bold text-[#0F172A] truncate">
-              {screen === 'LIST' && (isKepsekControl ? 'Penilaian & Rekap Ujian Lisan' : 'Penilaian Ujian Lisan')}
+              {screen === 'LIST' && (isKepsekControl ? 'Ujian Lisan' : 'Penilaian Ujian Lisan')}
               {screen === 'ALL_RECAP' && 'Semua Nilai Ujian Lisan'}
-              {screen === 'CREATE' && (activeTrack === 'BAHASA' ? 'Buat Sesi Ujian Bahasa' : 'Buat Sesi Ujian BTQ')}
-              {screen === 'ASSESS' && (currentSession?.title || 'Hasil Nilai Ujian Lisan')}
+              {screen === 'CREATE' && (activeTrack === 'BAHASA' ? 'Buat Sesi Bahasa' : 'Buat Sesi BTQ')}
+              {screen === 'ASSESS' && (currentSession?.title || 'Penilaian Ujian Lisan')}
             </h2>
-            <p className="text-[11px] text-slate-600 truncate">
+            <p className="text-[11px] text-slate-500 truncate">
               {screen === 'LIST' &&
                 (isAdminControl
-                  ? 'Kelola penguji dan pantau seluruh penilaian'
+                  ? 'Kelola penguji & pantau nilai'
                   : activeGuruAssignment
-                    ? `Penguji: ${activeGuruAssignment.examinerName} • ${activeGuruAssignment.roomNumber}`
-                    : isKepsekControl
-                      ? 'Pantau seluruh hasil penilaian ujian lisan'
-                      : 'Pantau rekap hasil ujian lisan sekolah')}
-              {screen === 'ALL_RECAP' && `Rekap nilai seluruh penguji & ruangan • TA ${activeAcademicYear}`}
-              {screen === 'CREATE' && 'Mode Admin: Siapkan sesi penilaian baru'}
+                    ? `${activeGuruAssignment.examinerName} • ${activeGuruAssignment.roomNumber}`
+                    : 'Rekap nilai ujian lisan')}
+              {screen === 'ALL_RECAP' && `TA ${activeAcademicYear}`}
+              {screen === 'CREATE' && 'Mode Admin'}
               {screen === 'ASSESS' && currentSession && (
-                `${currentSession.examinerName} • ${currentSession.className === 'SMA' ? 'SMA' : `Kelas ${currentSession.className}`} • ${currentSession.roomNumber || 'Ruang 01'}`
+                `${currentSession.className === 'SMA' ? 'SMA' : `Kls ${currentSession.className}`} • ${currentSession.roomNumber || 'Ruang 01'}`
               )}
             </p>
           </div>
@@ -2668,7 +2767,6 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                           <SagaCalendarAgendaIcon tone="dark" className="w-4 h-4 shrink-0" />
                           <span>{ORAL_EXAM_SCHEDULE_LABEL}</span>
                         </span>
-                        <span className="text-emerald-200">{oralPeriodStatus.detailText}</span>
                       </div>
 
                       {/* Ready-to-Start Action Panel inside Hero for Selected Track if Assigned */}
@@ -2698,25 +2796,19 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                             : null;
 
                         return (
-                          <div className="space-y-3 pt-1 border-t border-white/15">
+                          <div className="space-y-2.5 pt-1 border-t border-white/15">
                             <div className="flex items-center justify-between gap-2 text-xs">
-                              <span className="font-semibold text-emerald-50">
+                              <span className="font-semibold text-emerald-50 truncate">
                                 {btqMixSummary?.isMixed
                                   ? `Campuran: ${btqMixSummary.summaryLabel}`
                                   : getScopeLabel(template, scope)}
                               </span>
-                              <span className="font-bold text-white tabular-nums">
-                                {doneCount} / {totalCount} siswa ({pct}%)
+                              <span className="font-bold text-white tabular-nums shrink-0">
+                                {doneCount}/{totalCount} ({pct}%)
                               </span>
                             </div>
 
-                            {btqMixSummary?.isMixed && (
-                              <p className="text-[11px] text-emerald-50 bg-[#094736] border border-white/15 rounded-xl px-3 py-2 leading-snug">
-                                Ruangan berisi siswa campuran BTQ &amp; Hafalan. Form menyesuaikan jalur setiap siswa otomatis.
-                              </p>
-                            )}
-
-                            <div className="w-full h-2.5 rounded-full bg-[#094736] overflow-hidden">
+                            <div className="w-full h-2 rounded-full bg-[#094736] overflow-hidden">
                               <div
                                 className="h-full bg-white transition-all rounded-full"
                                 style={{ width: `${pct}%` }}
@@ -2730,17 +2822,19 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                               className="w-full min-h-12 px-4 rounded-xl saga-btn-hero-white disabled:opacity-60 text-sm font-bold cursor-pointer transition-colors"
                             >
                               {isOpeningSession
-                                ? 'Menyiapkan Data Sesi...'
+                                ? 'Menyiapkan Data...'
                                 : isLoadingSessions
-                                  ? 'Menyinkronkan Nilai...'
-                                  : doneCount > 0
-                                    ? `Lanjutkan Menilai (${doneCount}/${totalCount})`
-                                    : `Mulai Menilai Sekarang (${totalCount} Siswa)`}
+                                  ? 'Memuat Nilai...'
+                                  : doneCount >= totalCount && totalCount > 0
+                                    ? `Lihat & Edit Nilai (${doneCount}/${totalCount})`
+                                    : doneCount > 0
+                                      ? `Lanjutkan & Edit Nilai (${doneCount}/${totalCount})`
+                                      : `Mulai Menilai (${totalCount} Siswa)`}
                             </button>
 
                             <div className="space-y-1.5 pt-0.5">
                               <span className="text-[11px] font-medium text-emerald-100/90 block">
-                                Tidak input di web? Unduh format penilaian resmi:
+                                Format Cetak / Offline:
                               </span>
                               <div className={`grid gap-2 ${existingSessionForActiveGuruTrack ? 'grid-cols-3' : 'grid-cols-2'}`}>
                                 <button
@@ -2754,10 +2848,10 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                                       existingSessionForActiveGuruTrack
                                     )
                                   }
-                                  className="min-h-11 px-2.5 rounded-xl border border-white/15 saga-btn-hero-action text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                  className="min-h-11 px-2 rounded-xl border border-white/15 saga-btn-hero-action text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                                 >
                                   <FileText className="w-4 h-4 text-emerald-200 shrink-0" />
-                                  <span>Word (.docx)</span>
+                                  <span>Word</span>
                                 </button>
                                 <button
                                   type="button"
@@ -2770,10 +2864,10 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                                       existingSessionForActiveGuruTrack
                                     )
                                   }
-                                  className="min-h-11 px-2.5 rounded-xl border border-white/15 saga-btn-hero-action text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                  className="min-h-11 px-2 rounded-xl border border-white/15 saga-btn-hero-action text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                                 >
                                   <SagaPrinterIcon tone="dark" className="w-4 h-4 shrink-0" />
-                                  <span>Format PDF</span>
+                                  <span>PDF</span>
                                 </button>
                                 {existingSessionForActiveGuruTrack && (
                                   <button
@@ -2782,7 +2876,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                                       const { OralExamExportService } = await import('../../../lib/oral-exam-export.lib');
                                       OralExamExportService.exportToExcel(existingSessionForActiveGuruTrack);
                                     }}
-                                    className="min-h-11 px-2.5 rounded-xl border border-white/15 saga-btn-hero-action text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                                    className="min-h-11 px-2 rounded-xl border border-white/15 saga-btn-hero-action text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                                   >
                                     <FileSpreadsheet className="w-4 h-4 text-emerald-200 shrink-0" />
                                     <span>Excel</span>
@@ -3230,17 +3324,12 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                       <label className="text-xs font-bold text-slate-700 block">
                         Pilih Kelas:
                       </label>
-                      <select
+                      <WebSelect
+                        ariaLabel="Pilih Kelas"
                         value={selectedClass}
-                        onChange={(e) => setSelectedClass(e.target.value)}
-                        className="w-full h-11 px-3 bg-white border border-slate-300 rounded-xl text-base sm:text-sm font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
-                      >
-                        {AVAILABLE_CLASSES.map((cls) => (
-                          <option key={cls} value={cls}>
-                            {cls === 'SMA' ? 'Jenjang SMA (Gabungan)' : `Kelas ${cls}`}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setSelectedClass}
+                        options={createClassOptions}
+                      />
                     </div>
                   )}
                 </div>
@@ -3261,9 +3350,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                   {rosterSourceMode === 'OFFICIAL_GROUP' && selectedAssignments.length > 1 ? (
                     <div className="space-y-3">
                       <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-[#0F172A] leading-relaxed">
-                        Mode ceklis massal aktif: <strong>{selectedAssignments.length} penguji</strong> (total{' '}
-                        <strong>{totalSelectedStudentCount} siswa</strong>) akan menggunakan nama penguji, NPP, ruangan,
-                        dan kelas sesuai penempatan resminya. Jika sesi sudah ada, nilai siswa tetap terjaga.
+                        <strong>{selectedAssignments.length} penguji</strong> ({totalSelectedStudentCount} siswa) siap dibuat sesuai penempatan. Nilai yang sudah ada tetap aman.
                       </div>
                       {renderExecutionDateField('Tanggal Ujian')}
                     </div>
@@ -3286,22 +3373,14 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                       </div>
 
                       {!useManualExaminerInput && staffDirectory.length > 0 ? (
-                        <select
+                        <WebSelect
+                          ariaLabel="Pilih Nama Penguji"
+                          searchable
+                          searchPlaceholder="Ketik nama penguji..."
                           value={selectedExaminerUserId}
-                          onChange={(e) => handleSelectExaminerStaff(e.target.value)}
-                          className="w-full h-11 px-3 bg-white border border-slate-300 rounded-xl text-base sm:text-sm font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
-                        >
-                          <option value="">
-                            {examinerName
-                              ? `-- Pilih Guru / Staf (Saat ini: ${examinerName}) --`
-                              : `-- Pilih Guru / Staf (${staffDirectory.length} akun) --`}
-                          </option>
-                          {staffDirectory.map((t) => (
-                            <option key={t.id} value={t.id}>
-                              {t.full_name} ({t.role})
-                            </option>
-                          ))}
-                        </select>
+                          onChange={handleSelectExaminerStaff}
+                          options={createExaminerOptions}
+                        />
                       ) : (
                         <input
                           type="text"
@@ -3350,69 +3429,69 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
 
             {/* ==================== SCREEN 3: ASSESS ==================== */}
             {screen === 'ASSESS' && currentSession && (
-              <div className="space-y-3.5">
+              <div className="space-y-3">
                 {isCurrentSessionReadOnly && (
-                  <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-[#0F172A] flex items-center gap-2 font-medium">
+                  <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-[#0F172A] flex items-center gap-2 font-medium">
                     <Eye className="w-4 h-4 text-[#0D5C46] shrink-0" />
-                    <span>
-                      <strong>Mode Lihat Saja:</strong> Nilai diinput oleh{' '}
-                      <strong>{currentSession.examinerName}</strong>. Anda dapat meninjau rincian 3 kriteria dan mengunduh PDF/Excel.
+                    <span className="truncate">
+                      Lihat saja • Penguji: <strong>{currentSession.examinerName}</strong>
                     </span>
                   </div>
                 )}
 
-                {/* Summary & Collapsible Guide */}
-                <div className="p-3.5 rounded-2xl bg-white border border-slate-200 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-[#0D5C46] text-white">
-                      {getScopeLabel(currentSession.templateType, effectiveScope)}
-                    </span>
-                    <span className="text-xs font-bold text-slate-700 tabular-nums">
-                      Sudah dinilai: <strong className="text-[#0D5C46]">{summaryStats?.completedStudents ?? 0}</strong> / {summaryStats?.totalStudents ?? 0} siswa
-                    </span>
+                {/* Compact Progress & Panduan Bar */}
+                <div className="p-3 rounded-2xl bg-white border border-slate-200 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-[#0D5C46] text-white truncate">
+                        {getScopeLabel(currentSession.templateType, effectiveScope)}
+                      </span>
+                      <span className="text-xs font-bold text-[#0F172A] tabular-nums shrink-0">
+                        {summaryStats?.completedStudents ?? 0}/{summaryStats?.totalStudents ?? 0}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowRubricGuide((prev) => !prev)}
+                      className="h-9 px-2.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700 inline-flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      <span>Panduan</span>
+                      {showRubricGuide ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                    </button>
                   </div>
 
-                  {/* Rubric Accordion Toggle */}
-                  <button
-                    type="button"
-                    onClick={() => setShowRubricGuide((prev) => !prev)}
-                    className="w-full min-h-10 py-1.5 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700 flex items-center justify-between cursor-pointer"
-                  >
-                    <span>Panduan 3 Kriteria &amp; Predikat (A / B / C / D)</span>
-                    {showRubricGuide ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                  </button>
-
                   {showRubricGuide && (
-                    <div className="space-y-2 pt-1">
-                      <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1">
-                        <span className="font-bold text-slate-900 block">
-                          3 Kriteria Sesi Ini (Rata-rata ke Nilai Akhir 0–100):
-                        </span>
-                        <p>
-                          1. <strong>{activeSessionCriteriaLabels[0]}</strong> • 2.{' '}
-                          <strong>{activeSessionCriteriaLabels[1]}</strong> • 3.{' '}
-                          <strong>{activeSessionCriteriaLabels[2]}</strong>
-                        </p>
+                    <div className="space-y-2 pt-1.5 border-t border-slate-100">
+                      <div className="space-y-1 text-xs text-slate-700">
+                        {[0, 1, 2].map((idx) => (
+                          <p key={`guide_${idx}`} className="leading-snug">
+                            <strong className="text-[#0F172A]">
+                              {idx + 1}. {activeSessionCriteriaLabels[idx]}:
+                            </strong>{' '}
+                            {activeSessionCriteriaHelpers[idx]}
+                          </p>
+                        ))}
                       </div>
-                      <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="grid grid-cols-2 gap-1.5 text-[11px]">
                         <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold">
-                          A (91–100) • Sangat Baik
+                          A (91–100) Sangat Baik
                         </div>
                         <div className="p-2 rounded-lg bg-blue-50 border border-blue-200 text-blue-900 font-bold">
-                          B (81–90) • Baik
+                          B (81–90) Baik
                         </div>
                         <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 font-bold">
-                          C (61–80) • Cukup
+                          C (61–80) Cukup
                         </div>
                         <div className="p-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-900 font-bold">
-                          D (0–60) • Perlu Bimbingan
+                          D (0–60) Bimbingan
                         </div>
                       </div>
                     </div>
                   )}
                 </div>
 
-                {/* View Switcher: Satu per Satu vs Semua Siswa */}
+                {/* View Switcher */}
                 <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200">
                   <button
                     type="button"
@@ -3423,7 +3502,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                         : 'text-slate-600 hover:text-[#0F172A] border-transparent'
                     }`}
                   >
-                    Nilai Satu per Satu
+                    Satu per Satu
                   </button>
                   <button
                     type="button"
@@ -3434,11 +3513,11 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                         : 'text-slate-600 hover:text-[#0F172A] border-transparent'
                     }`}
                   >
-                    Lihat Semua ({currentSession.students.length})
+                    Daftar ({currentSession.students.length})
                   </button>
                 </div>
 
-                {/* Mode 1: Nilai Satu per Satu (Mobile Guided Flow) */}
+                {/* Mode 1: Nilai Satu per Satu */}
                 {assessViewMode === 'FOCUS' && (
                   <>
                     {currentSession.students.length === 0 ? (
@@ -3461,26 +3540,19 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                       </div>
                     ) : activeFocusStudent ? (
                       <div className="space-y-3">
-                        {/* Quick Student Selector */}
-                        <div className="flex items-center gap-2">
-                          <select
-                            aria-label="Pilih siswa yang akan dinilai"
-                            value={activeStudentIndex}
-                            onChange={(e) => setActiveStudentIndex(Number(e.target.value))}
-                            className="flex-1 h-11 px-3 bg-white border border-slate-300 rounded-xl text-base sm:text-sm font-bold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
-                          >
-                            {currentSession.students.map((st, idx) => {
-                              const done = isStudentOralExamCompleted(st, currentSession.templateType, effectiveScope);
-                              const btqTag = !isBahasaSession
-                                ? ` • ${getBtqScopeShortLabel(getEffectiveStudentBtqScope(st, effectiveScope))}`
-                                : '';
-                              return (
-                                <option key={`${st.studentId}_${idx}`} value={idx}>
-                                  {idx + 1}. {st.studentName}{btqTag}{done ? ' (Selesai)' : ''}
-                                </option>
-                              );
-                            })}
-                          </select>
+                        {/* Searchable Web Student Dropdown */}
+                        <div className="flex items-center gap-2 w-full min-w-0">
+                          <div className="flex-1 min-w-0">
+                            <WebSelect
+                              ariaLabel="Cari dan pilih siswa"
+                              searchable
+                              searchPlaceholder="Ketik nama siswa..."
+                              emptyText="Nama siswa tidak ditemukan."
+                              value={String(activeStudentIndex)}
+                              onChange={(val) => setActiveStudentIndex(Number(val))}
+                              options={studentSelectOptions}
+                            />
+                          </div>
                           {isAdminControl && (
                             <button
                               type="button"
@@ -3498,13 +3570,13 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                         </div>
 
                         {/* Active Student Assessment Card */}
-                        <div className="p-4 rounded-2xl bg-white border border-slate-200 space-y-4">
-                          <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
-                            <div className="min-w-0">
-                              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+                        <div className="p-3.5 sm:p-4 rounded-2xl bg-white border border-slate-200 space-y-3.5 w-full min-w-0 overflow-hidden">
+                          <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3 min-w-0">
+                            <div className="min-w-0 flex-1">
+                              <span className="text-[11px] font-semibold text-slate-500 block">
                                 Siswa {activeStudentIndex + 1} dari {currentSession.students.length}
                               </span>
-                              <h3 className="text-base sm:text-lg font-extrabold text-slate-900 wrap-break-word">
+                              <h3 className="text-base font-bold text-[#0F172A] wrap-break-word">
                                 {activeFocusStudent.studentName}
                               </h3>
                             </div>
@@ -3526,7 +3598,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                                   currentSession.templateType,
                                   effectiveScope
                                 )
-                                  ? 'Sudah Dinilai'
+                                  ? 'Tersimpan'
                                   : 'Belum Dinilai'}
                               </span>
                               {isAdminControl && (
@@ -3534,7 +3606,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                                   type="button"
                                   onClick={() => handleRemoveStudent(activeStudentIndex)}
                                   aria-label="Hapus siswa ini"
-                                  className="w-9 h-9 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center cursor-pointer"
+                                  className="w-10 h-10 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center cursor-pointer shrink-0"
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>
@@ -3547,30 +3619,30 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                             : renderBtqAssessmentBody(activeFocusStudent, activeStudentIndex)}
                         </div>
 
-                        {/* Secondary Export Buttons */}
+                        {/* Export Row */}
                         <div className="grid grid-cols-3 gap-2">
                           <button
                             type="button"
                             onClick={handleExportDocx}
                             disabled={isExporting}
-                            className="h-11 px-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+                            className="h-11 px-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
                           >
                             <FileText className="w-4 h-4 text-[#0D5C46] shrink-0" />
-                            <span>Word (.docx)</span>
+                            <span>Word</span>
                           </button>
                           <button
                             type="button"
                             onClick={handleExportPdf}
                             disabled={isExporting}
-                            className="h-11 px-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+                            className="h-11 px-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
                           >
                             <SagaPrinterIcon className="w-4 h-4 shrink-0" />
-                            <span>{isExporting ? 'Membuat...' : 'PDF Resmi'}</span>
+                            <span>{isExporting ? 'Proses...' : 'PDF'}</span>
                           </button>
                           <button
                             type="button"
                             onClick={handleExportExcel}
-                            className="h-11 px-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                            className="h-11 px-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                           >
                             <FileSpreadsheet className="w-4 h-4 text-[#0D5C46] shrink-0" />
                             <span>Excel</span>
@@ -3581,7 +3653,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                   </>
                 )}
 
-                {/* Mode 2: Daftar Semua Siswa (Mobile Cards) */}
+                {/* Mode 2: Daftar Semua Siswa */}
                 {assessViewMode === 'ALL' && (
                   <div className="space-y-3">
                     <div className="grid grid-cols-3 gap-2">
@@ -3589,39 +3661,49 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                         type="button"
                         onClick={handleExportDocx}
                         disabled={isExporting}
-                        className="h-11 px-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+                        className="h-11 px-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
                       >
                         <FileText className="w-4 h-4 text-[#0D5C46] shrink-0" />
-                        <span>Word (.docx)</span>
+                        <span>Word</span>
                       </button>
                       <button
                         type="button"
                         onClick={handleExportPdf}
                         disabled={isExporting}
-                        className="h-11 px-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+                        className="h-11 px-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
                       >
                         <SagaPrinterIcon className="w-4 h-4 shrink-0" />
-                        <span>{isExporting ? 'Membuat...' : 'PDF Resmi'}</span>
+                        <span>{isExporting ? 'Proses...' : 'PDF'}</span>
                       </button>
                       <button
                         type="button"
                         onClick={handleExportExcel}
-                        className="h-11 px-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                        className="h-11 px-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                       >
                         <FileSpreadsheet className="w-4 h-4 text-[#0D5C46] shrink-0" />
                         <span>Excel</span>
                       </button>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <div className="relative flex-1">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="relative flex-1 min-w-0">
                         <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                         <input
                           type="text"
                           value={searchQuery}
                           onChange={(e) => setSearchQuery(e.target.value)}
-                          placeholder="Cari nama siswa..."
-                          className="w-full h-11 pl-9 pr-3 bg-white border border-slate-300 rounded-xl text-base sm:text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                          placeholder="Ketik nama siswa..."
+                          className="w-full min-w-0 h-11 pl-9 pr-9 bg-white border border-slate-300 rounded-xl text-base sm:text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                         />
+                        {searchQuery && (
+                          <button
+                            type="button"
+                            onClick={() => setSearchQuery('')}
+                            aria-label="Hapus pencarian"
+                            className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
                       {isAdminControl && (
                         <button
@@ -3724,9 +3806,9 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                           return (
                             <div
                               key={`${student.studentId}_${originalIndex}`}
-                              className="p-3.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-2.5"
+                              className="p-3.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-2.5 w-full min-w-0"
                             >
-                              <div className="min-w-0 space-y-1">
+                              <div className="min-w-0 flex-1 space-y-1">
                                 <div className="flex items-center gap-1.5 flex-wrap">
                                   <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">
                                     {originalIndex + 1}. {student.studentName}
@@ -3843,15 +3925,16 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
               )}
 
               {screen === 'ASSESS' && currentSession && assessViewMode === 'FOCUS' && (
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5 sm:gap-2">
                   <button
                     type="button"
                     disabled={activeStudentIndex <= 0}
                     onClick={() => setActiveStudentIndex((idx) => Math.max(0, idx - 1))}
-                    className="h-12 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 text-xs font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                    aria-label="Siswa sebelumnya"
+                    className={`h-12 ${isCurrentSessionReadOnly ? 'w-11 px-0' : 'px-3'} rounded-xl border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer shrink-0`}
                   >
                     <ChevronLeft className="w-4 h-4" />
-                    <span>Sblm</span>
+                    {!isCurrentSessionReadOnly && <span>Sblm</span>}
                   </button>
 
                   {isCurrentSessionReadOnly ? (
@@ -3860,18 +3943,17 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                         type="button"
                         disabled={isExporting}
                         onClick={handleExportDocx}
-                        aria-label="Unduh Format Word .docx"
-                        title="Word (.docx)"
-                        className="h-12 px-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#0D5C46] text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer shrink-0 disabled:opacity-50"
+                        aria-label="Unduh Word .docx"
+                        className="flex-1 h-12 px-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#0D5C46] text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
                       >
                         <FileText className="w-4 h-4 shrink-0" />
-                        <span>.docx</span>
+                        <span>Word</span>
                       </button>
                       <button
                         type="button"
                         disabled={isExporting}
                         onClick={handleExportPdf}
-                        className="flex-1 h-12 px-3 rounded-xl saga-btn-primary text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        className="flex-1 h-12 px-2 rounded-xl saga-btn-primary text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
                       >
                         <SagaPrinterIcon tone="dark" className="w-4 h-4 shrink-0" />
                         <span>PDF</span>
@@ -3879,7 +3961,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                       <button
                         type="button"
                         onClick={handleExportExcel}
-                        className="h-12 px-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer shrink-0"
+                        className="flex-1 h-12 px-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
                       >
                         <FileSpreadsheet className="w-4 h-4 text-[#0D5C46] shrink-0" />
                         <span>Excel</span>
@@ -3896,8 +3978,16 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                           : 'bg-slate-100 text-slate-500 border border-slate-200'
                       }`}
                     >
-                      <Save className="w-4 h-4" />
-                      <span>{isSavingSession ? 'Menyimpan...' : isDirty ? 'Simpan Nilai' : 'Tersimpan di Cloud'}</span>
+                      <Save className="w-4 h-4 shrink-0" />
+                      <span className="truncate">
+                        {isSavingSession
+                          ? 'Menyimpan...'
+                          : isDirty
+                            ? (summaryStats?.completedStudents ?? 0) > 0
+                              ? 'Simpan Perubahan'
+                              : 'Simpan Nilai'
+                            : 'Tersimpan'}
+                      </span>
                     </button>
                   )}
 
@@ -3910,11 +4000,14 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                         setAssessViewMode('ALL');
                       }
                     }}
-                    className="h-12 px-3 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                    aria-label={activeStudentIndex < currentSession.students.length - 1 ? 'Siswa selanjutnya' : 'Daftar siswa'}
+                    className={`h-12 ${isCurrentSessionReadOnly ? 'w-11 px-0' : 'px-3'} rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer shrink-0 transition-colors`}
                   >
-                    <span>
-                      {activeStudentIndex < currentSession.students.length - 1 ? 'Lanjut' : 'Daftar'}
-                    </span>
+                    {!isCurrentSessionReadOnly && (
+                      <span>
+                        {activeStudentIndex < currentSession.students.length - 1 ? 'Lanjut' : 'Daftar'}
+                      </span>
+                    )}
                     <ChevronRight className="w-4 h-4" />
                   </button>
                 </div>
@@ -3933,8 +4026,14 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                           : 'bg-slate-100 text-slate-500 border border-slate-200'
                       }`}
                     >
-                      <Save className="w-4 h-4" />
-                      <span>{isSavingSession ? 'Menyimpan...' : isDirty ? 'Simpan Nilai' : 'Tersimpan di Cloud'}</span>
+                      <Save className="w-4 h-4 shrink-0" />
+                      <span>
+                        {isSavingSession
+                          ? 'Menyimpan...'
+                          : isDirty
+                            ? 'Simpan Perubahan'
+                            : 'Tersimpan'}
+                      </span>
                     </button>
                   )}
                   {isCurrentSessionReadOnly && (
@@ -3942,10 +4041,10 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                       type="button"
                       disabled={isExporting}
                       onClick={handleExportDocx}
-                      className="flex-1 h-12 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#0D5C46] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50"
+                      className="flex-1 h-12 px-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#0D5C46] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50"
                     >
                       <FileText className="w-4 h-4 shrink-0" />
-                      <span>Word (.docx)</span>
+                      <span>Word</span>
                     </button>
                   )}
                   <button

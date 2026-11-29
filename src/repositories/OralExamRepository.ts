@@ -223,9 +223,16 @@ export class OralExamRepository {
     );
 
     const allSessions = existingSessionsCache ?? (await this.getAllSessions(academicYear, token));
-    const existing = allSessions.find(
-      (s) => s.groupId === assignment.id && getOralExamSessionTrack(s) === track
-    );
+    const sameTrackSessions = allSessions.filter((s) => getOralExamSessionTrack(s) === track);
+    const existing =
+      sameTrackSessions.find((s) => s.groupId === assignment.id) ||
+      sameTrackSessions.find(
+        (s) =>
+          !s.groupId &&
+          Boolean(assignment.examinerUserId) &&
+          s.examinerUserId === assignment.examinerUserId &&
+          (!s.roomNumber || !assignment.roomNumber || s.roomNumber === assignment.roomNumber)
+      );
 
     const scopeLabel =
       track === 'BAHASA'
@@ -322,13 +329,50 @@ export class OralExamRepository {
       };
     });
 
+    const nextExaminerUserId = assignment.examinerUserId ?? existing.examinerUserId ?? null;
+    const nextExaminerNpp = examinerNpp ?? assignment.examinerNpp ?? existing.examinerNpp ?? null;
+
+    const sameCriteria =
+      Array.isArray(existing.criteriaLabels) &&
+      existing.criteriaLabels.length === 3 &&
+      existing.criteriaLabels[0] === assignedCriteria[0] &&
+      existing.criteriaLabels[1] === assignedCriteria[1] &&
+      existing.criteriaLabels[2] === assignedCriteria[2];
+
+    const sameStudentsRoster =
+      existing.students.length === syncedStudents.length &&
+      existing.students.every((st, idx) => {
+        const nextSt = syncedStudents[idx];
+        return (
+          st.studentId === nextSt.studentId &&
+          st.studentName === nextSt.studentName &&
+          (st.btqScope || undefined) === (nextSt.btqScope || undefined)
+        );
+      });
+
+    const isUnchanged =
+      existing.groupId === assignment.id &&
+      existing.subjectScope === subjectScope &&
+      sameCriteria &&
+      (existing.examinerUserId ?? null) === nextExaminerUserId &&
+      existing.examinerName === assignment.examinerName &&
+      (existing.examinerNpp ?? null) === nextExaminerNpp &&
+      existing.roomNumber === assignment.roomNumber &&
+      existing.className === assignment.className &&
+      sameStudentsRoster;
+
+    if (isUnchanged) {
+      return existing;
+    }
+
     const syncedSession: OralExamSession = {
       ...existing,
+      groupId: assignment.id,
       subjectScope,
       criteriaLabels: assignedCriteria,
-      examinerUserId: assignment.examinerUserId ?? existing.examinerUserId ?? null,
+      examinerUserId: nextExaminerUserId,
       examinerName: assignment.examinerName,
-      examinerNpp: examinerNpp ?? assignment.examinerNpp ?? existing.examinerNpp ?? null,
+      examinerNpp: nextExaminerNpp,
       roomNumber: assignment.roomNumber,
       className: assignment.className,
       totalQuestions: 3,

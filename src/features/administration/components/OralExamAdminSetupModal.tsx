@@ -53,6 +53,7 @@ import {
   type OralExamTrack,
 } from '../../../types/oral-exam.types';
 import { summarizeStudentBtqScopes } from '../../../utils/oral-exam-scoring.utils';
+import { WebSelect, type WebSelectOption } from '../../../components/ui/WebSelect';
 
 export interface OralExamAdminSetupModalProps {
   isOpen: boolean;
@@ -89,7 +90,6 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
 
   // Focused edit state
   const [editingGroup, setEditingGroup] = useState<OralExamAssignment | null>(null);
-  const [teacherSearchQuery, setTeacherSearchQuery] = useState('');
   const [useManualExaminerInput, setUseManualExaminerInput] = useState(false);
   const [manualStudentDraft, setManualStudentDraft] = useState('');
   const [showMasterPicker, setShowMasterPicker] = useState(false);
@@ -153,30 +153,53 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
     };
   }, [isOpen, loadAllData]);
 
-  const filteredTeachers = useMemo(() => {
-    const q = teacherSearchQuery.trim().toLowerCase();
-    const list = !q
-      ? teachers
-      : teachers.filter((t) => {
-          const subject = Array.isArray(t.teaching_assignment)
-            ? t.teaching_assignment.join(' ')
-            : String(t.teaching_assignment || '');
-          return (
-            t.full_name.toLowerCase().includes(q) ||
-            (t.nip && t.nip.toLowerCase().includes(q)) ||
-            (t.position && t.position.toLowerCase().includes(q)) ||
-            subject.toLowerCase().includes(q) ||
-            t.role.toLowerCase().includes(q)
-          );
-        });
-    if (editingGroup?.examinerUserId) {
-      const selected = teachers.find((t) => t.id === editingGroup.examinerUserId);
-      if (selected && !list.some((t) => t.id === selected.id)) {
-        return [selected, ...list];
-      }
-    }
-    return list;
-  }, [teachers, teacherSearchQuery, editingGroup?.examinerUserId]);
+  const teacherSelectOptions = useMemo<WebSelectOption[]>(
+    () => [
+      {
+        value: '',
+        label: teachers.length > 0 ? 'Pilih Guru / Staf Penguji' : 'Data Manajemen Guru belum dimuat',
+      },
+      ...teachers.map((t) => {
+        const subj = Array.isArray(t.teaching_assignment)
+          ? t.teaching_assignment.join(', ')
+          : t.teaching_assignment;
+        const detail = subj || t.position || t.role;
+        return {
+          value: t.id,
+          label: t.full_name,
+          subtitle: detail ? `${detail}${t.nip ? ` • NPP ${t.nip}` : ''}` : undefined,
+        };
+      }),
+    ],
+    [teachers]
+  );
+
+  const classSelectOptions = useMemo<WebSelectOption[]>(
+    () =>
+      AVAILABLE_CLASSES.map((c) => ({
+        value: c,
+        label: c === 'SMA' ? 'SMA (Gabungan)' : `Kelas ${c}`,
+      })),
+    []
+  );
+
+  const bahasaScopeOptions = useMemo<WebSelectOption[]>(
+    () => [
+      { value: 'ENGLISH_ONLY', label: 'Bahasa Inggris Saja' },
+      { value: 'ARABIC_ONLY', label: 'Bahasa Arab Saja' },
+      { value: 'BOTH', label: 'Bahasa Inggris & Bahasa Arab' },
+    ],
+    []
+  );
+
+  const btqScopeOptions = useMemo<WebSelectOption[]>(
+    () => [
+      { value: 'BTQ_ONLY', label: 'BTQ Saja' },
+      { value: 'HAFALAN_ONLY', label: 'Hafalan Saja' },
+      { value: 'BOTH', label: 'BTQ & Hafalan (Keduanya)' },
+    ],
+    []
+  );
 
   const selectedEditingTeacher = useMemo(
     () => (editingGroup?.examinerUserId ? teachers.find((t) => t.id === editingGroup.examinerUserId) || null : null),
@@ -355,7 +378,6 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
       updatedAt: new Date().toISOString(),
     };
     setEditingGroup(newGrp);
-    setTeacherSearchQuery('');
     setUseManualExaminerInput(false);
     setManualStudentDraft('');
     setShowMasterPicker(false);
@@ -535,47 +557,19 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                     </span>
                   </div>
 
-                  {teachers.length > 0 && (
-                    <div>
-                      <div className="relative mb-2">
-                        <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                        <input
-                          type="text"
-                          value={teacherSearchQuery}
-                          onChange={(e) => setTeacherSearchQuery(e.target.value)}
-                          placeholder="Cari nama, NPP, atau mapel di Manajemen Guru..."
-                          className="w-full h-11 pl-9 pr-3 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
-                        />
-                      </div>
-                    </div>
-                  )}
-
                   <div>
                     <label className="text-xs font-bold text-slate-700 block mb-1">
                       Nama Guru / Staf Penguji
                     </label>
-                    <select
+                    <WebSelect
+                      ariaLabel="Pilih Guru atau Staf Penguji"
+                      searchable
+                      searchPlaceholder="Ketik nama guru, NPP, atau mapel..."
+                      emptyText="Guru atau staf tidak ditemukan."
                       value={editingGroup.examinerUserId || ''}
-                      onChange={(e) => handleSelectTeacherForGroup(e.target.value)}
-                      className="w-full h-11 px-3 bg-white border border-slate-300 rounded-xl text-base sm:text-sm font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
-                    >
-                      <option value="">
-                        {teachers.length > 0
-                          ? `-- Pilih Guru / Staf (${filteredTeachers.length} tersedia) --`
-                          : '-- Data Manajemen Guru belum dimuat --'}
-                      </option>
-                      {filteredTeachers.map((t) => {
-                        const subj = Array.isArray(t.teaching_assignment)
-                          ? t.teaching_assignment.join(', ')
-                          : t.teaching_assignment;
-                        const detail = subj || t.position || t.role;
-                        return (
-                          <option key={t.id} value={t.id}>
-                            {t.full_name} • {detail}
-                          </option>
-                        );
-                      })}
-                    </select>
+                      onChange={handleSelectTeacherForGroup}
+                      options={teacherSelectOptions}
+                    />
                   </div>
 
                   {selectedEditingTeacher && (
@@ -637,7 +631,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                     </div>
                   )}
 
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
                       <label className="text-xs font-bold text-slate-700 block mb-1">Ruangan</label>
                       <input
@@ -645,22 +639,17 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                         value={editingGroup.roomNumber}
                         onChange={(e) => setEditingGroup({ ...editingGroup, roomNumber: e.target.value })}
                         placeholder="Ruang 01"
-                        className="w-full h-11 px-3.5 bg-white border border-slate-300 rounded-xl text-base sm:text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                        className="w-full min-w-0 h-11 px-3.5 bg-white border border-slate-300 rounded-xl text-base sm:text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                       />
                     </div>
                     <div>
                       <label className="text-xs font-bold text-slate-700 block mb-1">Kelas</label>
-                      <select
+                      <WebSelect
+                        ariaLabel="Pilih Kelas"
                         value={editingGroup.className}
-                        onChange={(e) => setEditingGroup({ ...editingGroup, className: e.target.value })}
-                        className="w-full h-11 px-3 bg-white border border-slate-300 rounded-xl text-base sm:text-sm font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
-                      >
-                        {AVAILABLE_CLASSES.map((c) => (
-                          <option key={c} value={c}>
-                            {c === 'SMA' ? 'SMA (Gabungan)' : `Kelas ${c}`}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(val) => setEditingGroup({ ...editingGroup, className: val })}
+                        options={classSelectOptions}
+                      />
                     </div>
                   </div>
                 </div>
@@ -686,20 +675,17 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                     </label>
                     {editingGroup.examTracks.includes('BAHASA') && (
                       <div className="space-y-2.5">
-                        <select
+                        <WebSelect
+                          ariaLabel="Cakupan Mata Pelajaran Bahasa"
                           value={editingGroup.bahasaScope}
-                          onChange={(e) =>
+                          onChange={(val) =>
                             setEditingGroup({
                               ...editingGroup,
-                              bahasaScope: e.target.value as OralExamBahasaScope,
+                              bahasaScope: val as OralExamBahasaScope,
                             })
                           }
-                          className="w-full h-11 px-3 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
-                        >
-                          <option value="ENGLISH_ONLY">Bahasa Inggris Saja</option>
-                          <option value="ARABIC_ONLY">Bahasa Arab Saja</option>
-                          <option value="BOTH">Bahasa Inggris &amp; Bahasa Arab</option>
-                        </select>
+                          options={bahasaScopeOptions}
+                        />
 
                         <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                           <div className="flex items-center justify-between gap-2">
@@ -762,20 +748,17 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                     </label>
                     {editingGroup.examTracks.includes('BTQ') && (
                       <div className="space-y-2.5">
-                        <select
+                        <WebSelect
+                          ariaLabel="Cakupan Ujian BTQ atau Hafalan"
                           value={editingGroup.btqScope}
-                          onChange={(e) =>
+                          onChange={(val) =>
                             setEditingGroup({
                               ...editingGroup,
-                              btqScope: e.target.value as OralExamBtqScope,
+                              btqScope: val as OralExamBtqScope,
                             })
                           }
-                          className="w-full h-11 px-3 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs font-semibold text-slate-800"
-                        >
-                          <option value="BTQ_ONLY">BTQ Saja</option>
-                          <option value="HAFALAN_ONLY">Hafalan Saja</option>
-                          <option value="BOTH">BTQ &amp; Hafalan (Keduanya)</option>
-                        </select>
+                          options={btqScopeOptions}
+                        />
 
                         <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                           <div className="flex items-center justify-between gap-2">
@@ -987,8 +970,8 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                               idx < editingGroup.students.length - 1 ? 'border-b border-slate-100' : ''
                             }`}
                           >
-                            <div className="flex items-center justify-between gap-2 text-xs">
-                              <span className="font-semibold text-slate-800 truncate">
+                            <div className="flex items-center justify-between gap-2 text-xs min-w-0">
+                              <span className="font-semibold text-slate-800 truncate min-w-0 flex-1">
                                 {idx + 1}. {st.studentName}
                               </span>
                               <button
@@ -1156,15 +1139,15 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                         grp.isActive ? 'bg-white border-slate-200' : 'bg-slate-100 border-slate-200 opacity-75'
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0 space-y-1">
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 w-full min-w-0">
+                        <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 text-[10px] font-bold">
                               {grp.roomNumber} • {grp.className === 'SMA' ? 'SMA' : `Kelas ${grp.className}`}
                             </span>
                             {grp.examinerUserId && (
                               <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold inline-flex items-center gap-1">
-                                <UserCheck className="w-3 h-3" /> Akun Tertaut
+                                <UserCheck className="w-3 h-3" /> Tertaut
                               </span>
                             )}
                             {!grp.isActive && (
@@ -1178,7 +1161,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                           </h4>
                           <p className="text-[11px] text-slate-500">
                             {grp.students.length} siswa •{' '}
-                            {grp.examTracks.map((t) => (t === 'BAHASA' ? 'Ujian Bahasa' : 'Ujian BTQ')).join(' + ')}
+                            {grp.examTracks.map((t) => (t === 'BAHASA' ? 'Bahasa' : 'BTQ')).join(' + ')}
                             {grp.examTracks.includes('BTQ') && (() => {
                               const summary = summarizeStudentBtqScopes(grp.students, grp.btqScope);
                               return summary.isMixed ? ` (${summary.summaryLabel})` : '';
@@ -1211,12 +1194,11 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                             type="button"
                             onClick={() => {
                               setEditingGroup(JSON.parse(JSON.stringify(grp)));
-                              setTeacherSearchQuery('');
                               setUseManualExaminerInput(!grp.examinerUserId && Boolean(grp.examinerName));
                               setManualStudentDraft('');
                               setShowMasterPicker(false);
                             }}
-                            className="h-10 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold cursor-pointer"
+                            className="flex-1 sm:flex-initial h-10 px-3.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold cursor-pointer"
                           >
                             Edit
                           </button>
@@ -1224,7 +1206,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                             type="button"
                             onClick={() => handleDeleteGroup(grp.id)}
                             aria-label={`Hapus ${grp.examinerName}`}
-                            className="w-10 h-10 rounded-xl border border-slate-200 hover:bg-rose-50 text-rose-600 flex items-center justify-center cursor-pointer"
+                            className="w-10 h-10 rounded-xl border border-slate-200 hover:bg-rose-50 text-rose-600 flex items-center justify-center cursor-pointer shrink-0"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
