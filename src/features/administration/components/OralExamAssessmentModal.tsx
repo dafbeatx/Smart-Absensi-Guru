@@ -19,6 +19,7 @@ import {
   ChevronUp,
   Eye,
   FileSpreadsheet,
+  FileText,
   Loader2,
   Plus,
   RotateCcw,
@@ -1027,6 +1028,111 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
     }
   };
 
+  const handleExportDocx = async () => {
+    if (!currentSession) return;
+    if (isDirty) {
+      const ok = await handleSaveSession(true);
+      if (!ok) return;
+    }
+    try {
+      setIsExporting(true);
+      const { OralExamDocxService } = await import('../../../lib/oral-exam-docx.lib');
+      OralExamDocxService.exportToDocx(currentSession);
+      showToast('success', 'Word (.docx) Berhasil Diunduh!', 'Format penilaian resmi siap dibuka di Word / WPS.');
+    } catch (err) {
+      console.error('Failed to export DOCX:', err);
+      showToast('error', 'Gagal Ekspor Word', 'Terjadi kesalahan saat membuat dokumen .docx.');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleExportAssignmentBlank = async (
+    assignment: OralExamAssignment,
+    track: OralExamTrack,
+    format: 'DOCX' | 'PDF',
+    existingSession?: OralExamSession | null
+  ) => {
+    try {
+      setIsExporting(true);
+      const { buildOralExamSessionFromAssignment, OralExamDocxService } = await import('../../../lib/oral-exam-docx.lib');
+      const targetSession =
+        existingSession ||
+        buildOralExamSessionFromAssignment(assignment, track, {
+          academicYear: activeAcademicYear,
+          semester: activeSemester,
+        });
+      const mode = existingSession ? 'AUTO' : 'BLANK';
+
+      if (format === 'DOCX') {
+        OralExamDocxService.exportToDocx(targetSession, { mode });
+        showToast(
+          'success',
+          'Format Word (.docx) Diunduh',
+          `${targetSession.roomNumber || targetSession.className} siap dicetak atau diisi manual di Word.`
+        );
+      } else {
+        const { OralExamExportService } = await import('../../../lib/oral-exam-export.lib');
+        await OralExamExportService.exportToPdf(targetSession, { mode });
+        showToast(
+          'success',
+          'Format PDF Resmi Diunduh',
+          `${targetSession.roomNumber || targetSession.className} siap dicetak untuk penilaian manual.`
+        );
+      }
+    } catch (err) {
+      console.error('Failed to export assignment blank:', err);
+      showToast('error', 'Gagal Mengunduh Format', 'Terjadi kesalahan saat menyiapkan file penilaian.');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleExportAllTrackBlanks = async (format: 'DOCX' | 'PDF') => {
+    try {
+      setIsExporting(true);
+      const { buildSessionsFromAssignments, OralExamDocxService } = await import('../../../lib/oral-exam-docx.lib');
+      const packetSessions = buildSessionsFromAssignments(allAssignments, {
+        track: activeTrack,
+        academicYear: activeAcademicYear,
+        semester: activeSemester,
+        existingSessions: trackSessions,
+        preferExistingScores: true,
+      });
+      const fallbackSessions = packetSessions.length > 0 ? packetSessions : trackSessions;
+      if (fallbackSessions.length === 0) {
+        showToast('info', 'Belum Ada Data Penguji', 'Belum ada daftar penguji aktif untuk jalur ini.');
+        return;
+      }
+
+      if (format === 'DOCX') {
+        OralExamDocxService.exportBatchToDocx(fallbackSessions, {
+          label: activeTrack,
+        });
+        showToast(
+          'success',
+          'Bundel Format .docx Diunduh',
+          `${fallbackSessions.length} lembar penilaian penguji terpisah rapi per halaman.`
+        );
+      } else {
+        const { OralExamExportService } = await import('../../../lib/oral-exam-export.lib');
+        await OralExamExportService.exportBatchToPdf(fallbackSessions, {
+          label: activeTrack,
+        });
+        showToast(
+          'success',
+          'Bundel Format .pdf Diunduh',
+          `${fallbackSessions.length} lembar penilaian penguji siap cetak A4.`
+        );
+      }
+    } catch (err) {
+      console.error('Failed to export batch blank sheets:', err);
+      showToast('error', 'Gagal Mengunduh Bundel', 'Terjadi kesalahan saat memproses bundel format penilaian.');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const handleExportExcel = async () => {
     if (!currentSession) return;
     if (isDirty) {
@@ -1796,32 +1902,58 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
               {trackSessions.length} sesi tersimpan di cloud • TA {activeAcademicYear}
             </p>
           </div>
-          {trackSessions.length > 0 && (
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  const { OralExamExportService } = await import('../../../lib/oral-exam-export.lib');
-                  OralExamExportService.exportAllTrackSessionsToExcel(
-                    sessions,
-                    activeTrack,
-                    activeAcademicYear
-                  );
-                  showToast(
-                    'success',
-                    'Rekap Semua Ruang Diunduh',
-                    'File Excel gabungan seluruh penguji berhasil disimpan.'
-                  );
-                } catch {
-                  showToast('error', 'Gagal Ekspor Excel', 'Terjadi kesalahan saat membuat rekap Excel.');
-                }
-              }}
-              className="min-h-11 px-3.5 rounded-xl border border-slate-200 saga-card-interactive text-[#0D5C46] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
-            >
-              <FileSpreadsheet className="w-4 h-4 shrink-0" />
-              <span>Rekap Excel Semua</span>
-            </button>
-          )}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {allAssignments.some((a) => a.isActive && a.examTracks.includes(activeTrack)) && (
+              <>
+                <button
+                  type="button"
+                  disabled={isExporting}
+                  onClick={() => void handleExportAllTrackBlanks('DOCX')}
+                  className="min-h-11 px-3 rounded-xl border border-slate-200 saga-card-interactive text-[#0D5C46] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors disabled:opacity-50"
+                  title="Unduh format Word (.docx) seluruh penguji pada jalur ini"
+                >
+                  <FileText className="w-4 h-4 shrink-0" />
+                  <span>Word (.docx) Semua</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isExporting}
+                  onClick={() => void handleExportAllTrackBlanks('PDF')}
+                  className="min-h-11 px-3 rounded-xl border border-slate-200 saga-card-interactive text-[#0D5C46] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors disabled:opacity-50"
+                  title="Unduh format PDF seluruh penguji pada jalur ini"
+                >
+                  <SagaPrinterIcon className="w-4 h-4 shrink-0" />
+                  <span>PDF Semua</span>
+                </button>
+              </>
+            )}
+            {trackSessions.length > 0 && (
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const { OralExamExportService } = await import('../../../lib/oral-exam-export.lib');
+                    OralExamExportService.exportAllTrackSessionsToExcel(
+                      sessions,
+                      activeTrack,
+                      activeAcademicYear
+                    );
+                    showToast(
+                      'success',
+                      'Rekap Semua Ruang Diunduh',
+                      'File Excel gabungan seluruh penguji berhasil disimpan.'
+                    );
+                  } catch {
+                    showToast('error', 'Gagal Ekspor Excel', 'Terjadi kesalahan saat membuat rekap Excel.');
+                  }
+                }}
+                className="min-h-11 px-3.5 rounded-xl border border-slate-200 saga-card-interactive text-[#0D5C46] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+              >
+                <FileSpreadsheet className="w-4 h-4 shrink-0" />
+                <span>Rekap Excel Semua</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Switcher: Per Ruang/Penguji vs Cari Semua Siswa */}
@@ -2024,13 +2156,36 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
 
                       <button
                         type="button"
+                        disabled={isExporting}
+                        onClick={async () => {
+                          try {
+                            setIsExporting(true);
+                            const { OralExamDocxService } = await import('../../../lib/oral-exam-docx.lib');
+                            OralExamDocxService.exportToDocx(sess);
+                            showToast('success', 'Word (.docx) Diunduh', `${sess.examinerName} siap dibuka di Word / WPS.`);
+                          } catch {
+                            showToast('error', 'Gagal Ekspor Word', 'Terjadi kesalahan saat membuat dokumen .docx.');
+                          } finally {
+                            setIsExporting(false);
+                          }
+                        }}
+                        aria-label={`Unduh Word .docx ${sess.examinerName}`}
+                        title="Unduh Format Word (.docx)"
+                        className="w-11 h-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0D5C46] flex items-center justify-center cursor-pointer shrink-0 transition-colors disabled:opacity-50"
+                      >
+                        <FileText className="w-4 h-4" />
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isExporting}
                         onClick={async () => {
                           const { OralExamExportService } = await import('../../../lib/oral-exam-export.lib');
                           await OralExamExportService.exportToPdf(sess);
                         }}
                         aria-label={`Unduh PDF ${sess.examinerName}`}
                         title="Unduh PDF"
-                        className="w-11 h-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0D5C46] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                        className="w-11 h-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0D5C46] flex items-center justify-center cursor-pointer shrink-0 transition-colors disabled:opacity-50"
                       >
                         <SagaPrinterIcon className="w-4 h-4" />
                       </button>
@@ -2546,32 +2701,58 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                                     : `Mulai Menilai Sekarang (${totalCount} Siswa)`}
                             </button>
 
-                            {existingSessionForActiveGuruTrack && (
-                              <div className="grid grid-cols-2 gap-2">
+                            <div className="space-y-1.5 pt-0.5">
+                              <span className="text-[11px] font-medium text-emerald-100/90 block">
+                                Tidak input di web? Unduh format penilaian resmi:
+                              </span>
+                              <div className={`grid gap-2 ${existingSessionForActiveGuruTrack ? 'grid-cols-3' : 'grid-cols-2'}`}>
                                 <button
                                   type="button"
-                                  onClick={async () => {
-                                    const { OralExamExportService } = await import('../../../lib/oral-exam-export.lib');
-                                    await OralExamExportService.exportToPdf(existingSessionForActiveGuruTrack);
-                                  }}
-                                  className="min-h-11 px-3 rounded-xl border border-white/15 saga-btn-hero-action text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                                  disabled={isExporting}
+                                  onClick={() =>
+                                    void handleExportAssignmentBlank(
+                                      activeGuruAssignment,
+                                      activeTrack,
+                                      'DOCX',
+                                      existingSessionForActiveGuruTrack
+                                    )
+                                  }
+                                  className="min-h-11 px-2.5 rounded-xl border border-white/15 saga-btn-hero-action text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                >
+                                  <FileText className="w-4 h-4 text-emerald-200 shrink-0" />
+                                  <span>Word (.docx)</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isExporting}
+                                  onClick={() =>
+                                    void handleExportAssignmentBlank(
+                                      activeGuruAssignment,
+                                      activeTrack,
+                                      'PDF',
+                                      existingSessionForActiveGuruTrack
+                                    )
+                                  }
+                                  className="min-h-11 px-2.5 rounded-xl border border-white/15 saga-btn-hero-action text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                                 >
                                   <SagaPrinterIcon tone="dark" className="w-4 h-4 shrink-0" />
-                                  <span>Unduh PDF</span>
+                                  <span>Format PDF</span>
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    const { OralExamExportService } = await import('../../../lib/oral-exam-export.lib');
-                                    OralExamExportService.exportToExcel(existingSessionForActiveGuruTrack);
-                                  }}
-                                  className="min-h-11 px-3 rounded-xl border border-white/15 saga-btn-hero-action text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                                >
-                                  <FileSpreadsheet className="w-4 h-4 text-emerald-200 shrink-0" />
-                                  <span>Unduh Excel</span>
-                                </button>
+                                {existingSessionForActiveGuruTrack && (
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      const { OralExamExportService } = await import('../../../lib/oral-exam-export.lib');
+                                      OralExamExportService.exportToExcel(existingSessionForActiveGuruTrack);
+                                    }}
+                                    className="min-h-11 px-2.5 rounded-xl border border-white/15 saga-btn-hero-action text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                                  >
+                                    <FileSpreadsheet className="w-4 h-4 text-emerald-200 shrink-0" />
+                                    <span>Excel</span>
+                                  </button>
+                                )}
                               </div>
-                            )}
+                            </div>
                           </div>
                         );
                       })()}
@@ -3224,23 +3405,32 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                         </div>
 
                         {/* Secondary Export Buttons */}
-                        <div className="grid grid-cols-2 gap-2.5">
+                        <div className="grid grid-cols-3 gap-2">
+                          <button
+                            type="button"
+                            onClick={handleExportDocx}
+                            disabled={isExporting}
+                            className="h-11 px-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+                          >
+                            <FileText className="w-4 h-4 text-[#0D5C46] shrink-0" />
+                            <span>Word (.docx)</span>
+                          </button>
                           <button
                             type="button"
                             onClick={handleExportPdf}
                             disabled={isExporting}
-                            className="h-11 px-3 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                            className="h-11 px-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
                           >
-                            <SagaPrinterIcon className="w-4 h-4" />
-                            <span>{isExporting ? 'Membuat PDF...' : 'Unduh PDF Resmi'}</span>
+                            <SagaPrinterIcon className="w-4 h-4 shrink-0" />
+                            <span>{isExporting ? 'Membuat...' : 'PDF Resmi'}</span>
                           </button>
                           <button
                             type="button"
                             onClick={handleExportExcel}
-                            className="h-11 px-3 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                            className="h-11 px-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                           >
-                            <FileSpreadsheet className="w-4 h-4 text-[#0D5C46]" />
-                            <span>Unduh Excel</span>
+                            <FileSpreadsheet className="w-4 h-4 text-[#0D5C46] shrink-0" />
+                            <span>Excel</span>
                           </button>
                         </div>
                       </div>
@@ -3251,6 +3441,34 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                 {/* Mode 2: Daftar Semua Siswa (Mobile Cards) */}
                 {assessViewMode === 'ALL' && (
                   <div className="space-y-3">
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={handleExportDocx}
+                        disabled={isExporting}
+                        className="h-11 px-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+                      >
+                        <FileText className="w-4 h-4 text-[#0D5C46] shrink-0" />
+                        <span>Word (.docx)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleExportPdf}
+                        disabled={isExporting}
+                        className="h-11 px-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+                      >
+                        <SagaPrinterIcon className="w-4 h-4 shrink-0" />
+                        <span>{isExporting ? 'Membuat...' : 'PDF Resmi'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleExportExcel}
+                        className="h-11 px-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <FileSpreadsheet className="w-4 h-4 text-[#0D5C46] shrink-0" />
+                        <span>Excel</span>
+                      </button>
+                    </div>
                     <div className="flex items-center gap-2">
                       <div className="relative flex-1">
                         <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -3498,18 +3716,29 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                       <button
                         type="button"
                         disabled={isExporting}
-                        onClick={handleExportPdf}
-                        className="flex-1 h-12 px-3 rounded-xl saga-btn-primary text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        onClick={handleExportDocx}
+                        aria-label="Unduh Format Word .docx"
+                        title="Word (.docx)"
+                        className="h-12 px-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#0D5C46] text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer shrink-0 disabled:opacity-50"
                       >
-                        <SagaPrinterIcon tone="dark" className="w-4 h-4" />
+                        <FileText className="w-4 h-4 shrink-0" />
+                        <span>.docx</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isExporting}
+                        onClick={handleExportPdf}
+                        className="flex-1 h-12 px-3 rounded-xl saga-btn-primary text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <SagaPrinterIcon tone="dark" className="w-4 h-4 shrink-0" />
                         <span>PDF</span>
                       </button>
                       <button
                         type="button"
                         onClick={handleExportExcel}
-                        className="flex-1 h-12 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="h-12 px-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer shrink-0"
                       >
-                        <FileSpreadsheet className="w-4 h-4 text-[#0D5C46]" />
+                        <FileSpreadsheet className="w-4 h-4 text-[#0D5C46] shrink-0" />
                         <span>Excel</span>
                       </button>
                     </>
@@ -3565,13 +3794,24 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                       <span>{isSavingSession ? 'Menyimpan...' : isDirty ? 'Simpan Nilai' : 'Tersimpan di Cloud'}</span>
                     </button>
                   )}
+                  {isCurrentSessionReadOnly && (
+                    <button
+                      type="button"
+                      disabled={isExporting}
+                      onClick={handleExportDocx}
+                      className="flex-1 h-12 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#0D5C46] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50"
+                    >
+                      <FileText className="w-4 h-4 shrink-0" />
+                      <span>Word (.docx)</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={isExporting}
                     onClick={handleExportPdf}
-                    className={`${isCurrentSessionReadOnly ? 'flex-1 saga-btn-primary' : 'border border-slate-300 bg-white hover:bg-slate-50 text-[#0F172A]'} h-12 px-3.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors`}
+                    className={`${isCurrentSessionReadOnly ? 'flex-1 saga-btn-primary' : 'border border-slate-300 bg-white hover:bg-slate-50 text-[#0F172A]'} h-12 px-3.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors disabled:opacity-50`}
                   >
-                    <SagaPrinterIcon tone={isCurrentSessionReadOnly ? 'dark' : 'light'} className="w-4 h-4" />
+                    <SagaPrinterIcon tone={isCurrentSessionReadOnly ? 'dark' : 'light'} className="w-4 h-4 shrink-0" />
                     <span>PDF</span>
                   </button>
                   <button

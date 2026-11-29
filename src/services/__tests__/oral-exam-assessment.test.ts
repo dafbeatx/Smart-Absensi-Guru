@@ -15,7 +15,13 @@ import {
 } from '../../utils/oral-exam-scoring.utils';
 import { OralExamRepository } from '../../repositories/OralExamRepository';
 import { OralExamAssignmentRepository } from '../../repositories/OralExamAssignmentRepository';
+import { unzipSync, strFromU8 } from 'fflate';
 import { OralExamExportService } from '../../lib/oral-exam-export.lib';
+import {
+  OralExamDocxService,
+  buildOralExamSessionFromAssignment,
+  buildSessionsFromAssignments,
+} from '../../lib/oral-exam-docx.lib';
 import {
   ORAL_EXAM_OFFICIAL_GROUPS,
   findMatchingOfficialOralGroup,
@@ -1162,6 +1168,64 @@ export const runOralExamAssessmentTestSuite = async (): Promise<{
         parsedSavedStudents[0]?.btqScope === 'BTQ_ONLY' &&
         parsedSavedStudents[1]?.btqScope === 'HAFALAN_ONLY',
       `completed=${mixedStats.completedStudents}, avg1=${mixedStats.averageScore1}, avg2=${mixedStats.averageScore2}, saved0=${parsedSavedStudents[0]?.btqScope}, saved1=${parsedSavedStudents[1]?.btqScope}`
+    );
+
+    // =========================================================================
+    // Test 16: Official Word (.docx) OOXML & Blank Printable PDF Form Builder
+    // =========================================================================
+    const blankBahasaFromAssign = buildOralExamSessionFromAssignment(mixedBtqAssignment, 'BAHASA', {
+      academicYear: '2026/2027',
+      semester: 'GANJIL',
+    });
+    const packetSessions = buildSessionsFromAssignments([mixedBtqAssignment], {
+      academicYear: '2026/2027',
+      semester: 'GANJIL',
+    });
+
+    // Build genuine OOXML .docx (both single blank sheet + multi-section batch)
+    const docxSingleBytes = OralExamDocxService.buildDocxBytes(syncedMixedSession, { mode: 'BLANK' });
+    const docxBatchBytes = OralExamDocxService.buildDocxBytes(packetSessions, { mode: 'BLANK' });
+    const unzippedSingle = unzipSync(docxSingleBytes);
+    const unzippedBatch = unzipSync(docxBatchBytes);
+    const singleDocXml = unzippedSingle['word/document.xml']
+      ? strFromU8(unzippedSingle['word/document.xml'])
+      : '';
+    const batchDocXml = unzippedBatch['word/document.xml']
+      ? strFromU8(unzippedBatch['word/document.xml'])
+      : '';
+
+    const blankPdfHtml = OralExamExportService.generatePrintHtml(
+      {
+        ...blankBahasaFromAssign,
+        students: Array.from({ length: 22 }, (_, i) => ({
+          studentId: `st_pag_${i + 1}`,
+          studentName: `Peserta Uji Lisan ${i + 1}`,
+          className: '7A',
+        })),
+      },
+      { mode: 'BLANK' }
+    );
+    const sheetMatches = blankPdfHtml.match(/class="a4-sheet"/g) || [];
+
+    assert(
+      'Official Blank Format (.docx OOXML & .pdf Paginated): Valid zip XML parts, empty write-in cells, per-student BTQ scope, no emoji tofu, and multi-page A4 PDF pagination',
+      Boolean(unzippedSingle['[Content_Types].xml']) &&
+        Boolean(unzippedSingle['_rels/.rels']) &&
+        Boolean(unzippedSingle['word/_rels/document.xml.rels']) &&
+        Boolean(unzippedSingle['word/styles.xml']) &&
+        Boolean(unzippedSingle['word/document.xml']) &&
+        singleDocXml.includes('FORMAT PENILAIAN') &&
+        singleDocXml.includes('Tidak Ikut (Khusus BTQ)') &&
+        singleDocXml.includes('Tidak Ikut (Khusus Hafalan)') &&
+        !singleDocXml.includes('>88<') && // mode=BLANK clears scores
+        batchDocXml.includes('w:orient="landscape"') &&
+        sheetMatches.length === 2 &&
+        blankPdfHtml.includes('FORMAT PENILAIAN') &&
+        blankPdfHtml.includes('Peserta Uji Lisan 22') &&
+        !blankPdfHtml.includes('🇬🇧') &&
+        !blankPdfHtml.includes('🇸🇦') &&
+        !blankPdfHtml.includes('📖'),
+      `DocxEntries=${Object.keys(unzippedSingle).length}, BatchLen=${packetSessions.length}, BlankPdfSheets=${sheetMatches.length}`
     );
   } finally {
     ProviderFactory.setProvider(prevProvider);

@@ -10,6 +10,7 @@ import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   Check,
+  FileText,
   Loader2,
   Plus,
   RefreshCw,
@@ -25,6 +26,7 @@ import {
   SagaBookMaterialIcon,
   SagaCalendarAgendaIcon,
   SagaOralExamIcon,
+  SagaPrinterIcon,
 } from '../../../components/ui/SagaServiceIcons';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useToastStore } from '../../../store/useToastStore';
@@ -80,6 +82,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
   const [masterStudents, setMasterStudents] = useState<StudentItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isExportingDocs, setIsExportingDocs] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [syncedWithStaffCount, setSyncedWithStaffCount] = useState(0);
   const [searchTerm, setSearchTerm] = useState('');
@@ -237,6 +240,84 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
       );
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const resolveCurrentSemester = (): 'GANJIL' | 'GENAP' => {
+    const m = new Date().getMonth() + 1;
+    return m >= 7 ? 'GANJIL' : 'GENAP';
+  };
+
+  const handleExportSingleAssignment = async (
+    grp: OralExamAssignment,
+    format: 'DOCX' | 'PDF'
+  ) => {
+    try {
+      setIsExportingDocs(true);
+      const { buildSessionsFromAssignments, OralExamDocxService } = await import('../../../lib/oral-exam-docx.lib');
+      const sheets = buildSessionsFromAssignments([grp], {
+        academicYear: activeAcademicYear,
+        semester: resolveCurrentSemester(),
+      });
+      if (sheets.length === 0) {
+        showToast('info', 'Belum Ada Mata Uji', 'Aktifkan minimal 1 jalur ujian (Bahasa atau BTQ) pada penguji ini.');
+        return;
+      }
+
+      if (format === 'DOCX') {
+        OralExamDocxService.exportBatchToDocx(sheets, {
+          mode: 'BLANK',
+          filename: `Format_Penilaian_${grp.roomNumber || grp.className}_${grp.examinerName || 'Penguji'}`,
+        });
+        showToast('success', 'Format Word (.docx) Diunduh', `${grp.examinerName || grp.roomNumber} siap diisi/dicetak.`);
+      } else {
+        const { OralExamExportService } = await import('../../../lib/oral-exam-export.lib');
+        await OralExamExportService.exportBatchToPdf(sheets, {
+          mode: 'BLANK',
+          filename: `Format_Penilaian_${grp.roomNumber || grp.className}_${grp.examinerName || 'Penguji'}`,
+        });
+        showToast('success', 'Format PDF Resmi Diunduh', `${grp.examinerName || grp.roomNumber} siap dicetak A4.`);
+      }
+    } catch (err) {
+      console.error('Failed to export oral exam assignment format:', err);
+      showToast('error', 'Gagal Mengunduh Format', 'Terjadi kesalahan saat menyiapkan file penilaian.');
+    } finally {
+      setIsExportingDocs(false);
+    }
+  };
+
+  const handleExportAllAssignments = async (format: 'DOCX' | 'PDF') => {
+    try {
+      setIsExportingDocs(true);
+      const { buildSessionsFromAssignments, OralExamDocxService } = await import('../../../lib/oral-exam-docx.lib');
+      const sheets = buildSessionsFromAssignments(assignments, {
+        academicYear: activeAcademicYear,
+        semester: resolveCurrentSemester(),
+      });
+      if (sheets.length === 0) {
+        showToast('info', 'Belum Ada Penguji Aktif', 'Aktifkan minimal 1 kelompok penguji sebelum mengunduh bundel.');
+        return;
+      }
+
+      if (format === 'DOCX') {
+        OralExamDocxService.exportBatchToDocx(sheets, {
+          mode: 'BLANK',
+          label: 'Lengkap_Semua_Penguji',
+        });
+        showToast('success', 'Bundel .docx Semua Penguji Diunduh', `${sheets.length} lembar format penilaian siap dicetak.`);
+      } else {
+        const { OralExamExportService } = await import('../../../lib/oral-exam-export.lib');
+        await OralExamExportService.exportBatchToPdf(sheets, {
+          mode: 'BLANK',
+          label: 'Lengkap_Semua_Penguji',
+        });
+        showToast('success', 'Bundel .pdf Semua Penguji Diunduh', `${sheets.length} lembar format penilaian A4 siap cetak.`);
+      }
+    } catch (err) {
+      console.error('Failed to export all oral exam formats:', err);
+      showToast('error', 'Gagal Mengunduh Bundel', 'Terjadi kesalahan saat memproses file.');
+    } finally {
+      setIsExportingDocs(false);
     }
   };
 
@@ -1025,6 +1106,26 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                       <RotateCcw className="w-3.5 h-3.5 text-emerald-200" />
                       <span>12 Kelompok Resmi</span>
                     </button>
+                    <button
+                      type="button"
+                      disabled={isExportingDocs || assignments.length === 0}
+                      onClick={() => void handleExportAllAssignments('DOCX')}
+                      title="Unduh format penilaian Word (.docx) kosong siap cetak untuk semua penguji"
+                      className="min-h-11 px-3 rounded-xl border border-white/15 saga-btn-hero-action text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-emerald-200" />
+                      <span>Blangko .docx</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isExportingDocs || assignments.length === 0}
+                      onClick={() => void handleExportAllAssignments('PDF')}
+                      title="Unduh format penilaian PDF siap cetak untuk semua penguji"
+                      className="min-h-11 px-3 rounded-xl border border-white/15 saga-btn-hero-action text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <SagaPrinterIcon tone="dark" className="w-3.5 h-3.5" />
+                      <span>Blangko .pdf</span>
+                    </button>
                   </div>
                 </div>
 
@@ -1086,6 +1187,26 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={isExportingDocs || grp.examTracks.length === 0}
+                            onClick={() => void handleExportSingleAssignment(grp, 'DOCX')}
+                            aria-label={`Unduh Format Word .docx ${grp.examinerName}`}
+                            title="Unduh Format Penilaian .docx"
+                            className="w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0D5C46] flex items-center justify-center cursor-pointer disabled:opacity-40"
+                          >
+                            <FileText className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isExportingDocs || grp.examTracks.length === 0}
+                            onClick={() => void handleExportSingleAssignment(grp, 'PDF')}
+                            aria-label={`Unduh Format PDF ${grp.examinerName}`}
+                            title="Unduh Format Penilaian .pdf"
+                            className="w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0D5C46] flex items-center justify-center cursor-pointer disabled:opacity-40"
+                          >
+                            <SagaPrinterIcon className="w-4 h-4" />
+                          </button>
                           <button
                             type="button"
                             onClick={() => {
