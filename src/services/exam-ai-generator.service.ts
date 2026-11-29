@@ -153,11 +153,58 @@ export function getExamAIPromptPresets(level?: EducationLevel): AIPromptPreset[]
 // Fallback legacy export
 export const EXAM_AI_PROMPT_PRESETS: AIPromptPreset[] = EXAM_AI_PROMPT_PRESETS_SMP;
 
+export const EXAM_AI_PROMPT_PRESETS_UNIFIED: AIPromptPreset[] = [
+  {
+    id: 'asts_unified_standard_5days',
+    title: 'ASTS Standar (Ruang 1-6, 5 Hari)',
+    badge: 'Standar',
+    description: 'Senin s/d Jumat, Ruang 1 s/d Ruang 6 gabungan semua rombel, sesi 1 (08.00-09.30), sesi 2 (10.00-11.00), sesi 3 (11.00-12.00).',
+    prompt:
+      'Tolong buatkan jadwal pengawasan ujian ASTS tanggal 28 September sampai 2 Oktober 2026 untuk Ruang 1, Ruang 2, Ruang 3, Ruang 4, Ruang 5, Ruang 6.\n\n' +
+      'Waktu sesi:\n' +
+      '* Sesi 1: 08.00 - 09.30\n' +
+      '* Sesi 2: 10.00 - 11.00\n' +
+      '* Sesi 3: 11.00 - 12.00\n\n' +
+      'Pembagian sesi per hari:\n' +
+      '* Senin, 28 September 2026: 2 sesi (1. PAI, 2. IPA)\n' +
+      '* Selasa, 29 September 2026: 2 sesi (1. MTK, 2. PP)\n' +
+      '* Rabu, 30 September 2026: 3 sesi (1. B. Indonesia, 2. IPS, 3. B. Arab)\n' +
+      '* Kamis, 1 Oktober 2026: 3 sesi (1. B. Inggris, 2. SBPK, 3. Informatika)\n' +
+      '* Jum\'at, 2 Oktober 2026: 2 sesi (1. Hadits, 2. BTQ)\n\n' +
+      'Semua guru aktif ditugaskan mengawas secara adil dan merata di Ruang 1 sampai Ruang 6, 1 pengawas per ruang, tidak bentrok antar ruang.',
+  },
+  {
+    id: 'asts_unified_quick_all',
+    title: 'ASTS Kilat (Semua Rombel)',
+    badge: 'Instan',
+    description: 'Jadwal otomatis 5 hari kerja untuk seluruh rombel aktif, distribusi pengawas merata.',
+    prompt:
+      'Buatkan jadwal ASTS kilat untuk semua rombel kelas yang aktif, sesi 1: 08.00 - 09.30, sesi 2: 10.00 - 11.00, sesi 3: 11.00 - 12.00, semua guru aktif ditugaskan mengawas secara adil dan merata, 1 pengawas per ruang, jangan mengawas mapel sendiri.',
+  },
+  {
+    id: 'asas_unified_6days_saturday',
+    title: 'ASAS Lengkap 6 Hari (Ruang 1-7)',
+    badge: 'ASAS',
+    description: 'Senin s/d Sabtu, 2 sesi per hari, seluruh rombel dan guru pengawas serta pengawas cadangan.',
+    prompt:
+      'Buatkan jadwal ASAS (Asesmen Sumatif Akhir Semester) selama 6 hari dari Senin sampai Sabtu, sertakan hari Sabtu, sesi 1: 08.00 - 09.30, sesi 2: 10.00 - 11.00, Ruang 1 sampai Ruang 7, 1 pengawas per ruang, seluruh mata pelajaran lengkap, tetapkan pengawas cadangan.',
+  },
+  {
+    id: 'asts_unified_morning_3sessions',
+    title: 'ASTS Intensif 3 Sesi (Pagi s/d Siang)',
+    badge: '3 Sesi',
+    description: '3 sesi per hari (khusus Jumat 2 sesi), alokasi ruang dan pengawas proporsional semua rombel.',
+    prompt:
+      'Buatkan jadwal ASTS intensif 3 sesi per hari (sesi 1: 08.00 - 09.30, sesi 2: 10.00 - 11.00, sesi 3: 11.00 - 12.00), khusus hari Jumat 2 sesi sebelum sholat Jumat. Semua rombel aktif, 1 pengawas per ruang, bagi rata jadwal mengawas antar guru.',
+  },
+];
+
 export interface ExamAIGenerateParams {
   prompt: string;
   academicYear: string;
   semester: string;
   educationLevel?: EducationLevel;
+  includeAllClasses?: boolean;
   teachers: UserProfile[];
   committeeMembers?: ExamCommitteeMember[];
   availableClasses: string[];
@@ -448,7 +495,7 @@ export class ExamScheduleAIGeneratorService {
       schedule.educationLevel = params.educationLevel;
     }
 
-    if (parsedConfig.isCustomSchedule) {
+    if (parsedConfig.isCustomSchedule || params.includeAllClasses) {
       schedule.isCustomSchedule = true;
       schedule.config.isCustomSchedule = true;
     }
@@ -478,12 +525,16 @@ export class ExamScheduleAIGeneratorService {
   ): Promise<{ config: any; explanation?: string } | null> {
     if (typeof window === 'undefined') return null;
 
-    const schoolName = params.educationLevel === 'SMA' ? 'SMA Terpadu As Salaam' : 'SMP Terpadu Al-Ittihadiyah';
+    const schoolName = params.includeAllClasses
+      ? 'Sekolah / Yayasan Terpadu'
+      : params.educationLevel === 'SMA'
+      ? 'SMA Terpadu As Salaam'
+      : 'SMP Terpadu Al-Ittihadiyah';
     const systemInstruction = `Anda adalah "AI Master Scheduler" untuk sekolah dan madrasah di Indonesia.
 Tugas Anda adalah membaca instruksi jadwal ujian (ASTS/ASAS) dan mengubahnya menjadi objek JSON konfigurasi terstruktur.
 
 Data Sekolah Tersedia:
-- Unit Sekolah: ${schoolName} (${params.educationLevel || 'SMP'})
+- Unit Sekolah: ${schoolName}${params.includeAllClasses ? '' : ` (${params.educationLevel || 'SMP'})`}
 - Tahun Ajaran: ${params.academicYear}
 - Semester: ${params.semester}
 - Rombel/Kelas yang ada di sekolah: ${JSON.stringify(params.availableClasses)}
@@ -579,11 +630,12 @@ Catatan Penting: Jika userPrompt TIDAK menyebutkan guru, pengawas, mengawas, pik
     const isASAS = text.includes('asas') || text.includes('akhir semester') || text.includes('semester akhir');
     const isASAJ = text.includes('asaj') || text.includes('akhir jenjang');
     const examType: ExamType = isASAS ? 'ASAS' : isASAJ ? 'ASAJ' : 'ASTS';
-    const examTitle = isASAS
-      ? `Asesmen Sumatif Akhir Semester (ASAS) ${effectiveLevel}`
+    const baseExamTitle = isASAS
+      ? 'Asesmen Sumatif Akhir Semester (ASAS)'
       : isASAJ
-      ? `Asesmen Sumatif Akhir Jenjang (ASAJ) ${effectiveLevel}`
-      : `Asesmen Sumatif Tengah Semester (ASTS) ${effectiveLevel}`;
+      ? 'Asesmen Sumatif Akhir Jenjang (ASAJ)'
+      : 'Asesmen Sumatif Tengah Semester (ASTS)';
+    const examTitle = params.includeAllClasses ? baseExamTitle : `${baseExamTitle} ${effectiveLevel}`;
 
     // 2. Parse daily session plan and custom session times from prompt
     const dailyPlan = this.parseDailySessionPlanFromPrompt(prompt);
@@ -731,15 +783,16 @@ Catatan Penting: Jika userPrompt TIDAK menyebutkan guru, pengawas, mengawas, pik
       });
     });
 
-    // 7. Extract Classes with Education Level Segregation
-    let levelClasses = params.availableClasses.filter(
-      (c) => resolveSchoolLevel(c) === effectiveLevel
-    );
+    // 7. Extract Classes (unified across all classes when includeAllClasses is true)
+    let levelClasses = params.includeAllClasses
+      ? [...params.availableClasses]
+      : params.availableClasses.filter((c) => resolveSchoolLevel(c) === effectiveLevel);
     if (levelClasses.length === 0) {
-      levelClasses =
-        effectiveLevel === 'SMA'
-          ? ['10', '11', '12']
-          : ['7A', '7B', '8A', '8B', '9A', '9B'];
+      levelClasses = params.includeAllClasses
+        ? ['7A', '7B', '8A', '8B', '9A', '9B', '10', '11', '12']
+        : effectiveLevel === 'SMA'
+        ? ['10', '11', '12']
+        : ['7A', '7B', '8A', '8B', '9A', '9B'];
     }
 
     let selectedClasses = [...levelClasses];
@@ -752,6 +805,16 @@ Catatan Penting: Jika userPrompt TIDAK menyebutkan guru, pengawas, mengawas, pik
     } else if (hasCustomMatrix && customMatrix.maxProctorsPerSubject > 0) {
       totalRooms = customMatrix.maxProctorsPerSubject;
       selectedClasses = Array.from({ length: totalRooms }, (_, i) => `Ruang ${i + 1}`);
+    } else if (params.includeAllClasses) {
+      const explicitRoomRange = text.match(/ruang\s*(\d+)\s*(?:sampai|s\/?d|-)\s*(?:ruang\s*)?(\d+)/i);
+      if (explicitRoomRange) {
+        const startR = Math.max(1, parseInt(explicitRoomRange[1], 10));
+        const endR = Math.min(20, parseInt(explicitRoomRange[2], 10));
+        if (endR >= startR) {
+          selectedClasses = Array.from({ length: endR - startR + 1 }, (_, i) => `Ruang ${startR + i}`);
+        }
+      }
+      totalRooms = selectedClasses.length;
     } else if (effectiveLevel === 'SMP') {
       // If prompt mentions specific grades
       if (text.includes('kelas 7') && !text.includes('kelas 8') && !text.includes('kelas 9')) {
@@ -945,7 +1008,7 @@ Catatan Penting: Jika userPrompt TIDAK menyebutkan guru, pengawas, mengawas, pik
         ? raw.selectedClasses.filter((c: any) => typeof c === 'string' && c.trim().length > 0)
         : fallback.selectedClasses;
 
-    if (effectiveLevel) {
+    if (!params.includeAllClasses && effectiveLevel) {
       const filteredByLevel = selectedClasses.filter(
         (c: string) => resolveSchoolLevel(c) === effectiveLevel
       );

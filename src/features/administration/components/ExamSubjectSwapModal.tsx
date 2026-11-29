@@ -53,15 +53,17 @@ interface ExamSubjectSwapModalProps {
   isOpen: boolean;
   onClose: () => void;
   scheduleData: ExamScheduleData;
+  otherScheduleData?: ExamScheduleData | null;
   currentAdminName: string;
   initialSelectedSlot?: { date: string; sessionNumber: number };
-  onSuccess: (updatedSchedule: ExamScheduleData) => void;
+  onSuccess: (updatedSchedule: ExamScheduleData, updatedOtherSchedule?: ExamScheduleData | null) => void;
 }
 
 export const ExamSubjectSwapModal: React.FC<ExamSubjectSwapModalProps> = ({
   isOpen,
   onClose,
   scheduleData,
+  otherScheduleData = null,
   currentAdminName,
   initialSelectedSlot,
   onSuccess,
@@ -82,8 +84,12 @@ export const ExamSubjectSwapModal: React.FC<ExamSubjectSwapModalProps> = ({
     if (!scheduleData?.subjectSchedules) return [];
 
     const slotMap = new Map<string, SessionSlotGroup>();
+    const combinedSubjects = [
+      ...scheduleData.subjectSchedules,
+      ...(otherScheduleData?.subjectSchedules || []),
+    ];
 
-    scheduleData.subjectSchedules.forEach((item) => {
+    combinedSubjects.forEach((item) => {
       const key = `${item.date}_S${item.sessionNumber}`;
       let entry = slotMap.get(key);
       if (!entry) {
@@ -99,6 +105,11 @@ export const ExamSubjectSwapModal: React.FC<ExamSubjectSwapModalProps> = ({
           rooms: [],
         };
         slotMap.set(key, entry);
+      } else if (item.subject) {
+        const existingParts = entry.subject.split(' / ').map((s) => s.trim());
+        if (!existingParts.includes(item.subject)) {
+          entry.subject = `${entry.subject} / ${item.subject}`;
+        }
       }
       if (!entry.classes.includes(item.className)) {
         entry.classes.push(item.className);
@@ -112,7 +123,7 @@ export const ExamSubjectSwapModal: React.FC<ExamSubjectSwapModalProps> = ({
       if (a.date !== b.date) return a.date.localeCompare(b.date);
       return a.sessionNumber - b.sessionNumber;
     });
-  }, [scheduleData]);
+  }, [scheduleData, otherScheduleData]);
 
   // Tab 1 (SWAP) State
   const [slotAKey, setSlotAKey] = useState<string>('');
@@ -200,7 +211,7 @@ export const ExamSubjectSwapModal: React.FC<ExamSubjectSwapModalProps> = ({
         return;
       }
 
-      // Persist to repository
+      // Persist primary schedule
       const level = (scheduleData.educationLevel || scheduleData.config?.educationLevel || 'SMP') as 'SMP' | 'SMA';
       const ok = await ExamScheduleRepository.saveSchedule(result.updatedSchedule, level);
       if (!ok) {
@@ -208,11 +219,27 @@ export const ExamSubjectSwapModal: React.FC<ExamSubjectSwapModalProps> = ({
         return;
       }
 
+      // Sync complementary stored schedule if present
+      let updatedOther: ExamScheduleData | null = null;
+      if (otherScheduleData) {
+        const otherRes = ExamSchedulerService.swapSubjectsBetweenSessions(
+          otherScheduleData,
+          { date: slotA.date, sessionNumber: slotA.sessionNumber },
+          { date: slotB.date, sessionNumber: slotB.sessionNumber },
+          currentAdminName
+        );
+        if (otherRes.success && otherRes.updatedSchedule) {
+          const otherLvl = (otherScheduleData.educationLevel || otherScheduleData.config?.educationLevel || (level === 'SMP' ? 'SMA' : 'SMP')) as 'SMP' | 'SMA';
+          const okOther = await ExamScheduleRepository.saveSchedule(otherRes.updatedSchedule, otherLvl);
+          if (okOther) updatedOther = otherRes.updatedSchedule;
+        }
+      }
+
       showToast(
         `Sukses menukar mapel! [${slotA.dayName} Sesi ${slotA.sessionNumber}: ${slotB.subject}] ⇄ [${slotB.dayName} Sesi ${slotB.sessionNumber}: ${slotA.subject}]`,
         'success'
       );
-      onSuccess(result.updatedSchedule);
+      onSuccess(result.updatedSchedule, updatedOther);
     } catch {
       showToast('Terjadi kesalahan saat menyimpan pertukaran mata pelajaran.', 'error');
     } finally {
@@ -254,12 +281,29 @@ export const ExamSubjectSwapModal: React.FC<ExamSubjectSwapModalProps> = ({
         return;
       }
 
-      // Persist to repository
+      // Persist primary schedule
       const level = (scheduleData.educationLevel || scheduleData.config?.educationLevel || 'SMP') as 'SMP' | 'SMA';
       const ok = await ExamScheduleRepository.saveSchedule(result.updatedSchedule, level);
       if (!ok) {
         showToast('Gagal menyimpan penggantian mata pelajaran ke server. Coba lagi.', 'error');
         return;
+      }
+
+      // Sync complementary stored schedule if present
+      let updatedOther: ExamScheduleData | null = null;
+      if (otherScheduleData) {
+        const otherRes = ExamSchedulerService.replaceSubjectInSession(
+          otherScheduleData,
+          { date: targetSlot.date, sessionNumber: targetSlot.sessionNumber },
+          finalSubject,
+          undefined,
+          currentAdminName
+        );
+        if (otherRes.success && otherRes.updatedSchedule) {
+          const otherLvl = (otherScheduleData.educationLevel || otherScheduleData.config?.educationLevel || (level === 'SMP' ? 'SMA' : 'SMP')) as 'SMP' | 'SMA';
+          const okOther = await ExamScheduleRepository.saveSchedule(otherRes.updatedSchedule, otherLvl);
+          if (okOther) updatedOther = otherRes.updatedSchedule;
+        }
       }
 
       showToast(
@@ -268,7 +312,7 @@ export const ExamSubjectSwapModal: React.FC<ExamSubjectSwapModalProps> = ({
       );
       setSelectedSubject('');
       setCustomSubjectInput('');
-      onSuccess(result.updatedSchedule);
+      onSuccess(result.updatedSchedule, updatedOther);
     } catch {
       showToast('Terjadi kesalahan saat menyimpan penggantian mata pelajaran.', 'error');
     } finally {
@@ -295,9 +339,6 @@ export const ExamSubjectSwapModal: React.FC<ExamSubjectSwapModalProps> = ({
                 <h3 id="subject-swap-title" className="text-sm sm:text-base font-black tracking-tight text-white truncate">
                   Pergantian &amp; Pertukaran Mata Pelajaran Ujian
                 </h3>
-                <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-teal-500/20 text-teal-300 border border-teal-400/30 shrink-0">
-                  {scheduleData.educationLevel || 'SMP'}
-                </span>
               </div>
               <p className="text-[11px] text-teal-200/80 truncate">
                 Ubah atau tukar susunan mapel secara instan tanpa perlu melakukan prompt ulang ke AI

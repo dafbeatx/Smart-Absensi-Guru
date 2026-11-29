@@ -462,7 +462,8 @@ export class ExamMatrixBuilderService {
         const items = sessionMap.get(sNum) || [];
         const first = items[0];
         const timeRange = this.formatTimeRange(first.startTime, first.endTime);
-        const subjectTitle = first.subject || 'Mata Pelajaran';
+        const uniqueSubjects = Array.from(new Set(items.map((item) => item.subject).filter(Boolean)));
+        const subjectTitle = uniqueSubjects.join(' / ') || 'Mata Pelajaran';
 
         // Map each room to teacher code
         const roomCodes: Record<string, string> = {};

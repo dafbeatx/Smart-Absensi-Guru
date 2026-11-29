@@ -447,7 +447,7 @@ export const ExamProctorSwapModal: React.FC<ExamProctorSwapModalProps> = ({
                 Pergantian Jadwal Mengawas
               </h3>
               <p className="text-xs text-slate-300">
-                Jenjang {scheduleData.config.educationLevel || 'SMP'} • T.A. {scheduleData.config.academicYear} • Hak Wewenang Admin
+                {scheduleData.config.examType || 'ASTS'} • T.A. {scheduleData.config.academicYear} • Hak Wewenang Admin
               </p>
             </div>
           </div>
@@ -562,31 +562,16 @@ export const ExamProctorSwapModal: React.FC<ExamProctorSwapModalProps> = ({
                       onChange={(e) => setSlotAId(e.target.value)}
                       className="w-full text-xs font-medium bg-white border border-slate-300 rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500/40 cursor-pointer"
                     >
-                      {allCombinedProctors.map((p) => {
-                        const lvl = getSlotLevel(p);
-                        return (
-                          <option key={p.id} value={p.id}>
-                            [{lvl}] {p.dayName} (Sesi {p.sessionNumber}) • {p.roomName} - {p.mainProctorName} ({p.subject})
-                          </option>
-                        );
-                      })}
+                      {allCombinedProctors.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.dayName} (Sesi {p.sessionNumber}) • {p.roomName} ({p.className}) - {p.mainProctorName} ({p.subject})
+                        </option>
+                      ))}
                     </select>
                   </div>
 
-                  {slotA && (() => {
-                    const slotALevel = getSlotLevel(slotA);
-                    return (
+                  {slotA && (
                     <div className="p-3 bg-white rounded-xl border border-slate-200 space-y-1.5 text-xs">
-                      <div className="flex items-center justify-between pb-1 mb-1 border-b border-slate-100">
-                        <span className="text-slate-500">Jenjang:</span>
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
-                          slotALevel === 'SMA'
-                            ? 'bg-blue-100 text-blue-900 border border-blue-300'
-                            : 'bg-teal-100 text-teal-900 border border-teal-300'
-                        }`}>
-                          {slotALevel === 'SMA' ? '🎓 SMA Terpadu As Salaam' : '🏫 SMP Terpadu Al-Ittihadiyah'}
-                        </span>
-                      </div>
                       <div className="flex items-center justify-between">
                         <span className="text-slate-500">Pengawas Saat Ini:</span>
                         <strong className="text-slate-900 font-bold">{slotA.mainProctorName}</strong>
@@ -607,8 +592,7 @@ export const ExamProctorSwapModal: React.FC<ExamProctorSwapModalProps> = ({
                         </div>
                       )}
                     </div>
-                    );
-                  })()}
+                  )}
                 </div>
 
                 {/* SLOT B */}
@@ -636,31 +620,16 @@ export const ExamProctorSwapModal: React.FC<ExamProctorSwapModalProps> = ({
                       <option value="">-- Pilih Sesi Tujuan Bertukar --</option>
                       {allCombinedProctors
                         .filter((p) => p.id !== slotAId)
-                        .map((p) => {
-                          const lvl = getSlotLevel(p);
-                          return (
-                            <option key={p.id} value={p.id}>
-                              [{lvl}] {p.dayName} (Sesi {p.sessionNumber}) • {p.roomName} - {p.mainProctorName} ({p.subject})
-                            </option>
-                          );
-                        })}
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.dayName} (Sesi {p.sessionNumber}) • {p.roomName} ({p.className}) - {p.mainProctorName} ({p.subject})
+                          </option>
+                        ))}
                     </select>
                   </div>
 
-                  {slotB ? (() => {
-                    const slotBLevel = getSlotLevel(slotB);
-                    return (
+                  {slotB ? (
                     <div className="p-3 bg-white rounded-xl border border-slate-200 space-y-1.5 text-xs">
-                      <div className="flex items-center justify-between pb-1 mb-1 border-b border-slate-100">
-                        <span className="text-slate-500">Jenjang:</span>
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
-                          slotBLevel === 'SMA'
-                            ? 'bg-blue-100 text-blue-900 border border-blue-300'
-                            : 'bg-teal-100 text-teal-900 border border-teal-300'
-                        }`}>
-                          {slotBLevel === 'SMA' ? '🎓 SMA Terpadu As Salaam' : '🏫 SMP Terpadu Al-Ittihadiyah'}
-                        </span>
-                      </div>
                       <div className="flex items-center justify-between">
                         <span className="text-slate-500">Pengawas Saat Ini:</span>
                         <strong className="text-slate-900 font-bold">{slotB.mainProctorName}</strong>
@@ -681,8 +650,7 @@ export const ExamProctorSwapModal: React.FC<ExamProctorSwapModalProps> = ({
                         </div>
                       )}
                     </div>
-                    );
-                  })() : (
+                  ) : (
                     <div className="p-6 bg-white/60 rounded-xl border border-dashed border-slate-300 text-center text-slate-400 text-xs">
                       Silakan pilih Sesi B yang ingin ditukar dengan Sesi A
                     </div>
@@ -764,18 +732,9 @@ export const ExamProctorSwapModal: React.FC<ExamProctorSwapModalProps> = ({
                                 <span className="w-2 h-2 rounded-full bg-emerald-500" />
                                 {cand.slot.dayName}, {cand.slot.date}
                               </span>
-                              {(() => {
-                                const candLevel = getSlotLevel(cand.slot);
-                                return (
-                              <span className={`px-1.5 py-0.2 rounded text-[10px] font-black ${
-                                candLevel === 'SMA'
-                                  ? 'bg-blue-100 text-blue-900 border border-blue-300'
-                                  : 'bg-teal-50 text-teal-800 border border-teal-200'
-                              }`}>
-                                [{candLevel}] {cand.slot.roomName}
+                              <span className="px-1.5 py-0.2 rounded text-[10px] font-black bg-teal-50 text-teal-800 border border-teal-200">
+                                {cand.slot.roomName}
                               </span>
-                                );
-                              })()}
                             </div>
 
                             <div className="pt-0.5 flex items-center justify-between gap-1">
@@ -922,31 +881,16 @@ export const ExamProctorSwapModal: React.FC<ExamProctorSwapModalProps> = ({
                       onChange={(e) => setReassignSlotId(e.target.value)}
                       className="w-full text-xs font-medium bg-white border border-slate-300 rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-teal-500/40 cursor-pointer"
                     >
-                      {allCombinedProctors.map((p) => {
-                        const lvl = getSlotLevel(p);
-                        return (
-                          <option key={p.id} value={p.id}>
-                            [{lvl}] {p.dayName} (Sesi {p.sessionNumber}) • {p.roomName} - {p.mainProctorName} ({p.subject})
-                          </option>
-                        );
-                      })}
+                      {allCombinedProctors.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.dayName} (Sesi {p.sessionNumber}) • {p.roomName} ({p.className}) - {p.mainProctorName} ({p.subject})
+                        </option>
+                      ))}
                     </select>
                   </div>
 
-                  {reassignSlot && (() => {
-                    const reassignLevel = getSlotLevel(reassignSlot);
-                    return (
+                  {reassignSlot && (
                     <div className="p-3 bg-white rounded-xl border border-slate-200 space-y-1.5 text-xs">
-                      <div className="flex items-center justify-between pb-1 mb-1 border-b border-slate-100">
-                        <span className="text-slate-500">Jenjang:</span>
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
-                          reassignLevel === 'SMA'
-                            ? 'bg-blue-100 text-blue-900 border border-blue-300'
-                            : 'bg-teal-100 text-teal-900 border border-teal-300'
-                        }`}>
-                          {reassignLevel === 'SMA' ? '🎓 SMA Terpadu As Salaam' : '🏫 SMP Terpadu Al-Ittihadiyah'}
-                        </span>
-                      </div>
                       <div className="flex items-center justify-between">
                         <span className="text-slate-500">Pengawas Semula:</span>
                         <strong className="text-slate-900 font-bold">{reassignSlot.mainProctorName}</strong>
@@ -964,8 +908,7 @@ export const ExamProctorSwapModal: React.FC<ExamProctorSwapModalProps> = ({
                         <span className="font-semibold text-slate-700">{reassignSlot.subject}</span>
                       </div>
                     </div>
-                    );
-                  })()}
+                  )}
                 </div>
 
                 {/* Pick New Teacher */}

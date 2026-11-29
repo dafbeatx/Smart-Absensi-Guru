@@ -73,12 +73,12 @@ import type { AdminDocType } from '../../../services/exam-administrative-docs.se
 import type { ExamPeriodStatus } from '../../../types/exam-schedule.types';
 import {
   ExamScheduleAIGeneratorService,
-  getExamAIPromptPresets,
+  EXAM_AI_PROMPT_PRESETS_UNIFIED,
 } from '../../../services/exam-ai-generator.service';
 import { AdministrationRepository, ADMIN_YEAR_CHANGED_EVENT, AVAILABLE_ACADEMIC_YEARS } from '../../../repositories/AdministrationRepository';
 import { StudentRepository } from '../../../repositories/StudentRepository';
 import { ProviderFactory } from '../../../providers/provider-factory';
-import { normalizeClassCode, resolveSchoolLevel } from '../../../utils/class.utils';
+import { normalizeClassCode } from '../../../utils/class.utils';
 import { logger } from '../../../utils/logger.utils';
 import { NotificationService } from '../../../services/notification-permission.service';
 
@@ -166,14 +166,159 @@ function normalizeSubjectToCanonical(name: string): string {
 
 const DEFAULT_SUBJECTS = CANONICAL_SCHOOL_SUBJECTS;
 
-const DEFAULT_CLASSES = ['7A', '7B', '8A', '8B', '9A', '9B', 'Ruang 7'];
+const DEFAULT_CLASSES = ['7A', '7B', '8A', '8B', '9A', '9B', '10', '11', '12'];
+
+const stripLevelSuffix = (title?: string): string => {
+  if (!title) return '';
+  return title
+    .replace(/\s*\((?:SMP|SMA)\)\s*$/i, '')
+    .replace(/\s+(?:SMP|SMA)\s*$/i, '')
+    .trim();
+};
+
+const extractRoomNum = (roomName?: string): number => {
+  if (!roomName) return 9999;
+  const match = roomName.match(/(\d+)/);
+  return match ? parseInt(match[1], 10) : 9999;
+};
+
+const mergeExamSchedules = (
+  smp: ExamScheduleData | null,
+  sma: ExamScheduleData | null
+): ExamScheduleData | null => {
+  if (!smp && !sma) return null;
+  if (smp && !sma) {
+    return {
+      ...smp,
+      config: {
+        ...smp.config,
+        examTitle: stripLevelSuffix(smp.config.examTitle) || smp.config.examType,
+      },
+    };
+  }
+  if (!smp && sma) {
+    return {
+      ...sma,
+      config: {
+        ...sma.config,
+        examTitle: stripLevelSuffix(sma.config.examTitle) || sma.config.examType,
+      },
+    };
+  }
+
+  const base = smp!;
+  const extra = sma!;
+
+  const subjMap = new Map<string, (typeof base.subjectSchedules)[number]>();
+  [...(base.subjectSchedules || []), ...(extra.subjectSchedules || [])].forEach((item) => {
+    const key = `${item.date}_${item.sessionNumber}_${item.className}_${item.subject}`;
+    if (!subjMap.has(key)) subjMap.set(key, item);
+  });
+  const subjectSchedules = Array.from(subjMap.values()).sort((a, b) => {
+    const dCmp = a.date.localeCompare(b.date);
+    if (dCmp !== 0) return dCmp;
+    const sCmp = a.sessionNumber - b.sessionNumber;
+    if (sCmp !== 0) return sCmp;
+    return (a.className || '').localeCompare(b.className || '');
+  });
+
+  const proctorMap = new Map<string, ExamProctorItem>();
+  const addProctor = (item: ExamProctorItem, fallbackLevel: EducationLevel) => {
+    const tagged: ExamProctorItem = {
+      ...item,
+      educationLevel: item.educationLevel || fallbackLevel,
+    };
+    const key = `${tagged.date}_${tagged.sessionNumber}_${(tagged.roomName || tagged.className || '').toLowerCase().trim()}`;
+    if (!proctorMap.has(key)) proctorMap.set(key, tagged);
+  };
+  (base.proctorSchedules || []).forEach((p) => addProctor(p, 'SMP'));
+  (extra.proctorSchedules || []).forEach((p) => addProctor(p, 'SMA'));
+
+  const proctorSchedules = Array.from(proctorMap.values()).sort((a, b) => {
+    const dCmp = a.date.localeCompare(b.date);
+    if (dCmp !== 0) return dCmp;
+    const sCmp = a.sessionNumber - b.sessionNumber;
+    if (sCmp !== 0) return sCmp;
+    return extractRoomNum(a.roomName) - extractRoomNum(b.roomName);
+  });
+
+  const uniqueDates = new Set<string>([
+    ...subjectSchedules.map((s) => s.date),
+    ...proctorSchedules.map((p) => p.date),
+  ]);
+  const uniqueClasses = Array.from(
+    new Set([
+      ...(base.config.selectedClasses || []),
+      ...(extra.config.selectedClasses || []),
+      ...subjectSchedules.map((s) => s.className).filter(Boolean),
+    ])
+  );
+  const uniqueSubjects = Array.from(
+    new Set([
+      ...(base.config.selectedSubjects || []),
+      ...(extra.config.selectedSubjects || []),
+      ...subjectSchedules.map((s) => s.subject).filter(Boolean),
+    ])
+  );
+  const uniqueTeachers = Array.from(
+    new Set([
+      ...(base.config.selectedTeacherIds || []),
+      ...(extra.config.selectedTeacherIds || []),
+    ])
+  );
+  const teacherSessionCounts = new Map<string, number>();
+  proctorSchedules.forEach((p) => {
+    if (p.mainProctorId) {
+      teacherSessionCounts.set(p.mainProctorId, (teacherSessionCounts.get(p.mainProctorId) || 0) + 1);
+    }
+    if (p.secondaryProctorId) {
+      teacherSessionCounts.set(p.secondaryProctorId, (teacherSessionCounts.get(p.secondaryProctorId) || 0) + 1);
+    }
+  });
+  const avgPerTeacher =
+    teacherSessionCounts.size > 0
+      ? Math.round((proctorSchedules.length / teacherSessionCounts.size) * 10) / 10
+      : 0;
+
+  const uniqueSessions = new Set<string>([
+    ...subjectSchedules.map((s) => `${s.date}_${s.sessionNumber}`),
+    ...proctorSchedules.map((p) => `${p.date}_${p.sessionNumber}`),
+  ]);
+
+  return {
+    ...base,
+    config: {
+      ...base.config,
+      examTitle: stripLevelSuffix(base.config.examTitle) || stripLevelSuffix(extra.config.examTitle) || base.config.examType,
+      selectedClasses: uniqueClasses,
+      selectedSubjects: uniqueSubjects,
+      selectedTeacherIds: uniqueTeachers,
+      totalRooms: Math.max(uniqueClasses.length, new Set(proctorSchedules.map((p) => p.roomName)).size),
+    },
+    subjectSchedules,
+    proctorSchedules,
+    summary: {
+      totalDays: uniqueDates.size,
+      totalSessions: uniqueSessions.size,
+      totalClasses: uniqueClasses.length,
+      totalSubjects: uniqueSubjects.length,
+      totalProctorsAssigned: proctorSchedules.length,
+      averageSessionsPerTeacher: avgPerTeacher,
+      aiOptimizationNote: base.summary.aiOptimizationNote || extra.summary.aiOptimizationNote,
+    },
+    isPublished: Boolean(base.isPublished || extra.isPublished),
+    swapHistory: [
+      ...(base.swapHistory || []),
+      ...(extra.swapHistory || []),
+    ],
+  };
+};
 
 export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalProps> = ({
   isOpen,
   onClose,
   currentUser,
   initialTab,
-  initialLevel,
   readOnly = false,
 }) => {
   // Active filter state
@@ -184,7 +329,6 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
     AdministrationRepository.getActiveSemester() === 'GENAP' ? 'Genap' : 'Ganjil'
   );
   const [selectedExamType, setSelectedExamType] = useState<ExamType>('ASTS');
-  const [selectedLevel, setSelectedLevel] = useState<EducationLevel>(() => initialLevel || 'SMP');
 
   useEffect(() => {
     const syncGlobalAcademicContext = () => {
@@ -207,9 +351,9 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
     }
     return 'MATRIX';
   });
-  const institutionName = useSettingsStore((s) => s.settings.institution_name) || 'SMP Terpadu Al-Ittihadiyah';
+  const institutionName = useSettingsStore((s) => s.settings.institution_name) || 'SMP & SMA Terpadu As Salaam';
 
-  // Sync initialLevel and initialTab when modal opens
+  // Sync initialTab when modal opens
   useEffect(() => {
     if (isOpen) {
       const latestYear = AdministrationRepository.getActiveAcademicYear();
@@ -217,16 +361,13 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
       setActiveAcademicYear(latestYear);
       setActiveSemester(latestSemester);
       setFormAcademicYear(latestYear);
-      if (initialLevel) {
-        setSelectedLevel(initialLevel);
-      }
       if (initialTab) {
         setActiveTab(initialTab);
       } else if (readOnly) {
         setActiveTab('proctors');
       }
     }
-  }, [isOpen, initialLevel, initialTab, readOnly]);
+  }, [isOpen, initialTab, readOnly]);
 
   // Authorization state
   const [accessInfo, setAccessInfo] = useState<{
@@ -244,19 +385,19 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
   // Teachers & Directory data
   const [teachers, setTeachers] = useState<UserProfile[]>([]);
   const [committeeMembers, setCommitteeMembers] = useState<ExamCommitteeMember[]>([]);
-  const [allYearClasses, setAllYearClasses] = useState<string[]>(DEFAULT_CLASSES);
-  const [availableClasses, setAvailableClasses] = useState<string[]>(() =>
-    DEFAULT_CLASSES.filter((c) => resolveSchoolLevel(c) === 'SMP')
-  );
+  const [availableClasses, setAvailableClasses] = useState<string[]>(DEFAULT_CLASSES);
 
-  // Saved schedule data
-  const [scheduleData, setScheduleData] = useState<ExamScheduleData | null>(null);
-  const [otherScheduleData, setOtherScheduleData] = useState<ExamScheduleData | null>(null);
+  // Saved schedule data (unified across SMP & SMA storage entries)
   const [smpScheduleData, setSmpScheduleData] = useState<ExamScheduleData | null>(null);
   const [smaScheduleData, setSmaScheduleData] = useState<ExamScheduleData | null>(null);
   const smpScheduleRef = useRef<ExamScheduleData | null>(null);
   const smaScheduleRef = useRef<ExamScheduleData | null>(null);
   const loadSeqRef = useRef<number>(0);
+
+  const scheduleData = useMemo(
+    () => mergeExamSchedules(smpScheduleData, smaScheduleData),
+    [smpScheduleData, smaScheduleData]
+  );
 
   const updateScheduleRefs = useCallback((smp: ExamScheduleData | null, sma: ExamScheduleData | null) => {
     smpScheduleRef.current = smp;
@@ -264,7 +405,6 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
     setSmpScheduleData(smp);
     setSmaScheduleData(sma);
   }, []);
-  const [myScheduleLevelFilter, setMyScheduleLevelFilter] = useState<'ALL' | 'SMP' | 'SMA'>('ALL');
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -335,7 +475,7 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
       const data = await file.arrayBuffer();
       const workbook = XLSX.read(data, { type: 'array' });
       const parsedSchedule = ExamScheduleRepository.parseAsasExcelWorkbook(workbook, formAcademicYear);
-      const savedOk = await ExamScheduleRepository.saveSchedule(parsedSchedule, selectedLevel);
+      const savedOk = await ExamScheduleRepository.saveSchedule(parsedSchedule, 'SMP');
       if (!savedOk) {
         setToast({
           text: 'Gagal menyimpan jadwal hasil impor ke server. Periksa koneksi Anda lalu coba lagi.',
@@ -343,19 +483,13 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
         });
         return;
       }
-      setScheduleData(parsedSchedule);
-      if (selectedLevel === 'SMA') {
-        smaScheduleRef.current = parsedSchedule;
-        setSmaScheduleData(parsedSchedule);
-      } else {
-        smpScheduleRef.current = parsedSchedule;
-        setSmpScheduleData(parsedSchedule);
-      }
+      await ExamScheduleRepository.deleteSchedule(formAcademicYear, 'ASAS', 'SMA').catch(() => false);
+      updateScheduleRefs(parsedSchedule, null);
       setSelectedExamType('ASAS');
       setFormExamType('ASAS');
       setActiveTab('proctors');
       setToast({
-        text: `✨ Berhasil mengimpor ${parsedSchedule.proctorSchedules.length} slot jadwal mengawas ASAS dari "${file.name}"!`,
+        text: `Berhasil mengimpor ${parsedSchedule.proctorSchedules.length} slot jadwal mengawas ASAS dari "${file.name}".`,
         type: 'success',
       });
     } catch (err: any) {
@@ -367,7 +501,7 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
     } finally {
       if (e.target) e.target.value = '';
     }
-  }, [formAcademicYear, selectedLevel]);
+  }, [formAcademicYear, updateScheduleRefs]);
 
   // Helper to compute smart default exam dates in WIB Asia/Jakarta (Standard 5-day school week: Senin s/d Jumat)
   const addDaysToIsoDate = (isoDate: string, deltaDays: number): string => {
@@ -502,7 +636,8 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
     const result = Array.from(dayMap.values());
     result.sort((a, b) => a.date.localeCompare(b.date));
     result.forEach((d) => {
-      d.sessions.sort((a, b) => a.sessionNumber - b.sessionNumber);
+      d.sessions.sort((a, b) => a.sessionNumber - b.sessionNumber || a.subject.localeCompare(b.subject));
+      d.sessions.forEach((s) => s.classes.sort());
     });
     return result;
   }, [scheduleData]);
@@ -587,10 +722,10 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
   const [excludeCommitteeProctor, setExcludeCommitteeProctor] = useState(true);
   const [assignBackupProctor, setAssignBackupProctor] = useState(true);
   const [aiCustomPrompt, setAiCustomPrompt] = useState('');
-  const [aiPromptInput, setAiPromptInput] = useState<string>(() => getExamAIPromptPresets('SMP')[0].prompt);
+  const [aiPromptInput, setAiPromptInput] = useState<string>(() => EXAM_AI_PROMPT_PRESETS_UNIFIED[0].prompt);
   const [isGeneratingAI, setIsGeneratingAI] = useState<boolean>(false);
   const [aiGenerationMessage, setAiGenerationMessage] = useState<string>('');
-  const [selectedPresetId, setSelectedPresetId] = useState<string | null>(() => getExamAIPromptPresets('SMP')[0].id);
+  const [selectedPresetId, setSelectedPresetId] = useState<string | null>(() => EXAM_AI_PROMPT_PRESETS_UNIFIED[0].id);
   const [isCopiedSample, setIsCopiedSample] = useState(false);
 
   // Committee Admin Management State
@@ -684,44 +819,35 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
       const combined = Array.from(subjectsSet);
       setAvailableSubjects(combined);
       setSelectedSubjects((prev) => {
-        const base = prev.length > 0
-          ? prev
-          : (selectedLevel === 'SMA'
-              ? ['PAI', 'Biologi', 'Matematika', 'Pendidikan Pancasila', 'B. Indonesia', 'Akuntansi', 'B. Arab', 'B. Inggris', 'Ekonomi', 'Informatika', 'Hadits', 'BTQ']
-              : CANONICAL_SCHOOL_SUBJECTS.slice(0, 12));
+        const base = prev.length > 0 ? prev : CANONICAL_SCHOOL_SUBJECTS.slice(0, 12);
         const normalized = base.map(normalizeSubjectToCanonical);
         return Array.from(new Set(normalized)).filter((s) => combined.includes(s));
       });
     } catch (err) {
       logger.warn('ExamScheduleAndProctorModal', 'Failed to extract subjects from cache:', err);
     }
-  }, [selectedLevel]);
+  }, []);
 
   const loadSubjectsRef = useRef(loadSubjectsForYear);
   loadSubjectsRef.current = loadSubjectsForYear;
 
-  // Load distinct classes strictly filtered by Academic Year and Education Level (Zero Unnecessary Egress)
-  const loadClassesForYear = useCallback(async (year: string, forceRefresh: boolean = false, levelToUse?: EducationLevel) => {
+  // Load distinct classes strictly filtered by Academic Year (unified across SMP & SMA, Zero Unnecessary Egress)
+  const loadClassesForYear = useCallback(async (year: string, forceRefresh: boolean = false) => {
     if (forceRefresh) setIsSyncingClasses(true);
     try {
-      const activeLevel = levelToUse || selectedLevel;
       const res = await StudentRepository.getDistinctClassesByAcademicYear(year, forceRefresh);
-      setAllYearClasses(res.classes);
       setClassStudentCounts(res.classStudentCounts);
       setClassDataSource(res.source);
       setTotalStudentsInYear(res.totalStudents);
 
-      const filtered = res.classes.filter((c) => resolveSchoolLevel(c) === activeLevel);
-      const initialClasses = filtered.length > 0
-        ? filtered
-        : (activeLevel === 'SMA' ? ['10', '11', '12'] : ['7A', '7B', '8A', '8B', '9A', '9B']);
+      const initialClasses = res.classes.length > 0 ? res.classes : DEFAULT_CLASSES;
       setAvailableClasses(initialClasses);
       setSelectedClasses(initialClasses);
       setTotalRooms(initialClasses.length);
 
       if (forceRefresh) {
         setToast({
-          text: `Data rombel ${activeLevel} TA ${year} berhasil disinkronkan (${initialClasses.length} rombel, ${res.totalStudents} siswa).`,
+          text: `Data rombel TA ${year} berhasil disinkronkan (${initialClasses.length} rombel, ${res.totalStudents} siswa).`,
           type: 'success',
         });
       }
@@ -730,158 +856,84 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
     } finally {
       if (forceRefresh) setIsSyncingClasses(false);
     }
-  }, [selectedLevel]);
+  }, []);
 
   const loadClassesRef = useRef(loadClassesForYear);
   loadClassesRef.current = loadClassesForYear;
-
-  // Handle switching education level (SMP vs SMA) without silent canonical auto-overwrite
-  const handleLevelChange = useCallback(async (newLevel: EducationLevel) => {
-    const targetType = formExamType || selectedExamType;
-    if (newLevel === 'SMA' && targetType === 'ASAS') {
-      setToast({
-        text: 'Jadwal pengawas ASAS terpusat di jenjang SMP (Ruang 1 s.d. 7). Jadwal mengawas di SMA ditiadakan.',
-        type: 'success',
-      });
-      setSelectedLevel('SMP');
-      return;
-    }
-    setSelectedLevel(newLevel);
-    const reqSeq = ++loadSeqRef.current;
-
-    const targetYear = formAcademicYear || activeAcademicYear;
-    const siblingLevel: EducationLevel = newLevel === 'SMA' ? 'SMP' : 'SMA';
-    const [saved, siblingSaved] = await Promise.all([
-      ExamScheduleRepository.getSchedule(targetYear, targetType, newLevel),
-      targetType === 'ASAS'
-        ? Promise.resolve(null)
-        : ExamScheduleRepository.getSchedule(targetYear, targetType, siblingLevel),
-    ]);
-    if (reqSeq !== loadSeqRef.current) return;
-
-    setScheduleData(saved);
-    if (newLevel === 'SMA') {
-      updateScheduleRefs(siblingSaved, saved);
-      setOtherScheduleData(siblingSaved);
-    } else {
-      updateScheduleRefs(saved, siblingSaved);
-      setOtherScheduleData(siblingSaved);
-    }
-
-    if (saved?.config?.selectedSubjects && saved.config.selectedSubjects.length > 0) {
-      setSelectedSubjects(saved.config.selectedSubjects);
-    }
-
-    // Filter available classes for this level
-    const levelFiltered = allYearClasses.filter((c) => resolveSchoolLevel(c) === newLevel);
-    const classesToSet = levelFiltered.length > 0
-      ? levelFiltered
-      : (newLevel === 'SMA' ? ['10', '11', '12'] : ['7A', '7B', '8A', '8B', '9A', '9B', 'Ruang 7']);
-    setAvailableClasses(classesToSet);
-    setSelectedClasses(classesToSet);
-    setTotalRooms(classesToSet.length);
-
-    // Update AI presets and default input
-    const presets = getExamAIPromptPresets(newLevel);
-    if (presets.length > 0) {
-      setSelectedPresetId(presets[0].id);
-      setAiPromptInput(presets[0].prompt);
-    }
-  }, [formAcademicYear, activeAcademicYear, formExamType, selectedExamType, allYearClasses, updateScheduleRefs]);
 
   // Handle academic year change in exam questionnaire
   const handleAcademicYearChange = useCallback(async (newYear: string) => {
     setFormAcademicYear(newYear);
     const reqSeq = ++loadSeqRef.current;
-    await loadClassesForYear(newYear, false, selectedLevel);
+    await loadClassesForYear(newYear, false);
     loadSubjectsForYear(newYear);
-    const siblingLevel: EducationLevel = selectedLevel === 'SMA' ? 'SMP' : 'SMA';
-    const [saved, siblingSaved] = await Promise.all([
-      ExamScheduleRepository.getSchedule(newYear, formExamType, selectedLevel),
+    const [smpSaved, smaSaved] = await Promise.all([
+      ExamScheduleRepository.getSchedule(newYear, formExamType, 'SMP'),
       formExamType === 'ASAS'
         ? Promise.resolve(null)
-        : ExamScheduleRepository.getSchedule(newYear, formExamType, siblingLevel),
+        : ExamScheduleRepository.getSchedule(newYear, formExamType, 'SMA'),
     ]);
     if (reqSeq !== loadSeqRef.current) return;
-
-    setScheduleData(saved);
-    setOtherScheduleData(siblingSaved);
-    if (selectedLevel === 'SMA') {
-      updateScheduleRefs(siblingSaved, saved);
-    } else {
-      updateScheduleRefs(saved, siblingSaved);
-    }
-  }, [loadClassesForYear, loadSubjectsForYear, formExamType, selectedLevel, updateScheduleRefs]);
+    updateScheduleRefs(smpSaved, smaSaved);
+  }, [loadClassesForYear, loadSubjectsForYear, formExamType, updateScheduleRefs]);
 
   // Handle exam type change without silently overwriting deleted canonical schedules
   const handleExamTypeChange = useCallback(async (newType: ExamType) => {
     setFormExamType(newType);
     setSelectedExamType(newType);
-    const effectiveLevel: EducationLevel = newType === 'ASAS' ? 'SMP' : selectedLevel;
-    if (newType === 'ASAS' && selectedLevel === 'SMA') {
-      setSelectedLevel('SMP');
-    }
 
     const reqSeq = ++loadSeqRef.current;
-    const siblingLevel: EducationLevel = effectiveLevel === 'SMA' ? 'SMP' : 'SMA';
-    const [saved, siblingSaved] = await Promise.all([
-      ExamScheduleRepository.getSchedule(formAcademicYear, newType, effectiveLevel),
+    const [smpSaved, smaSaved] = await Promise.all([
+      ExamScheduleRepository.getSchedule(formAcademicYear, newType, 'SMP'),
       newType === 'ASAS'
         ? Promise.resolve(null)
-        : ExamScheduleRepository.getSchedule(formAcademicYear, newType, siblingLevel),
+        : ExamScheduleRepository.getSchedule(formAcademicYear, newType, 'SMA'),
     ]);
     if (reqSeq !== loadSeqRef.current) return;
+    updateScheduleRefs(smpSaved, smaSaved);
+  }, [formAcademicYear, updateScheduleRefs]);
 
-    setScheduleData(saved);
-    setOtherScheduleData(siblingSaved);
-    if (effectiveLevel === 'SMA') {
-      updateScheduleRefs(siblingSaved, saved);
-    } else {
-      updateScheduleRefs(saved, siblingSaved);
-    }
-  }, [formAcademicYear, selectedLevel, updateScheduleRefs]);
-
-  // Explicit admin action to load official canonical schedule template into storage
+  // Explicit admin action to load official canonical schedule template into storage (unified SMP + SMA)
   const handleLoadCanonicalTemplate = useCallback(async () => {
     if (!accessInfo.canManage) return;
-    if (selectedExamType === 'ASAS' && selectedLevel === 'SMA') {
-      setToast({
-        text: 'Template ASAS hanya tersedia untuk jenjang SMP (Ruang 1 s.d. 7).',
-        type: 'error',
-      });
-      return;
-    }
 
     const targetYear = formAcademicYear || activeAcademicYear;
-    const canonical =
-      selectedExamType === 'ASAS'
-        ? ExamScheduleRepository.createCanonicalAsasSchedule(targetYear)
-        : selectedLevel === 'SMA'
-        ? ExamScheduleRepository.createCanonicalSmaSchedule(targetYear, selectedExamType)
-        : ExamScheduleRepository.createCanonicalSmpSchedule(targetYear, selectedExamType);
-
     try {
-      const savedOk = await ExamScheduleRepository.saveSchedule(canonical, selectedLevel);
-      if (!savedOk) {
+      if (selectedExamType === 'ASAS') {
+        const canonicalAsas = ExamScheduleRepository.createCanonicalAsasSchedule(targetYear);
+        const savedOk = await ExamScheduleRepository.saveSchedule(canonicalAsas, 'SMP');
+        if (!savedOk) {
+          setToast({
+            text: 'Gagal menyimpan template jadwal resmi ke server. Silakan coba lagi.',
+            type: 'error',
+          });
+          return;
+        }
+        updateScheduleRefs(canonicalAsas, null);
         setToast({
-          text: 'Gagal menyimpan template jadwal resmi ke server. Silakan coba lagi.',
+          text: 'Template resmi ASAS (Ruang 1-7) berhasil dimuat dan disimpan.',
+          type: 'success',
+        });
+        return;
+      }
+
+      const canonicalSmp = ExamScheduleRepository.createCanonicalSmpSchedule(targetYear, selectedExamType);
+      const canonicalSma = ExamScheduleRepository.createCanonicalSmaSchedule(targetYear, selectedExamType);
+      const [smpOk, smaOk] = await Promise.all([
+        ExamScheduleRepository.saveSchedule(canonicalSmp, 'SMP'),
+        ExamScheduleRepository.saveSchedule(canonicalSma, 'SMA'),
+      ]);
+      if (!smpOk || !smaOk) {
+        setToast({
+          text: 'Gagal menyimpan sebagian template jadwal resmi ke server. Silakan coba lagi.',
           type: 'error',
         });
         return;
       }
 
-      setScheduleData(canonical);
-      if (selectedLevel === 'SMA') {
-        smaScheduleRef.current = canonical;
-        setSmaScheduleData(canonical);
-        setOtherScheduleData(smpScheduleRef.current);
-      } else {
-        smpScheduleRef.current = canonical;
-        setSmpScheduleData(canonical);
-        setOtherScheduleData(smaScheduleRef.current);
-      }
+      updateScheduleRefs(canonicalSmp, canonicalSma);
       setToast({
-        text: `Template resmi ${selectedExamType} (${selectedLevel}) berhasil dimuat dan disimpan!`,
+        text: `Template resmi ${selectedExamType} berhasil dimuat dan disimpan.`,
         type: 'success',
       });
     } catch (err) {
@@ -891,7 +943,7 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
         type: 'error',
       });
     }
-  }, [accessInfo.canManage, selectedExamType, selectedLevel, formAcademicYear, activeAcademicYear]);
+  }, [accessInfo.canManage, selectedExamType, formAcademicYear, activeAcademicYear, updateScheduleRefs]);
 
   // Handle adding custom subject to exam
   const handleAddCustomSubject = useCallback(() => {
@@ -955,9 +1007,7 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
       }))
     );
 
-    const targetClasses = availableClasses.length > 0
-      ? availableClasses
-      : (selectedLevel === 'SMA' ? ['10', '11', '12'] : DEFAULT_CLASSES);
+    const targetClasses = availableClasses.length > 0 ? availableClasses : DEFAULT_CLASSES;
     setSelectedClasses(targetClasses);
     setTotalRooms(targetClasses.length);
     const newMapping: Record<string, string> = {};
@@ -968,11 +1018,9 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
     });
     setClassRoomMapping(newMapping);
 
-    const standardSubs = selectedLevel === 'SMA'
-      ? ['PAI', 'Biologi', 'Matematika', 'Pendidikan Pancasila', 'B. Indonesia', 'Akuntansi', 'B. Arab', 'B. Inggris', 'Ekonomi', 'Informatika', 'Hadits', 'BTQ']
-      : CANONICAL_SCHOOL_SUBJECTS.slice(0, 11);
+    const standardSubs = CANONICAL_SCHOOL_SUBJECTS.slice(0, 12);
     const validSubs = standardSubs.filter((s) => availableSubjects.includes(s));
-    setSelectedSubjects(validSubs.length > 0 ? validSubs : availableSubjects.slice(0, 11));
+    setSelectedSubjects(validSubs.length > 0 ? validSubs : availableSubjects.slice(0, 12));
 
     setExcludeOwnSubject(true);
     setExcludeCommitteeProctor(true);
@@ -980,10 +1028,10 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
     setProctorsPerRoom(1);
 
     setToast({
-      text: '✨ Template Standar Sekolah (5 Hari, 11 Mapel, 1 Kelas = 1 Ruangan) berhasil diterapkan!',
+      text: 'Template Standar Sekolah (5 Hari, Semua Rombel, 1 Kelas = 1 Ruangan) berhasil diterapkan.',
       type: 'success',
     });
-  }, [availableClasses, availableSubjects, roomFormat, selectedLevel]);
+  }, [availableClasses, availableSubjects, roomFormat]);
 
   // 2. Ujian Ringkas (2 Sesi per Hari, Jumat 1 Sesi)
   const applySatsetCompactExam = useCallback(() => {
@@ -1014,7 +1062,7 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
     setProctorsPerRoom(1);
 
     setToast({
-      text: '⚡ Template Ujian Ringkas (2 Sesi/Hari, 9 Mapel) berhasil diterapkan!',
+      text: 'Template Ujian Ringkas (2 Sesi/Hari, 9 Mapel) berhasil diterapkan.',
       type: 'success',
     });
   }, [availableClasses, availableSubjects]);
@@ -1038,8 +1086,7 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
       }))
     );
 
-    const finalGradeFilter = selectedLevel === 'SMP' ? '9' : '12';
-    const finalClasses = availableClasses.filter((c) => c.includes(finalGradeFilter));
+    const finalClasses = availableClasses.filter((c) => /(?:^|[^0-9])(9|12)(?:[^0-9]|$)/.test(c));
     const targetClasses = finalClasses.length > 0 ? finalClasses : availableClasses;
     setSelectedClasses(targetClasses);
     setTotalRooms(targetClasses.length);
@@ -1051,10 +1098,10 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
     setProctorsPerRoom(1);
 
     setToast({
-      text: `Template ASAJ Tingkat Akhir (Kelas ${finalGradeFilter}) berhasil diterapkan.`,
+      text: 'Template ASAJ Tingkat Akhir (Kelas 9 & 12) berhasil diterapkan.',
       type: 'success',
     });
-  }, [availableClasses, availableSubjects, selectedLevel]);
+  }, [availableClasses, availableSubjects]);
 
   // 4. Pulihkan dari Jadwal Terakhir (jika scheduleData ada)
   const applyRestoreFromCurrentSchedule = useCallback(() => {
@@ -1170,49 +1217,52 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
         }))
       );
 
-      // 4. Load dynamic classes strictly filtered by active academic year & level (Zero Egress Priority)
+      // 4. Load dynamic classes across SMP & SMA strictly filtered by active academic year (Zero Egress Priority)
       const seq = ++loadSeqRef.current;
       const targetYear = AdministrationRepository.getActiveAcademicYear();
-      const initLevel: EducationLevel = initialLevel || 'SMP';
-      const initType: ExamType = 'ASTS';
-      setSelectedExamType(initType);
-      setFormExamType(initType);
-      setSelectedLevel(initLevel);
 
-      await loadClassesRef.current(targetYear, false, initLevel);
+      await loadClassesRef.current(targetYear, false);
       if (seq !== loadSeqRef.current) return;
 
       // 5. Load subjects for academic year (Zero Egress Priority)
       loadSubjectsRef.current(targetYear);
 
-      // 6. Load existing schedule for BOTH SMP and SMA (without overwriting deleted/empty schedules)
-      const [smpSaved, smaSaved] = await Promise.all([
-        ExamScheduleRepository.getSchedule(targetYear, initType, 'SMP'),
-        ExamScheduleRepository.getSchedule(targetYear, initType, 'SMA'),
+      // 6. Load existing schedules across SMP & SMA (check ASTS first, fallback to ASAS if ASTS empty)
+      let activeType: ExamType = 'ASTS';
+      let [smpSaved, smaSaved] = await Promise.all([
+        ExamScheduleRepository.getSchedule(targetYear, 'ASTS', 'SMP'),
+        ExamScheduleRepository.getSchedule(targetYear, 'ASTS', 'SMA'),
       ]);
       if (seq !== loadSeqRef.current) return;
 
+      if (!smpSaved && !smaSaved) {
+        const asasSaved = await ExamScheduleRepository.getSchedule(targetYear, 'ASAS', 'SMP');
+        if (seq !== loadSeqRef.current) return;
+        if (asasSaved) {
+          activeType = 'ASAS';
+          smpSaved = asasSaved;
+        }
+      }
+
+      setSelectedExamType(activeType);
+      setFormExamType(activeType);
       updateScheduleRefs(smpSaved, smaSaved);
 
-      const activeSaved = initLevel === 'SMA' ? smaSaved : smpSaved;
-      const otherSaved = initLevel === 'SMA' ? smpSaved : smaSaved;
-      setScheduleData(activeSaved);
-      setOtherScheduleData(otherSaved);
-      const saved = activeSaved;
-      if (saved?.config) {
-        if (saved.config.totalRooms) setTotalRooms(saved.config.totalRooms);
-        if (saved.config.roomFormat) setRoomFormat(saved.config.roomFormat);
-        if (saved.config.classRoomMapping) setClassRoomMapping(saved.config.classRoomMapping);
-        if (saved.config.selectedSubjects && saved.config.selectedSubjects.length > 0) {
-          setSelectedSubjects(saved.config.selectedSubjects);
+      const mergedSaved = mergeExamSchedules(smpSaved, smaSaved);
+      if (mergedSaved?.config) {
+        if (mergedSaved.config.totalRooms) setTotalRooms(mergedSaved.config.totalRooms);
+        if (mergedSaved.config.roomFormat) setRoomFormat(mergedSaved.config.roomFormat);
+        if (mergedSaved.config.classRoomMapping) setClassRoomMapping(mergedSaved.config.classRoomMapping);
+        if (mergedSaved.config.selectedSubjects && mergedSaved.config.selectedSubjects.length > 0) {
+          setSelectedSubjects(mergedSaved.config.selectedSubjects);
         }
       }
 
       // If user is in readOnly mode or regular teacher, default tab to "proctors" or "subjects"
       if (readOnly || !effectiveAccess.canManage) {
-        setActiveTab(initialTab || (saved ? 'proctors' : 'subjects'));
+        setActiveTab(initialTab || (mergedSaved ? 'proctors' : 'subjects'));
       } else {
-        setActiveTab(initialTab || (saved ? 'subjects' : 'form'));
+        setActiveTab(initialTab || (mergedSaved ? 'subjects' : 'form'));
       }
     } catch (err) {
       logger.error('ExamScheduleAndProctorModal', 'Error loading initial data:', err);
@@ -1220,7 +1270,7 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
     } finally {
       setIsLoading(false);
     }
-  }, [currentUser, activeAcademicYear, readOnly, initialLevel, initialTab, updateScheduleRefs]);
+  }, [currentUser, activeAcademicYear, readOnly, initialTab, updateScheduleRefs]);
 
   useEffect(() => {
     if (isOpen) {
@@ -1267,8 +1317,8 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
     try {
       const config: ExamScheduleFormConfig = {
         examType: formExamType,
-        examTitle: `${formExamType === 'ASTS' ? 'Asesmen Sumatif Tengah Semester (ASTS)' : formExamType === 'ASAS' ? 'Asesmen Sumatif Akhir Semester (ASAS)' : `Ujian ${formExamType}`} ${selectedLevel}`,
-        educationLevel: selectedLevel,
+        examTitle: formExamType === 'ASTS' ? 'Asesmen Sumatif Tengah Semester (ASTS)' : formExamType === 'ASAS' ? 'Asesmen Sumatif Akhir Semester (ASAS)' : `Ujian ${formExamType}`,
+        educationLevel: 'SMP',
         academicYear: formAcademicYear,
         semester: activeSemester,
         startDate: formStartDate,
@@ -1288,37 +1338,26 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
         excludeCommitteeProctor,
         assignBackupProctor,
         aiCustomPrompt: aiCustomPrompt.trim() || undefined,
+        isCustomSchedule: true,
       };
 
-      // Pre-load complementary level proctors to guarantee zero clash between SMP and SMA
-      const complementaryLevel = selectedLevel === 'SMP' ? 'SMA' : 'SMP';
-      try {
-        const otherSched = await ExamScheduleRepository.getSchedule(formAcademicYear, formExamType, complementaryLevel);
-        if (otherSched && otherSched.proctorSchedules?.length > 0) {
-          config.existingCrossLevelProctors = otherSched.proctorSchedules;
-        }
-      } catch {}
-
       // Generate via ExamSchedulerService
-      const generated = ExamSchedulerService.generateSchedule(config, teachers, committeeMembers);
+      const generated: ExamScheduleData = {
+        ...ExamSchedulerService.generateSchedule(config, teachers, committeeMembers),
+        isCustomSchedule: true,
+      };
 
-      // Save to repository with level
-      const savedOk = await ExamScheduleRepository.saveSchedule(generated, selectedLevel);
+      // Save unified schedule cleanly under primary storage key & clear stale SMA split key if any
+      const savedOk = await ExamScheduleRepository.saveSchedule(generated, 'SMP');
       if (!savedOk) {
         setToast({ text: 'Gagal menyimpan jadwal ke server. Periksa koneksi Anda lalu coba lagi.', type: 'error' });
         return;
       }
-      setScheduleData(generated);
-      if (selectedLevel === 'SMA') {
-        smaScheduleRef.current = generated;
-        setSmaScheduleData(generated);
-      } else {
-        smpScheduleRef.current = generated;
-        setSmpScheduleData(generated);
-      }
+      await ExamScheduleRepository.deleteSchedule(formAcademicYear, formExamType, 'SMA').catch(() => false);
+      updateScheduleRefs(generated, null);
       setSelectedExamType(formExamType);
       setActiveTab('subjects');
-      setToast({ text: `Jadwal Ujian & Pengawas ${selectedLevel} berhasil disusun.`, type: 'success' });
+      setToast({ text: 'Jadwal Ujian & Pengawas berhasil disusun.', type: 'success' });
     } catch (err: any) {
       logger.error('ExamScheduleAndProctorModal', 'Failed to generate schedule:', err);
       setToast({ text: `Gagal menyusun jadwal: ${err?.message || 'Periksa kendala input'}`, type: 'error' });
@@ -1336,28 +1375,27 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
     }
 
     setIsGeneratingAI(true);
-    setAiGenerationMessage(`AI sedang menyusun jadwal ujian ${selectedLevel}...`);
+    setAiGenerationMessage('AI sedang menyusun jadwal ujian dan pembagian pengawas...');
 
     try {
       const result = await ExamScheduleAIGeneratorService.generateFromPrompt({
         prompt,
         academicYear: formAcademicYear || activeAcademicYear,
         semester: activeSemester,
-        educationLevel: selectedLevel,
+        educationLevel: 'SMP',
+        includeAllClasses: true,
         teachers,
         committeeMembers,
         availableClasses,
         availableSubjects,
       });
 
-      setScheduleData(result.schedule);
-      if (selectedLevel === 'SMA') {
-        smaScheduleRef.current = result.schedule;
-        setSmaScheduleData(result.schedule);
-      } else {
-        smpScheduleRef.current = result.schedule;
-        setSmpScheduleData(result.schedule);
-      }
+      await ExamScheduleRepository.deleteSchedule(
+        result.config.academicYear || formAcademicYear || activeAcademicYear,
+        result.config.examType,
+        'SMA'
+      ).catch(() => false);
+      updateScheduleRefs(result.schedule, null);
       setSelectedExamType(result.config.examType);
       setFormExamType(result.config.examType);
       setFormStartDate(result.config.startDate);
@@ -1376,8 +1414,8 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
       }
 
       const toastMessage = result.schedule.summary.totalProctorsAssigned === 0
-        ? `Jadwal ${result.config.examType} (${selectedLevel}) berhasil disusun tanpa roster pengawas.`
-        : `Jadwal ${result.config.examType} (${selectedLevel}) berhasil disusun (${result.schedule.summary.totalDays} hari, ${result.schedule.summary.totalClasses} rombel).`;
+        ? `Jadwal ${result.config.examType} berhasil disusun tanpa roster pengawas.`
+        : `Jadwal ${result.config.examType} berhasil disusun (${result.schedule.summary.totalDays} hari, ${result.schedule.summary.totalClasses} rombel).`;
 
       setToast({
         text: toastMessage,
@@ -1393,74 +1431,10 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
     }
   };
 
-  // Get canonical 100% verified sample prompt for current education level
+  // Get canonical unified sample prompt
   const getSamplePromptText = useCallback((): string => {
-    if (selectedLevel === 'SMA') {
-      return `Tolong buatkan jadwal pengawasan ujian ASTS SMA Terpadu As Salaam tanggal 28 September sampai 2 Oktober 2026 untuk kelas 10, 11, 12 (Ruang 06 / R 06).
-
-Waktu sesi:
-- Senin s.d. Kamis:
-  • Sesi 1: 07.30 - 09.00
-  • Sesi 2: 09.30 - 11.00
-  • Sesi 3: 11.15 - 12.45
-- Khusus Jum'at:
-  • Sesi 1: 07.15 - 08.45
-  • Sesi 2: 09.00 - 10.30
-
-Pembagian sesi per hari:
-- Senin, 28 September 2026: 2 sesi (1. PAI, 2. Biologi)
-- Selasa, 29 September 2026: 2 sesi (1. Matematika, 2. Pendidikan Pancasila)
-- Rabu, 30 September 2026: 3 sesi (1. B. Indonesia, 2. Akuntansi, 3. B. Arab)
-- Kamis, 1 Oktober 2026: 3 sesi (1. B. Inggris, 2. Ekonomi, 3. Informatika)
-- Jum'at, 2 Oktober 2026: 2 sesi (1. Hadits, 2. BTQ)
-
-Alokasi guru pengawas per mata pelajaran P6 (Ruang 06):
-PAI: P6 = Nurul Farhiya, S.Pd., G.r (Kode 04)
-Biologi: P6 = Qodiatul Asrof Ramadhoni, S.E., G.r (Kode 05)
-Matematika: P6 = Qodiatul Asrof Ramadhoni, S.E., G.r (Kode 05)
-Pendidikan Pancasila: P6 = Dafa Maulana, S.Pd (Kode 01)
-B. Indonesia: P6 = Qodiatul Asrof Ramadhoni, S.E., G.r (Kode 05)
-Akuntansi: P6 = Mawar Andinia, S.Pd., G.r (Kode 02)
-B. Arab: P6 = Ridho Maulana Al Farizi (Kode 06)
-B. Inggris: P6 = Ridho Maulana Al Farizi (Kode 06)
-Ekonomi: P6 = Muhammad Iqbal Gustiawan, S.Pd., G.r (Kode 03)
-Informatika: P6 = Nurul Farhiya, S.Pd., G.r (Kode 04)
-Hadits: P6 = Muhammad Iqbal Gustiawan, S.Pd., G.r (Kode 03)
-BTQ: P6 = Ridho Maulana Al Farizi (Kode 06)
-
-Mohon terapkan penugasan pengawas di atas secara tepat tanpa mengubah urutan guru pengawas untuk masing-masing mata pelajaran.`;
-    }
-
-    return `Buatkan jadwal pengawasan ujian ASTS SMP Terpadu Al-Ittihadiyah tanggal 28 September sampai 2 Oktober 2026 untuk kelas 7A, 7B, 8A, 8B, 9A, 9B (Ruang 1 sampai Ruang 5).
-
-Waktu sesi:
-- Sesi 1: 08.00 - 09.30
-- Sesi 2: 10.00 - 11.00
-- Sesi 3: 11.00 - 12.00
-
-Pembagian sesi per hari:
-- Senin, 28 September 2026: 2 sesi (1. PAI, 2. IPA)
-- Selasa, 29 September 2026: 2 sesi (1. MTK, 2. PP)
-- Rabu, 30 September 2026: 3 sesi (1. B. Indonesia, 2. IPS, 3. B. Arab)
-- Kamis, 1 Oktober 2026: 3 sesi (1. B. Inggris, 2. SBPK, 3. Informatika)
-- Jum'at, 2 Oktober 2026: 2 sesi (1. Hadits, 2. BTQ)
-
-Alokasi pengawas per mapel (P1 s/d P5 untuk Ruang 1 s/d Ruang 5):
-PAI: P1 = Dafa Maulana, S.Pd, P2 = Qodiatul Asrof Ramadhoni, S.E., G.r, P3 = Widianingsih, S.I., G.r, P4 = Adi Prasetyo, S.Pd., G.r, P5 = M. Iqbal Gustiawan, S.Pd., G.r.
-IPA: P1 = Widianingsih, S.I., G.r, P2 = Nurul Farhiya, S.Pd., G.r, P3 = Ridho Maulana Al Farizi, P4 = Qodiatul Asrof Ramadhoni, S.E., G.r, P5 = Adi Prasetyo, S.Pd., G.r.
-MTK: P1 = Nurul Farhiya, S.Pd., G.r, P2 = Fitri Ani Rahayu, S.Mat, P3 = M. Iqbal Gustiawan, S.Pd., G.r, P4 = Mira Nurdianti, S.Pd, P5 = Adi Prasetyo, S.Pd., G.r.
-PP: P1 = Widianingsih, S.I., G.r, P2 = Ridho Maulana Al Farizi, P3 = Septi Nur Aeni, S.E, P4 = Fitri Ani Rahayu, S.Mat, P5 = Nurul Farhiya, S.Pd., G.r.
-B. Indonesia: P1 = M. Iqbal Gustiawan, S.Pd., G.r., P2 = Dafa Maulana, S.Pd, P3 = Fitri Ani Rahayu, S.Mat, P4 = Mawar Andinia, S.Pd., G.r, P5 = Adi Prasetyo, S.Pd., G.r.
-IPS: P1 = Ridho Maulana Al Farizi, P2 = Septi Nur Aeni, S.E, P3 = Widianingsih, S.I., G.r, P4 = Adi Prasetyo, S.Pd., G.r, P5 = Fitri Ani Rahayu, S.Mat.
-B. Arab: P1 = Qodiatul Asrof Ramadhoni, S.E., G.r, P2 = Widianingsih, S.I., G.r, P3 = Septi Nur Aeni, S.E, P4 = M. Iqbal Gustiawan, S.Pd., G.r., P5 = Adi Prasetyo, S.Pd., G.r.
-B. Inggris: P1 = Nurul Farhiya, S.Pd., G.r, P2 = Widianingsih, S.I., G.r, P3 = Fitri Ani Rahayu, S.Mat, P4 = Mira Nurdianti, S.Pd, P5 = Adi Prasetyo, S.Pd., G.r.
-SBPK: P1 = Fitri Ani Rahayu, S.Mat, P2 = Mawar Andinia, S.Pd., G.r, P3 = Qodiatul Asrof Ramadhoni, S.E., G.r, P4 = Adi Prasetyo, S.Pd., G.r, P5 = Widianingsih, S.I., G.r.
-Informatika: P1 = Qodiatul Asrof Ramadhoni, S.E., G.r, P2 = Septi Nur Aeni, S.E, P3 = Dafa Maulana, S.Pd, P4 = Fitri Ani Rahayu, S.Mat, P5 = M. Iqbal Gustiawan, S.Pd., G.r.
-Hadits: P1 = Widianingsih, S.I., G.r, P2 = Mawar Andinia, S.Pd., G.r, P3 = Ridho Maulana Al Farizi, P4 = Nurul Farhiya, S.Pd., G.r, P5 = Mira Nurdianti, S.Pd.
-BTQ: P1 = Nurul Farhiya, S.Pd., G.r, P2 = Mira Nurdianti, S.Pd, P3 = Qodiatul Asrof Ramadhoni, S.E., G.r, P4 = Fitri Ani Rahayu, S.Mat, P5 = Mawar Andinia, S.Pd., G.r.
-
-Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi pengawas setiap mata pelajaran persis seperti data di atas.`;
-  }, [selectedLevel]);
+    return EXAM_AI_PROMPT_PRESETS_UNIFIED[0].prompt;
+  }, []);
 
   const handleCopySamplePrompt = async () => {
     const sample = getSamplePromptText();
@@ -1478,7 +1452,7 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
       setIsCopiedSample(true);
       setTimeout(() => setIsCopiedSample(false), 2500);
       setToast({
-        text: `Contoh prompt ${selectedLevel} berhasil disalin ke clipboard.`,
+        text: 'Contoh prompt berhasil disalin ke clipboard.',
         type: 'success',
       });
     } catch {
@@ -1491,7 +1465,7 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
     setAiPromptInput(sample);
     setSelectedPresetId(null);
     setToast({
-      text: `Contoh prompt ${selectedLevel} berhasil diterapkan ke kolom input.`,
+      text: 'Contoh prompt berhasil diterapkan ke kolom input.',
       type: 'success',
     });
   };
@@ -1528,29 +1502,28 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
     }
   };
 
-  // Delete Schedule (Full)
+  // Delete Schedule (Full across unified stored records)
   const handleDeleteSchedule = async () => {
     const targetYear = scheduleData?.config.academicYear || formAcademicYear || activeAcademicYear;
     const targetType = scheduleData?.config.examType || formExamType || selectedExamType;
-    const targetLevel = scheduleData?.config.educationLevel || scheduleData?.educationLevel || selectedLevel;
     try {
-      const deletedOk = await ExamScheduleRepository.deleteSchedule(targetYear, targetType, targetLevel);
-      if (!deletedOk) {
+      const results = await Promise.all([
+        smpScheduleRef.current
+          ? ExamScheduleRepository.deleteSchedule(targetYear, targetType, 'SMP')
+          : Promise.resolve(true),
+        smaScheduleRef.current
+          ? ExamScheduleRepository.deleteSchedule(targetYear, targetType, 'SMA')
+          : Promise.resolve(true),
+      ]);
+      if (results.some((r) => !r)) {
         setToast({ text: 'Gagal menghapus jadwal ujian di server. Silakan coba lagi.', type: 'error' });
         return;
       }
-      setScheduleData(null);
-      if (targetLevel === 'SMA') {
-        smaScheduleRef.current = null;
-        setSmaScheduleData(null);
-      } else {
-        smpScheduleRef.current = null;
-        setSmpScheduleData(null);
-      }
+      updateScheduleRefs(null, null);
       setIsConfirmDeleteOpen(false);
       setActiveTab('form');
       setToast({
-        text: `Jadwal ujian ${targetType} (${targetLevel} - TA ${targetYear}) berhasil dihapus.`,
+        text: `Jadwal ujian ${targetType} (TA ${targetYear}) berhasil dihapus.`,
         type: 'success',
       });
     } catch (err) {
@@ -1559,38 +1532,40 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
     }
   };
 
-  // Delete Single Subject Slot from active schedule
+  // Delete Single Subject Slot from whichever underlying schedule owns it
   const handleDeleteSingleSubject = async (scheduleItemId: string, subjectName: string, className: string) => {
     if (!scheduleData) return;
     const confirmed = window.confirm(`Hapus jadwal ujian ${subjectName} untuk kelas ${className}?`);
     if (!confirmed) return;
 
     try {
-      const updatedSubjectSchedules = scheduleData.subjectSchedules.filter((s) => s.id !== scheduleItemId);
-      const effectiveLevel = scheduleData.config.educationLevel || scheduleData.educationLevel || selectedLevel;
-      const updatedSchedule: ExamScheduleData = {
-        ...scheduleData,
-        educationLevel: effectiveLevel,
+      const smpOwner = smpScheduleRef.current?.subjectSchedules.some((s) => s.id === scheduleItemId);
+      const smaOwner = smaScheduleRef.current?.subjectSchedules.some((s) => s.id === scheduleItemId);
+      const ownerLevel: EducationLevel = smaOwner && !smpOwner ? 'SMA' : 'SMP';
+      const targetDoc = ownerLevel === 'SMA' ? smaScheduleRef.current : smpScheduleRef.current;
+      if (!targetDoc) return;
+
+      const updatedSubjectSchedules = targetDoc.subjectSchedules.filter((s) => s.id !== scheduleItemId);
+      const updatedDoc: ExamScheduleData = {
+        ...targetDoc,
+        educationLevel: ownerLevel,
         subjectSchedules: updatedSubjectSchedules,
         summary: {
-          ...scheduleData.summary,
+          ...targetDoc.summary,
           totalSubjects: new Set(updatedSubjectSchedules.map((s) => s.subject)).size,
         },
         updatedAt: new Date().toISOString(),
       };
 
-      const savedOk = await ExamScheduleRepository.saveSchedule(updatedSchedule, effectiveLevel);
+      const savedOk = await ExamScheduleRepository.saveSchedule(updatedDoc, ownerLevel);
       if (!savedOk) {
         setToast({ text: 'Gagal menyimpan penghapusan slot ujian ke server. Silakan coba lagi.', type: 'error' });
         return;
       }
-      setScheduleData(updatedSchedule);
-      if (effectiveLevel === 'SMA') {
-        smaScheduleRef.current = updatedSchedule;
-        setSmaScheduleData(updatedSchedule);
+      if (ownerLevel === 'SMA') {
+        updateScheduleRefs(smpScheduleRef.current, updatedDoc);
       } else {
-        smpScheduleRef.current = updatedSchedule;
-        setSmpScheduleData(updatedSchedule);
+        updateScheduleRefs(updatedDoc, smaScheduleRef.current);
       }
       setToast({
         text: `Jadwal ${subjectName} (${className}) berhasil dihapus dari jadwal aktif.`,
@@ -1609,22 +1584,53 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
     if (!scheduleData) return;
     setIsPublishing(true);
     try {
-      const updatedSchedule: ExamScheduleData = {
-        ...scheduleData,
-        isPublished: true,
-        publishedAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
+      const nowIso = new Date().toISOString();
+      const currentSmp = smpScheduleRef.current;
+      const currentSma = smaScheduleRef.current;
 
-      const success = await ExamScheduleRepository.publishSchedule(updatedSchedule, selectedLevel);
-      if (success) {
-        setScheduleData(updatedSchedule);
+      const publishTargets: Array<Promise<{ level: EducationLevel; doc: ExamScheduleData; ok: boolean }>> = [];
+      if (currentSmp) {
+        const nextSmp: ExamScheduleData = {
+          ...currentSmp,
+          isPublished: true,
+          publishedAt: nowIso,
+          updatedAt: nowIso,
+        };
+        publishTargets.push(
+          ExamScheduleRepository.publishSchedule(nextSmp, 'SMP').then((ok) => ({
+            level: 'SMP',
+            doc: nextSmp,
+            ok,
+          }))
+        );
+      }
+      if (currentSma) {
+        const nextSma: ExamScheduleData = {
+          ...currentSma,
+          isPublished: true,
+          publishedAt: nowIso,
+          updatedAt: nowIso,
+        };
+        publishTargets.push(
+          ExamScheduleRepository.publishSchedule(nextSma, 'SMA').then((ok) => ({
+            level: 'SMA',
+            doc: nextSma,
+            ok,
+          }))
+        );
+      }
 
-        // Kirim notifikasi sistem ke seluruh pendidik
+      const outcomes = await Promise.all(publishTargets);
+      const allSuccess = outcomes.length > 0 && outcomes.every((o) => o.ok);
+      if (allSuccess) {
+        const nextSmp = outcomes.find((o) => o.level === 'SMP')?.doc || currentSmp;
+        const nextSma = outcomes.find((o) => o.level === 'SMA')?.doc || currentSma;
+        updateScheduleRefs(nextSmp, nextSma);
+
         try {
           NotificationService.sendNativeNotification({
-            title: `Jadwal Pengawas ${updatedSchedule.config.examType} (${selectedLevel}) Diterbitkan`,
-            body: `Jadwal ujian dan alokasi ruang pengawas untuk ${selectedLevel} telah resmi diterbitkan oleh Admin/Panitia. Silakan periksa ruangan Anda di Beranda Guru.`,
+            title: `Jadwal Pengawas ${scheduleData.config.examType} Diterbitkan`,
+            body: `Jadwal ujian dan alokasi ruang pengawas telah resmi diterbitkan oleh Admin/Panitia. Silakan periksa ruangan Anda di Beranda Guru.`,
             type: 'EVENT',
             roleTarget: 'ALL',
           });
@@ -1633,7 +1639,7 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
         }
 
         setToast({
-          text: `Jadwal ${updatedSchedule.config.examType} (${selectedLevel}) berhasil disimpan & dipublikasikan ke seluruh guru.`,
+          text: `Jadwal ${scheduleData.config.examType} berhasil disimpan dan dipublikasikan ke seluruh guru.`,
           type: 'success',
         });
       } else {
@@ -1647,115 +1653,69 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
     }
   };
 
-  // Extract user duties for a given schedule and level
-  const extractUserDuties = useCallback(
-    (sched: ExamScheduleData | null, level: EducationLevel): ExamProctorItem[] => {
-      if (!sched || !currentUser) return [];
-      const targetId = (currentUser.id || '').toLowerCase().trim();
-      const targetName = (currentUser.full_name || '').toLowerCase().trim();
-      const cleanTarget = ExamSchedulerService.normalizeTeacherName(currentUser.full_name || '');
+  // Extract current user duties from unified scheduleData (deduplicated & sorted)
+  const myCombinedDuties = useMemo((): ExamProctorItem[] => {
+    if (!scheduleData || !currentUser) return [];
+    const targetId = (currentUser.id || '').toLowerCase().trim();
+    const targetName = (currentUser.full_name || '').toLowerCase().trim();
+    const cleanTarget = ExamSchedulerService.normalizeTeacherName(currentUser.full_name || '');
 
-      return (sched.proctorSchedules || [])
-        .filter((p) => {
-          const matchMainId = Boolean(targetId && p.mainProctorId?.toLowerCase().trim() === targetId);
-          const matchSecId = Boolean(targetId && p.secondaryProctorId?.toLowerCase().trim() === targetId);
-          const matchBackupId = Boolean(targetId && p.backupProctorId?.toLowerCase().trim() === targetId);
+    return (scheduleData.proctorSchedules || [])
+      .filter((p) => {
+        const matchMainId = Boolean(targetId && p.mainProctorId?.toLowerCase().trim() === targetId);
+        const matchSecId = Boolean(targetId && p.secondaryProctorId?.toLowerCase().trim() === targetId);
+        const matchBackupId = Boolean(targetId && p.backupProctorId?.toLowerCase().trim() === targetId);
 
-          const mainTrim = (p.mainProctorName || '').toLowerCase().trim();
-          const secTrim = (p.secondaryProctorName || '').toLowerCase().trim();
-          const pMainClean = ExamSchedulerService.normalizeTeacherName(p.mainProctorName || '');
-          const pSecClean = ExamSchedulerService.normalizeTeacherName(p.secondaryProctorName || '');
+        const mainTrim = (p.mainProctorName || '').toLowerCase().trim();
+        const secTrim = (p.secondaryProctorName || '').toLowerCase().trim();
+        const pMainClean = ExamSchedulerService.normalizeTeacherName(p.mainProctorName || '');
+        const pSecClean = ExamSchedulerService.normalizeTeacherName(p.secondaryProctorName || '');
 
-          const matchMainName = Boolean(
-            mainTrim &&
-              (mainTrim === targetName ||
-                (cleanTarget && pMainClean && (pMainClean.includes(cleanTarget) || cleanTarget.includes(pMainClean))))
-          );
+        const matchMainName = Boolean(
+          mainTrim &&
+            (mainTrim === targetName ||
+              (cleanTarget && pMainClean && (pMainClean.includes(cleanTarget) || cleanTarget.includes(pMainClean))))
+        );
 
-          const matchSecName = Boolean(
-            secTrim &&
-              (secTrim === targetName ||
-                (cleanTarget && pSecClean && (pSecClean.includes(cleanTarget) || cleanTarget.includes(pSecClean))))
-          );
+        const matchSecName = Boolean(
+          secTrim &&
+            (secTrim === targetName ||
+              (cleanTarget && pSecClean && (pSecClean.includes(cleanTarget) || cleanTarget.includes(pSecClean))))
+        );
 
-          return matchMainId || matchSecId || matchBackupId || matchMainName || matchSecName;
-        })
-        .map((p) => ({
-          ...p,
-          educationLevel: level,
-        }));
-    },
-    [currentUser]
-  );
+        return matchMainId || matchSecId || matchBackupId || matchMainName || matchSecName;
+      })
+      .sort((a, b) => {
+        const dateCmp = a.date.localeCompare(b.date);
+        if (dateCmp !== 0) return dateCmp;
+        return a.sessionNumber - b.sessionNumber;
+      });
+  }, [scheduleData, currentUser]);
 
-  const mySmpDuties = useMemo(() => {
-    return extractUserDuties(smpScheduleData, 'SMP');
-  }, [smpScheduleData, extractUserDuties]);
-
-  const mySmaDuties = useMemo(() => {
-    return extractUserDuties(smaScheduleData, 'SMA');
-  }, [smaScheduleData, extractUserDuties]);
-
-  // Combined duties from both SMP and SMA, sorted chronologically
-  const myCombinedDuties = useMemo(() => {
-    const combined = [...mySmpDuties, ...mySmaDuties];
-    return combined.sort((a, b) => {
-      const dateCmp = a.date.localeCompare(b.date);
-      if (dateCmp !== 0) return dateCmp;
-      return a.sessionNumber - b.sessionNumber;
-    });
-  }, [mySmpDuties, mySmaDuties]);
-
-  // Filtered duties currently displayed in "Jadwal Saya" tab
-  const displayedMyDuties = useMemo(() => {
-    if (myScheduleLevelFilter === 'SMP') return mySmpDuties;
-    if (myScheduleLevelFilter === 'SMA') return mySmaDuties;
-    return myCombinedDuties;
-  }, [myScheduleLevelFilter, mySmpDuties, mySmaDuties, myCombinedDuties]);
-
-  // Build Official Invigilation Matrix (Official School Layout)
-  const effectiveInstitutionName = useMemo(() => {
-    const level = scheduleData?.config.educationLevel || scheduleData?.educationLevel || selectedLevel;
-    if (level === 'SMP') return 'SMP Terpadu Al-Ittihadiyah';
-    if (level === 'SMA') return 'SMA Terpadu As Salaam';
-    return institutionName;
-  }, [scheduleData, selectedLevel, institutionName]);
+  // Build Official Invigilation Matrix (Unified across all rooms)
+  const effectiveInstitutionName = institutionName;
 
   const invigilationMatrix = useMemo(() => {
     if (!scheduleData) return null;
     return ExamMatrixBuilderService.buildMatrix(scheduleData, teachers, effectiveInstitutionName);
   }, [scheduleData, teachers, effectiveInstitutionName]);
 
-  const smpMatrix = useMemo(() => {
-    if (!smpScheduleData) return null;
-    return ExamMatrixBuilderService.buildMatrix(smpScheduleData, teachers, 'SMP Terpadu Al-Ittihadiyah');
-  }, [smpScheduleData, teachers]);
-
-  const smaMatrix = useMemo(() => {
-    if (!smaScheduleData) return null;
-    return ExamMatrixBuilderService.buildMatrix(smaScheduleData, teachers, 'SMA Terpadu As Salaam');
-  }, [smaScheduleData, teachers]);
-
   const crossLevelConflicts = useMemo(() => {
     return ExamScheduleRepository.detectCrossLevelProctorConflicts(smpScheduleData, smaScheduleData);
   }, [smpScheduleData, smaScheduleData]);
 
-  const resolveTeacherCodeForDuty = useCallback(
-    (duty: ExamProctorItem) => {
-      const matrix = duty.educationLevel === 'SMA' ? smaMatrix : smpMatrix;
-      const cleanTarget = ExamSchedulerService.normalizeTeacherName(currentUser?.full_name || '');
-      const entry = matrix?.teacherLegend?.find((l) => {
-        if (currentUser?.id && l.userId === currentUser.id) return true;
-        const cleanL = ExamSchedulerService.normalizeTeacherName(l.fullName || '');
-        return (
-          l.fullName === currentUser?.full_name ||
-          (cleanTarget && cleanL && (cleanTarget.includes(cleanL) || cleanL.includes(cleanTarget)))
-        );
-      });
-      return entry?.code || '-';
-    },
-    [smaMatrix, smpMatrix, currentUser]
-  );
+  const resolveTeacherCodeForDuty = useCallback(() => {
+    const cleanTarget = ExamSchedulerService.normalizeTeacherName(currentUser?.full_name || '');
+    const entry = invigilationMatrix?.teacherLegend?.find((l) => {
+      if (currentUser?.id && l.userId === currentUser.id) return true;
+      const cleanL = ExamSchedulerService.normalizeTeacherName(l.fullName || '');
+      return (
+        l.fullName === currentUser?.full_name ||
+        (cleanTarget && cleanL && (cleanTarget.includes(cleanL) || cleanL.includes(cleanTarget)))
+      );
+    });
+    return entry?.code || '-';
+  }, [invigilationMatrix, currentUser]);
 
   // Resolves official school signatories (Kepala Sekolah & Ketua Panitia) dynamically
   const officialSignatoryOptions = useMemo(() => {
@@ -1853,6 +1813,11 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
           rooms: [],
         };
         day.sessions.set(p.sessionNumber, sess);
+      } else if (p.subject && p.subject !== '-') {
+        const existingParts = sess.subject.split(' / ').map((s) => s.trim());
+        if (!existingParts.includes(p.subject)) {
+          sess.subject = `${sess.subject} / ${p.subject}`;
+        }
       }
       sess.rooms.push(p);
     });
@@ -1860,7 +1825,12 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
     const sortedDates = Array.from(dateMap.values()).sort((a, b) => a.date.localeCompare(b.date));
     return sortedDates.map((d) => ({
       ...d,
-      sessions: Array.from(d.sessions.values()).sort((a, b) => a.sessionNumber - b.sessionNumber),
+      sessions: Array.from(d.sessions.values())
+        .sort((a, b) => a.sessionNumber - b.sessionNumber)
+        .map((s) => ({
+          ...s,
+          rooms: [...s.rooms].sort((a, b) => extractRoomNum(a.roomName) - extractRoomNum(b.roomName)),
+        })),
     }));
   }, [scheduleData]);
 
@@ -1910,8 +1880,8 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
             </h2>
             <p className="text-[11px] text-slate-600 truncate tabular-nums">
               {scheduleData
-                ? `${scheduleData.config.examType} ${selectedLevel} • TA ${activeAcademicYear} (${activeSemester})`
-                : `${selectedExamType} ${selectedLevel} • TA ${activeAcademicYear} (${activeSemester})`}
+                ? `${scheduleData.config.examType} • TA ${activeAcademicYear} (${activeSemester})`
+                : `${selectedExamType} • TA ${activeAcademicYear} (${activeSemester})`}
             </p>
           </div>
         </div>
@@ -2181,36 +2151,30 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
 
       {/* Minimalist Navigation Sub-Bar */}
       <div className="px-4 sm:px-6 py-2 bg-white border-b border-slate-200 flex items-center gap-2 overflow-x-auto shrink-0">
-        {selectedExamType === 'ASAS' ? (
-          <span className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[#0D5C46] text-xs font-bold shrink-0">
-            SMP (R.1-7)
-          </span>
-        ) : (
-          <div className="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => handleLevelChange('SMP')}
-              className={`min-h-8 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                selectedLevel === 'SMP'
-                  ? 'bg-white text-[#0F172A] shadow-2xs'
-                  : 'text-slate-600 hover:text-[#0F172A]'
-              }`}
-            >
-              SMP
-            </button>
-            <button
-              type="button"
-              onClick={() => handleLevelChange('SMA')}
-              className={`min-h-8 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                selectedLevel === 'SMA'
-                  ? 'bg-white text-[#0F172A] shadow-2xs'
-                  : 'text-slate-600 hover:text-[#0F172A]'
-              }`}
-            >
-              SMA
-            </button>
-          </div>
-        )}
+        <div className="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => handleExamTypeChange('ASTS')}
+            className={`min-h-8 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              selectedExamType === 'ASTS'
+                ? 'bg-white text-[#0F172A] shadow-2xs'
+                : 'text-slate-600 hover:text-[#0F172A]'
+            }`}
+          >
+            ASTS
+          </button>
+          <button
+            type="button"
+            onClick={() => handleExamTypeChange('ASAS')}
+            className={`min-h-8 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              selectedExamType === 'ASAS'
+                ? 'bg-white text-[#0F172A] shadow-2xs'
+                : 'text-slate-600 hover:text-[#0F172A]'
+            }`}
+          >
+            ASAS
+          </button>
+        </div>
 
         <div className="h-5 w-px bg-slate-200 shrink-0" />
 
@@ -2371,7 +2335,7 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                   </p>
                 </div>
                 <span className="px-2.5 py-0.5 rounded-full bg-white/15 border border-white/15 text-[11px] font-bold text-white shrink-0">
-                  {selectedLevel}
+                  {selectedExamType}
                 </span>
               </div>
 
@@ -2395,13 +2359,13 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
             <div className="bg-white rounded-2xl p-4 border border-slate-200 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-[#0F172A]">
-                  Template Prompt Cepat ({selectedLevel})
+                  Template Prompt Cepat
                 </span>
                 <span className="text-[11px] text-slate-500">Pilih untuk mengisi otomatis</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                {getExamAIPromptPresets(selectedLevel).map((preset) => {
+                {EXAM_AI_PROMPT_PRESETS_UNIFIED.map((preset) => {
                   const isSelected = selectedPresetId === preset.id;
                   return (
                     <button
@@ -2443,7 +2407,7 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
               <div>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
                   <label className="text-xs font-bold text-[#0F172A]">
-                    Instruksi Jadwal Ujian ({selectedLevel})
+                    Instruksi Jadwal Ujian
                   </label>
                   <div className="flex items-center gap-2">
                     <button
@@ -2504,7 +2468,7 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                   <button
                     type="button"
                     onClick={() => {
-                      const presets = getExamAIPromptPresets(selectedLevel);
+                      const presets = EXAM_AI_PROMPT_PRESETS_UNIFIED;
                       if (presets.length > 0) {
                         setSelectedPresetId(presets[0].id);
                         setAiPromptInput(presets[0].prompt);
@@ -2556,7 +2520,7 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
               <div className="flex items-start justify-between gap-2 flex-wrap">
                 <div>
                   <h3 className="text-base sm:text-lg font-bold text-white leading-snug">
-                    Parameter Jadwal Manual ({selectedLevel})
+                    Parameter Jadwal Manual
                   </h3>
                   <p className="text-xs text-emerald-100 mt-0.5">
                     Pilih setup cepat 1-klik atau atur tanggal, sesi, ruangan, mapel, dan pengawas di bawah.
@@ -2606,7 +2570,7 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                   <div>
                     <span className="text-xs font-bold text-white block">Ujian Akhir (ASAJ)</span>
                     <p className="text-[11px] text-emerald-100 mt-0.5 leading-snug">
-                      Kelas {selectedLevel === 'SMP' ? '9' : '12'} • 2 Sesi/hari • Cadangan aktif
+                      Kelas Akhir (9 &amp; 12) • 2 Sesi/hari • Cadangan aktif
                     </p>
                   </div>
                   <button
@@ -3709,16 +3673,14 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                       <Sparkles className="w-4 h-4" />
                       <span>Susun via Asisten AI</span>
                     </button>
-                    {!(selectedExamType === 'ASAS' && selectedLevel === 'SMA') && (
-                      <button
-                        type="button"
-                        onClick={handleLoadCanonicalTemplate}
-                        className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0F172A] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Download className="w-4 h-4 text-[#0D5C46]" />
-                        <span>Muat Template Resmi ({selectedLevel})</span>
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={handleLoadCanonicalTemplate}
+                      className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0F172A] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Download className="w-4 h-4 text-[#0D5C46]" />
+                      <span>Muat Template Resmi</span>
+                    </button>
                   </div>
                 )}
               </div>
@@ -3729,7 +3691,7 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                   <div className="flex items-start justify-between gap-2 flex-wrap">
                     <div className="min-w-0">
                       <h3 className="text-base sm:text-lg font-bold text-white leading-snug">
-                        {scheduleData.config.examTitle || `${scheduleData.config.examType} ${selectedLevel}`}
+                        {scheduleData.config.examTitle || scheduleData.config.examType}
                       </h3>
                       <p className="text-xs text-emerald-100 mt-0.5 tabular-nums">
                         {scheduleData.summary.totalDays} Hari • {scheduleData.summary.totalClasses} Rombel • {scheduleData.summary.totalSubjects} Mapel
@@ -4006,16 +3968,14 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                       <Sparkles className="w-4 h-4" />
                       <span>Susun via Asisten AI</span>
                     </button>
-                    {!(selectedExamType === 'ASAS' && selectedLevel === 'SMA') && (
-                      <button
-                        type="button"
-                        onClick={handleLoadCanonicalTemplate}
-                        className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0F172A] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Download className="w-4 h-4 text-[#0D5C46]" />
-                        <span>Muat Template Resmi ({selectedLevel})</span>
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={handleLoadCanonicalTemplate}
+                      className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0F172A] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Download className="w-4 h-4 text-[#0D5C46]" />
+                      <span>Muat Template Resmi</span>
+                    </button>
                   </div>
                 )}
               </div>
@@ -4026,14 +3986,14 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                   <div className="flex items-start justify-between gap-2 flex-wrap">
                     <div className="min-w-0">
                       <h3 className="text-base sm:text-lg font-bold text-white leading-snug">
-                        {scheduleData.config.examTitle || `${scheduleData.config.examType} ${selectedLevel}`}
+                        {scheduleData.config.examTitle || scheduleData.config.examType}
                       </h3>
                       <p className="text-xs text-emerald-100 mt-0.5 tabular-nums">
                         {scheduleData.summary.totalDays} Hari • {scheduleData.summary.totalProctorsAssigned} Sesi Mengawas • TA {scheduleData.config.academicYear || activeAcademicYear}
                       </p>
                     </div>
                     <span className="px-2.5 py-0.5 rounded-full bg-white/15 border border-white/15 text-[11px] font-bold text-white shrink-0">
-                      {selectedLevel}
+                      {scheduleData.isPublished ? 'Sudah Terbit' : 'Draf Jadwal'}
                     </span>
                   </div>
 
@@ -4326,12 +4286,12 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                       <span>Geser tabel ke samping untuk melihat seluruh ruang ({invigilationMatrix.rooms[0]?.label || 'R 01'} - {invigilationMatrix.rooms[invigilationMatrix.rooms.length - 1]?.label || 'R 10'}).</span>
                     </div>
 
-                    {/* Cross-Level Conflict Alert Banner */}
+                    {/* Conflict Alert Banner */}
                     {crossLevelConflicts.length > 0 && (
                       <div className="p-4 bg-amber-50 border border-amber-300 rounded-2xl text-xs space-y-2.5">
                         <div className="flex items-center gap-2 text-amber-950 font-bold text-sm">
                           <AlertCircle className="w-5 h-5 text-amber-700 shrink-0" />
-                          <span>Terdeteksi {crossLevelConflicts.length} Jadwal Bentrok Lintas Jenjang (SMP &amp; SMA)</span>
+                          <span>Terdeteksi {crossLevelConflicts.length} Jadwal Bentrok Antar Ruang</span>
                         </div>
                         {crossLevelConflicts.map((c, idx) => (
                           <div key={idx} className="bg-white p-3.5 rounded-xl border border-amber-200 text-[#0F172A] space-y-2">
@@ -4341,20 +4301,20 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
                               <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg space-y-0.5">
                                 <div className="font-bold text-[#0D5C46] flex items-center justify-between">
-                                  <span>SMP Al-Ittihadiyah</span>
+                                  <span>{c.smpDuty.roomName}</span>
                                   <span>Kode {c.smpDuty.proctorCode}</span>
                                 </div>
                                 <div className="text-slate-700">
-                                  {c.smpDuty.roomName} ({c.smpDuty.className}) • {c.smpDuty.subject}
+                                  Kelas {c.smpDuty.className} • {c.smpDuty.subject}
                                 </div>
                               </div>
                               <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg space-y-0.5">
                                 <div className="font-bold text-[#0F172A] flex items-center justify-between">
-                                  <span>SMA As Salaam</span>
+                                  <span>{c.smaDuty.roomName}</span>
                                   <span>Kode {c.smaDuty.proctorCode}</span>
                                 </div>
                                 <div className="text-slate-700">
-                                  {c.smaDuty.roomName} ({c.smaDuty.className}) • {c.smaDuty.subject}
+                                  Kelas {c.smaDuty.className} • {c.smaDuty.subject}
                                 </div>
                               </div>
                             </div>
@@ -4674,9 +4634,6 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                   <p className="text-xs text-emerald-100 mt-0.5 tabular-nums">
                     NPP: {currentUser?.nip || currentUser?.npp || '-'} • Total Tugas:{' '}
                     <strong className="text-white">{myCombinedDuties.length} Sesi</strong>
-                    {mySmpDuties.length > 0 && mySmaDuties.length > 0 && (
-                      <span> ({mySmpDuties.length} SMP • {mySmaDuties.length} SMA)</span>
-                    )}
                   </p>
                 </div>
                 <span className="px-2.5 py-0.5 rounded-full bg-white/15 border border-white/15 text-[11px] font-bold text-white shrink-0">
@@ -4684,30 +4641,21 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                 </span>
               </div>
 
-              {displayedMyDuties.length > 0 && (
+              {myCombinedDuties.length > 0 && (
                 <div className="flex items-center gap-2 flex-wrap">
                   <button
                     type="button"
                     onClick={() => {
-                      const institutionForDoc =
-                        myScheduleLevelFilter === 'SMP'
-                          ? 'SMP Terpadu Al-Ittihadiyah'
-                          : myScheduleLevelFilter === 'SMA'
-                          ? 'SMA Terpadu As Salaam'
-                          : 'SMP & SMA Terpadu As Salaam';
-                      const titleForDoc =
-                        myScheduleLevelFilter === 'SMP'
-                          ? (smpScheduleData?.config.examTitle || 'Jadwal Tugas Mengawas Ujian SMP')
-                          : myScheduleLevelFilter === 'SMA'
-                          ? (smaScheduleData?.config.examTitle || 'Jadwal Tugas Mengawas Ujian SMA')
-                          : 'Jadwal Tugas Mengawas Ujian (SMP & SMA)';
-                      const dutiesWithCodes = displayedMyDuties.map((d) => ({
+                      const institutionForDoc = effectiveInstitutionName;
+                      const titleForDoc = scheduleData?.config.examTitle || 'Jadwal Tugas Mengawas Ujian';
+                      const teacherCode = resolveTeacherCodeForDuty();
+                      const dutiesWithCodes = myCombinedDuties.map((d) => ({
                         ...d,
-                        teacherCode: resolveTeacherCodeForDuty(d),
+                        teacherCode,
                       }));
                       ExamWordExporterService.downloadTeacherDutySlip(
                         currentUser?.full_name || 'Bapak/Ibu Guru',
-                        resolveTeacherCodeForDuty(displayedMyDuties[0]),
+                        teacherCode,
                         dutiesWithCodes,
                         institutionForDoc,
                         titleForDoc,
@@ -4725,25 +4673,16 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                   <button
                     type="button"
                     onClick={() => {
-                      const institutionForDoc =
-                        myScheduleLevelFilter === 'SMP'
-                          ? 'SMP Terpadu Al-Ittihadiyah'
-                          : myScheduleLevelFilter === 'SMA'
-                          ? 'SMA Terpadu As Salaam'
-                          : 'SMP & SMA Terpadu As Salaam';
-                      const titleForDoc =
-                        myScheduleLevelFilter === 'SMP'
-                          ? (smpScheduleData?.config.examTitle || 'Jadwal Tugas Mengawas Ujian SMP')
-                          : myScheduleLevelFilter === 'SMA'
-                          ? (smaScheduleData?.config.examTitle || 'Jadwal Tugas Mengawas Ujian SMA')
-                          : 'Jadwal Tugas Mengawas Ujian (SMP & SMA)';
-                      const dutiesWithCodes = displayedMyDuties.map((d) => ({
+                      const institutionForDoc = effectiveInstitutionName;
+                      const titleForDoc = scheduleData?.config.examTitle || 'Jadwal Tugas Mengawas Ujian';
+                      const teacherCode = resolveTeacherCodeForDuty();
+                      const dutiesWithCodes = myCombinedDuties.map((d) => ({
                         ...d,
-                        teacherCode: resolveTeacherCodeForDuty(d),
+                        teacherCode,
                       }));
                       ExamWordExporterService.printTeacherDutySlip(
                         currentUser?.full_name || 'Bapak/Ibu Guru',
-                        resolveTeacherCodeForDuty(displayedMyDuties[0]),
+                        teacherCode,
                         dutiesWithCodes,
                         institutionForDoc,
                         titleForDoc,
@@ -4760,77 +4699,24 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
               )}
             </div>
 
-            {/* Clean Segmented Level Filter */}
-            {mySmaDuties.length > 0 && (
-              <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200 w-full sm:w-auto">
-                <button
-                  type="button"
-                  onClick={() => setMyScheduleLevelFilter('ALL')}
-                  className={`flex-1 sm:flex-initial min-h-9 px-3 rounded-lg text-xs font-bold transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                    myScheduleLevelFilter === 'ALL'
-                      ? 'bg-white text-[#0F172A] shadow-2xs'
-                      : 'text-slate-600 hover:text-[#0F172A]'
-                  }`}
-                >
-                  <span>Semua</span>
-                  <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-200/80 text-slate-700 tabular-nums leading-none">
-                    {myCombinedDuties.length}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMyScheduleLevelFilter('SMP')}
-                  className={`flex-1 sm:flex-initial min-h-9 px-3 rounded-lg text-xs font-bold transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                    myScheduleLevelFilter === 'SMP'
-                      ? 'bg-white text-[#0F172A] shadow-2xs'
-                      : 'text-slate-600 hover:text-[#0F172A]'
-                  }`}
-                >
-                  <span>SMP</span>
-                  <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-[#0D5C46] tabular-nums leading-none">
-                    {mySmpDuties.length}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMyScheduleLevelFilter('SMA')}
-                  className={`flex-1 sm:flex-initial min-h-9 px-3 rounded-lg text-xs font-bold transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                    myScheduleLevelFilter === 'SMA'
-                      ? 'bg-white text-[#0F172A] shadow-2xs'
-                      : 'text-slate-600 hover:text-[#0F172A]'
-                  }`}
-                >
-                  <span>SMA</span>
-                  <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-200/80 text-slate-700 tabular-nums leading-none">
-                    {mySmaDuties.length}
-                  </span>
-                </button>
-              </div>
-            )}
-
-            {displayedMyDuties.length === 0 ? (
+            {myCombinedDuties.length === 0 ? (
               <div className="bg-white rounded-2xl p-8 sm:p-10 text-center border border-slate-200 space-y-2.5">
                 <SagaEmptyScheduleIllustration className="w-14 h-14 mx-auto" />
                 <h4 className="text-sm font-bold text-[#0F172A]">
-                  {myScheduleLevelFilter === 'ALL'
-                    ? 'Belum Ada Tugas Mengawas'
-                    : `Belum Ada Tugas Mengawas ${myScheduleLevelFilter}`}
+                  Belum Ada Tugas Mengawas
                 </h4>
                 <p className="text-xs text-slate-600 max-w-sm mx-auto">
-                  {myScheduleLevelFilter === 'ALL'
-                    ? 'Akun Anda tidak dijadwalkan mengawas pada periode asesmen ini.'
-                    : `Tidak ada jadwal mengawas di jenjang ${myScheduleLevelFilter}.`}
+                  Akun Anda tidak dijadwalkan mengawas pada periode asesmen ini.
                 </p>
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {displayedMyDuties.map((duty, idx) => {
-                  const isSma = duty.educationLevel === 'SMA';
-                  const code = resolveTeacherCodeForDuty(duty);
+                {myCombinedDuties.map((duty, idx) => {
+                  const code = resolveTeacherCodeForDuty();
 
                   return (
                     <div
-                      key={duty.id || `${duty.educationLevel}_${duty.date}_${duty.sessionNumber}_${idx}`}
+                      key={duty.id || `${duty.date}_${duty.sessionNumber}_${duty.roomName}_${idx}`}
                       className="bg-white rounded-2xl p-4 border border-slate-200 space-y-2.5"
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -4838,17 +4724,8 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                           <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-[#0F172A]">
                             Tugas #{idx + 1}
                           </span>
-                          <span
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                              isSma
-                                ? 'bg-slate-200 text-[#0F172A]'
-                                : 'bg-emerald-100 text-[#0D5C46]'
-                            }`}
-                          >
-                            {isSma ? 'SMA' : 'SMP'}
-                          </span>
                           {code && code !== '-' && (
-                            <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-100 text-[#0D5C46]">
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-emerald-50 text-[#0D5C46] border border-emerald-200">
                               Kode {code}
                             </span>
                           )}
@@ -4869,7 +4746,7 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
 
                       <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs gap-2">
                         <span className="text-slate-500 truncate">
-                          {isSma ? 'SMA As Salaam' : 'SMP Al-Ittihadiyah'}
+                          Lokasi Tugas
                         </span>
                         <span className="font-bold px-2.5 py-0.5 rounded-lg bg-emerald-50 text-[#0D5C46] border border-emerald-200 shrink-0">
                           {duty.roomName} ({duty.className})
@@ -5029,39 +4906,29 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
       )}
 
       {/* MODAL PERGANTIAN & TUKAR JADWAL PENGAWAS (ADMIN) */}
-      {isSwapModalOpen && scheduleData && (
+      {isSwapModalOpen && (smpScheduleData || smaScheduleData) && (
         <ExamProctorSwapModal
           isOpen={isSwapModalOpen}
           onClose={() => {
             setIsSwapModalOpen(false);
             setSwapInitialSlotId(undefined);
           }}
-          scheduleData={scheduleData}
-          otherScheduleData={otherScheduleData}
+          scheduleData={(smpScheduleData || smaScheduleData)!}
+          otherScheduleData={smpScheduleData && smaScheduleData ? smaScheduleData : null}
           allTeachers={teachers}
           currentAdminName={currentUser?.full_name || 'Admin Kurikulum'}
           initialSelectedSlotId={swapInitialSlotId}
           onSwapSuccess={(updatedPrimary, updatedOther) => {
-            setScheduleData(updatedPrimary);
-            const primaryLvl = updatedPrimary.educationLevel || updatedPrimary.config?.educationLevel || selectedLevel;
-            if (primaryLvl === 'SMA') {
-              smaScheduleRef.current = updatedPrimary;
-              setSmaScheduleData(updatedPrimary);
-            } else {
-              smpScheduleRef.current = updatedPrimary;
-              setSmpScheduleData(updatedPrimary);
-            }
-            if (updatedOther) {
-              setOtherScheduleData(updatedOther);
-              const otherLvl = updatedOther.educationLevel || updatedOther.config?.educationLevel || (primaryLvl === 'SMA' ? 'SMP' : 'SMA');
-              if (otherLvl === 'SMA') {
-                smaScheduleRef.current = updatedOther;
-                setSmaScheduleData(updatedOther);
-              } else {
-                smpScheduleRef.current = updatedOther;
-                setSmpScheduleData(updatedOther);
-              }
-            }
+            let nextSmp = smpScheduleRef.current;
+            let nextSma = smaScheduleRef.current;
+            const applyUpdate = (doc: ExamScheduleData) => {
+              const lvl = doc.educationLevel || doc.config?.educationLevel || 'SMP';
+              if (lvl === 'SMA') nextSma = doc;
+              else nextSmp = doc;
+            };
+            applyUpdate(updatedPrimary);
+            if (updatedOther) applyUpdate(updatedOther);
+            updateScheduleRefs(nextSmp, nextSma);
             setToast({
               type: 'success',
               text: 'Pergantian jadwal pengawas berhasil disimpan dan disinkronkan.',
@@ -5071,26 +4938,28 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
       )}
 
       {/* MODAL PERGANTIAN & TUKAR MAPEL UJIAN (ADMIN) */}
-      {isSubjectSwapModalOpen && scheduleData && (
+      {isSubjectSwapModalOpen && (smpScheduleData || smaScheduleData) && (
         <ExamSubjectSwapModal
           isOpen={isSubjectSwapModalOpen}
           onClose={() => {
             setIsSubjectSwapModalOpen(false);
             setSubjectSwapInitialSlot(undefined);
           }}
-          scheduleData={scheduleData}
+          scheduleData={(smpScheduleData || smaScheduleData)!}
+          otherScheduleData={smpScheduleData && smaScheduleData ? smaScheduleData : null}
           currentAdminName={currentUser?.full_name || 'Admin Kurikulum'}
           initialSelectedSlot={subjectSwapInitialSlot}
-          onSuccess={(updated) => {
-            setScheduleData(updated);
-            const updatedLvl = updated.educationLevel || updated.config?.educationLevel || selectedLevel;
-            if (updatedLvl === 'SMA') {
-              smaScheduleRef.current = updated;
-              setSmaScheduleData(updated);
-            } else {
-              smpScheduleRef.current = updated;
-              setSmpScheduleData(updated);
-            }
+          onSuccess={(updatedPrimary, updatedOther) => {
+            let nextSmp = smpScheduleRef.current;
+            let nextSma = smaScheduleRef.current;
+            const applyUpdate = (doc: ExamScheduleData) => {
+              const lvl = doc.educationLevel || doc.config?.educationLevel || 'SMP';
+              if (lvl === 'SMA') nextSma = doc;
+              else nextSmp = doc;
+            };
+            applyUpdate(updatedPrimary);
+            if (updatedOther) applyUpdate(updatedOther);
+            updateScheduleRefs(nextSmp, nextSma);
             setToast({
               type: 'success',
               text: 'Perubahan mata pelajaran ujian berhasil diperbarui dan disinkronkan ke seluruh jadwal & pengawas.',

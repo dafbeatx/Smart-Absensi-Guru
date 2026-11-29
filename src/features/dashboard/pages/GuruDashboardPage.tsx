@@ -624,7 +624,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
 
   const isExamPeriodActive = examPeriodStatus ? examPeriodStatus.isActive : true;
 
-  // Published Exam Schedule & Personal Duty Assignments (Teacher View across SMP & SMA)
+  // Published Exam Schedule & Personal Duty Assignments (Unified Teacher View)
   const [smpExamDuty, setSmpExamDuty] = useState<{
     schedule: ExamScheduleData;
     duties: ExamProctorItem[];
@@ -637,13 +637,15 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
   } | null>(null);
   const [smpSchoolSchedule, setSmpSchoolSchedule] = useState<ExamScheduleData | null>(null);
   const [smaSchoolSchedule, setSmaSchoolSchedule] = useState<ExamScheduleData | null>(null);
-  const [selectedExamDutyLevel, setSelectedExamDutyLevel] = useState<'ALL' | 'SMP' | 'SMA'>('ALL');
 
   const combinedExamDuties = useMemo(() => {
-    const smpDuties = (smpExamDuty?.duties || []).map((d) => ({ ...d, educationLevel: 'SMP' as const }));
-    const smaDuties = (smaExamDuty?.duties || []).map((d) => ({ ...d, educationLevel: 'SMA' as const }));
-    const combined = [...smpDuties, ...smaDuties];
-    return combined.sort((a, b) => {
+    const raw = [...(smpExamDuty?.duties || []), ...(smaExamDuty?.duties || [])];
+    const dedupMap = new Map<string, ExamProctorItem>();
+    raw.forEach((d) => {
+      const key = `${d.date}_${d.sessionNumber}_${(d.roomName || d.className || '').toLowerCase().trim()}`;
+      if (!dedupMap.has(key)) dedupMap.set(key, d);
+    });
+    return Array.from(dedupMap.values()).sort((a, b) => {
       const dateCmp = a.date.localeCompare(b.date);
       if (dateCmp !== 0) return dateCmp;
       return a.sessionNumber - b.sessionNumber;
@@ -651,19 +653,15 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
   }, [smpExamDuty, smaExamDuty]);
 
   const activeExamDuty = useMemo(() => {
-    if (selectedExamDutyLevel === 'SMP') return smpExamDuty;
-    if (selectedExamDutyLevel === 'SMA') return smaExamDuty;
-    if (smpExamDuty && smaExamDuty) {
-      return {
-        schedule: smpExamDuty.schedule,
-        duties: combinedExamDuties,
-        teacherCode: smpExamDuty.teacherCode || smaExamDuty.teacherCode,
-      };
-    }
-    return smpExamDuty || smaExamDuty;
-  }, [selectedExamDutyLevel, smpExamDuty, smaExamDuty, combinedExamDuties]);
+    const primary = smpExamDuty || smaExamDuty;
+    if (!primary) return null;
+    return {
+      schedule: primary.schedule,
+      duties: combinedExamDuties,
+      teacherCode: smpExamDuty?.teacherCode || smaExamDuty?.teacherCode,
+    };
+  }, [smpExamDuty, smaExamDuty, combinedExamDuties]);
 
-  const hasMultipleLevels = Boolean(smpExamDuty || smpSchoolSchedule) && Boolean(smaExamDuty || smaSchoolSchedule);
   const shouldShowDutyCard = isExamPeriodActive && Boolean(smpExamDuty || smaExamDuty || smpSchoolSchedule || smaSchoolSchedule);
 
   useEffect(() => {
@@ -691,18 +689,6 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
           setSmaExamDuty(smaData);
           setSmpSchoolSchedule(smpSched);
           setSmaSchoolSchedule(smaSched);
-          // Auto-select level based on available duties:
-          if (smpData && smaData) {
-            setSelectedExamDutyLevel('ALL');
-          } else if (smpData && !smaData) {
-            setSelectedExamDutyLevel('SMP');
-          } else if (!smpData && smaData) {
-            setSelectedExamDutyLevel('SMA');
-          } else if (!smpData && !smaData) {
-            if (smpSched && !smaSched) setSelectedExamDutyLevel('SMP');
-            else if (!smpSched && smaSched) setSelectedExamDutyLevel('SMA');
-            else setSelectedExamDutyLevel('ALL');
-          }
         }
       } catch (err) {
         console.warn('Failed to load teacher exam duties in GuruDashboardPage:', err);
@@ -2866,44 +2852,6 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
           id="teacher-exam-duty-card"
           className="bg-white rounded-2xl p-4 border border-slate-200 space-y-3"
         >
-          {hasMultipleLevels && (
-            <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200">
-              <button
-                type="button"
-                onClick={() => setSelectedExamDutyLevel('ALL')}
-                className={`min-h-10 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer truncate ${
-                  selectedExamDutyLevel === 'ALL'
-                    ? 'bg-[#0D5C46] text-white'
-                    : 'text-slate-600 hover:text-[#0F172A] hover:bg-white'
-                }`}
-              >
-                Semua ({(smpExamDuty?.duties.length || 0) + (smaExamDuty?.duties.length || 0)})
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedExamDutyLevel('SMP')}
-                className={`min-h-10 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer truncate ${
-                  selectedExamDutyLevel === 'SMP'
-                    ? 'bg-[#0D5C46] text-white'
-                    : 'text-slate-600 hover:text-[#0F172A] hover:bg-white'
-                }`}
-              >
-                SMP ({smpExamDuty?.duties.length || 0})
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedExamDutyLevel('SMA')}
-                className={`min-h-10 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer truncate ${
-                  selectedExamDutyLevel === 'SMA'
-                    ? 'bg-[#0D5C46] text-white'
-                    : 'text-slate-600 hover:text-[#0F172A] hover:bg-white'
-                }`}
-              >
-                SMA ({smaExamDuty?.duties.length || 0})
-              </button>
-            </div>
-          )}
-
           {activeExamDuty && activeExamDuty.duties.length > 0 ? (
             <>
               <div
@@ -2932,7 +2880,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-[#0D5C46] border border-emerald-200 text-[10px] font-bold tracking-wider uppercase">
-                          Tugas Mengawas ({selectedExamDutyLevel === 'ALL' ? 'SMP & SMA' : selectedExamDutyLevel})
+                          Tugas Mengawas
                         </span>
                         {activeExamDuty.teacherCode && (
                           <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 text-[10px] font-bold border border-amber-300">
@@ -2941,9 +2889,10 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                         )}
                       </div>
                       <h3 className="text-sm font-bold text-[#0F172A] leading-snug mt-0.5 line-clamp-1">
-                        {selectedExamDutyLevel === 'ALL'
-                          ? 'Jadwal Tugas Mengawas Ujian (SMP & SMA)'
-                          : activeExamDuty.schedule?.config?.examTitle || `Jadwal Tugas Mengawas (${selectedExamDutyLevel})`}
+                        {(activeExamDuty.schedule?.config?.examTitle || 'Jadwal Tugas Mengawas Ujian')
+                          .replace(/\s*\((?:SMP|SMA)\)\s*$/i, '')
+                          .replace(/\s+(?:SMP|SMA)\s*$/i, '')
+                          .trim()}
                       </h3>
                       <p className="text-xs text-slate-600 font-medium">
                         <strong className="text-[#0F172A]">{effectiveUser?.full_name}</strong>
@@ -2982,7 +2931,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                           <span className="text-slate-600 font-medium">{duty.dayName}:</span>
                           <span className="text-[#0F172A]">{duty.subject}</span>
                           <span className="px-1 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">
-                            {duty.educationLevel ? `${duty.educationLevel} • ` : ''}{duty.roomName || `R.${duty.className}`}
+                            {duty.roomName || `R.${duty.className}`}
                           </span>
                         </div>
                       );
@@ -3000,14 +2949,11 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    const institutionForSlip = selectedExamDutyLevel === 'SMA'
-                      ? 'SMA Terpadu As Salaam'
-                      : selectedExamDutyLevel === 'ALL'
-                      ? 'SMP & SMA Terpadu As Salaam'
-                      : 'SMP Terpadu Al-Ittihadiyah';
-                    const titleForSlip = selectedExamDutyLevel === 'ALL'
-                      ? 'Jadwal Tugas Mengawas Ujian (SMP & SMA)'
-                      : activeExamDuty.schedule?.config?.examTitle || `Jadwal Tugas Mengawas Ujian (${selectedExamDutyLevel})`;
+                    const institutionForSlip = settings.institution_name || 'SMP & SMA Terpadu As Salaam';
+                    const titleForSlip = (activeExamDuty.schedule?.config?.examTitle || 'Jadwal Tugas Mengawas Ujian')
+                      .replace(/\s*\((?:SMP|SMA)\)\s*$/i, '')
+                      .replace(/\s+(?:SMP|SMA)\s*$/i, '')
+                      .trim();
                     ExamWordExporterService.printTeacherDutySlip(
                       effectiveUser?.full_name || 'Bapak/Ibu Guru',
                       activeExamDuty.teacherCode,
@@ -3039,7 +2985,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
           ) : (
             <div className="rounded-xl border border-dashed border-slate-300 p-4 text-center space-y-2.5 bg-slate-50">
               <p className="text-xs font-semibold text-slate-600">
-                Tidak ada penugasan mengawas untuk Anda di jenjang <strong className="text-[#0F172A]">{selectedExamDutyLevel === 'ALL' ? 'SMP maupun SMA' : selectedExamDutyLevel}</strong>.
+                Belum ada penugasan mengawas untuk Anda pada periode ujian ini.
               </p>
               <button
                 type="button"
@@ -3051,7 +2997,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                 className="min-h-11 px-3.5 bg-white hover:bg-slate-100 text-[#0D5C46] border border-slate-300 rounded-xl text-xs font-bold transition-colors inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <SagaScheduleIcon className="w-4 h-4 shrink-0" />
-                <span>Lihat Roster Sekolah ({selectedExamDutyLevel === 'ALL' ? 'SMP' : selectedExamDutyLevel})</span>
+                <span>Lihat Roster Sekolah</span>
               </button>
             </div>
           )}
@@ -3394,7 +3340,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                 {hasDutyToday ? 'Jadwal Mengawas Hari Ini' : 'Tugas Mengawas Ujian'}
               </p>
               <p className="text-xs sm:text-sm font-bold text-[#0F172A] truncate">
-                {activeExamDuty.duties.length} Sesi Mengawas ({selectedExamDutyLevel === 'ALL' ? 'SMP & SMA' : selectedExamDutyLevel})
+                {activeExamDuty.duties.length} Sesi Mengawas
               </p>
             </div>
           </div>
@@ -5981,13 +5927,12 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
         }}
       />
 
-      {/* 📋 Modal Layer Jadwal Ujian & Pengawas AI (Hak Panitia / Mode Pratinjau Sekolah) */}
+      {/* Modal Layer Jadwal Ujian & Pengawas AI */}
       {effectiveUser && (
         <ExamScheduleAndProctorModal
           isOpen={isExamScheduleModalOpen}
           onClose={() => setIsExamScheduleModalOpen(false)}
           currentUser={effectiveUser}
-          initialLevel={selectedExamDutyLevel === 'SMA' ? 'SMA' : 'SMP'}
           initialTab={examScheduleInitialTab}
           readOnly={isExamScheduleReadOnly}
         />
