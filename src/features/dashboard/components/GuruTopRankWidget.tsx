@@ -5,6 +5,7 @@ import {
   formatShortTeacherName,
   type TeacherDisciplineLeaderboardResult,
 } from '../../../utils/teacher-appreciation.utils';
+import { VerifiedBadge } from '../../../components/ui/VerifiedBadge';
 
 export interface GuruTopRankWidgetProps {
   leaderboardResult: TeacherDisciplineLeaderboardResult;
@@ -35,6 +36,16 @@ export const GuruTopRankWidget: React.FC<GuruTopRankWidgetProps> = ({
     for (const teacher of registeredTeachers) {
       if (teacher?.id && teacher.avatar_url) {
         map.set(teacher.id, teacher.avatar_url);
+      }
+    }
+    return map;
+  }, [registeredTeachers]);
+
+  const teacherRoleById = useMemo(() => {
+    const map = new Map<string, UserProfile['role']>();
+    for (const teacher of registeredTeachers) {
+      if (teacher?.id) {
+        map.set(teacher.id, teacher.role);
       }
     }
     return map;
@@ -125,6 +136,7 @@ export const GuruTopRankWidget: React.FC<GuruTopRankWidgetProps> = ({
             const rankNumber = teacher.rank > 0 ? teacher.rank : index + 1;
             const displayName = formatShortTeacherName(teacher.name) || teacher.name;
             const resolvedAvatar = teacherAvatarById.get(teacher.id) || teacher.avatar_url || null;
+            const resolvedRole = teacherRoleById.get(teacher.id) ?? 'GURU';
             const avatarCacheKey = `${teacher.id}:${resolvedAvatar ?? ''}`;
             const showPhoto = Boolean(resolvedAvatar) && !failedAvatarKeys[avatarCacheKey];
             const isFirstRank = rankNumber === 1;
@@ -176,6 +188,7 @@ export const GuruTopRankWidget: React.FC<GuruTopRankWidgetProps> = ({
                     <span className="text-sm font-semibold text-[#0F172A] truncate">
                       {displayName}
                     </span>
+                    <VerifiedBadge role={resolvedRole} size="xs" className="shrink-0" />
                     {teacher.isCurrentUser && (
                       <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-[#0D5C46] text-[11px] font-semibold shrink-0">
                         Anda

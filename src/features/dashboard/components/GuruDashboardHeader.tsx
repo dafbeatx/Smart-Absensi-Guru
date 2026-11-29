@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { SagaBellIcon, SagaRoleSwitchIcon } from '../../../components/ui/SagaServiceIcons';
+import { VerifiedBadge } from '../../../components/ui/VerifiedBadge';
+import type { RoleCode } from '../../../types/database.types';
 
 export interface GuruDashboardHeaderProps {
   greeting: string;
   userName: string;
   avatarUrl?: string | null;
+  role?: RoleCode;
   institutionName: string;
   dateLabel: string;
   unreadCount: number;
@@ -17,6 +20,7 @@ export const GuruDashboardHeader: React.FC<GuruDashboardHeaderProps> = ({
   greeting,
   userName,
   avatarUrl,
+  role,
   institutionName,
   dateLabel,
   unreadCount,
@@ -53,8 +57,13 @@ export const GuruDashboardHeader: React.FC<GuruDashboardHeaderProps> = ({
           </div>
 
           <div className="min-w-0 flex-1">
-            <h1 className="text-sm sm:text-base font-bold text-[#0F172A] leading-tight truncate">
-              {greeting}, {userName}
+            <h1 className="text-sm sm:text-base font-bold text-[#0F172A] leading-tight flex items-center gap-1 min-w-0">
+              <span className="truncate">
+                {greeting}, {userName}
+              </span>
+              {role && (
+                <VerifiedBadge role={role} size="sm" className="shrink-0" />
+              )}
             </h1>
             <p className="text-xs text-slate-600 leading-tight truncate mt-0.5">
               {institutionName} &bull; {dateLabel}

@@ -3488,6 +3488,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
         greeting={getTimeBasedGreeting()}
         userName={effectiveUser.full_name}
         avatarUrl={effectiveUser.avatar_url}
+        role={effectiveUser.role}
         institutionName={settings.institution_name || 'Portal Smart Absensi Guru'}
         dateLabel={new Date().toLocaleDateString('id-ID', {
           weekday: 'long',
