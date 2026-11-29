@@ -110,6 +110,7 @@ import { GuruDashboardHeader } from '../components/GuruDashboardHeader';
 import { GuruAttendanceHeroCard } from '../components/GuruAttendanceHeroCard';
 import { GuruQuickMenuGrid } from '../components/GuruQuickMenuGrid';
 import { GuruTodayScheduleCard } from '../components/GuruTodayScheduleCard';
+import { GuruTopRankWidget } from '../components/GuruTopRankWidget';
 import { GuruAdminHubTabView } from '../components/GuruAdminHubTabView';
 import {
   GuruBottomNavBar,
@@ -3658,7 +3659,14 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
               );
             })()}
 
-            {/* 4. Koordinator Prioritas 1-Banner */}
+            {/* 4. Peringkat Poin Kedisiplinan Top 3 */}
+            <GuruTopRankWidget
+              leaderboardResult={disciplineLeaderboard}
+              registeredTeachers={allRegisteredTeachers}
+              onOpenLeaderboard={() => setIsDisciplineBadgeModalOpen(true)}
+            />
+
+            {/* 5. Koordinator Prioritas 1-Banner */}
             {activeHomeBannerNode}
           </>
         )}
