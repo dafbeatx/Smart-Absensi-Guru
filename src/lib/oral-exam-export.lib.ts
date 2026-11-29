@@ -51,9 +51,8 @@ function renderSheetHeaderHtml(ctx: OralExamExportContext, isContinuation: boole
     <div style="display: flex; align-items: center; gap: 14px; border-bottom: 3px double #0F172A; padding-bottom: 10px; margin-bottom: 12px;">
       <img src="${logoUrl}" alt="Logo Sekolah" style="width: 56px; height: 56px; object-fit: contain; flex-shrink: 0;" />
       <div style="flex: 1; text-align: center; padding-right: 56px;">
-        <div style="font-size: 10.5px; font-weight: 700; letter-spacing: 0.8px; color: #334155; text-transform: uppercase;">${escapeHtml(ctx.foundationName)}</div>
-        <h2 style="margin: 2px 0 0 0; font-size: 15px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; color: #0F172A;">${escapeHtml(ctx.institutionName)}</h2>
-        <p style="margin: 2px 0 0 0; font-size: 10px; color: #475569;">${escapeHtml(ctx.schoolAddress)}</p>
+        <h2 style="margin: 0; font-size: 15px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; color: #0F172A;">${escapeHtml(ctx.institutionName)}</h2>
+        <p style="margin: 3px 0 0 0; font-size: 10px; color: #475569;">${escapeHtml(ctx.schoolAddress)}</p>
       </div>
     </div>
 

@@ -69,7 +69,6 @@ export interface OralExamExportContext {
   isBlankSheet: boolean;
   level: 'SMP' | 'SMA';
   institutionName: string;
-  foundationName: string;
   schoolAddress: string;
   logoPath: string;
   classDisplay: string;
@@ -340,7 +339,6 @@ export function resolveOralExamExportContext(
 
   const level = resolveSchoolLevel(session.className);
   const levelBranding = getLevelSchoolBranding(level);
-  const foundationName = level === 'SMA' ? 'YAYASAN AS SALAAM' : 'YAYASAN AL-ITTIHADIYAH';
   const schoolAddress =
     level === 'SMA'
       ? 'Bogor, Jawa Barat'
@@ -428,7 +426,6 @@ export function resolveOralExamExportContext(
     isBlankSheet,
     level,
     institutionName: levelBranding.institutionName,
-    foundationName,
     schoolAddress,
     logoPath: levelBranding.logoPath,
     classDisplay,
@@ -592,19 +589,12 @@ function buildSubjectDocxSectionXml(ctx: OralExamExportContext): {
 
   // 1. Official School Letterhead (KOP)
   const kopXml = [
-    buildTextParagraphXml(ctx.foundationName, {
-      align: 'center',
-      sizePt: 10.5,
-      bold: true,
-      color: '334155',
-      spaceAfter: 20,
-    }),
     buildTextParagraphXml(ctx.institutionName, {
       align: 'center',
-      sizePt: 13.5,
+      sizePt: 14,
       bold: true,
       color: '0F172A',
-      spaceAfter: 20,
+      spaceAfter: 25,
     }),
     buildTextParagraphXml(ctx.schoolAddress, {
       align: 'center',

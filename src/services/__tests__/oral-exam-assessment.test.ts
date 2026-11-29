@@ -1215,12 +1215,14 @@ export const runOralExamAssessmentTestSuite = async (): Promise<{
         Boolean(unzippedSingle['word/styles.xml']) &&
         Boolean(unzippedSingle['word/document.xml']) &&
         singleDocXml.includes('FORMAT PENILAIAN') &&
+        !singleDocXml.includes('YAYASAN') &&
         singleDocXml.includes('Tidak Ikut (Khusus BTQ)') &&
         singleDocXml.includes('Tidak Ikut (Khusus Hafalan)') &&
         !singleDocXml.includes('>88<') && // mode=BLANK clears scores
         batchDocXml.includes('w:orient="landscape"') &&
         sheetMatches.length === 2 &&
         blankPdfHtml.includes('FORMAT PENILAIAN') &&
+        !blankPdfHtml.includes('YAYASAN') &&
         blankPdfHtml.includes('Peserta Uji Lisan 22') &&
         !blankPdfHtml.includes('🇬🇧') &&
         !blankPdfHtml.includes('🇸🇦') &&
