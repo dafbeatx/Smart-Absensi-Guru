@@ -1717,7 +1717,7 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
     });
     // Use canonical code if found in matrix, otherwise fall back to canonical global lookup
     if (entry?.code) return entry.code;
-    return resolveCanonicalProctorCodeStr(currentUser?.full_name || '') ?? '-';
+    return resolveCanonicalProctorCodeStr(currentUser?.full_name || '', currentUser?.id) ?? '-';
   }, [invigilationMatrix, currentUser]);
 
   // Resolves official school signatories (Kepala Sekolah & Ketua Panitia) dynamically
@@ -1774,15 +1774,19 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
     // Supplement with canonical global codes for teachers not yet in the AI-generated matrix
     teachers.forEach((t) => {
       const name = t.full_name || '';
-      if (!name) return;
-      const canonicalCode = resolveCanonicalProctorCodeStr(name);
+      if (!name && !t.id) return;
+      const canonicalCode = resolveCanonicalProctorCodeStr(name, t.id);
       if (!canonicalCode) return;
       // Only set if not already mapped (matrix codes take precedence)
-      const normKey = ExamSchedulerService.normalizeTeacherName(name);
-      if (!map.has(normKey)) {
+      const normKey = name ? ExamSchedulerService.normalizeTeacherName(name) : '';
+      if (normKey && !map.has(normKey)) {
         map.set(normKey, canonicalCode);
+      }
+      if (name && !map.has(name.toLowerCase().trim())) {
         map.set(name.toLowerCase().trim(), canonicalCode);
-        if (t.id) map.set(t.id, canonicalCode);
+      }
+      if (t.id && !map.has(t.id)) {
+        map.set(t.id, canonicalCode);
       }
     });
     return map;
@@ -4179,6 +4183,7 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
                                         teacherCodeMap.get(p.mainProctorId) ||
                                         teacherCodeMap.get(p.mainProctorName?.toLowerCase().trim() || '') ||
                                         teacherCodeMap.get(ExamSchedulerService.normalizeTeacherName(p.mainProctorName || '')) ||
+                                        resolveCanonicalProctorCodeStr(p.mainProctorName || '', p.mainProctorId) ||
                                         '-';
 
                                       return (
@@ -4267,20 +4272,25 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
                               </span>
                             </div>
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                              {invigilationMatrix.teacherLegend.map((t) => {
+                              {invigilationMatrix.teacherLegend.map((t, idx) => {
                                 const isMe = currentUser && (t.userId === currentUser.id || t.fullName.toLowerCase().trim() === currentUser.full_name?.toLowerCase().trim());
                                 return (
                                   <div
-                                    key={t.code}
+                                    key={`${t.userId || t.code}_${idx}`}
                                     className={`px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-xs ${
                                       isMe ? 'bg-emerald-50/70 border-[#0D5C46] font-bold' : 'bg-slate-50 border-slate-200'
                                     }`}
                                   >
-                                    <div className="min-w-0">
-                                      <span className="font-bold text-[#0F172A] truncate block">{t.fullName}</span>
-                                      <span className="text-[11px] text-slate-500 block truncate">{t.subject}</span>
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <span className="w-6 h-6 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-[11px] font-bold text-slate-600 tabular-nums shrink-0">
+                                        {t.no || idx + 1}
+                                      </span>
+                                      <div className="min-w-0">
+                                        <span className="font-bold text-[#0F172A] truncate block">{t.fullName}</span>
+                                        <span className="text-[11px] text-slate-500 block truncate">{t.subject}</span>
+                                      </div>
                                     </div>
-                                    <span className="px-2 py-0.5 rounded font-mono font-bold text-xs bg-white text-[#0D5C46] border border-slate-200 shrink-0">
+                                    <span className="px-2 py-0.5 rounded font-mono font-bold text-xs bg-white text-[#0D5C46] border border-slate-200 shrink-0 tabular-nums">
                                       {t.code}
                                     </span>
                                   </div>

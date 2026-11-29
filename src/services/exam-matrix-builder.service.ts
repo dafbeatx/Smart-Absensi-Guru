@@ -8,7 +8,13 @@ import type { ExamScheduleData, ExamProctorItem, ExamSubjectScheduleItem } from 
 import type { UserProfile } from '../types/database.types';
 import { ExamSchedulerService } from './exam-scheduler.service';
 import { normalizeSubjectName } from '../config/school-subjects.config';
-import { resolveCanonicalProctorCodeStr } from '../constants/exam-proctor-codes';
+import {
+  CANONICAL_PROCTOR_CODES,
+  findCanonicalProctorEntry,
+  getMandatoryLegendProctors,
+  resolveCanonicalProctorCode,
+  resolveCanonicalProctorCodeStr,
+} from '../constants/exam-proctor-codes';
 
 export interface TeacherLegendItem {
   no: number;
@@ -181,6 +187,10 @@ export class ExamMatrixBuilderService {
         rawSubject = 'Informatika';
       } else if (norm.includes('adi') || norm.includes('prasetyo')) {
         rawSubject = 'B. Inggris – Bahasa Inggris';
+      } else if (norm.includes('farhan') || norm === 'usfar') {
+        rawSubject = profile?.position || 'Kepala Sekolah';
+      } else if (norm.includes('windian') || norm === 'windi') {
+        rawSubject = profile?.position || 'Bendahara Sekolah';
       }
     }
 
@@ -282,17 +292,29 @@ export class ExamMatrixBuilderService {
       if (norm && norm.length >= 3) seenNormalizedNames.add(norm);
     };
 
+    const normalizeDisplayName = (rawName: string, profile?: UserProfile): string => {
+      if (profile?.full_name) return profile.full_name;
+      const trimmed = rawName.trim();
+      const canonical = findCanonicalProctorEntry(trimmed);
+      if (canonical && /^(usfar|windi)$/i.test(trimmed)) {
+        return canonical.defaultFullName;
+      }
+      return trimmed;
+    };
+
     // Extract proctors from actual assignments (main and secondary proctors)
     proctorSchedules.forEach((p) => {
       if (p.mainProctorId && p.mainProctorName) {
         if (!teacherMap.has(p.mainProctorId) && !isAlreadySeen(p.mainProctorName)) {
           const profile = findProfile(p.mainProctorId, p.mainProctorName);
-          const subject = this.resolveTeacherSubject(profile, p.mainProctorName, allTeachers);
+          const displayName = normalizeDisplayName(p.mainProctorName, profile);
+          const subject = this.resolveTeacherSubject(profile, displayName, allTeachers);
           teacherMap.set(p.mainProctorId, {
             userId: p.mainProctorId,
-            fullName: p.mainProctorName,
+            fullName: displayName,
             subject,
           });
+          markSeen(displayName);
           markSeen(p.mainProctorName);
         }
       }
@@ -300,48 +322,128 @@ export class ExamMatrixBuilderService {
       if (p.secondaryProctorId && p.secondaryProctorName) {
         if (!teacherMap.has(p.secondaryProctorId) && !isAlreadySeen(p.secondaryProctorName)) {
           const profile = findProfile(p.secondaryProctorId, p.secondaryProctorName);
-          const subject = this.resolveTeacherSubject(profile, p.secondaryProctorName, allTeachers);
+          const displayName = normalizeDisplayName(p.secondaryProctorName, profile);
+          const subject = this.resolveTeacherSubject(profile, displayName, allTeachers);
           teacherMap.set(p.secondaryProctorId, {
             userId: p.secondaryProctorId,
-            fullName: p.secondaryProctorName,
+            fullName: displayName,
             subject,
           });
+          markSeen(displayName);
           markSeen(p.secondaryProctorName);
         }
       }
     });
 
-    // Sort teachers alphabetically by full name
-    const sortedTeachers = Array.from(teacherMap.values()).sort((a, b) =>
+    // Always include mandatory canonical personnel (01 Farhan Sopian Sahid & 05 Windiani / Bu Windi)
+    // when proctor schedules exist so numbering (1..13) and proctor codes (01..13) remain complete & sequential.
+    if (proctorSchedules.length > 0) {
+      getMandatoryLegendProctors().forEach((canonical) => {
+        const alreadyPresent = Array.from(teacherMap.values()).some(
+          (existing) =>
+            resolveCanonicalProctorCode(existing.fullName, existing.userId) === canonical.code
+        );
+        if (!alreadyPresent) {
+          const profile = findProfile(canonical.defaultUserId, canonical.defaultFullName);
+          const fullName = profile?.full_name || canonical.defaultFullName;
+          const userId = profile?.id || canonical.defaultUserId;
+          const resolvedSubj = this.resolveTeacherSubject(profile, fullName, allTeachers);
+          const subject =
+            resolvedSubj && resolvedSubj !== '-'
+              ? resolvedSubj
+              : profile?.position || canonical.defaultSubject;
+
+          teacherMap.set(userId, {
+            userId,
+            fullName,
+            subject,
+          });
+          markSeen(fullName);
+        }
+      });
+    }
+
+    // Assign collision-free proctor codes:
+    // - Known school personnel keep their permanent canonical code (01..13).
+    // - Additional non-canonical teachers receive sequential codes after the canonical range
+    //   (or from 01 if no canonical proctors exist at all).
+    const rawTeachers = Array.from(teacherMap.values()).sort((a, b) =>
       a.fullName.localeCompare(b.fullName)
     );
 
-    // Assign canonical proctor codes (Kode Pengawas Resmi 1–13).
-    // For teachers in the official list, use their fixed code.
-    // For others, fall back to sequential 2-digit numbering.
-    const teacherCodeMap = new Map<string, string>(); // userId -> code
-    const teacherLegend: TeacherLegendItem[] = sortedTeachers.map((t, idx) => {
-      const canonicalCode = resolveCanonicalProctorCodeStr(t.fullName);
-      const code = canonicalCode ?? String(idx + 1).padStart(2, '0');
-      teacherCodeMap.set(t.userId, code);
-      teacherCodeMap.set(t.fullName.toLowerCase().trim(), code);
-      teacherCodeMap.set(ExamSchedulerService.normalizeTeacherName(t.fullName), code);
+    const assignedCodeNums = new Set<number>();
+    const preliminaries = rawTeachers.map((t) => {
+      const canonicalNum = resolveCanonicalProctorCode(t.fullName, t.userId);
+      return { teacher: t, canonicalNum };
+    });
+
+    preliminaries.forEach((item) => {
+      if (item.canonicalNum !== null && !assignedCodeNums.has(item.canonicalNum)) {
+        assignedCodeNums.add(item.canonicalNum);
+      }
+    });
+
+    const hasAnyCanonical = assignedCodeNums.size > 0;
+    let nextDynamicCode = hasAnyCanonical ? CANONICAL_PROCTOR_CODES.length + 1 : 1;
+
+    const claimedCanonical = new Set<number>();
+    const codedTeachers = preliminaries.map((item) => {
+      let codeNum: number;
+      if (item.canonicalNum !== null && !claimedCanonical.has(item.canonicalNum)) {
+        codeNum = item.canonicalNum;
+        claimedCanonical.add(codeNum);
+      } else {
+        while (assignedCodeNums.has(nextDynamicCode)) nextDynamicCode++;
+        codeNum = nextDynamicCode++;
+        assignedCodeNums.add(codeNum);
+      }
       return {
-        no: canonicalCode ? parseInt(canonicalCode, 10) : idx + 1,
-        userId: t.userId,
-        fullName: t.fullName,
-        subject: t.subject || '-',
+        teacher: item.teacher,
+        codeNum,
+        code: String(codeNum).padStart(2, '0'),
+      };
+    });
+
+    // Sort strictly in ascending order by proctor code so No & Kode Pengawas are always sequential
+    codedTeachers.sort((a, b) => {
+      if (a.codeNum !== b.codeNum) return a.codeNum - b.codeNum;
+      return a.teacher.fullName.localeCompare(b.teacher.fullName);
+    });
+
+    const teacherCodeMap = new Map<string, string>(); // userId | name -> code
+    const teacherLegend: TeacherLegendItem[] = codedTeachers.map((entry, idx) => {
+      const { teacher, code } = entry;
+      teacherCodeMap.set(teacher.userId, code);
+      teacherCodeMap.set(teacher.fullName.toLowerCase().trim(), code);
+      teacherCodeMap.set(ExamSchedulerService.normalizeTeacherName(teacher.fullName), code);
+      return {
+        no: idx + 1,
+        userId: teacher.userId,
+        fullName: teacher.fullName,
+        subject: teacher.subject || '-',
         code,
       };
     });
 
-    // Map any alternate userIds (deduplicated away) to the correct code via name match
+    // Map any alternate userIds or raw shorthand names (deduplicated away) to the assigned code
     proctorSchedules.forEach((p) => {
       const mapAlternateId = (id: string, name: string) => {
-        if (id && name && !teacherCodeMap.has(id)) {
-          const norm = ExamSchedulerService.normalizeTeacherName(name);
-          const code = teacherCodeMap.get(norm) || teacherCodeMap.get(name.toLowerCase().trim());
-          if (code) teacherCodeMap.set(id, code);
+        if (!name && !id) return;
+        const norm = name ? ExamSchedulerService.normalizeTeacherName(name) : '';
+        const canonicalCode = resolveCanonicalProctorCodeStr(name, id);
+        const code =
+          (id ? teacherCodeMap.get(id) : undefined) ||
+          (norm ? teacherCodeMap.get(norm) : undefined) ||
+          (name ? teacherCodeMap.get(name.toLowerCase().trim()) : undefined) ||
+          canonicalCode;
+        if (code) {
+          if (id && !teacherCodeMap.has(id)) teacherCodeMap.set(id, code);
+          if (name && !teacherCodeMap.has(name.toLowerCase().trim())) {
+            teacherCodeMap.set(name.toLowerCase().trim(), code);
+          }
+          if (norm && !teacherCodeMap.has(norm)) {
+            teacherCodeMap.set(norm, code);
+          }
         }
       };
       mapAlternateId(p.mainProctorId, p.mainProctorName);
@@ -475,9 +577,13 @@ export class ExamMatrixBuilderService {
           // Find matching proctor for this room
           const match = items.find((item) => item.roomName === r.key);
           if (match) {
-            const code = teacherCodeMap.get(match.mainProctorId) ||
-                         teacherCodeMap.get(match.mainProctorName.toLowerCase().trim()) ||
-                         '-';
+            const normName = ExamSchedulerService.normalizeTeacherName(match.mainProctorName || '');
+            const code =
+              teacherCodeMap.get(match.mainProctorId) ||
+              teacherCodeMap.get(match.mainProctorName.toLowerCase().trim()) ||
+              (normName ? teacherCodeMap.get(normName) : undefined) ||
+              resolveCanonicalProctorCodeStr(match.mainProctorName, match.mainProctorId) ||
+              '-';
             roomCodes[r.key] = code;
           } else {
             roomCodes[r.key] = '-';

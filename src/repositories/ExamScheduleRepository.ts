@@ -814,7 +814,7 @@ export class ExamScheduleRepository {
     }
 
     const teacherMap: Record<number, { id: string; name: string; code: string }> = {
-      1: { id: 'usr_kepsek_001', name: 'Usfar', code: '01' },
+      1: { id: 'usr_kepsek_002', name: 'Farhan Sopian Sahid, S.Pd.I', code: '01' },
       2: { id: 'usr_op_002', name: 'Qodiatul Asrof Ramadhoni, S.E., G.r', code: '02' },
       3: { id: 'usr_guru_006', name: 'Nurul Farhiya, S.Pd., G.r', code: '03' },
       4: { id: 'usr_guru_005', name: 'Fitri Ani Rahayu, S.Mat', code: '04' },
@@ -838,7 +838,9 @@ export class ExamScheduleRepository {
         if (num > 0 && rawName) {
           const existing = teacherMap[num];
           if (existing) {
-            teacherMap[num] = { ...existing, name: rawName };
+            // Preserve canonical formal name if Excel cell only holds shorthand alias ("usfar", "windi")
+            const isShorthand = /^(usfar|windi)$/i.test(rawName);
+            teacherMap[num] = { ...existing, name: isShorthand ? existing.name : rawName };
           } else {
             teacherMap[num] = {
               id: `usr_guru_${String(num).padStart(3, '0')}`,
@@ -1537,7 +1539,7 @@ export class ExamScheduleRepository {
 
             if (!primaryTeacherCode) {
               // Try canonical global code first
-              const canonicalCode = resolveCanonicalProctorCodeStr(teacherFullName || teacherIdOrName);
+              const canonicalCode = resolveCanonicalProctorCodeStr(teacherFullName || teacherIdOrName, teacherIdOrName);
               if (canonicalCode) {
                 primaryTeacherCode = canonicalCode;
               } else {
@@ -1637,7 +1639,7 @@ export class ExamScheduleRepository {
         });
         const fallbackCode = idx !== -1 ? String(idx + 1).padStart(2, '0') : undefined;
         // Canonical global code takes priority over both canonical-slot and sequential fallback
-        const canonicalGlobalCode = resolveCanonicalProctorCodeStr(teacherFullName || teacherIdOrName);
+        const canonicalGlobalCode = resolveCanonicalProctorCodeStr(teacherFullName || teacherIdOrName, teacherIdOrName);
         const teacherCode = canonicalGlobalCode ?? matchedCanonical?.proctorCode ?? fallbackCode;
 
         return {

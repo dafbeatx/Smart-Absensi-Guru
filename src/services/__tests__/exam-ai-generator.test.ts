@@ -362,18 +362,23 @@ Mohon terapkan penugasan pengawas di atas secara tepat tanpa mengubah urutan gur
       btqR4?.mainProctorId === 'usr_dafa' &&
       btqR5?.mainProctorId === 'usr_mawar';
 
-    // Verify Matrix Generation has 5 rooms, all cells filled, and teacherLegend contains ONLY the 11 mentioned teachers
+    // Verify Matrix Generation has 5 rooms, all cells filled, and teacherLegend contains
+    // all 11 mentioned proctors plus mandatory Farhan (01) & Windiani (05) in strict sequential 01..13 order
     const matrix = ExamMatrixBuilderService.buildMatrix(res.schedule, customTeachers);
     const has5Rooms = matrix.rooms.length === 5;
     const allCellsFilled = matrix.days.every((d) =>
       d.sessions.every((s) => matrix.rooms.every((r) => s.roomCodes[r.key] && s.roomCodes[r.key] !== '-'))
     );
-    const legendOnlyMentioned = matrix.teacherLegend.length === 11;
+    const legendHas13Ordered =
+      matrix.teacherLegend.length === 13 &&
+      matrix.teacherLegend.every(
+        (t, idx) => t.no === idx + 1 && t.code === String(idx + 1).padStart(2, '0')
+      );
 
     assert(
-      'Exam AI 06: Deterministic parser converts explicit P1-P5 matrix with 100% fidelity without LLM drift and isolates teacher legend',
-      has12Subjects && has5ProctorsPerSubject && subjectsPreserved && isPAIValid && isBTQValid && has5Rooms && allCellsFilled && legendOnlyMentioned,
-      `Subjects: ${res.config.selectedSubjects.length}, PAI R1-R5 match: 100%, BTQ R1-R5 match: 100%, Matrix Rooms: ${matrix.rooms.length}, Legend Teachers: ${matrix.teacherLegend.length} (Expected 11)`
+      'Exam AI 06: Deterministic parser converts explicit P1-P5 matrix with 100% fidelity without LLM drift and sequences 13 canonical legend codes (01..13)',
+      has12Subjects && has5ProctorsPerSubject && subjectsPreserved && isPAIValid && isBTQValid && has5Rooms && allCellsFilled && legendHas13Ordered,
+      `Subjects: ${res.config.selectedSubjects.length}, PAI R1-R5 match: 100%, BTQ R1-R5 match: 100%, Matrix Rooms: ${matrix.rooms.length}, Legend Teachers: ${matrix.teacherLegend.length} (Expected 13 sequential)`
     );
   } catch (err: any) {
     assert('Exam AI 06: Error verifying custom proctor matrix', false, err?.message);
@@ -483,7 +488,11 @@ Mohon terapkan penugasan pengawas di atas secara tepat tanpa mengubah urutan gur
     });
 
     const matrix = ExamMatrixBuilderService.buildMatrix(smaRes.schedule, smaTeachers);
+    // 6 scheduled SMA proctors + mandatory Farhan (01) & Windiani (05) = 8 sequential rows
     const legendCount = matrix.teacherLegend.length;
+    const isSequentialOrder = matrix.teacherLegend.every(
+      (t, idx) => t.no === idx + 1 && (idx === 0 || Number(t.code) > Number(matrix.teacherLegend[idx - 1].code))
+    );
     const isSingleRoom = matrix.rooms.length === 1 && matrix.rooms[0].label === 'R 06';
     const isInstitutionSMA = matrix.institutionName === 'SMA TERPADU AS SALAAM';
 
@@ -497,9 +506,9 @@ Mohon terapkan penugasan pengawas di atas secara tepat tanpa mengubah urutan gur
     const isPAIOk = paiProctor?.mainProctorName.includes('Nurul Fahriya');
 
     assert(
-      'Exam AI 08: SMA P6 custom proctor matrix accurately recognizes 12 subjects, 6 teachers, allocates Ruang 6, and formats matrix legend',
-      has12Subjs && has6Teachers && hasRoom6 && legendCount === 6 && isSingleRoom && isInstitutionSMA && proctorSchedulesValid && (isPAIOk ?? false),
-      `Subjects: ${parsedMatrix.detectedSubjects.length}/12, Teachers: ${parsedMatrix.detectedTeacherNames.length}/6, Legend: ${legendCount}/6, Room: ${matrix.rooms[0]?.label}, Inst: ${matrix.institutionName}`
+      'Exam AI 08: SMA P6 custom proctor matrix accurately recognizes 12 subjects, 6 teachers, allocates Ruang 6, and formats ordered matrix legend (incl. 01 & 05)',
+      has12Subjs && has6Teachers && hasRoom6 && legendCount === 8 && isSequentialOrder && isSingleRoom && isInstitutionSMA && proctorSchedulesValid && (isPAIOk ?? false),
+      `Subjects: ${parsedMatrix.detectedSubjects.length}/12, Teachers: ${parsedMatrix.detectedTeacherNames.length}/6, Legend: ${legendCount}/8 (ordered: ${isSequentialOrder}), Room: ${matrix.rooms[0]?.label}, Inst: ${matrix.institutionName}`
     );
   } catch (err: any) {
     assert('Exam AI 08: Error testing SMA P6 custom proctor matrix', false, err?.message);

@@ -6,6 +6,7 @@
 import { ExamMatrixBuilderService } from '../exam-matrix-builder.service';
 import { ExamWordExporterService } from '../exam-word-exporter.service';
 import { ExamSchedulerService } from '../exam-scheduler.service';
+import { resolveCanonicalProctorCodeStr } from '../../constants/exam-proctor-codes';
 import type { ExamScheduleFormConfig } from '../../types/exam-schedule.types';
 import type { UserProfile } from '../../types/database.types';
 
@@ -347,6 +348,72 @@ export const runExamMatrixTestSuite = async (): Promise<{
     );
   } catch (err: any) {
     assert('Exam Matrix 10: Error testing Times New Roman and nowrap formatting', false, err?.message);
+  }
+
+  // ---------------------------------------------------------------------------
+  // TEST 11: Canonical 1-13 Ordering & Mandatory Farhan (01) + Bu Windi (05)
+  // ---------------------------------------------------------------------------
+  try {
+    const activeProctorNames = [
+      'Qodiatul Asrof Ramadhoni, S.E., G.r',
+      'Nurul Farhiya, S.Pd., G.r',
+      'Fitri Ani Rahayu, S.Mat',
+      'Mira Nurdianti, S.Pd',
+      'Muhammad Iqbal Gustiawan, S.Pd., G.r',
+      'Adi Prasetyo, S.Pd., G.r',
+      'Septi Nur Aeni, S.E',
+      'Widianingsih, S.Si., G.r',
+      'Dafa Maulana, S.Pd',
+      'Mawar Andinia, S.Pd., G.r',
+      'Ridho Maulana Al Farizi',
+    ];
+
+    const elevenSlotSchedule: typeof scheduleData = {
+      ...scheduleData,
+      proctorSchedules: activeProctorNames.map((name, idx) => ({
+        id: `ps_can_${idx}`,
+        date: '2026-06-01',
+        dayName: 'Senin',
+        sessionNumber: 1,
+        startTime: '08:00',
+        endTime: '09:30',
+        roomName: `Ruang ${idx + 1}`,
+        className: '7A',
+        subject: 'PAI',
+        mainProctorId: `usr_test_${idx}`,
+        mainProctorName: name,
+      })),
+    };
+
+    const canonicalMatrix = ExamMatrixBuilderService.buildMatrix(
+      elevenSlotSchedule,
+      [],
+      'SMP Terpadu Al - Ittihadiyah'
+    );
+
+    const has13Rows = canonicalMatrix.teacherLegend.length === 13;
+    const isStrictlyOrdered = canonicalMatrix.teacherLegend.every(
+      (item, idx) => item.no === idx + 1 && item.code === String(idx + 1).padStart(2, '0')
+    );
+    const hasFarhan01 = canonicalMatrix.teacherLegend[0]?.code === '01' &&
+      canonicalMatrix.teacherLegend[0]?.fullName.toLowerCase().includes('farhan sopian sahid');
+    const hasWindi05 = canonicalMatrix.teacherLegend[4]?.code === '05' &&
+      canonicalMatrix.teacherLegend[4]?.fullName.toLowerCase().includes('windiani');
+    const aliasesOk =
+      resolveCanonicalProctorCodeStr('usfar') === '01' &&
+      resolveCanonicalProctorCodeStr('Farhan Sopian Sahid, S.Pd.I') === '01' &&
+      resolveCanonicalProctorCodeStr('windi') === '05' &&
+      resolveCanonicalProctorCodeStr('Bu Windi') === '05' &&
+      resolveCanonicalProctorCodeStr('Windiani, S.E., G.r') === '05' &&
+      resolveCanonicalProctorCodeStr('Widianingsih, S.Si., G.r') === '10';
+
+    assert(
+      'Exam Matrix 11: Legend always includes Farhan (01) and Bu Windi (05) even when unscheduled, with strictly sequential No (1..13) and Kode (01..13)',
+      has13Rows && isStrictlyOrdered && hasFarhan01 && hasWindi05 && aliasesOk,
+      `Rows: ${canonicalMatrix.teacherLegend.length}/13, StrictlyOrdered: ${isStrictlyOrdered}, #1=${canonicalMatrix.teacherLegend[0]?.fullName} (${canonicalMatrix.teacherLegend[0]?.code}), #5=${canonicalMatrix.teacherLegend[4]?.fullName} (${canonicalMatrix.teacherLegend[4]?.code}), AliasesOk: ${aliasesOk}`
+    );
+  } catch (err: any) {
+    assert('Exam Matrix 11: Error testing canonical 1-13 ordering', false, err?.message);
   }
 
   return { passed, failed, results };

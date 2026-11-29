@@ -133,6 +133,7 @@ import { LeaveRepository } from '../../../repositories/LeaveRepository';
 import { ComplaintRepository } from '../../../repositories/ComplaintRepository';
 import { GPSService } from '../../../services/gps.service';
 import { CONSTANTS } from '../../../config/constants';
+import { resolveCanonicalProctorCodeStr } from '../../../constants/exam-proctor-codes';
 import { handleAppError } from '../../../utils/error.utils';
 import {
   isDateOffDay,
@@ -655,12 +656,13 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
   const activeExamDuty = useMemo(() => {
     const primary = smpExamDuty || smaExamDuty;
     if (!primary) return null;
+    const canonicalFallback = resolveCanonicalProctorCodeStr(effectiveUser?.full_name, effectiveUser?.id) || undefined;
     return {
       schedule: primary.schedule,
       duties: combinedExamDuties,
-      teacherCode: smpExamDuty?.teacherCode || smaExamDuty?.teacherCode,
+      teacherCode: canonicalFallback || smpExamDuty?.teacherCode || smaExamDuty?.teacherCode,
     };
-  }, [smpExamDuty, smaExamDuty, combinedExamDuties]);
+  }, [smpExamDuty, smaExamDuty, combinedExamDuties, effectiveUser]);
 
   const shouldShowDutyCard = isExamPeriodActive && Boolean(smpExamDuty || smaExamDuty || smpSchoolSchedule || smaSchoolSchedule);
 
