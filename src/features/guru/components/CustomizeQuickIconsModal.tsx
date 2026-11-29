@@ -307,14 +307,14 @@ export const ALL_QUICK_ICONS: QuickIconItem[] = [
 ];
 
 export const DEFAULT_8_QUICK_ICONS = [
-  'presensi',
-  'izin_cuti',
   'jadwal',
-  'rekap',
   'oral_exam',
-  'exam_card',
+  'administrasi',
+  'buat_soal_ai',
   'koreksi_soal',
-  'kalender',
+  'direktori_siswa',
+  'riwayat',
+  'lainnya',
 ];
 
 export function getEffectiveQuickIcons(currentUser?: UserProfile | null): QuickIconItem[] {
@@ -412,6 +412,7 @@ interface CustomizeQuickIconsModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentIconIds: string[];
+  defaultIconIds?: string[];
   onSave: (newIconIds: string[]) => void;
   currentUser?: UserProfile | null;
 }
@@ -420,6 +421,7 @@ export const CustomizeQuickIconsModal: React.FC<CustomizeQuickIconsModalProps> =
   isOpen,
   onClose,
   currentIconIds,
+  defaultIconIds,
   onSave,
   currentUser,
 }) => {
@@ -476,7 +478,7 @@ export const CustomizeQuickIconsModal: React.FC<CustomizeQuickIconsModalProps> =
   };
 
   const handleReset = () => {
-    setSelectedIds(DEFAULT_8_QUICK_ICONS);
+    setSelectedIds(defaultIconIds && defaultIconIds.length > 0 ? defaultIconIds : DEFAULT_8_QUICK_ICONS);
   };
 
   const handleSave = () => {

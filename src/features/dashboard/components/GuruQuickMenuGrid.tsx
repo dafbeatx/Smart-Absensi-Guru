@@ -257,6 +257,7 @@ function resolveQuickMenuVisual(id: string): QuickMenuVisualMeta {
 export interface GuruQuickMenuGridProps {
   menuIds: string[];
   activeEmergenciesCount?: number;
+  oralAssignmentsCount?: number;
   onSelectMenu: (menuId: string) => void;
   onOpenCustomize: () => void;
 }
@@ -264,6 +265,7 @@ export interface GuruQuickMenuGridProps {
 export const GuruQuickMenuGrid: React.FC<GuruQuickMenuGridProps> = ({
   menuIds,
   activeEmergenciesCount = 0,
+  oralAssignmentsCount = 0,
   onSelectMenu,
   onOpenCustomize,
 }) => {
@@ -286,6 +288,7 @@ export const GuruQuickMenuGrid: React.FC<GuruQuickMenuGridProps> = ({
         {Array.from(new Set(menuIds)).slice(0, 8).map((id) => {
           const item = resolveQuickMenuVisual(id);
           const hasSosAlert = id === 'emergency' && activeEmergenciesCount > 0;
+          const hasOralBadge = id === 'oral_exam' && oralAssignmentsCount > 0;
 
           return (
             <button
@@ -303,6 +306,14 @@ export const GuruQuickMenuGrid: React.FC<GuruQuickMenuGridProps> = ({
                     aria-label={`${activeEmergenciesCount} panggilan darurat aktif`}
                     className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-[#DC2626] ring-2 ring-[#F8FAFC]"
                   />
+                )}
+                {hasOralBadge && (
+                  <span
+                    aria-label={`${oralAssignmentsCount} tugas penguji ujian lisan aktif`}
+                    className="absolute -top-1 -right-1 min-w-4 h-4 px-1 text-[9px] font-bold bg-[#0D5C46] text-white rounded-full ring-2 ring-white flex items-center justify-center leading-none"
+                  >
+                    {oralAssignmentsCount}
+                  </span>
                 )}
               </div>
               <span className="mt-1.5 text-[11px] min-[360px]:text-[12px] sm:text-[13px] font-semibold text-[#0F172A] leading-tight line-clamp-2 max-w-full px-0.5">

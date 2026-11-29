@@ -732,9 +732,9 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
   const defaultHomeQuickIcons = useMemo(
     () => [
       'jadwal',
-      'riwayat',
+      'oral_exam',
       'administrasi',
-      isHomeroomTeacher ? 'homeroom_plan' : 'oral_exam',
+      isHomeroomTeacher ? 'homeroom_plan' : 'riwayat',
       'buat_soal_ai',
       'koreksi_soal',
       'direktori_siswa',
@@ -748,11 +748,32 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
   const [quickIconIds, setQuickIconIds] = useState<string[]>(() => {
     const allowSarpras = isUserSarprasOfficer(effectiveUser);
     try {
-      const stored = localStorage.getItem(`smart_absensi_quick_icons_v2_${effectiveUser?.id || 'default'}`);
-      if (stored) {
-        const parsed = JSON.parse(stored);
+      const storedV3 = localStorage.getItem(`smart_absensi_quick_icons_v3_${effectiveUser?.id || 'default'}`);
+      if (storedV3) {
+        const parsed = JSON.parse(storedV3);
         if (Array.isArray(parsed) && parsed.length > 0) {
           return sanitizeQuickIconIds(parsed, allowSarpras, defaultHomeQuickIcons);
+        }
+      }
+
+      const storedV2 = localStorage.getItem(`smart_absensi_quick_icons_v2_${effectiveUser?.id || 'default'}`);
+      if (storedV2) {
+        const parsedV2 = JSON.parse(storedV2);
+        if (Array.isArray(parsedV2) && parsedV2.length > 0) {
+          const list = [...parsedV2];
+          if (!list.includes('oral_exam')) {
+            const replaceIdx = list.indexOf('riwayat');
+            if (replaceIdx !== -1) {
+              list[replaceIdx] = 'oral_exam';
+            } else {
+              list.splice(1, 0, 'oral_exam');
+            }
+          }
+          const sanitized = sanitizeQuickIconIds(list, allowSarpras, defaultHomeQuickIcons);
+          try {
+            localStorage.setItem(`smart_absensi_quick_icons_v3_${effectiveUser?.id || 'default'}`, JSON.stringify(sanitized));
+          } catch {}
+          return sanitized;
         }
       }
     } catch {
@@ -765,24 +786,51 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     if (!effectiveUser?.id) return;
     const allowSarpras = isUserSarprasOfficer(effectiveUser);
     try {
-      const stored = localStorage.getItem(`smart_absensi_quick_icons_v2_${effectiveUser.id}`);
-      if (stored) {
-        const parsed = JSON.parse(stored);
+      const storedV3 = localStorage.getItem(`smart_absensi_quick_icons_v3_${effectiveUser.id}`);
+      if (storedV3) {
+        const parsed = JSON.parse(storedV3);
         if (Array.isArray(parsed) && parsed.length > 0) {
           setQuickIconIds(sanitizeQuickIconIds(parsed, allowSarpras, defaultHomeQuickIcons));
+          return;
+        }
+      }
+
+      const storedV2 = localStorage.getItem(`smart_absensi_quick_icons_v2_${effectiveUser.id}`);
+      if (storedV2) {
+        const parsedV2 = JSON.parse(storedV2);
+        if (Array.isArray(parsedV2) && parsedV2.length > 0) {
+          const list = [...parsedV2];
+          if (!list.includes('oral_exam')) {
+            const replaceIdx = list.indexOf('riwayat');
+            if (replaceIdx !== -1) {
+              list[replaceIdx] = 'oral_exam';
+            } else {
+              list.splice(1, 0, 'oral_exam');
+            }
+          }
+          const sanitized = sanitizeQuickIconIds(list, allowSarpras, defaultHomeQuickIcons);
+          try {
+            localStorage.setItem(`smart_absensi_quick_icons_v3_${effectiveUser.id}`, JSON.stringify(sanitized));
+          } catch {}
+          setQuickIconIds(sanitized);
           return;
         }
       }
     } catch {
       // ignore
     }
-    setQuickIconIds(sanitizeQuickIconIds(defaultHomeQuickIcons, allowSarpras, defaultHomeQuickIcons));
+    const sanitizedDefault = sanitizeQuickIconIds(defaultHomeQuickIcons, allowSarpras, defaultHomeQuickIcons);
+    setQuickIconIds(sanitizedDefault);
+    try {
+      localStorage.setItem(`smart_absensi_quick_icons_v3_${effectiveUser.id}`, JSON.stringify(sanitizedDefault));
+    } catch {}
   }, [effectiveUser?.id, isSarprasOfficer, defaultHomeQuickIcons]);
 
   const handleSaveQuickIcons = (newIds: string[]) => {
     const sanitized = sanitizeQuickIconIds(newIds, isSarprasOfficer, defaultHomeQuickIcons);
     setQuickIconIds(sanitized);
     try {
+      localStorage.setItem(`smart_absensi_quick_icons_v3_${effectiveUser?.id || 'default'}`, JSON.stringify(sanitized));
       localStorage.setItem(`smart_absensi_quick_icons_v2_${effectiveUser?.id || 'default'}`, JSON.stringify(sanitized));
     } catch {
       // ignore
@@ -3592,6 +3640,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
             <GuruQuickMenuGrid
               menuIds={quickIconIds}
               activeEmergenciesCount={activeEmergencies.length}
+              oralAssignmentsCount={guruOralAssignments.length}
               onSelectMenu={handleQuickIconClick}
               onOpenCustomize={() => setIsCustomizeIconsModalOpen(true)}
             />
@@ -5851,6 +5900,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
         isOpen={isCustomizeIconsModalOpen}
         onClose={() => setIsCustomizeIconsModalOpen(false)}
         currentIconIds={quickIconIds}
+        defaultIconIds={defaultHomeQuickIcons}
         onSave={handleSaveQuickIcons}
         currentUser={effectiveUser}
       />
