@@ -101,7 +101,7 @@ export interface OralExamAssessmentModalProps {
   displayMode?: 'page' | 'modal';
 }
 
-type ModalScreen = 'LIST' | 'CREATE' | 'ASSESS';
+type ModalScreen = 'LIST' | 'CREATE' | 'ASSESS' | 'ALL_RECAP';
 type AssessViewMode = 'FOCUS' | 'ALL';
 type RecapDisplayMode = 'BY_SESSION' | 'BY_STUDENT';
 type RosterSourceMode = 'OFFICIAL_GROUP' | 'CLASS_FULL';
@@ -147,6 +147,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
   // Navigation & track separation
   const [activeTrack, setActiveTrack] = useState<OralExamTrack>('BAHASA');
   const [screen, setScreen] = useState<ModalScreen>('LIST');
+  const [returnScreenAfterAssess, setReturnScreenAfterAssess] = useState<'LIST' | 'ALL_RECAP'>('LIST');
   const [assessViewMode, setAssessViewMode] = useState<AssessViewMode>('FOCUS');
   const [recapDisplayMode, setRecapDisplayMode] = useState<RecapDisplayMode>('BY_SESSION');
   const [recapSearchQuery, setRecapSearchQuery] = useState<string>('');
@@ -272,6 +273,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
     loadSessions();
     loadAssignments();
     setScreen('LIST');
+    setReturnScreenAfterAssess('LIST');
     setIsDirty(false);
     setScoreDrafts({});
     setIsAdminSetupOpen(false);
@@ -408,6 +410,14 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
     () => sessions.filter((s) => getOralExamSessionTrack(s) === 'BTQ').length,
     [sessions]
   );
+  const personalBahasaCount = useMemo(
+    () => sessions.filter((s) => getOralExamSessionTrack(s) === 'BAHASA' && canEditSession(s)).length,
+    [sessions, canEditSession]
+  );
+  const personalBtqCount = useMemo(
+    () => sessions.filter((s) => getOralExamSessionTrack(s) === 'BTQ' && canEditSession(s)).length,
+    [sessions, canEditSession]
+  );
 
   const selectedAdminAssignment = useMemo(
     () =>
@@ -420,10 +430,22 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
 
   const existingSessionForActiveGuruTrack = useMemo(() => {
     if (!activeGuruAssignment) return null;
+    const sameTrack = sessions.filter((s) => getOralExamSessionTrack(s) === activeTrack);
     return (
-      sessions.find(
-        (s) => s.groupId === activeGuruAssignment.id && getOralExamSessionTrack(s) === activeTrack
-      ) || null
+      sameTrack.find((s) => s.groupId && s.groupId === activeGuruAssignment.id) ||
+      sameTrack.find(
+        (s) =>
+          s.examinerUserId &&
+          activeGuruAssignment.examinerUserId &&
+          s.examinerUserId === activeGuruAssignment.examinerUserId &&
+          (!s.roomNumber || !activeGuruAssignment.roomNumber || s.roomNumber === activeGuruAssignment.roomNumber)
+      ) ||
+      sameTrack.find(
+        (s) =>
+          isPersonNameMatch(s.examinerName, activeGuruAssignment.examinerName) &&
+          (!s.roomNumber || !activeGuruAssignment.roomNumber || s.roomNumber === activeGuruAssignment.roomNumber)
+      ) ||
+      null
     );
   }, [sessions, activeGuruAssignment, activeTrack]);
 
@@ -509,6 +531,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
     const cloned: OralExamSession = JSON.parse(JSON.stringify(session));
     const scope = getEffectiveSubjectScope(cloned);
     const editable = canEditSession(cloned);
+    setReturnScreenAfterAssess(screen === 'ALL_RECAP' ? 'ALL_RECAP' : 'LIST');
     setActiveTrack(getOralExamSessionTrack(cloned));
     setCurrentSession(cloned);
     setActiveLanguageTab(scope === 'ARABIC_ONLY' ? 'arabic' : 'english');
@@ -1180,11 +1203,16 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
       onClose();
       return;
     }
-    navigateWithDirtyGuard(() => {
-      setCurrentSession(null);
+    if (screen === 'ALL_RECAP') {
       setScreen('LIST');
+      return;
+    }
+    navigateWithDirtyGuard(() => {
+      const targetScreen = screen === 'ASSESS' ? returnScreenAfterAssess : 'LIST';
+      setCurrentSession(null);
+      setScreen(targetScreen);
     });
-  }, [navigateWithDirtyGuard, onClose, screen]);
+  }, [navigateWithDirtyGuard, onClose, returnScreenAfterAssess, screen]);
 
   const handleRequestCloseModal = useCallback(() => {
     navigateWithDirtyGuard(() => {
@@ -1744,9 +1772,14 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
     );
   };
 
-  const renderTrackSwitcher = (allowedTracks?: OralExamTrack[]) => {
+  const renderTrackSwitcher = (
+    allowedTracks?: OralExamTrack[],
+    options?: { usePersonalCounts?: boolean }
+  ) => {
     const canBahasa = !allowedTracks || allowedTracks.includes('BAHASA');
     const canBtq = !allowedTracks || allowedTracks.includes('BTQ');
+    const displayBahasaCount = options?.usePersonalCounts ? personalBahasaCount : bahasaCount;
+    const displayBtqCount = options?.usePersonalCounts ? personalBtqCount : btqCount;
 
     return (
       <div className="grid grid-cols-2 bg-slate-100 p-1 rounded-xl gap-1 border border-slate-200">
@@ -1766,7 +1799,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                 Ujian Bahasa
               </span>
               <span className="block text-[10.5px] font-medium text-slate-500 truncate">
-                {allowedTracks && !canBahasa ? 'Lihat Rekap' : 'Inggris & Arab'}
+                {allowedTracks && !canBahasa ? 'Lihat Semua Nilai' : 'Inggris & Arab'}
               </span>
             </span>
           </span>
@@ -1777,7 +1810,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                 : 'bg-slate-200/80 text-slate-600'
             }`}
           >
-            {bahasaCount}
+            {displayBahasaCount}
           </span>
         </button>
 
@@ -1797,7 +1830,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                 Ujian BTQ
               </span>
               <span className="block text-[10.5px] font-medium text-slate-500 truncate">
-                {allowedTracks && !canBtq ? 'Lihat Rekap' : 'BTQ & Hafalan'}
+                {allowedTracks && !canBtq ? 'Lihat Semua Nilai' : 'BTQ & Hafalan'}
               </span>
             </span>
           </span>
@@ -1808,7 +1841,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                 : 'bg-slate-200/80 text-slate-600'
             }`}
           >
-            {btqCount}
+            {displayBtqCount}
           </span>
         </button>
       </div>
@@ -2467,6 +2500,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
           <div className="min-w-0">
             <h2 id="oral-exam-title" className="text-sm sm:text-base font-bold text-[#0F172A] truncate">
               {screen === 'LIST' && (isKepsekControl ? 'Penilaian & Rekap Ujian Lisan' : 'Penilaian Ujian Lisan')}
+              {screen === 'ALL_RECAP' && 'Semua Nilai Ujian Lisan'}
               {screen === 'CREATE' && (activeTrack === 'BAHASA' ? 'Buat Sesi Ujian Bahasa' : 'Buat Sesi Ujian BTQ')}
               {screen === 'ASSESS' && (currentSession?.title || 'Hasil Nilai Ujian Lisan')}
             </h2>
@@ -2474,9 +2508,12 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
               {screen === 'LIST' &&
                 (isAdminControl
                   ? 'Kelola penguji dan pantau seluruh penilaian'
-                  : isKepsekControl
-                    ? 'Nilai kelompok Anda & pantau semua ruang'
-                    : 'Input nilai penguji & pantau rekap sekolah')}
+                  : activeGuruAssignment
+                    ? `Penguji: ${activeGuruAssignment.examinerName} • ${activeGuruAssignment.roomNumber}`
+                    : isKepsekControl
+                      ? 'Pantau seluruh hasil penilaian ujian lisan'
+                      : 'Pantau rekap hasil ujian lisan sekolah')}
+              {screen === 'ALL_RECAP' && `Rekap nilai seluruh penguji & ruangan • TA ${activeAcademicYear}`}
               {screen === 'CREATE' && 'Mode Admin: Siapkan sesi penilaian baru'}
               {screen === 'ASSESS' && currentSession && (
                 `${currentSession.examinerName} • ${currentSession.className === 'SMA' ? 'SMA' : `Kelas ${currentSession.className}`} • ${currentSession.roomNumber || 'Ruang 01'}`
@@ -2758,14 +2795,120 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                       })()}
                     </div>
 
-                    {/* Separated Bahasa vs BTQ Tabs */}
-                    {renderTrackSwitcher(activeGuruAssignment.examTracks)}
+                    {/* Separated Bahasa vs BTQ Tabs (khusus milik penguji aktif) */}
+                    {renderTrackSwitcher(activeGuruAssignment.examTracks, { usePersonalCounts: true })}
+
+                    {!activeGuruAssignment.examTracks.includes(activeTrack) && (
+                      <div className="p-4 rounded-2xl bg-white border border-slate-200 text-center space-y-2">
+                        <p className="text-xs font-bold text-[#0F172A]">
+                          Anda tidak ditugaskan menguji jalur {activeTrack === 'BAHASA' ? 'Bahasa' : 'BTQ & Hafalan'}.
+                        </p>
+                        <p className="text-[11px] text-slate-600">
+                          Klik <strong>Lihat Semua Nilai</strong> di bawah jika ingin melihat hasil penguji lain pada jalur ini.
+                        </p>
+                      </div>
+                    )}
+
+                    {/* Sesi tambahan milik penguji yang sama (jika ada >1 sesi tersimpan di jalur ini) */}
+                    {trackSessions
+                      .filter(
+                        (s) =>
+                          canEditSession(s) &&
+                          s.id !== existingSessionForActiveGuruTrack?.id
+                      )
+                      .map((ownSess) => {
+                        const ownScope = getEffectiveSubjectScope(ownSess);
+                        const ownStats = calculateOralExamSummaryStats(
+                          ownSess.students,
+                          ownSess.templateType === 'BAHASA_INGGRIS_ARAB',
+                          ownScope
+                        );
+                        return (
+                          <div
+                            key={`own_extra_${ownSess.id}`}
+                            className="p-3.5 rounded-2xl bg-white border border-slate-200 flex items-center justify-between gap-3"
+                          >
+                            <div className="min-w-0">
+                              <span className="text-xs font-bold text-[#0F172A] block truncate">
+                                {ownSess.title}
+                              </span>
+                              <span className="text-[11px] text-slate-600 block tabular-nums">
+                                {ownSess.roomNumber || 'Ruang'} • {ownStats.completedStudents}/{ownStats.totalStudents} siswa
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenSession(ownSess)}
+                              className="h-10 px-3.5 rounded-xl saga-btn-primary text-xs font-bold shrink-0 cursor-pointer"
+                            >
+                              Buka
+                            </button>
+                          </div>
+                        );
+                      })}
+
+                    {/* Entry Point Terpisah untuk Melihat Nilai Penguji Lainnya */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRecapSearchQuery('');
+                        setRecapClassFilter('ALL');
+                        setScreen('ALL_RECAP');
+                      }}
+                      className="w-full p-3.5 rounded-2xl bg-white border border-slate-200 hover:bg-slate-50 flex items-center justify-between gap-3 text-left cursor-pointer transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-slate-100 text-[#0D5C46] flex items-center justify-center shrink-0">
+                          <Eye className="w-4.5 h-4.5" />
+                        </div>
+                        <div className="min-w-0">
+                          <span className="text-xs sm:text-sm font-bold text-[#0F172A] block">
+                            Lihat Semua Nilai
+                          </span>
+                          <span className="text-[11px] text-slate-600 block truncate">
+                            Pantau hasil penguji &amp; ruang lainnya ({sessions.length} sesi tersimpan)
+                          </span>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                    </button>
                   </>
                 )}
 
-                {!activeGuruAssignment && renderTrackSwitcher()}
-                {renderAllResultsSection()}
+                {!activeGuruAssignment && (
+                  <>
+                    {renderTrackSwitcher()}
+                    {renderAllResultsSection()}
+                  </>
+                )}
               </>
+            )}
+
+            {/* ==================== SCREEN 1B: LIHAT SEMUA NILAI PENGUJI (TERPISAH) ==================== */}
+            {screen === 'ALL_RECAP' && !isAdminControl && (
+              <div className="space-y-4">
+                <div className="p-3 rounded-2xl bg-white border border-slate-200 flex items-center justify-between gap-2 flex-wrap">
+                  <div className="min-w-0">
+                    <span className="text-xs font-bold text-[#0F172A] block">
+                      Semua Nilai Penguji &amp; Rekap Ruangan
+                    </span>
+                    <span className="text-[11px] text-slate-600 block">
+                      Menampilkan hasil seluruh ruang ujian lisan sekolah.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setScreen('LIST')}
+                    className="min-h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[#0F172A] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Kembali ke Tugas Anda</span>
+                  </button>
+                </div>
+
+                {renderTrackSwitcher()}
+                {renderAllResultsSection()}
+              </div>
             )}
 
             {/* ==================== SCREEN 1: ADMIN OVERVIEW ==================== */}
