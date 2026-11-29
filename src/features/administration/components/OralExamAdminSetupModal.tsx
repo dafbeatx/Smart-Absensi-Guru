@@ -1003,7 +1003,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                     <button
                       type="button"
                       onClick={handleAddNewGroup}
-                      className="min-h-10 px-3.5 rounded-xl bg-white hover:bg-emerald-50 active:bg-emerald-100 text-[#0D5C46] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                      className="min-h-11 px-3.5 rounded-xl saga-btn-hero-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                     >
                       <Plus className="w-4 h-4" />
                       <span>Tambah Penguji</span>
@@ -1012,7 +1012,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                       type="button"
                       onClick={() => loadAllData(true)}
                       title="Muat ulang nama guru dari Manajemen Guru & Staf"
-                      className="min-h-10 px-3 rounded-xl border border-white/15 saga-btn-hero-action text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-11 px-3 rounded-xl border border-white/15 saga-btn-hero-action text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <RefreshCw className="w-3.5 h-3.5 text-emerald-200" />
                       <span>Muat Ulang Guru</span>
@@ -1020,7 +1020,7 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                     <button
                       type="button"
                       onClick={handleResetDefaults}
-                      className="min-h-10 px-3 rounded-xl border border-white/15 saga-btn-hero-action text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-11 px-3 rounded-xl border border-white/15 saga-btn-hero-action text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5 text-emerald-200" />
                       <span>12 Kelompok Resmi</span>

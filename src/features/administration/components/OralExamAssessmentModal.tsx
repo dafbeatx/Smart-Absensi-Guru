@@ -1816,7 +1816,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                   showToast('error', 'Gagal Ekspor Excel', 'Terjadi kesalahan saat membuat rekap Excel.');
                 }
               }}
-              className="min-h-11 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100 text-[#0D5C46] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+              className="min-h-11 px-3.5 rounded-xl border border-slate-200 saga-card-interactive text-[#0D5C46] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
             >
               <FileSpreadsheet className="w-4 h-4 shrink-0" />
               <span>Rekap Excel Semua</span>
@@ -2535,7 +2535,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                               type="button"
                               disabled={isOpeningSession || isLoadingSessions}
                               onClick={() => handleLaunchReadyAssignmentSession(activeGuruAssignment, activeTrack)}
-                              className="w-full min-h-12 px-4 rounded-xl bg-white hover:bg-emerald-50 active:bg-emerald-100 disabled:opacity-60 text-[#0D5C46] text-sm font-bold cursor-pointer transition-colors"
+                              className="w-full min-h-12 px-4 rounded-xl saga-btn-hero-white disabled:opacity-60 text-sm font-bold cursor-pointer transition-colors"
                             >
                               {isOpeningSession
                                 ? 'Menyiapkan Data Sesi...'
@@ -2626,7 +2626,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                     <button
                       type="button"
                       onClick={() => openCreateScreen(activeTrack)}
-                      className="min-h-11 px-3.5 rounded-xl bg-white hover:bg-emerald-50 active:bg-emerald-100 text-[#0D5C46] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      className="min-h-11 px-3.5 rounded-xl saga-btn-hero-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                     >
                       <Plus className="w-4 h-4 shrink-0" />
                       <span>Buat Sesi Baru</span>

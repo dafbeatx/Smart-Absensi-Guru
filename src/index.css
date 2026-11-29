@@ -289,6 +289,21 @@
     background-color: #062D23;
   }
 
+  .saga-btn-hero-white {
+    background-color: #FFFFFF;
+    color: #0D5C46;
+  }
+
+  @media (hover: hover) {
+    .saga-btn-hero-white:hover {
+      background-color: #ECFDF5;
+    }
+  }
+
+  .saga-btn-hero-white:active {
+    background-color: #D1FAE5;
+  }
+
   .saga-card-interactive {
     background-color: #FFFFFF;
   }
