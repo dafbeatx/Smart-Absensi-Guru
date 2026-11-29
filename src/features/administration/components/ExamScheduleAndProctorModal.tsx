@@ -81,6 +81,7 @@ import { ProviderFactory } from '../../../providers/provider-factory';
 import { normalizeClassCode } from '../../../utils/class.utils';
 import { logger } from '../../../utils/logger.utils';
 import { NotificationService } from '../../../services/notification-permission.service';
+import { resolveCanonicalProctorCodeStr } from '../../../constants/exam-proctor-codes';
 
 const formatIndonesianDateLabel = (dateStr: string) => {
   try {
@@ -1714,7 +1715,9 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
         (cleanTarget && cleanL && (cleanTarget.includes(cleanL) || cleanL.includes(cleanTarget)))
       );
     });
-    return entry?.code || '-';
+    // Use canonical code if found in matrix, otherwise fall back to canonical global lookup
+    if (entry?.code) return entry.code;
+    return resolveCanonicalProctorCodeStr(currentUser?.full_name || '') ?? '-';
   }, [invigilationMatrix, currentUser]);
 
   // Resolves official school signatories (Kepala Sekolah & Ketua Panitia) dynamically
@@ -1768,8 +1771,22 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
         }
       });
     }
+    // Supplement with canonical global codes for teachers not yet in the AI-generated matrix
+    teachers.forEach((t) => {
+      const name = t.full_name || '';
+      if (!name) return;
+      const canonicalCode = resolveCanonicalProctorCodeStr(name);
+      if (!canonicalCode) return;
+      // Only set if not already mapped (matrix codes take precedence)
+      const normKey = ExamSchedulerService.normalizeTeacherName(name);
+      if (!map.has(normKey)) {
+        map.set(normKey, canonicalCode);
+        map.set(name.toLowerCase().trim(), canonicalCode);
+        if (t.id) map.set(t.id, canonicalCode);
+      }
+    });
     return map;
-  }, [invigilationMatrix]);
+  }, [invigilationMatrix, teachers]);
 
   // Grouped Proctor Schedules for Mobile Roster Card View
   const groupedProctorCards = useMemo(() => {

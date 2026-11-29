@@ -8,6 +8,7 @@ import type { ExamScheduleData, ExamProctorItem, ExamSubjectScheduleItem } from 
 import type { UserProfile } from '../types/database.types';
 import { ExamSchedulerService } from './exam-scheduler.service';
 import { normalizeSubjectName } from '../config/school-subjects.config';
+import { resolveCanonicalProctorCodeStr } from '../constants/exam-proctor-codes';
 
 export interface TeacherLegendItem {
   no: number;
@@ -315,15 +316,18 @@ export class ExamMatrixBuilderService {
       a.fullName.localeCompare(b.fullName)
     );
 
-    // Assign sequential 2-digit code: "01", "02", ...
+    // Assign canonical proctor codes (Kode Pengawas Resmi 1–13).
+    // For teachers in the official list, use their fixed code.
+    // For others, fall back to sequential 2-digit numbering.
     const teacherCodeMap = new Map<string, string>(); // userId -> code
     const teacherLegend: TeacherLegendItem[] = sortedTeachers.map((t, idx) => {
-      const code = String(idx + 1).padStart(2, '0');
+      const canonicalCode = resolveCanonicalProctorCodeStr(t.fullName);
+      const code = canonicalCode ?? String(idx + 1).padStart(2, '0');
       teacherCodeMap.set(t.userId, code);
       teacherCodeMap.set(t.fullName.toLowerCase().trim(), code);
       teacherCodeMap.set(ExamSchedulerService.normalizeTeacherName(t.fullName), code);
       return {
-        no: idx + 1,
+        no: canonicalCode ? parseInt(canonicalCode, 10) : idx + 1,
         userId: t.userId,
         fullName: t.fullName,
         subject: t.subject || '-',

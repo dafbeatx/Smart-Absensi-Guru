@@ -3,6 +3,7 @@ import type { ExamScheduleData, ExamSubjectScheduleItem, ExamProctorItem } from 
 import { useSettingsStore } from '../store/useSettingsStore';
 import { logger } from '../utils/logger.utils';
 import { ProviderFactory } from '../providers/provider-factory';
+import { resolveCanonicalProctorCodeStr } from '../constants/exam-proctor-codes';
 
 export const EXAM_SCHEDULE_STORAGE_PREFIX = 'smart_absensi_exam_schedule_';
 export const EXAM_SCHEDULE_UPDATED_EVENT = 'smart_absensi_exam_schedule_updated';
@@ -1535,18 +1536,24 @@ export class ExamScheduleRepository {
             allDuties.push(...duties);
 
             if (!primaryTeacherCode) {
-              const allProctorNames = Array.from(
-                new Set(schedule.proctorSchedules.map((p) => p.mainProctorName.trim()))
-              ).sort((a, b) => a.localeCompare(b, 'id'));
-              const idx = allProctorNames.findIndex((n) => {
-                const nTrim = n.toLowerCase().trim();
-                const nClean = this.normalizeTeacherName(n);
-                return (
-                  (targetName && nTrim.length > 2 && (nTrim.includes(targetName) || targetName.includes(nTrim))) ||
-                  (cleanTargetName && nClean.length > 2 && (nClean.includes(cleanTargetName) || cleanTargetName.includes(nClean)))
-                );
-              });
-              if (idx !== -1) primaryTeacherCode = String(idx + 1).padStart(2, '0');
+              // Try canonical global code first
+              const canonicalCode = resolveCanonicalProctorCodeStr(teacherFullName || teacherIdOrName);
+              if (canonicalCode) {
+                primaryTeacherCode = canonicalCode;
+              } else {
+                const allProctorNames = Array.from(
+                  new Set(schedule.proctorSchedules.map((p) => p.mainProctorName.trim()))
+                ).sort((a, b) => a.localeCompare(b, 'id'));
+                const idx = allProctorNames.findIndex((n) => {
+                  const nTrim = n.toLowerCase().trim();
+                  const nClean = this.normalizeTeacherName(n);
+                  return (
+                    (targetName && nTrim.length > 2 && (nTrim.includes(targetName) || targetName.includes(nTrim))) ||
+                    (cleanTargetName && nClean.length > 2 && (nClean.includes(cleanTargetName) || cleanTargetName.includes(nClean)))
+                  );
+                });
+                if (idx !== -1) primaryTeacherCode = String(idx + 1).padStart(2, '0');
+              }
             }
           }
         }
@@ -1629,7 +1636,9 @@ export class ExamScheduleRepository {
           );
         });
         const fallbackCode = idx !== -1 ? String(idx + 1).padStart(2, '0') : undefined;
-        const teacherCode = matchedCanonical?.proctorCode || fallbackCode;
+        // Canonical global code takes priority over both canonical-slot and sequential fallback
+        const canonicalGlobalCode = resolveCanonicalProctorCodeStr(teacherFullName || teacherIdOrName);
+        const teacherCode = canonicalGlobalCode ?? matchedCanonical?.proctorCode ?? fallbackCode;
 
         return {
           schedule,
