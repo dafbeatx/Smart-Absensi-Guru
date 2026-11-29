@@ -2,26 +2,33 @@ import React, { useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  X,
-  Sparkles,
-  FileText,
-  Key,
-  ClipboardList,
-  Download,
-  CheckCircle2,
+  BookOpen,
+  Calculator,
+  Check,
   CheckCheck,
-  RotateCcw,
-  Copy,
-  Printer,
-  TableProperties,
   ChevronDown,
   ChevronUp,
+  ClipboardList,
+  Copy,
+  Download,
+  Edit3,
+  FileText,
   HelpCircle,
+  Key,
+  Monitor,
+  Printer,
+  RotateCcw,
+  SlidersHorizontal,
+  Smartphone,
+  Sparkles,
+  TableProperties,
+  X,
 } from 'lucide-react';
 import type { UserProfile } from '../../../types/database.types';
 import { OFFICIAL_SCHOOL_SUBJECTS } from '../../../config/school-subjects.config';
 import type { ExamPaperData } from '../../../services/exam-paper-docx.service';
 import { KOP_LOGO_BASE64 } from '../../../assets/kop-logo.base64';
+import { SagaCreateExamIcon } from '../../../components/ui/SagaServiceIcons';
 
 export type WizardStep = 'PARAMS' | 'INPUT_CONTENT' | 'PREVIEW_AND_ACTION';
 export type PreviewTab = 'PAPER' | 'KEYS' | 'KISI_KISI' | 'LEMBAR_JAWABAN';
@@ -103,6 +110,8 @@ export interface ExamQuestionCreatorMobileViewProps {
 
 const PREDEFINED_CLASSES = ['7', '8', '9', 'SMA'];
 
+const formatClassDisplay = (val: string) => (val === 'SMA' ? 'SMA' : `Kelas ${val}`);
+
 export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileViewProps> = ({
   onClose,
   viewMode,
@@ -164,14 +173,10 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
   onSaveAndOpenCorrection,
   isSavingToCorrection,
 }) => {
-  // Mobile accordion state for format guide
   const [isFormatGuideOpen, setIsFormatGuideOpen] = useState(false);
-  // Matrix view toggle: 'CARD' | 'TABLE'
   const [kisiKisiViewMode, setKisiKisiViewMode] = useState<'CARD' | 'TABLE'>('CARD');
-  // Manual sub-tab: 'KEYS' | 'ESSAY' | 'KISI_KISI'
   const [manualTab, setManualTab] = useState<'KEYS' | 'ESSAY' | 'KISI_KISI'>('KEYS');
 
-  // Handle subject change with auto-detect category
   const handleSubjectChange = (val: string) => {
     setSubject(val);
     const low = val.toLowerCase();
@@ -188,7 +193,6 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
     }
   };
 
-  // Header back button behavior
   const handleHeaderBack = () => {
     if (step === 'PREVIEW_AND_ACTION') {
       setStep('INPUT_CONTENT');
@@ -199,192 +203,203 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
     }
   };
 
+  const stepSubtitle =
+    step === 'PARAMS'
+      ? 'Langkah 1/3 • Parameter Ujian'
+      : step === 'INPUT_CONTENT'
+        ? 'Langkah 2/3 • Materi & Kunci'
+        : 'Langkah 3/3 • Pratinjau & Simpan';
+
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Pembuat Soal & Kisi-Kisi AI Mobile"
-      className="fixed inset-0 z-100 w-full h-dvh bg-[#F8FAFC] flex flex-col overflow-hidden font-sans select-none sm:select-auto"
+      aria-label="Pembuat Soal dan Kisi-Kisi AI"
+      className="fixed inset-0 z-100 w-full h-dvh bg-[#F8FAFC] flex flex-col overflow-hidden text-[#0F172A] font-sans"
     >
-      {/* ═══════════════════════════════════════════════════════════════════ */}
-      {/* ZONE 1: STICKY MOBILE HEADER (56px / h-14)                         */}
-      {/* ═══════════════════════════════════════════════════════════════════ */}
-      <header className="h-14 bg-[#023246] text-white px-3 flex items-center justify-between shrink-0 shadow-md border-b border-teal-900/40 z-30 pt-[env(safe-area-inset-top)]">
+      {/* ZONE 1: STICKY NAVIGATION HEADER */}
+      <header className="min-h-14 px-3.5 pt-[env(safe-area-inset-top)] py-2 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0 sticky top-0 z-30">
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={handleHeaderBack}
-            className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 text-white flex items-center justify-center transition-all cursor-pointer border border-white/10 shrink-0"
-            title={step === 'PARAMS' ? 'Tutup' : 'Kembali ke Langkah Sebelumnya'}
-            aria-label="Kembali"
+            aria-label={step === 'PARAMS' ? 'Kembali ke Beranda' : 'Kembali ke langkah sebelumnya'}
+            title={step === 'PARAMS' ? 'Kembali' : 'Langkah Sebelumnya'}
+            className="w-11 h-11 -ml-1.5 rounded-xl flex items-center justify-center text-slate-700 hover:bg-slate-100 active:scale-95 transition-all cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
 
+          <SagaCreateExamIcon className="w-7 h-7 hidden sm:block shrink-0" />
+
           <div className="min-w-0">
-            <h1 className="font-extrabold text-xs sm:text-sm tracking-tight truncate leading-tight flex items-center gap-1.5">
-              <span>Pembuat Soal AI</span>
-              <span className="px-1.5 py-0.5 rounded-full bg-teal-400/20 text-teal-200 border border-teal-300/30 text-[9px] font-black uppercase tracking-wider">
-                SMPT
-              </span>
+            <h1 className="text-sm font-bold text-[#0F172A] truncate leading-tight">
+              Pembuat Soal &amp; Kisi-Kisi AI
             </h1>
-            <p className="text-[10px] text-cyan-100/75 truncate mt-0.5">
-              {step === 'PARAMS' && '1/3 • Konfigurasi Parameter'}
-              {step === 'INPUT_CONTENT' && '2/3 • Materi & Draft Soal'}
-              {step === 'PREVIEW_AND_ACTION' && '3/3 • Naskah, Kunci & Sesi'}
+            <p className="text-[11px] text-slate-600 truncate mt-0.5 tabular-nums">
+              {stepSubtitle}
             </p>
           </div>
         </div>
 
-        {/* View Mode Switcher [ 📱 HP ] [ 💻 PC ] & Close Button */}
+        {/* Mode Switcher HP / PC + Close */}
         <div className="flex items-center gap-1.5 shrink-0">
-          <div className="flex items-center bg-white/10 p-0.5 rounded-xl border border-white/15">
+          <div className="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 gap-0.5">
             <button
               type="button"
               onClick={() => setViewMode('MOBILE')}
-              className={`px-2 py-1 rounded-lg text-[10px] font-black flex items-center gap-1 transition-all cursor-pointer ${
+              className={`min-h-8 px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer ${
                 viewMode === 'MOBILE'
-                  ? 'bg-teal-400 text-slate-950 shadow-xs'
-                  : 'text-white/70 hover:text-white'
+                  ? 'bg-white text-[#0D5C46]'
+                  : 'text-slate-600 hover:text-[#0F172A]'
               }`}
-              title="Mode Mobile (Infinix Note 8 & Layar Sentuh HP)"
+              title="Tampilan HP"
             >
-              <span>📱 HP</span>
+              <Smartphone className="w-3.5 h-3.5 shrink-0" />
+              <span>HP</span>
             </button>
             <button
               type="button"
               onClick={() => setViewMode('DESKTOP')}
-              className={`px-2.5 py-1 rounded-lg text-[10px] font-black flex items-center gap-1 transition-all cursor-pointer ${
+              className={`min-h-8 px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer ${
                 viewMode === 'DESKTOP'
-                  ? 'bg-white text-slate-950 shadow-xs'
-                  : 'text-white/70 hover:text-white'
+                  ? 'bg-white text-[#0D5C46]'
+                  : 'text-slate-600 hover:text-[#0F172A]'
               }`}
-              title="Mode Desktop (Layar Lebar)"
+              title="Tampilan Desktop"
             >
-              <span>💻 PC</span>
+              <Monitor className="w-3.5 h-3.5 shrink-0" />
+              <span>PC</span>
             </button>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            className="w-10 h-10 rounded-xl text-white/80 active:bg-white/15 flex items-center justify-center transition-all cursor-pointer shrink-0"
-            title="Tutup Workspace"
-            aria-label="Tutup"
+            aria-label="Tutup Pembuat Soal"
+            className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-500 hover:text-[#0F172A] hover:bg-slate-100 cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
       </header>
 
-      {/* ── STEP PROGRESS BAR (MOBILE ERGONOMIC) ───────────────────────── */}
-      <div className="bg-white border-b border-slate-200 px-4 py-2 shrink-0 shadow-2xs">
-        <div className="flex items-center gap-2">
-          {/* Segment 1 */}
+      {/* STEP PROGRESS BAR */}
+      <div className="bg-white border-b border-slate-200 px-4 py-2.5 shrink-0">
+        <div className="w-full max-w-lg mx-auto grid grid-cols-3 gap-2">
           <button
             type="button"
             onClick={() => setStep('PARAMS')}
-            className={`flex-1 flex flex-col items-start transition-all cursor-pointer ${
-              step === 'PARAMS' ? 'opacity-100' : 'opacity-70'
-            }`}
+            className="text-left flex flex-col gap-1 cursor-pointer"
           >
-            <div
-              className={`w-full h-1.5 rounded-full transition-all ${
-                step === 'PARAMS' || step === 'INPUT_CONTENT' || step === 'PREVIEW_AND_ACTION'
-                  ? 'bg-[#023246]'
-                  : 'bg-slate-200'
-              }`}
-            />
+            <span className="w-full h-1.5 rounded-full bg-[#0D5C46]" />
             <span
-              className={`text-[10px] mt-1 font-bold truncate ${
-                step === 'PARAMS' ? 'text-teal-900' : 'text-slate-500'
+              className={`text-[11px] truncate ${
+                step === 'PARAMS' ? 'font-bold text-[#0D5C46]' : 'font-semibold text-slate-600'
               }`}
             >
               1. Parameter
             </span>
           </button>
 
-          {/* Segment 2 */}
           <button
             type="button"
             onClick={() => {
-              if (step === 'PREVIEW_AND_ACTION') setStep('INPUT_CONTENT');
+              if (step === 'PREVIEW_AND_ACTION' || step === 'INPUT_CONTENT') setStep('INPUT_CONTENT');
             }}
-            className={`flex-1 flex flex-col items-start transition-all cursor-pointer ${
-              step === 'INPUT_CONTENT' ? 'opacity-100' : 'opacity-70'
+            className={`text-left flex flex-col gap-1 ${
+              step === 'INPUT_CONTENT' || step === 'PREVIEW_AND_ACTION' ? 'cursor-pointer' : 'cursor-default'
             }`}
           >
-            <div
-              className={`w-full h-1.5 rounded-full transition-all ${
-                step === 'INPUT_CONTENT' || step === 'PREVIEW_AND_ACTION'
-                  ? 'bg-[#023246]'
-                  : 'bg-slate-200'
+            <span
+              className={`w-full h-1.5 rounded-full transition-colors ${
+                step === 'INPUT_CONTENT' || step === 'PREVIEW_AND_ACTION' ? 'bg-[#0D5C46]' : 'bg-slate-200'
               }`}
             />
             <span
-              className={`text-[10px] mt-1 font-bold truncate ${
-                step === 'INPUT_CONTENT' ? 'text-teal-900' : 'text-slate-500'
+              className={`text-[11px] truncate ${
+                step === 'INPUT_CONTENT'
+                  ? 'font-bold text-[#0D5C46]'
+                  : step === 'PREVIEW_AND_ACTION'
+                    ? 'font-semibold text-slate-600'
+                    : 'font-medium text-slate-500'
               }`}
             >
-              2. Materi
+              2. Materi &amp; Kunci
             </span>
           </button>
 
-          {/* Segment 3 */}
-          <div
-            className={`flex-1 flex flex-col items-start ${
-              step === 'PREVIEW_AND_ACTION' ? 'opacity-100' : 'opacity-50'
-            }`}
-          >
-            <div
-              className={`w-full h-1.5 rounded-full transition-all ${
-                step === 'PREVIEW_AND_ACTION' ? 'bg-[#023246]' : 'bg-slate-200'
+          <div className="flex flex-col gap-1">
+            <span
+              className={`w-full h-1.5 rounded-full transition-colors ${
+                step === 'PREVIEW_AND_ACTION' ? 'bg-[#0D5C46]' : 'bg-slate-200'
               }`}
             />
             <span
-              className={`text-[10px] mt-1 font-bold truncate ${
-                step === 'PREVIEW_AND_ACTION' ? 'text-teal-900' : 'text-slate-400'
+              className={`text-[11px] truncate ${
+                step === 'PREVIEW_AND_ACTION' ? 'font-bold text-[#0D5C46]' : 'font-medium text-slate-500'
               }`}
             >
-              3. Hasil & Aksi
+              3. Pratinjau
             </span>
           </div>
         </div>
       </div>
 
-      {/* ═══════════════════════════════════════════════════════════════════ */}
-      {/* ZONE 2: SCROLLABLE WORKSPACE (flex-1)                              */}
-      {/* ═══════════════════════════════════════════════════════════════════ */}
-      <main className="flex-1 overflow-y-auto overscroll-contain p-4 bg-[#F1F5F9] custom-scrollbar space-y-4 pb-28">
+      {/* ZONE 2: SCROLLABLE WORKSPACE */}
+      <main className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 pb-8">
         <div className="w-full max-w-lg mx-auto space-y-4">
-          {/* ═════════════════════════════════════════════════════════════ */}
-          {/* STEP 1: PARAMETER UJIAN                                       */}
-          {/* ═════════════════════════════════════════════════════════════ */}
+          {/* STEP 1: PARAMETER UJIAN */}
           {step === 'PARAMS' && (
-            <div className="space-y-4 animate-in fade-in duration-150">
-              {/* Card 1: Mapel & Asesmen */}
-              <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs space-y-3.5">
-                <div className="flex items-center gap-2 border-b border-slate-100 pb-2.5">
-                  <div className="w-7 h-7 rounded-lg bg-teal-50 text-teal-800 flex items-center justify-center font-black text-xs">
-                    1
+            <div className="space-y-4">
+              {/* Halaman Beranda Hero Summary Card */}
+              <section className="bg-[#0D5C46] text-white rounded-2xl p-4 border border-[#094736] space-y-3">
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center shrink-0">
+                      <SagaCreateExamIcon className="w-6.5 h-6.5" />
+                    </div>
+                    <div className="min-w-0">
+                      <h2 className="text-base font-bold text-white leading-snug truncate">
+                        {effectiveSubject}
+                      </h2>
+                      <p className="text-xs text-emerald-100 mt-0.5 truncate">
+                        {examType} • {formatClassDisplay(gradeClass)} • Semester {semester === 'GANJIL' ? 'Ganjil' : 'Genap'}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h2 className="text-xs font-black text-slate-900 uppercase tracking-tight">
-                      Mata Pelajaran & Kurikulum
-                    </h2>
-                    <p className="text-[11px] text-slate-500">Standar resmi SMP Terpadu Al-Ittihadiyah</p>
-                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full bg-white/15 border border-white/15 text-[11px] font-bold text-white tabular-nums shrink-0">
+                    TA {academicYear}
+                  </span>
                 </div>
 
-                {/* Mata Pelajaran */}
+                <div className="bg-[#094736] rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs text-emerald-50 tabular-nums">
+                  <span className="font-medium truncate">
+                    {mcqCount} PG + {essayCount} Uraian • {durationMinutes} Menit
+                  </span>
+                  <span className="font-bold text-white shrink-0">
+                    Bobot {category === 'EKSAK' ? '60:40' : '70:30'}
+                  </span>
+                </div>
+              </section>
+
+              {/* Card 1: Identitas Naskah */}
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 space-y-3.5">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Identitas Naskah Soal
+                  </h3>
+                  <SlidersHorizontal className="w-4 h-4 text-[#0D5C46]" />
+                </div>
+
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Mata Pelajaran <span className="text-rose-500">*</span>
+                  <label className="block text-xs font-bold text-[#0F172A] mb-1.5">
+                    Mata Pelajaran
                   </label>
                   <select
                     value={subject}
                     onChange={(e) => handleSubjectChange(e.target.value)}
-                    className="w-full h-12 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#023246]"
+                    className="w-full h-12 px-3.5 saga-input-light border border-slate-300 rounded-xl text-base sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                   >
                     {OFFICIAL_SCHOOL_SUBJECTS.map((s) => (
                       <option key={s.code} value={s.label}>
@@ -397,91 +412,92 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
 
                 {subject === 'LAINNYA' && (
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Nama Mata Pelajaran Khusus <span className="text-rose-500">*</span>
+                    <label className="block text-xs font-bold text-[#0F172A] mb-1.5">
+                      Nama Mata Pelajaran Khusus
                     </label>
                     <input
                       type="text"
                       value={customSubject}
                       onChange={(e) => setCustomSubject(e.target.value)}
-                      placeholder="Misal: Bahasa Sunda, Tahfidz, Robotika..."
-                      className="w-full h-12 px-3.5 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#023246]"
+                      placeholder="Misal: Bahasa Sunda, Tahfidz, Prakarya..."
+                      className="w-full h-12 px-3.5 saga-input-light border border-slate-300 rounded-xl text-base sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                     />
                   </div>
                 )}
 
-                {/* Kategori Bidang Studi */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Kategori Bidang Studi <span className="text-rose-500">*</span>
-                  </label>
+                  <div className="flex items-center justify-between mb-1.5 gap-2">
+                    <label className="text-xs font-bold text-[#0F172A]">
+                      Kategori Bidang Studi
+                    </label>
+                    <span className="text-[11px] text-slate-600 font-medium tabular-nums">
+                      {category === 'EKSAK' ? 'PG 60% • Essay 40%' : 'PG 70% • Essay 30%'}
+                    </span>
+                  </div>
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       onClick={() => setCategory('EKSAK')}
-                      className={`h-11 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                      className={`h-11 px-3 rounded-xl text-xs font-bold border transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 ${
                         category === 'EKSAK'
-                          ? 'bg-[#023246] text-white border-[#023246] shadow-xs'
+                          ? 'bg-[#0D5C46] text-white border-[#0D5C46]'
                           : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                       }`}
                     >
-                      <span>📐 Eksak (IPA/Matematika)</span>
+                      <Calculator className="w-3.5 h-3.5 shrink-0" />
+                      <span>Eksak (IPA/MTK)</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setCategory('NON_EKSAK')}
-                      className={`h-11 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                      className={`h-11 px-3 rounded-xl text-xs font-bold border transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 ${
                         category === 'NON_EKSAK'
-                          ? 'bg-[#023246] text-white border-[#023246] shadow-xs'
+                          ? 'bg-[#0D5C46] text-white border-[#0D5C46]'
                           : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                       }`}
                     >
-                      <span>📚 Non-Eksak (Sosial/Bhs)</span>
+                      <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                      <span>Non-Eksak</span>
                     </button>
                   </div>
-                  <p className="text-[10.5px] text-slate-500 mt-1">
-                    Bobot nilai: {category === 'EKSAK' ? 'PG 60% • Essay 40%' : 'PG 70% • Essay 30%'}
-                  </p>
                 </div>
 
-                {/* Jenis Asesmen */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Jenis Ujian / Asesmen <span className="text-rose-500">*</span>
+                  <label className="block text-xs font-bold text-[#0F172A] mb-1.5">
+                    Jenis Asesmen Ujian
                   </label>
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       onClick={() => setExamType('ASTS')}
-                      className={`h-11 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                      className={`h-11 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                         examType === 'ASTS'
-                          ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
-                          : 'bg-slate-50 text-slate-700 border-slate-200'
+                          ? 'bg-[#0D5C46] text-white border-[#0D5C46]'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                       }`}
                     >
-                      <span>ASTS (Tengah Semester)</span>
+                      ASTS (Tengah)
                     </button>
                     <button
                       type="button"
                       onClick={() => setExamType('ASAS')}
-                      className={`h-11 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                      className={`h-11 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                         examType === 'ASAS'
-                          ? 'bg-blue-700 text-white border-blue-700 shadow-xs'
-                          : 'bg-slate-50 text-slate-700 border-slate-200'
+                          ? 'bg-[#0D5C46] text-white border-[#0D5C46]'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                       }`}
                     >
-                      <span>ASAS (Akhir Semester)</span>
+                      ASAS (Akhir)
                     </button>
                   </div>
                 </div>
 
-                {/* Tingkat & Kelas (Satu Angkatan) */}
                 <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-bold text-slate-700">
-                      Tingkat &amp; Kelas <span className="text-rose-500">*</span>
+                  <div className="flex items-center justify-between mb-1.5 gap-2">
+                    <label className="text-xs font-bold text-[#0F172A]">
+                      Tingkat &amp; Kelas
                     </label>
-                    <span className="text-[10px] text-teal-800 font-bold bg-teal-50 px-2 py-0.5 rounded-md border border-teal-200">
+                    <span className="text-[11px] font-medium text-slate-600">
                       Satu Angkatan
                     </span>
                   </div>
@@ -491,28 +507,27 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                         key={c}
                         type="button"
                         onClick={() => setGradeClass(c)}
-                        className={`h-11 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center justify-center ${
+                        className={`h-11 rounded-xl text-xs font-bold border transition-colors cursor-pointer flex items-center justify-center ${
                           gradeClass === c
-                            ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
+                            ? 'bg-[#0D5C46] text-white border-[#0D5C46]'
                             : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                         }`}
                       >
-                        Kelas {c}
+                        {formatClassDisplay(c)}
                       </button>
                     ))}
                   </div>
                 </div>
 
-                {/* Tahun Ajaran & Semester */}
-                <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100">
+                <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-100">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Tahun Ajaran <span className="text-rose-500">*</span>
+                    <label className="block text-xs font-bold text-[#0F172A] mb-1.5">
+                      Tahun Ajaran
                     </label>
                     <select
                       value={academicYear}
                       onChange={(e) => setAcademicYear(e.target.value)}
-                      className="w-full h-11 px-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none"
+                      className="w-full h-11 px-3 saga-input-light border border-slate-300 rounded-xl text-base sm:text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                     >
                       <option value="2026/2027">2026/2027 (Aktif)</option>
                       <option value="2025/2026">2025/2026 (Arsip)</option>
@@ -520,17 +535,17 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Semester <span className="text-rose-500">*</span>
+                    <label className="block text-xs font-bold text-[#0F172A] mb-1.5">
+                      Semester
                     </label>
                     <div className="grid grid-cols-2 gap-1.5">
                       <button
                         type="button"
                         onClick={() => setSemester('GANJIL')}
-                        className={`h-11 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                        className={`h-11 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                           semester === 'GANJIL'
-                            ? 'bg-[#023246] text-white border-[#023246]'
-                            : 'bg-slate-50 text-slate-700 border-slate-200'
+                            ? 'bg-[#0D5C46] text-white border-[#0D5C46]'
+                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                         }`}
                       >
                         Ganjil
@@ -538,10 +553,10 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                       <button
                         type="button"
                         onClick={() => setSemester('GENAP')}
-                        className={`h-11 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                        className={`h-11 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                           semester === 'GENAP'
-                            ? 'bg-[#023246] text-white border-[#023246]'
-                            : 'bg-slate-50 text-slate-700 border-slate-200'
+                            ? 'bg-[#0D5C46] text-white border-[#0D5C46]'
+                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                         }`}
                       >
                         Genap
@@ -551,27 +566,18 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                 </div>
               </div>
 
-              {/* Card 2: Butir Soal & Durasi */}
-              <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs space-y-3.5">
-                <div className="flex items-center gap-2 border-b border-slate-100 pb-2.5">
-                  <div className="w-7 h-7 rounded-lg bg-teal-50 text-teal-800 flex items-center justify-center font-black text-xs">
-                    2
-                  </div>
-                  <div>
-                    <h2 className="text-xs font-black text-slate-900 uppercase tracking-tight">
-                      Komposisi Butir & Durasi
-                    </h2>
-                    <p className="text-[11px] text-slate-500">Jumlah soal yang digenerate oleh AI</p>
-                  </div>
-                </div>
+              {/* Card 2: Komposisi Butir & Durasi */}
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 space-y-3.5">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 border-b border-slate-100 pb-2.5">
+                  Komposisi Butir Soal &amp; Waktu
+                </h3>
 
-                {/* Jumlah Pilihan Ganda (PG) */}
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-bold text-slate-700">
+                    <label className="text-xs font-bold text-[#0F172A]">
                       Pilihan Ganda (PG)
                     </label>
-                    <span className="text-[11px] font-black text-teal-800 bg-teal-50 px-2 py-0.5 rounded-md border border-teal-200">
+                    <span className="text-[11px] font-bold text-[#0D5C46] bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 tabular-nums">
                       {mcqCount} Butir
                     </span>
                   </div>
@@ -581,9 +587,9 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                         key={num}
                         type="button"
                         onClick={() => setMcqCount(num)}
-                        className={`h-11 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                        className={`h-11 rounded-xl text-xs font-bold border transition-colors cursor-pointer tabular-nums ${
                           mcqCount === num
-                            ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
+                            ? 'bg-[#0D5C46] text-white border-[#0D5C46]'
                             : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                         }`}
                       >
@@ -593,13 +599,12 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                   </div>
                 </div>
 
-                {/* Jumlah Soal Uraian (Essay) */}
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-bold text-slate-700">
+                    <label className="text-xs font-bold text-[#0F172A]">
                       Soal Uraian (Essay)
                     </label>
-                    <span className="text-[11px] font-black text-teal-800 bg-teal-50 px-2 py-0.5 rounded-md border border-teal-200">
+                    <span className="text-[11px] font-bold text-[#0D5C46] bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 tabular-nums">
                       {essayCount} Butir
                     </span>
                   </div>
@@ -609,9 +614,9 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                         key={num}
                         type="button"
                         onClick={() => setEssayCount(num)}
-                        className={`h-11 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                        className={`h-11 rounded-xl text-xs font-bold border transition-colors cursor-pointer tabular-nums ${
                           essayCount === num
-                            ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
+                            ? 'bg-[#0D5C46] text-white border-[#0D5C46]'
                             : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                         }`}
                       >
@@ -621,10 +626,9 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                   </div>
                 </div>
 
-                {/* Alokasi Waktu */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Alokasi Waktu Pengerjaan
+                  <label className="block text-xs font-bold text-[#0F172A] mb-1.5">
+                    Alokasi Waktu
                   </label>
                   <div className="grid grid-cols-3 gap-2">
                     {[60, 90, 120].map((min) => (
@@ -632,9 +636,9 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                         key={min}
                         type="button"
                         onClick={() => setDurationMinutes(min)}
-                        className={`h-11 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                        className={`h-11 rounded-xl text-xs font-bold border transition-colors cursor-pointer tabular-nums ${
                           durationMinutes === min
-                            ? 'bg-[#023246] text-white border-[#023246] shadow-xs'
+                            ? 'bg-[#0D5C46] text-white border-[#0D5C46]'
                             : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                         }`}
                       >
@@ -647,176 +651,191 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
             </div>
           )}
 
-          {/* ═════════════════════════════════════════════════════════════ */}
-          {/* STEP 2: INPUT MATERI / DRAFT SOAL                             */}
-          {/* ═════════════════════════════════════════════════════════════ */}
+          {/* STEP 2: INPUT MATERI / DRAFT SOAL */}
           {step === 'INPUT_CONTENT' && (
-            <div className="space-y-4 animate-in fade-in duration-150">
-              <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs space-y-3.5">
+            <div className="space-y-4">
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 space-y-3.5">
                 <div>
-                  <h2 className="text-xs font-black text-slate-900 uppercase tracking-tight">
-                    Pilih Metode Pembuatan Soal
-                  </h2>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    Gunakan materi pokok CP, atau tempel draft soal mentah Anda.
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Metode Pembuatan Soal
+                  </h3>
+                  <p className="text-xs text-slate-600 mt-1">
+                    Ketik materi pokok CP atau tempel draft soal mentah Anda.
                   </p>
                 </div>
 
-                {/* Mode Selector Cards */}
                 <div className="space-y-2">
-                  <div
+                  <button
+                    type="button"
                     onClick={() => setInputMode('FROM_TOPIC')}
-                    className={`p-3.5 rounded-xl border-2 transition-all cursor-pointer flex items-start gap-3 ${
+                    className={`w-full p-3.5 rounded-xl border text-left transition-colors cursor-pointer flex items-start gap-3 ${
                       inputMode === 'FROM_TOPIC'
-                        ? 'border-teal-600 bg-teal-50/60 shadow-xs'
-                        : 'border-slate-200 bg-white hover:border-slate-300'
+                        ? 'border-2 border-[#0D5C46] bg-emerald-50/50'
+                        : 'border-slate-200 bg-white hover:bg-slate-50'
                     }`}
                   >
-                    <span className="text-2xl shrink-0">✨</span>
-                    <div className="min-w-0">
-                      <strong className="text-xs font-black text-slate-900 block">
-                        Generate dari Materi / Bab KBM
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                        inputMode === 'FROM_TOPIC'
+                          ? 'bg-[#0D5C46] text-white'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      <Sparkles className="w-4.5 h-4.5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <strong className="text-xs font-bold text-[#0F172A] block">
+                        Buat dari Materi / Bab KBM
                       </strong>
                       <p className="text-[11px] text-slate-600 mt-0.5 leading-snug">
-                        Ketik materi pokok CP. AI menyusun soal PG, essay, kunci, dan kisi-kisi.
+                        AI menyusun butir soal PG, uraian, kunci jawaban, dan kisi-kisi otomatis.
                       </p>
                     </div>
-                  </div>
+                    {inputMode === 'FROM_TOPIC' && (
+                      <Check className="w-4 h-4 text-[#0D5C46] shrink-0 mt-0.5" />
+                    )}
+                  </button>
 
-                  <div
+                  <button
+                    type="button"
                     onClick={() => setInputMode('PARSE_RAW_QUESTIONS')}
-                    className={`p-3.5 rounded-xl border-2 transition-all cursor-pointer flex items-start gap-3 ${
+                    className={`w-full p-3.5 rounded-xl border text-left transition-colors cursor-pointer flex items-start gap-3 ${
                       inputMode === 'PARSE_RAW_QUESTIONS'
-                        ? 'border-teal-600 bg-teal-50/60 shadow-xs'
-                        : 'border-slate-200 bg-white hover:border-slate-300'
+                        ? 'border-2 border-[#0D5C46] bg-emerald-50/50'
+                        : 'border-slate-200 bg-white hover:bg-slate-50'
                     }`}
                   >
-                    <span className="text-2xl shrink-0">📋</span>
-                    <div className="min-w-0">
-                      <strong className="text-xs font-black text-slate-900 block">
-                        Kirim Draft Soal Mentah Saya
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                        inputMode === 'PARSE_RAW_QUESTIONS'
+                          ? 'bg-[#0D5C46] text-white'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      <ClipboardList className="w-4.5 h-4.5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <strong className="text-xs font-bold text-[#0F172A] block">
+                        Rapikan Draft Soal Mentah
                       </strong>
                       <p className="text-[11px] text-slate-600 mt-0.5 leading-snug">
-                        Tempelkan teks soal mentah. AI merapikan format KOP, membuat kunci dan kisi-kisi.
+                        Tempel naskah soal mentah untuk ditata ke KOP resmi, kunci, dan kisi-kisi.
                       </p>
                     </div>
-                  </div>
+                    {inputMode === 'PARSE_RAW_QUESTIONS' && (
+                      <Check className="w-4 h-4 text-[#0D5C46] shrink-0 mt-0.5" />
+                    )}
+                  </button>
                 </div>
 
-                {/* Quick Example Actions for RAW Mode */}
                 {inputMode === 'PARSE_RAW_QUESTIONS' && (
                   <div className="pt-2 border-t border-slate-100 space-y-2">
                     <span className="text-[11px] font-bold text-slate-600 block">
-                      Aksi Cepat Template:
+                      Contoh Format:
                     </span>
-                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
+                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
                       <button
                         type="button"
                         onClick={onApplyExampleTemplate}
-                        className="h-9 px-3 rounded-xl bg-teal-700 text-white text-[11px] font-black flex items-center gap-1.5 shrink-0 shadow-xs active:scale-95 transition-all cursor-pointer"
+                        className="min-h-10 px-3 rounded-xl saga-btn-primary text-[11px] font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                       >
-                        <Sparkles className="w-3.5 h-3.5" />
-                        <span>Gunakan Contoh Langsung</span>
+                        <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                        <span>Pakai Contoh</span>
                       </button>
                       <button
                         type="button"
                         onClick={onCopyExampleTemplate}
-                        className="h-9 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-bold flex items-center gap-1.5 shrink-0 border border-slate-200 active:scale-95 transition-all cursor-pointer"
+                        className="min-h-10 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 text-[#0F172A] text-[11px] font-bold inline-flex items-center gap-1.5 shrink-0 border border-slate-200 cursor-pointer"
                       >
-                        <Copy className="w-3.5 h-3.5 text-teal-600" />
-                        <span>Salin Contoh</span>
+                        <Copy className="w-3.5 h-3.5 text-[#0D5C46]" />
+                        <span>Salin Semua</span>
                       </button>
                       <button
                         type="button"
                         onClick={onCopyMcqExample}
-                        className="h-9 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-bold flex items-center gap-1 shrink-0 border border-slate-200 active:scale-95 transition-all cursor-pointer"
+                        className="min-h-10 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 text-[#0F172A] text-[11px] font-bold inline-flex items-center shrink-0 border border-slate-200 cursor-pointer"
                       >
-                        <span>Salin PG</span>
+                        Salin PG
                       </button>
                       <button
                         type="button"
                         onClick={onCopyEssayExample}
-                        className="h-9 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-bold flex items-center gap-1 shrink-0 border border-slate-200 active:scale-95 transition-all cursor-pointer"
+                        className="min-h-10 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 text-[#0F172A] text-[11px] font-bold inline-flex items-center shrink-0 border border-slate-200 cursor-pointer"
                       >
-                        <span>Salin Essay</span>
+                        Salin Essay
                       </button>
                     </div>
                   </div>
                 )}
 
-                {/* Textarea Input (Font 16px to prevent iOS/Android zoom) */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  <label className="block text-xs font-bold text-[#0F172A] mb-1.5">
                     {inputMode === 'FROM_TOPIC'
-                      ? 'Tuliskan Materi Pokok / Capaian Pembelajaran:'
-                      : 'Tempelkan Teks Soal Mentah Pilihan Ganda & Essay:'}
+                      ? 'Materi Pokok / Capaian Pembelajaran'
+                      : 'Teks Draft Soal (PG & Uraian)'}
                   </label>
                   <textarea
-                    rows={8}
+                    rows={7}
                     value={contentPrompt}
                     onChange={(e) => setContentPrompt(e.target.value)}
                     placeholder={
                       inputMode === 'FROM_TOPIC'
-                        ? `Contoh:\nMateri ${effectiveSubject} Kelas ${gradeClass}:\n1. Bab 1: Konsep dasar dan rumus...\n2. Bab 2: Contoh soal dan penerapan...\n3. Bab 3: Soal cerita kontekstual...`
-                        : `Contoh Format Soal Mentah:\n1. Pertanyaan nomor satu...\nA. Pilihan A\nB. Pilihan B\nC. Pilihan C\nD. Pilihan D\n\nEssay:\n1. Jelaskan secara lengkap...`
+                        ? `Contoh materi ${effectiveSubject} ${formatClassDisplay(gradeClass)}:\n1. Bab 1: Konsep dasar...\n2. Bab 2: Penerapan & latihan...`
+                        : `1. Pertanyaan nomor satu...\nA. Opsi A\nB. Opsi B\nC. Opsi C\nD. Opsi D\n\nB. SOAL URAIAN\n1. Jelaskan secara singkat...`
                     }
-                    className="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-base font-mono text-slate-800 leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#023246]"
+                    className="w-full p-3.5 saga-input-light border border-slate-300 rounded-xl text-base sm:text-sm font-mono leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                   />
-                  <div className="flex items-center justify-between text-[10.5px] text-slate-400 mt-1">
+                  <div className="flex items-center justify-between text-[11px] text-slate-600 mt-1.5 tabular-nums">
                     <span>
                       {contentPrompt.length > 0
                         ? `${contentPrompt.length} karakter • ${contentPrompt.split('\n').length} baris`
-                        : 'Kotak isian masih kosong'}
+                        : 'Kosong (opsional bila generate otomatis)'}
                     </span>
                     {contentPrompt.length > 0 && (
                       <button
                         type="button"
                         onClick={() => setContentPrompt('')}
-                        className="text-rose-600 font-bold hover:underline"
+                        className="text-rose-700 font-bold hover:underline cursor-pointer"
                       >
-                        Hapus
+                        Bersihkan
                       </button>
                     )}
                   </div>
                 </div>
 
-                {/* Expandable Accordion for Format Guidelines */}
                 {inputMode === 'PARSE_RAW_QUESTIONS' && (
-                  <div className="border border-teal-200 rounded-xl overflow-hidden bg-teal-50/40">
+                  <div className="border border-slate-200 rounded-xl overflow-hidden bg-slate-50/70">
                     <button
                       type="button"
                       onClick={() => setIsFormatGuideOpen(!isFormatGuideOpen)}
-                      className="w-full px-3.5 py-2.5 flex items-center justify-between text-left text-xs font-bold text-teal-900 cursor-pointer"
+                      className="w-full min-h-11 px-3.5 py-2 flex items-center justify-between text-left text-xs font-bold text-[#0F172A] cursor-pointer"
                     >
                       <span className="flex items-center gap-1.5">
-                        <HelpCircle className="w-4 h-4 text-teal-700" />
-                        <span>Panduan Format Baku Soal Mentah</span>
+                        <HelpCircle className="w-4 h-4 text-[#0D5C46] shrink-0" />
+                        <span>Panduan Penulisan Soal Mentah</span>
                       </span>
                       {isFormatGuideOpen ? (
-                        <ChevronUp className="w-4 h-4 text-teal-700" />
+                        <ChevronUp className="w-4 h-4 text-slate-600 shrink-0" />
                       ) : (
-                        <ChevronDown className="w-4 h-4 text-teal-700" />
+                        <ChevronDown className="w-4 h-4 text-slate-600 shrink-0" />
                       )}
                     </button>
 
                     {isFormatGuideOpen && (
-                      <div className="p-3 border-t border-teal-200 bg-white text-[11px] text-slate-700 space-y-2">
-                        <p className="font-semibold text-slate-800">
-                          Format penomoran standar yang dikenali otomatis:
-                        </p>
-                        <div className="font-mono bg-slate-50 p-2.5 rounded-lg border border-slate-200 space-y-0.5 text-[10.5px]">
-                          <p className="text-teal-800 font-sans font-bold">// Soal Pilihan Ganda:</p>
+                      <div className="p-3 border-t border-slate-200 bg-white text-[11px] text-slate-700 space-y-2">
+                        <div className="font-mono bg-slate-50 p-2.5 rounded-lg border border-slate-200 space-y-0.5 text-[11px]">
+                          <p className="text-[#0D5C46] font-sans font-bold">Pilihan Ganda:</p>
                           <p>1. Soal nomor satu...</p>
                           <p className="pl-3">A. Opsi A</p>
                           <p className="pl-3">B. Opsi B</p>
                           <p className="pl-3">C. Opsi C</p>
                           <p className="pl-3">D. Opsi D</p>
-                          <p className="text-blue-800 font-sans font-bold pt-1.5">// Soal Essay:</p>
+                          <p className="text-[#0D5C46] font-sans font-bold pt-1.5">Uraian:</p>
                           <p>B. SOAL URAIAN (ESSAY)</p>
                           <p>1. Pertanyaan uraian pertama...</p>
                         </div>
-                        <p className="text-[10px] text-slate-500 italic">
-                          AI akan otomatis menata ulang ke font Times New Roman, 2 kolom, serta melengkapi kunci jawaban dan kisi-kisi resmi.
+                        <p className="text-[11px] text-slate-600">
+                          Otomatis ditata ke format 2 kolom Times New Roman beserta kunci dan kisi-kisi.
                         </p>
                       </div>
                     )}
@@ -824,124 +843,137 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                 )}
               </div>
 
-              {/* Card 2: Konfigurasi Kunci Jawaban & Matriks Kisi-Kisi (2 Opsi: AI vs Manual) */}
-              <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs space-y-3.5">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-2.5 flex-wrap gap-1">
-                  <div>
-                    <h2 className="text-xs font-black text-slate-900 uppercase tracking-tight flex items-center gap-1.5">
-                      <span>Kunci Jawaban &amp; Matriks Kisi-Kisi</span>
-                      <span className="text-[9.5px] font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded-full border border-teal-200">
-                        2 Opsi
-                      </span>
-                    </h2>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      Pilih gunakan AI atau tentukan kunci &amp; kisi-kisi sendiri secara manual.
-                    </p>
-                  </div>
+              {/* Card 2: Kunci Jawaban & Matriks Kisi-Kisi */}
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 space-y-3.5">
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Kunci Jawaban &amp; Kisi-Kisi
+                  </h3>
+                  <p className="text-xs text-slate-600 mt-1">
+                    Susun otomatis dengan AI atau isi kunci secara manual.
+                  </p>
                 </div>
 
-                {/* Dua Opsi: AI vs Manual */}
                 <div className="space-y-2">
-                  <div
+                  <button
+                    type="button"
                     onClick={() => setKeyAndMatrixMode('AI')}
-                    className={`p-3.5 rounded-xl border-2 transition-all cursor-pointer flex items-start gap-3 ${
+                    className={`w-full p-3.5 rounded-xl border text-left transition-colors cursor-pointer flex items-start gap-3 ${
                       keyAndMatrixMode === 'AI'
-                        ? 'border-teal-600 bg-teal-50/60 shadow-xs'
-                        : 'border-slate-200 bg-white hover:border-slate-300'
+                        ? 'border-2 border-[#0D5C46] bg-emerald-50/50'
+                        : 'border-slate-200 bg-white hover:bg-slate-50'
                     }`}
                   >
-                    <span className="text-2xl shrink-0">✨</span>
-                    <div className="min-w-0">
-                      <strong className="text-xs font-black text-slate-900 block">
-                        Otomatis oleh AI (Tersedia)
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                        keyAndMatrixMode === 'AI'
+                          ? 'bg-[#0D5C46] text-white'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      <Sparkles className="w-4.5 h-4.5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <strong className="text-xs font-bold text-[#0F172A] block">
+                        Otomatis oleh AI
                       </strong>
                       <p className="text-[11px] text-slate-600 mt-0.5 leading-snug">
-                        AI menyusun kunci jawaban PG, rubrik essay, materi pokok, dan indikator kisi-kisi otomatis.
+                        Menentukan kunci PG, rubrik uraian, materi, dan indikator soal otomatis.
                       </p>
                     </div>
-                  </div>
+                    {keyAndMatrixMode === 'AI' && (
+                      <Check className="w-4 h-4 text-[#0D5C46] shrink-0 mt-0.5" />
+                    )}
+                  </button>
 
-                  <div
+                  <button
+                    type="button"
                     onClick={() => setKeyAndMatrixMode('MANUAL')}
-                    className={`p-3.5 rounded-xl border-2 transition-all cursor-pointer flex items-start gap-3 ${
+                    className={`w-full p-3.5 rounded-xl border text-left transition-colors cursor-pointer flex items-start gap-3 ${
                       keyAndMatrixMode === 'MANUAL'
-                        ? 'border-teal-600 bg-teal-50/60 shadow-xs'
-                        : 'border-slate-200 bg-white hover:border-slate-300'
+                        ? 'border-2 border-[#0D5C46] bg-emerald-50/50'
+                        : 'border-slate-200 bg-white hover:bg-slate-50'
                     }`}
                   >
-                    <span className="text-2xl shrink-0">✍️</span>
-                    <div className="min-w-0">
-                      <strong className="text-xs font-black text-slate-900 block">
-                        Tentukan Kunci &amp; Kisi-Kisi Sendiri (Manual)
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                        keyAndMatrixMode === 'MANUAL'
+                          ? 'bg-[#0D5C46] text-white'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      <Edit3 className="w-4.5 h-4.5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <strong className="text-xs font-bold text-[#0F172A] block">
+                        Atur Manual oleh Guru
                       </strong>
                       <p className="text-[11px] text-slate-600 mt-0.5 leading-snug">
-                        Guru menginputkan kunci jawaban PG/Essay dan indikator kisi-kisi secara mandiri.
+                        Tentukan sendiri kunci PG (A–D), rubrik uraian, dan indikator kisi-kisi.
                       </p>
                     </div>
-                  </div>
+                    {keyAndMatrixMode === 'MANUAL' && (
+                      <Check className="w-4 h-4 text-[#0D5C46] shrink-0 mt-0.5" />
+                    )}
+                  </button>
                 </div>
 
-                {/* Sub-Panel Input Manual jika Mode MANUAL Aktif */}
                 {keyAndMatrixMode === 'MANUAL' && (
-                  <div className="pt-3 border-t border-slate-100 space-y-3 animate-in fade-in duration-150">
-                    {/* Sub-Tab Selector */}
-                    <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl">
+                  <div className="pt-3 border-t border-slate-100 space-y-3">
+                    <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200">
                       <button
                         type="button"
                         onClick={() => setManualTab('KEYS')}
-                        className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                        className={`min-h-9 px-2 rounded-lg text-[11px] font-bold transition-colors cursor-pointer truncate ${
                           manualTab === 'KEYS'
-                            ? 'bg-white text-slate-900 shadow-xs'
-                            : 'text-slate-600'
+                            ? 'bg-white text-[#0D5C46]'
+                            : 'text-slate-600 hover:text-[#0F172A]'
                         }`}
                       >
-                        1. Kunci PG ({Object.keys(manualMcqKeys).length}/{mcqCount})
+                        Kunci PG ({Object.keys(manualMcqKeys).length}/{mcqCount})
                       </button>
                       <button
                         type="button"
                         onClick={() => setManualTab('ESSAY')}
-                        className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                        className={`min-h-9 px-2 rounded-lg text-[11px] font-bold transition-colors cursor-pointer truncate ${
                           manualTab === 'ESSAY'
-                            ? 'bg-white text-slate-900 shadow-xs'
-                            : 'text-slate-600'
+                            ? 'bg-white text-[#0D5C46]'
+                            : 'text-slate-600 hover:text-[#0F172A]'
                         }`}
                       >
-                        2. Rubrik Essay ({essayCount})
+                        Rubrik ({essayCount})
                       </button>
                       <button
                         type="button"
                         onClick={() => setManualTab('KISI_KISI')}
-                        className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                        className={`min-h-9 px-2 rounded-lg text-[11px] font-bold transition-colors cursor-pointer truncate ${
                           manualTab === 'KISI_KISI'
-                            ? 'bg-white text-slate-900 shadow-xs'
-                            : 'text-slate-600'
+                            ? 'bg-white text-[#0D5C46]'
+                            : 'text-slate-600 hover:text-[#0F172A]'
                         }`}
                       >
-                        3. Kisi-Kisi
+                        Kisi-Kisi
                       </button>
                     </div>
 
-                    {/* Sub-Tab 1: Kunci Jawaban PG */}
                     {manualTab === 'KEYS' && (
                       <div className="space-y-3">
-                        <div className="flex items-center justify-between flex-wrap gap-1.5">
-                          <label className="block text-[11px] font-bold text-slate-700">
-                            Input Teks Kunci Cepat (Contoh: 1.A 2.B 3.C atau A B C D):
+                        <div className="flex items-center justify-between flex-wrap gap-2">
+                          <label className="text-xs font-bold text-[#0F172A]">
+                            Ketik Kunci Cepat
                           </label>
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-1.5">
                             <button
                               type="button"
                               onClick={onFillQuickMcqPattern}
-                              className="px-2 py-0.8 rounded-lg bg-teal-50 text-teal-800 border border-teal-200 text-[10.5px] font-bold cursor-pointer active:scale-95"
-                              title="Isi Pola Acak A-B-C-D"
+                              className="min-h-8 px-2.5 py-1 rounded-lg bg-emerald-50 text-[#0D5C46] border border-emerald-200 text-[11px] font-bold cursor-pointer"
                             >
                               Pola A-B-C-D
                             </button>
                             <button
                               type="button"
                               onClick={onClearManualMcqKeys}
-                              className="px-2 py-0.8 rounded-lg bg-slate-100 text-rose-700 border border-slate-200 text-[10.5px] font-bold cursor-pointer active:scale-95"
-                              title="Bersihkan Kunci"
+                              className="min-h-8 px-2.5 py-1 rounded-lg bg-slate-100 text-rose-700 border border-slate-200 text-[11px] font-bold cursor-pointer"
                             >
                               Reset
                             </button>
@@ -952,30 +984,29 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                           type="text"
                           value={manualKeyText}
                           onChange={(e) => setManualKeyText(e.target.value)}
-                          placeholder={`1.A 2.B 3.C 4.D 5.A ... (sampai ${mcqCount})`}
-                          className="w-full h-11 px-3 bg-slate-50 border border-slate-200 rounded-xl text-base font-mono font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#023246]"
+                          placeholder={`Contoh: 1.A 2.B 3.C ... (sampai ${mcqCount})`}
+                          className="w-full h-11 px-3 saga-input-light border border-slate-300 rounded-xl text-base sm:text-sm font-mono font-bold focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                         />
 
-                        {/* Visual Key Selector Buttons per Question */}
                         <div>
                           <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-[11px] font-bold text-slate-700">
-                              Atau Ketuk Kunci Jawaban per Nomor:
+                            <span className="text-xs font-bold text-[#0F172A]">
+                              Pilih per Nomor
                             </span>
-                            <span className="text-[10px] text-teal-800 font-bold bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
-                              {Object.keys(manualMcqKeys).length} dari {mcqCount} Kunci Terisi
+                            <span className="text-[11px] text-[#0D5C46] font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 tabular-nums">
+                              {Object.keys(manualMcqKeys).length}/{mcqCount} Terisi
                             </span>
                           </div>
-                          <div className="max-h-48 overflow-y-auto border border-slate-200 rounded-xl p-2 bg-slate-50 custom-scrollbar">
-                            <div className="divide-y divide-slate-200/80">
+                          <div className="max-h-56 overflow-y-auto border border-slate-200 rounded-xl px-3 bg-slate-50">
+                            <div className="divide-y divide-slate-200">
                               {Array.from({ length: mcqCount }, (_, i) => i + 1).map((num) => {
                                 const activeOpt = manualMcqKeys[num];
                                 return (
                                   <div
                                     key={`manual-key-row-${num}`}
-                                    className="py-1.5 flex items-center justify-between"
+                                    className="py-2 flex items-center justify-between gap-2"
                                   >
-                                    <span className="text-xs font-bold text-slate-700 w-12">
+                                    <span className="text-xs font-bold text-[#0F172A] tabular-nums w-12">
                                       No. {num}
                                     </span>
                                     <div className="flex items-center gap-1.5">
@@ -984,9 +1015,9 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                                           key={`btn-key-${num}-${opt}`}
                                           type="button"
                                           onClick={() => onSetManualMcqKey(num, opt)}
-                                          className={`w-9 h-8 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                                          className={`w-10 h-9 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                                             activeOpt === opt
-                                              ? 'bg-[#023246] text-white shadow-xs'
+                                              ? 'bg-[#0D5C46] text-white'
                                               : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
                                           }`}
                                         >
@@ -1003,60 +1034,58 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                       </div>
                     )}
 
-                    {/* Sub-Tab 2: Rubrik Penskoran Essay */}
                     {manualTab === 'ESSAY' && (
                       <div className="space-y-2.5">
-                        <div className="flex items-center justify-between flex-wrap gap-1">
-                          <label className="block text-[11px] font-bold text-slate-700">
-                            Kriteria Jawaban Uraian &amp; Skor Maksimal:
+                        <div className="flex items-center justify-between flex-wrap gap-2">
+                          <label className="text-xs font-bold text-[#0F172A]">
+                            Kriteria &amp; Skor Maksimal Uraian
                           </label>
                           <button
                             type="button"
                             onClick={onLoadSampleManualEssayRubric}
-                            className="px-2 py-0.8 rounded-lg bg-teal-50 text-teal-800 border border-teal-200 text-[10.5px] font-bold cursor-pointer active:scale-95 flex items-center gap-1"
+                            className="min-h-8 px-2.5 py-1 rounded-lg bg-emerald-50 text-[#0D5C46] border border-emerald-200 text-[11px] font-bold cursor-pointer inline-flex items-center gap-1"
                           >
-                            <Sparkles className="w-3 h-3 text-teal-600" />
-                            <span>Contoh Rubrik</span>
+                            <Sparkles className="w-3 h-3" />
+                            <span>Muat Contoh</span>
                           </button>
                         </div>
                         <textarea
                           rows={6}
                           value={manualEssayText}
                           onChange={(e) => setManualEssayText(e.target.value)}
-                          placeholder={`Format: Nomor. Kriteria Jawaban Diharapkan (Skor: Poin)\n1. Kriteria jawaban nomor 1 (Skor: 20)\n2. Kriteria jawaban nomor 2 (Skor: 20)\n3. Kriteria jawaban nomor 3 (Skor: 20)`}
-                          className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-base font-mono text-slate-800 leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#023246]"
+                          placeholder={`1. Kriteria jawaban nomor 1 (Skor: 20)\n2. Kriteria jawaban nomor 2 (Skor: 20)`}
+                          className="w-full p-3 saga-input-light border border-slate-300 rounded-xl text-base sm:text-sm font-mono leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                         />
-                        <p className="text-[10px] text-slate-500 italic">
-                          *Jika dikosongkan, AI akan menyusun rubrik penskoran standar sesuai butir soal uraian.
+                        <p className="text-[11px] text-slate-600">
+                          Jika kosong, AI menyusun rubrik penskoran standar otomatis.
                         </p>
                       </div>
                     )}
 
-                    {/* Sub-Tab 3: Matriks Kisi-Kisi Manual */}
                     {manualTab === 'KISI_KISI' && (
                       <div className="space-y-2.5">
-                        <div className="flex items-center justify-between flex-wrap gap-1">
-                          <label className="block text-[11px] font-bold text-slate-700">
-                            Materi Pokok &amp; Indikator Soal (Kisi-Kisi):
+                        <div className="flex items-center justify-between flex-wrap gap-2">
+                          <label className="text-xs font-bold text-[#0F172A]">
+                            Materi Pokok &amp; Indikator
                           </label>
                           <button
                             type="button"
                             onClick={onLoadSampleManualKisiKisi}
-                            className="px-2 py-0.8 rounded-lg bg-teal-50 text-teal-800 border border-teal-200 text-[10.5px] font-bold cursor-pointer active:scale-95 flex items-center gap-1"
+                            className="min-h-8 px-2.5 py-1 rounded-lg bg-emerald-50 text-[#0D5C46] border border-emerald-200 text-[11px] font-bold cursor-pointer inline-flex items-center gap-1"
                           >
-                            <Sparkles className="w-3 h-3 text-teal-600" />
-                            <span>Contoh Kisi-Kisi</span>
+                            <Sparkles className="w-3 h-3" />
+                            <span>Muat Contoh</span>
                           </button>
                         </div>
                         <textarea
                           rows={6}
                           value={manualKisiKisiText}
                           onChange={(e) => setManualKisiKisiText(e.target.value)}
-                          placeholder={`Format: Nomor. Materi Pokok | Indikator Kompetensi | Level\n1. Aljabar | Menghitung persamaan linier | L2\n2. Geometri | Menghitung luas permukaan tabung | L2\n3. Statistika | Menganalisis diagram data | L3`}
-                          className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-base font-mono text-slate-800 leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#023246]"
+                          placeholder={`1. Aljabar | Menghitung persamaan linier | L2\n2. Geometri | Menghitung luas permukaan | L2`}
+                          className="w-full p-3 saga-input-light border border-slate-300 rounded-xl text-base sm:text-sm font-mono leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                         />
-                        <p className="text-[10px] text-slate-500 italic">
-                          *Tiap baris otomatis dipetakan ke butir soal nomor 1, 2, dst. Format fleksibel dapat menggunakan tanda pipe (|) atau teks langsung.
+                        <p className="text-[11px] text-slate-600">
+                          Gunakan tanda garis (|) per baris atau teks bebas per nomor soal.
                         </p>
                       </div>
                     )}
@@ -1066,102 +1095,107 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
             </div>
           )}
 
-          {/* ═════════════════════════════════════════════════════════════ */}
-          {/* STEP 3: PREVIEW & TINDAKAN                                    */}
-          {/* ═════════════════════════════════════════════════════════════ */}
+          {/* STEP 3: PREVIEW & TINDAKAN */}
           {step === 'PREVIEW_AND_ACTION' && generatedData && (
-            <div className="space-y-3.5 animate-in fade-in duration-150">
-              {/* Summary Status Banner */}
-              <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 flex items-center justify-between gap-2 shadow-2xs">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                    <CheckCircle2 className="w-5 h-5" />
+            <div className="space-y-4">
+              {/* Halaman Beranda #0D5C46 Hero Status Card */}
+              <section className="bg-[#0D5C46] text-white rounded-2xl p-4 border border-[#094736] space-y-3">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center shrink-0">
+                    <SagaCreateExamIcon className="w-6.5 h-6.5" />
                   </div>
-                  <div className="min-w-0">
-                    <strong className="text-xs font-black text-emerald-950 block truncate">
-                      Naskah Soal Siap Digunakan!
-                    </strong>
-                    <p className="text-[10.5px] text-emerald-800 truncate">
-                      {generatedData.subject} • Kelas {generatedData.gradeClass} ({generatedData.mcqQuestions.length} PG + {generatedData.essayQuestions.length} Essay)
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-base font-bold text-white leading-snug">
+                      Naskah Soal Siap
+                    </h2>
+                    <p className="text-xs text-emerald-100 mt-0.5 truncate tabular-nums">
+                      {generatedData.subject} • {formatClassDisplay(generatedData.gradeClass)} ({generatedData.mcqQuestions.length} PG + {generatedData.essayQuestions.length} Uraian)
                     </p>
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={onCopyPlainTextPaper}
-                  className="px-2.5 py-1.5 rounded-xl bg-white text-emerald-900 border border-emerald-300 text-[10.5px] font-bold flex items-center gap-1 shrink-0 shadow-2xs active:scale-95 cursor-pointer"
-                  title="Salin Naskah Teks"
-                >
-                  <Copy className="w-3 h-3 text-emerald-700" />
-                  <span>Salin</span>
-                </button>
-              </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={onCopyPlainTextPaper}
+                    className="min-h-10 px-3.5 rounded-xl saga-btn-hero-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5 shrink-0" />
+                    <span>Salin Naskah</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onPrintExamPaper}
+                    className="min-h-10 px-3.5 rounded-xl border border-white/15 saga-btn-hero-action text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Printer className="w-3.5 h-3.5 text-emerald-200 shrink-0" />
+                    <span>Cetak Soal</span>
+                  </button>
+                </div>
+              </section>
 
-              {/* Mobile Preview Tab Strip */}
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
+              {/* Tab Switcher */}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
                 <button
                   type="button"
                   onClick={() => setPreviewTab('PAPER')}
-                  className={`h-10 px-3.5 rounded-xl text-xs font-black flex items-center gap-1.5 shrink-0 transition-all cursor-pointer ${
+                  className={`min-h-10 px-3.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer ${
                     previewTab === 'PAPER'
-                      ? 'bg-[#023246] text-white shadow-xs'
-                      : 'bg-white text-slate-700 border border-slate-200'
+                      ? 'bg-[#0D5C46] text-white'
+                      : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
                   }`}
                 >
-                  <FileText className="w-3.5 h-3.5" />
-                  <span>1. Naskah (KOP)</span>
+                  <FileText className="w-3.5 h-3.5 shrink-0" />
+                  <span>Naskah</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setPreviewTab('KEYS')}
-                  className={`h-10 px-3.5 rounded-xl text-xs font-black flex items-center gap-1.5 shrink-0 transition-all cursor-pointer ${
+                  className={`min-h-10 px-3.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer ${
                     previewTab === 'KEYS'
-                      ? 'bg-[#023246] text-white shadow-xs'
-                      : 'bg-white text-slate-700 border border-slate-200'
+                      ? 'bg-[#0D5C46] text-white'
+                      : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
                   }`}
                 >
-                  <Key className="w-3.5 h-3.5" />
-                  <span>2. Kunci & Rubrik</span>
+                  <Key className="w-3.5 h-3.5 shrink-0" />
+                  <span>Kunci &amp; Rubrik</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setPreviewTab('KISI_KISI')}
-                  className={`h-10 px-3.5 rounded-xl text-xs font-black flex items-center gap-1.5 shrink-0 transition-all cursor-pointer ${
+                  className={`min-h-10 px-3.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer ${
                     previewTab === 'KISI_KISI'
-                      ? 'bg-[#023246] text-white shadow-xs'
-                      : 'bg-white text-slate-700 border border-slate-200'
+                      ? 'bg-[#0D5C46] text-white'
+                      : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
                   }`}
                 >
-                  <ClipboardList className="w-3.5 h-3.5" />
-                  <span>3. Kisi-Kisi</span>
+                  <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+                  <span>Kisi-Kisi</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setPreviewTab('LEMBAR_JAWABAN')}
-                  className={`h-10 px-3.5 rounded-xl text-xs font-black flex items-center gap-1.5 shrink-0 transition-all cursor-pointer ${
+                  className={`min-h-10 px-3.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer ${
                     previewTab === 'LEMBAR_JAWABAN'
-                      ? 'bg-[#023246] text-white shadow-xs'
-                      : 'bg-white text-slate-700 border border-slate-200'
+                      ? 'bg-[#0D5C46] text-white'
+                      : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
                   }`}
                 >
-                  <TableProperties className="w-3.5 h-3.5" />
-                  <span>4. Lembar Jwb</span>
+                  <TableProperties className="w-3.5 h-3.5 shrink-0" />
+                  <span>Lembar Jawaban</span>
                 </button>
               </div>
 
-              {/* Preview Content Container */}
-              <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs max-h-[50vh] overflow-y-auto custom-scrollbar">
-                {/* ── TAB 1: NASKAH SOAL RESMI ──────────────────────────── */}
+              {/* Preview Card (Natural flow without double scroll trap) */}
+              <div className="bg-white rounded-2xl p-4 border border-slate-200">
                 {previewTab === 'PAPER' && (
                   <div
                     style={{ fontFamily: '"Times New Roman", Times, serif' }}
                     className="exam-paper-times-new-roman space-y-3.5 text-black leading-normal"
                   >
-                    {/* Header KOP Resmi */}
                     <div className="flex items-center gap-2.5 pb-2.5 border-b-2 border-black">
                       <img
                         src="/kop-soal-logo.jpeg"
@@ -1186,19 +1220,17 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                       </div>
                     </div>
 
-                    {/* Metadata Table */}
                     <div className="border border-black p-2 text-[11px] bg-slate-50/40 space-y-0.5">
-                      <div className="flex justify-between">
+                      <div className="flex justify-between gap-2">
                         <span><strong>Mapel:</strong> {generatedData.subject}</span>
-                        <span><strong>Kelas:</strong> {generatedData.gradeClass} ({generatedData.semester})</span>
+                        <span><strong>{formatClassDisplay(generatedData.gradeClass)}</strong> ({generatedData.semester})</span>
                       </div>
-                      <div className="flex justify-between">
+                      <div className="flex justify-between gap-2">
                         <span><strong>Waktu:</strong> {generatedData.durationMinutes} Menit</span>
                         <span><strong>Nama:</strong> ..........................</span>
                       </div>
                     </div>
 
-                    {/* Bagian A: Pilihan Ganda */}
                     <div className="pt-2">
                       <div className="border-b border-black pb-1 mb-2">
                         <h4 className="text-xs font-bold uppercase text-black">
@@ -1226,7 +1258,6 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                       </div>
                     </div>
 
-                    {/* Bagian B: Essay */}
                     <div className="pt-3 border-t-2 border-black">
                       <h4 className="text-xs font-bold uppercase text-black border-b border-black pb-1 mb-2">
                         B. Soal Uraian ({generatedData.essayQuestions.length} Butir Soal)
@@ -1247,21 +1278,20 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                   </div>
                 )}
 
-                {/* ── TAB 2: KUNCI JAWABAN & RUBRIK ─────────────────────── */}
                 {previewTab === 'KEYS' && (
                   <div className="space-y-4">
                     <div>
-                      <h3 className="text-xs font-black text-slate-900 uppercase mb-2">
+                      <h3 className="text-xs font-bold text-[#0F172A] uppercase mb-2">
                         Kunci Jawaban PG ({generatedData.mcqQuestions.length} Soal)
                       </h3>
                       <div className="grid grid-cols-5 gap-1.5">
                         {generatedData.mcqQuestions.map((q) => (
                           <div
                             key={q.number}
-                            className="p-1.5 rounded-xl bg-slate-50 border border-slate-200 text-center"
+                            className="p-2 rounded-xl bg-slate-50 border border-slate-200 text-center"
                           >
-                            <span className="text-[9.5px] text-slate-400 font-bold block">{q.number}</span>
-                            <span className="text-xs font-black text-teal-800">{q.correctAnswer}</span>
+                            <span className="text-[10px] text-slate-500 font-bold block tabular-nums">{q.number}</span>
+                            <span className="text-xs font-bold text-[#0D5C46]">{q.correctAnswer}</span>
                           </div>
                         ))}
                       </div>
@@ -1269,27 +1299,27 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
 
                     {generatedData.essayQuestions.length > 0 && (
                       <div className="pt-3 border-t border-slate-200">
-                        <h3 className="text-xs font-black text-slate-900 uppercase mb-2">
+                        <h3 className="text-xs font-bold text-[#0F172A] uppercase mb-2">
                           Rubrik Penskoran Essay
                         </h3>
                         <div className="space-y-2">
                           {generatedData.essayQuestions.map((eq) => (
                             <div
                               key={eq.number}
-                              className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1"
+                              className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5"
                             >
                               <div className="flex items-center justify-between">
-                                <span className="font-black text-slate-900">Nomor {eq.number}</span>
-                                <span className="px-2 py-0.5 rounded-md bg-teal-50 text-teal-800 font-bold text-[10px]">
+                                <span className="font-bold text-[#0F172A]">Nomor {eq.number}</span>
+                                <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-[#0D5C46] border border-emerald-200 font-bold text-[10px] tabular-nums">
                                   Maks {eq.maxScore} Poin
                                 </span>
                               </div>
-                              <p className="text-slate-600 font-serif">{eq.question}</p>
-                              <div className="bg-white p-2 rounded-lg border border-slate-200/80 mt-1">
-                                <span className="text-[9.5px] font-bold text-slate-500 uppercase block">
+                              <p className="text-slate-700">{eq.question}</p>
+                              <div className="bg-white p-2.5 rounded-lg border border-slate-200">
+                                <span className="text-[10px] font-bold text-slate-500 uppercase block">
                                   Kriteria Jawaban:
                                 </span>
-                                <p className="text-[11px] text-slate-800 mt-0.5 leading-relaxed">
+                                <p className="text-[11px] text-[#0F172A] mt-0.5 leading-relaxed">
                                   {eq.expectedAnswer}
                                 </p>
                               </div>
@@ -1301,21 +1331,20 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                   </div>
                 )}
 
-                {/* ── TAB 3: MATRIKS KISI-KISI ──────────────────────────── */}
                 {previewTab === 'KISI_KISI' && (
                   <div className="space-y-3">
-                    <div className="flex items-center justify-between pb-1 border-b border-slate-100">
-                      <span className="text-xs font-black text-slate-900 uppercase">
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                      <span className="text-xs font-bold text-[#0F172A] uppercase">
                         Matriks Kisi-Kisi Ujian
                       </span>
-                      <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[10px] font-bold">
+                      <div className="inline-flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[11px] font-bold">
                         <button
                           type="button"
                           onClick={() => setKisiKisiViewMode('CARD')}
-                          className={`px-2 py-0.5 rounded-md transition-all ${
+                          className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
                             kisiKisiViewMode === 'CARD'
-                              ? 'bg-white text-slate-900 shadow-xs'
-                              : 'text-slate-500'
+                              ? 'bg-white text-[#0D5C46]'
+                              : 'text-slate-600'
                           }`}
                         >
                           Kartu
@@ -1323,10 +1352,10 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                         <button
                           type="button"
                           onClick={() => setKisiKisiViewMode('TABLE')}
-                          className={`px-2 py-0.5 rounded-md transition-all ${
+                          className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
                             kisiKisiViewMode === 'TABLE'
-                              ? 'bg-white text-slate-900 shadow-xs'
-                              : 'text-slate-500'
+                              ? 'bg-white text-[#0D5C46]'
+                              : 'text-slate-600'
                           }`}
                         >
                           Tabel
@@ -1339,29 +1368,26 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                         {generatedData.mcqQuestions.map((q) => (
                           <div
                             key={`kisi-card-mcq-${q.number}`}
-                            className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1"
+                            className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1"
                           >
-                            <div className="flex items-center justify-between">
-                              <span className="font-extrabold text-slate-900">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-[#0F172A] tabular-nums">
                                 Soal No. {q.number}
                               </span>
                               <div className="flex items-center gap-1">
-                                <span className="px-1.5 py-0.2 rounded bg-teal-100 text-teal-800 font-bold text-[9.5px]">
-                                  PG
+                                <span className="px-2 py-0.5 rounded bg-emerald-50 text-[#0D5C46] border border-emerald-200 font-bold text-[10px]">
+                                  PG • {q.cognitiveLevel || 'L2 (C3)'}
                                 </span>
-                                <span className="px-1.5 py-0.2 rounded bg-slate-200 text-slate-700 font-semibold text-[9.5px]">
-                                  {q.cognitiveLevel || 'L2 (C3)'}
-                                </span>
-                                <span className="px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 font-black text-[9.5px]">
-                                  Kunci: {q.correctAnswer}
+                                <span className="px-2 py-0.5 rounded bg-[#0D5C46] text-white font-bold text-[10px]">
+                                  {q.correctAnswer}
                                 </span>
                               </div>
                             </div>
-                            <p className="text-[11px] font-semibold text-slate-800">
-                              Materi: {q.topic || generatedData.subject}
+                            <p className="text-[11px] font-semibold text-[#0F172A]">
+                              {q.topic || generatedData.subject}
                             </p>
-                            <p className="text-[10.5px] text-slate-600 leading-snug">
-                              Indikator: {q.indicator}
+                            <p className="text-[11px] text-slate-600 leading-snug">
+                              {q.indicator}
                             </p>
                           </div>
                         ))}
@@ -1369,29 +1395,21 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                         {generatedData.essayQuestions.map((eq) => (
                           <div
                             key={`kisi-card-essay-${eq.number}`}
-                            className="p-2.5 rounded-xl bg-teal-50/40 border border-teal-200 text-xs space-y-1"
+                            className="p-3 rounded-xl bg-emerald-50/40 border border-emerald-200 text-xs space-y-1"
                           >
-                            <div className="flex items-center justify-between">
-                              <span className="font-extrabold text-slate-900">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-[#0F172A] tabular-nums">
                                 Uraian No. {eq.number}
                               </span>
-                              <div className="flex items-center gap-1">
-                                <span className="px-1.5 py-0.2 rounded bg-blue-100 text-blue-800 font-bold text-[9.5px]">
-                                  Essay
-                                </span>
-                                <span className="px-1.5 py-0.2 rounded bg-slate-200 text-slate-700 font-semibold text-[9.5px]">
-                                  {eq.cognitiveLevel || 'L3 (C4)'}
-                                </span>
-                                <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 font-bold text-[9.5px]">
-                                  Maks: {eq.maxScore}
-                                </span>
-                              </div>
+                              <span className="px-2 py-0.5 rounded bg-white text-[#0D5C46] border border-emerald-200 font-bold text-[10px] tabular-nums">
+                                Essay • {eq.cognitiveLevel || 'L3 (C4)'} • {eq.maxScore} Poin
+                              </span>
                             </div>
-                            <p className="text-[11px] font-semibold text-slate-800">
-                              Materi: {eq.topic || generatedData.subject}
+                            <p className="text-[11px] font-semibold text-[#0F172A]">
+                              {eq.topic || generatedData.subject}
                             </p>
-                            <p className="text-[10.5px] text-slate-600 leading-snug">
-                              Indikator: {eq.indicator}
+                            <p className="text-[11px] text-slate-600 leading-snug">
+                              {eq.indicator}
                             </p>
                           </div>
                         ))}
@@ -1400,7 +1418,7 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                       <div className="overflow-x-auto border border-slate-200 rounded-xl">
                         <table className="w-full text-left text-[11px] border-collapse min-w-125">
                           <thead>
-                            <tr className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
+                            <tr className="bg-slate-100 text-[#0F172A] font-bold border-b border-slate-200">
                               <th className="p-2 text-center w-8">No</th>
                               <th className="p-2">Materi</th>
                               <th className="p-2">Indikator</th>
@@ -1411,20 +1429,20 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                           <tbody className="divide-y divide-slate-100">
                             {generatedData.mcqQuestions.map((q) => (
                               <tr key={`kisi-table-mcq-${q.number}`}>
-                                <td className="p-2 text-center font-bold">{q.number}</td>
-                                <td className="p-2">{q.topic || generatedData.subject}</td>
+                                <td className="p-2 text-center font-bold tabular-nums">{q.number}</td>
+                                <td className="p-2 font-medium text-[#0F172A]">{q.topic || generatedData.subject}</td>
                                 <td className="p-2 text-slate-600">{q.indicator}</td>
-                                <td className="p-2 text-center font-bold text-teal-700">PG</td>
-                                <td className="p-2 text-center font-black">{q.correctAnswer}</td>
+                                <td className="p-2 text-center font-bold text-[#0D5C46]">PG</td>
+                                <td className="p-2 text-center font-bold text-[#0F172A]">{q.correctAnswer}</td>
                               </tr>
                             ))}
                             {generatedData.essayQuestions.map((eq) => (
-                              <tr key={`kisi-table-essay-${eq.number}`} className="bg-teal-50/20">
-                                <td className="p-2 text-center font-bold">U-{eq.number}</td>
-                                <td className="p-2">{eq.topic || generatedData.subject}</td>
+                              <tr key={`kisi-table-essay-${eq.number}`} className="bg-emerald-50/30">
+                                <td className="p-2 text-center font-bold tabular-nums">U-{eq.number}</td>
+                                <td className="p-2 font-medium text-[#0F172A]">{eq.topic || generatedData.subject}</td>
                                 <td className="p-2 text-slate-600">{eq.indicator}</td>
-                                <td className="p-2 text-center font-bold text-blue-700">Essay</td>
-                                <td className="p-2 text-center font-bold text-slate-700">
+                                <td className="p-2 text-center font-bold text-[#0D5C46]">Essay</td>
+                                <td className="p-2 text-center font-bold text-slate-700 tabular-nums">
                                   {eq.maxScore} pts
                                 </td>
                               </tr>
@@ -1436,7 +1454,6 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                   </div>
                 )}
 
-                {/* ── TAB 4: LEMBAR JAWABAN SISWA ───────────────────────── */}
                 {previewTab === 'LEMBAR_JAWABAN' && (
                   <div
                     style={{ fontFamily: '"Times New Roman", Times, serif' }}
@@ -1447,7 +1464,7 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                         Lembar Jawaban Siswa — {generatedData.subject}
                       </h4>
                       <p className="text-[10px] text-slate-600">
-                        Kelas {generatedData.gradeClass} • {generatedData.academicYear}
+                        {formatClassDisplay(generatedData.gradeClass)} • {generatedData.academicYear}
                       </p>
                     </div>
 
@@ -1455,7 +1472,6 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                       Nama: ............................................................................
                     </div>
 
-                    {/* Grid Pilihan Ganda */}
                     <div className="border border-black overflow-x-auto">
                       <table className="w-full text-[10.5px] border-collapse">
                         <tbody className="divide-y divide-black">
@@ -1494,65 +1510,61 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
         </div>
       </main>
 
-      {/* ═══════════════════════════════════════════════════════════════════ */}
-      {/* ZONE 3: STICKY MOBILE ACTION BAR (THUMB ZONE)                      */}
-      {/* ═══════════════════════════════════════════════════════════════════ */}
-      <footer className="w-full shrink-0 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] shadow-lg z-30">
+      {/* ZONE 3: STICKY MOBILE ACTION FOOTER */}
+      <footer className="sticky bottom-0 w-full shrink-0 bg-white/95 backdrop-blur-xs border-t border-slate-200 px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] z-30">
         <div className="w-full max-w-lg mx-auto">
-          {/* STEP 1 ACTIONS */}
           {step === 'PARAMS' && (
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={onClose}
-                className="h-12 px-4 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50 active:scale-95 transition-all cursor-pointer"
+                className="h-12 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="button"
                 onClick={() => setStep('INPUT_CONTENT')}
-                className="flex-1 h-12 px-4 rounded-xl bg-[#023246] hover:bg-[#034560] active:scale-95 text-white text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md shadow-[#023246]/20"
+                className="flex-1 h-12 px-4 rounded-xl saga-btn-primary text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
               >
-                <span>Lanjut ke Input Konten</span>
-                <ArrowRight className="w-4 h-4" />
+                <span>Lanjut ke Materi &amp; Kunci</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
               </button>
             </div>
           )}
 
-          {/* STEP 2 ACTIONS */}
           {step === 'INPUT_CONTENT' && (
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setStep('PARAMS')}
-                className="h-12 px-3.5 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50 active:scale-95 transition-all cursor-pointer flex items-center gap-1"
+                className="h-12 px-3.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer inline-flex items-center gap-1"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
+                <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
                 <span>Parameter</span>
               </button>
               <button
                 type="button"
                 disabled={isGenerating}
                 onClick={onStartGeneration}
-                className="flex-1 h-12 px-4 rounded-xl bg-linear-to-r from-teal-600 to-emerald-600 hover:brightness-105 active:scale-95 text-white text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md shadow-teal-700/25 disabled:opacity-60"
+                className="flex-1 h-12 px-4 rounded-xl saga-btn-primary disabled:opacity-50 text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 {isGenerating ? (
                   <>
                     <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                     <span>
                       {keyAndMatrixMode === 'MANUAL'
-                        ? 'Menyusun & Terapkan Kunci...'
+                        ? 'Menyusun Naskah & Kunci...'
                         : 'AI Menyusun Soal...'}
                     </span>
                   </>
                 ) : (
                   <>
-                    <Sparkles className="w-4 h-4" />
+                    <Sparkles className="w-4 h-4 shrink-0" />
                     <span>
                       {keyAndMatrixMode === 'MANUAL'
-                        ? '🚀 Buat Soal (Kunci & Kisi Manual)'
-                        : '🚀 Buat Soal & Kunci AI'}
+                        ? 'Buat Soal (Manual)'
+                        : 'Buat Soal & Kunci AI'}
                     </span>
                   </>
                 )}
@@ -1560,35 +1572,33 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
             </div>
           )}
 
-          {/* STEP 3 ACTIONS: QUICK TOOLBAR + PRIMARY SAVE CTA */}
           {step === 'PREVIEW_AND_ACTION' && (
             <div className="space-y-2">
-              {/* Secondary Download & Print Toolbar */}
               <div className="grid grid-cols-4 gap-1.5">
                 <button
                   type="button"
                   onClick={onDownloadPaperDocx}
-                  className="h-10 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-[10.5px] font-bold flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-all cursor-pointer"
-                  title="Unduh File Word Naskah Soal"
+                  className="min-h-11 px-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-[#0F172A] border border-slate-200 text-[11px] font-bold flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+                  title="Unduh Word Naskah Soal"
                 >
-                  <Download className="w-3.5 h-3.5 text-blue-700" />
+                  <Download className="w-3.5 h-3.5 text-[#0D5C46]" />
                   <span className="truncate">Word Soal</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={onDownloadKeyAndKisiKisiDocx}
-                  className="h-10 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-[10.5px] font-bold flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-all cursor-pointer"
-                  title="Unduh File Word Kunci & Kisi-Kisi"
+                  className="min-h-11 px-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-[#0F172A] border border-slate-200 text-[11px] font-bold flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+                  title="Unduh Word Kunci & Kisi-Kisi"
                 >
-                  <Download className="w-3.5 h-3.5 text-amber-700" />
+                  <Download className="w-3.5 h-3.5 text-[#0D5C46]" />
                   <span className="truncate">Word Kunci</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={onPrintExamPaper}
-                  className="h-10 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-[10.5px] font-bold flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-all cursor-pointer"
+                  className="min-h-11 px-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-[#0F172A] border border-slate-200 text-[11px] font-bold flex flex-col items-center justify-center gap-0.5 cursor-pointer"
                   title="Cetak Naskah Soal"
                 >
                   <Printer className="w-3.5 h-3.5 text-slate-700" />
@@ -1598,20 +1608,19 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                 <button
                   type="button"
                   onClick={() => setStep('INPUT_CONTENT')}
-                  className="h-10 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-[10.5px] font-bold flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-all cursor-pointer"
+                  className="min-h-11 px-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-[#0F172A] border border-slate-200 text-[11px] font-bold flex flex-col items-center justify-center gap-0.5 cursor-pointer"
                   title="Buat Ulang Soal"
                 >
-                  <RotateCcw className="w-3.5 h-3.5 text-teal-700" />
+                  <RotateCcw className="w-3.5 h-3.5 text-slate-700" />
                   <span className="truncate">Ulang</span>
                 </button>
               </div>
 
-              {/* Primary CTA: Simpan ke Koreksi Soal */}
               <button
                 type="button"
                 disabled={isSavingToCorrection}
                 onClick={onSaveAndOpenCorrection}
-                className="w-full h-12 px-4 rounded-xl bg-linear-to-r from-[#023246] to-[#18536B] hover:brightness-110 active:scale-95 text-white text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-[#023246]/25 disabled:opacity-60"
+                className="w-full h-12 px-4 rounded-xl saga-btn-primary disabled:opacity-50 text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 {isSavingToCorrection ? (
                   <>
@@ -1620,7 +1629,7 @@ export const ExamQuestionCreatorMobileView: React.FC<ExamQuestionCreatorMobileVi
                   </>
                 ) : (
                   <>
-                    <CheckCheck className="w-4 h-4 text-emerald-400" />
+                    <CheckCheck className="w-4 h-4 text-emerald-200 shrink-0" />
                     <span>Simpan &amp; Buka di Koreksi Soal</span>
                   </>
                 )}
