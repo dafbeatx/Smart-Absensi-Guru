@@ -625,162 +625,121 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
   return (
     <>
       <div
-        className="fixed inset-0 bg-slate-950 z-50 flex flex-col justify-between px-3 sm:px-6 pt-[max(12px,env(safe-area-inset-top))] pb-[max(12px,env(safe-area-inset-bottom))] overflow-hidden"
+        className="fixed inset-0 bg-[#080E18] z-50 flex flex-col overflow-hidden"
+        style={{ paddingTop: 'max(0px, env(safe-area-inset-top))' }}
         role="dialog"
         aria-modal="true"
         aria-label="QR Code Scanner Overlay"
       >
-        {/* Scanner Top Controls Bar */}
-        <div className="flex justify-between items-center text-white pb-2 z-10 gap-2 shrink-0 border-b border-white/10">
+        {/* ── Top Bar ─────────────────────────────────────────────── */}
+        <header className="h-14 flex items-center justify-between px-4 shrink-0 border-b border-white/8">
           <button
             type="button"
             onClick={onClose}
-            className="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center hover:bg-white/25 active:scale-95 transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-400 cursor-pointer shrink-0"
+            className="w-11 h-11 rounded-xl bg-white/8 flex items-center justify-center hover:bg-white/15 active:scale-95 transition-all cursor-pointer shrink-0"
             aria-label="Tutup Pemindai"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5 text-white" />
           </button>
 
-          {/* View Mode Segmented Switcher (Gojek Dual View) */}
-          <div className="bg-slate-900/90 p-0.5 sm:p-1 rounded-2xl border border-white/15 flex items-center gap-1 shadow-md">
-            <button
-              type="button"
-              onClick={() => setViewMode('GOJEK_SPLIT')}
-              className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                viewMode === 'GOJEK_SPLIT'
-                  ? 'bg-[#0D5C46] text-white shadow-xs'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <span>🗺️ Peta &amp; Scan</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('CAMERA_ONLY')}
-              className={`px-2 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${
-                viewMode === 'CAMERA_ONLY'
-                  ? 'bg-[#0D5C46] text-white shadow-xs'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <span>📷 Kamera</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('MAP_ONLY')}
-              className={`px-2 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${
-                viewMode === 'MAP_ONLY'
-                  ? 'bg-[#0D5C46] text-white shadow-xs'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <span>📍 Peta</span>
-            </button>
+          <div className="flex flex-col items-center">
+            <span className="text-sm font-bold text-white leading-tight">Scan Absensi</span>
+            <span className="text-[11px] text-slate-400 leading-none">Arahkan ke QR Pintu Kantor</span>
           </div>
 
+          {/* Toggle peta / manual input */}
           <button
             type="button"
-            onClick={() => setIsManualModalOpen(true)}
-            className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/25 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-            title="Input Kode Barcode Manual"
+            onClick={() => setViewMode(v => v === 'GOJEK_SPLIT' ? 'CAMERA_ONLY' : 'GOJEK_SPLIT')}
+            className="w-11 h-11 rounded-xl bg-white/8 hover:bg-white/15 text-white flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer shrink-0 active:scale-95"
+            title={viewMode === 'GOJEK_SPLIT' ? 'Sembunyikan peta' : 'Tampilkan peta'}
           >
-            <SagaKeyboardIcon tone="dark" className="w-5 h-5 shrink-0" />
+            <SagaMapPinIcon tone="dark" className="w-4 h-4 shrink-0" />
+            <span className="text-[9px] font-semibold text-slate-300 leading-none">
+              {viewMode === 'GOJEK_SPLIT' ? 'Sembunyikan' : 'Peta'}
+            </span>
           </button>
-        </div>
+        </header>
 
-        {/* Main Content Area */}
-        <div className="flex-1 flex flex-col justify-start py-2 gap-2.5 overflow-y-auto min-h-0 w-full max-w-lg mx-auto">
-          {/* 1. Gojek Live Map View (Visible directly before & during scanning) */}
+        {/* ── Main Content ─────────────────────────────────────────── */}
+        <div className="flex-1 flex flex-col min-h-0 w-full">
+
+          {/* 1. Live Map strip — hidden when CAMERA_ONLY */}
           <div
-            className={`transition-all duration-300 w-full ${
-              viewMode === 'CAMERA_ONLY'
-                ? 'hidden'
-                : viewMode === 'MAP_ONLY'
-                ? 'flex-1 min-h-[60vh] h-full'
-                : 'h-48 sm:h-56 min-h-44 shrink-0'
+            className={`w-full shrink-0 transition-all duration-300 overflow-hidden ${
+              viewMode === 'CAMERA_ONLY' ? 'h-0 opacity-0 pointer-events-none' : 'h-44 sm:h-52'
             }`}
           >
-            <div className="w-full h-full rounded-2xl overflow-hidden border-2 border-emerald-500/40 shadow-xl relative bg-slate-900">
-              <LiveLocationMap
-                userLat={gpsCoords?.latitude}
-                userLng={gpsCoords?.longitude}
-                schoolLat={geofenceSettings.lat}
-                schoolLng={geofenceSettings.lng}
-                allowedRadius={allowedRadius}
-                accuracy={gpsCoords?.accuracy}
-                userName={currentUser?.full_name}
-                userAvatar={currentUser?.avatar_url}
-                showRouteLine={true}
-                gojekAnimation={true}
-                height="100%"
-                className="w-full h-full"
-              />
+            <LiveLocationMap
+              userLat={gpsCoords?.latitude}
+              userLng={gpsCoords?.longitude}
+              schoolLat={geofenceSettings.lat}
+              schoolLng={geofenceSettings.lng}
+              allowedRadius={allowedRadius}
+              accuracy={gpsCoords?.accuracy}
+              userName={currentUser?.full_name}
+              userAvatar={currentUser?.avatar_url}
+              showRouteLine={true}
+              gojekAnimation={true}
+              height="100%"
+              className="w-full h-full"
+            />
+          </div>
+
+          {/* thin separator between map and camera */}
+          {viewMode !== 'CAMERA_ONLY' && (
+            <div className="h-px w-full bg-white/8 shrink-0" />
+          )}
+
+          {/* 2. QR Camera Viewfinder — fills remaining space */}
+          <div className="flex-1 relative flex items-center justify-center min-h-0 p-3">
+            {/* actual camera feed — full available space */}
+            <div className="relative w-full h-full max-w-sm rounded-2xl overflow-hidden bg-black">
+              <div id="reader" className="w-full h-full" />
+
+              {/* corner marks — simple, no glow */}
+              <div className="absolute top-3 left-3 w-6 h-6 border-t-2 border-l-2 border-emerald-400/70 rounded-tl-lg pointer-events-none" />
+              <div className="absolute top-3 right-3 w-6 h-6 border-t-2 border-r-2 border-emerald-400/70 rounded-tr-lg pointer-events-none" />
+              <div className="absolute bottom-3 left-3 w-6 h-6 border-b-2 border-l-2 border-emerald-400/70 rounded-bl-lg pointer-events-none" />
+              <div className="absolute bottom-3 right-3 w-6 h-6 border-b-2 border-r-2 border-emerald-400/70 rounded-br-lg pointer-events-none" />
+
+              {/* scan line — slim, no glow */}
+              <div className="absolute left-6 right-6 h-px bg-emerald-400/50 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
           </div>
 
-          {/* 2. QR Scanner Camera Viewfinder */}
-          <div
-            className={`transition-all duration-300 w-full flex flex-col items-center justify-center ${
-              viewMode === 'MAP_ONLY'
-                ? 'h-0 overflow-hidden opacity-0 pointer-events-none'
-                : viewMode === 'CAMERA_ONLY'
-                ? 'flex-1 min-h-[50vh]'
-                : 'flex-1 min-h-44 sm:min-h-52 max-h-64'
-            }`}
-          >
-            <div className="relative w-full max-w-xs h-full rounded-2xl border-2 border-emerald-400/60 overflow-hidden shadow-2xl bg-black flex items-center justify-center">
-              <div id="reader" className="w-full h-full object-cover"></div>
-
-              {/* Active Scanner Laser Guide Line */}
-              <div className="absolute left-4 right-4 h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent top-1/2 -translate-y-1/2 pointer-events-none shadow-[0_0_12px_#34D399]" />
-
-              {/* Camera Frame Corners Overlay */}
-              <div className="absolute top-3 left-3 w-7 h-7 border-t-3 border-l-3 border-emerald-400 rounded-tl-xl pointer-events-none" />
-              <div className="absolute top-3 right-3 w-7 h-7 border-t-3 border-r-3 border-emerald-400 rounded-tr-xl pointer-events-none" />
-              <div className="absolute bottom-3 left-3 w-7 h-7 border-b-3 border-l-3 border-emerald-400 rounded-bl-xl pointer-events-none" />
-              <div className="absolute bottom-3 right-3 w-7 h-7 border-b-3 border-r-3 border-emerald-400 rounded-br-xl pointer-events-none" />
-
-              {/* Viewfinder Bottom Tag */}
-              <div className="absolute bottom-2 inset-x-0 text-center pointer-events-none">
-                <span className="px-2.5 py-0.5 rounded-full bg-slate-950/80 text-[10px] font-semibold text-emerald-300 backdrop-blur-xs">
-                  Arahkan ke QR Pintu Kantor
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Error handling for GPS permissions */}
+          {/* GPS error */}
           {gpsError && (
-            <div className="bg-rose-950/80 border border-rose-400/40 text-rose-100 text-xs p-3 rounded-2xl text-center space-y-2 z-10 max-w-sm mx-auto w-full">
-              <p className="font-bold text-rose-200 inline-flex items-center justify-center gap-1.5">
+            <div className="mx-4 mb-2 bg-rose-950/80 border border-rose-500/30 text-rose-100 text-xs p-3 rounded-xl text-center space-y-2">
+              <p className="font-bold text-rose-200 flex items-center justify-center gap-1.5">
                 <SagaMapPinIcon tone="dark" className="w-4 h-4 shrink-0" />
-                <span>Perizinan Lokasi Diperlukan</span>
+                Perizinan Lokasi Diperlukan
               </p>
               <p>{gpsError}</p>
               <button
                 type="button"
                 onClick={fetchGPSLocation}
-                className="w-full min-h-10 px-4 py-2 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold rounded-xl text-xs mt-1 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
+                className="w-full h-11 px-4 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold rounded-xl text-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5"
               >
                 <SagaMapPinIcon className="w-4 h-4 shrink-0" />
-                <span>Aktifkan &amp; Izinkan Lokasi GPS</span>
+                Aktifkan &amp; Izinkan Lokasi GPS
               </button>
             </div>
           )}
 
-          {/* Error handling for camera permissions */}
+          {/* Camera error */}
           {cameraError && (
-            <div className="bg-rose-950/80 border border-rose-400/40 text-rose-100 text-xs p-3 rounded-2xl text-center space-y-2 max-w-sm mx-auto w-full">
-              <p className="font-bold inline-flex items-center justify-center gap-1.5">
+            <div className="mx-4 mb-2 bg-rose-950/80 border border-rose-500/30 text-rose-100 text-xs p-3 rounded-xl text-center space-y-2">
+              <p className="font-bold flex items-center justify-center gap-1.5">
                 <SagaEmergencySosIcon tone="dark" className="w-4 h-4 shrink-0" />
-                <span>Kendala Akses Kamera</span>
+                Kendala Akses Kamera
               </p>
               <p>{cameraError}</p>
               {import.meta.env.DEV && (
                 <button
                   type="button"
                   onClick={() => handleScanSuccess('MOCK_QR')}
-                  className="min-h-10 px-4 py-2 bg-[#0D5C46] text-white rounded-xl text-xs font-bold mt-1 cursor-pointer"
+                  className="h-10 px-4 bg-[#0D5C46] text-white rounded-xl text-xs font-bold cursor-pointer"
                 >
                   Simulasi Absen (Dev Mode)
                 </button>
@@ -789,84 +748,88 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
           )}
         </div>
 
-        {/* Status Geofence Indicators Badges & Fallback Buttons */}
-        <div className="space-y-2 max-w-sm mx-auto text-center pb-1 z-10 shrink-0 w-full">
-          {(gpsSignalNotice === 'COARSE_APPROXIMATE' || (gpsCoords && gpsCoords.accuracy > 150)) && (
-            <div className="bg-amber-950/90 border border-amber-400/50 text-amber-100 text-xs p-2.5 rounded-2xl text-left flex items-start gap-2">
-              <SagaDeviceShieldIcon tone="dark" className="w-4 h-4 shrink-0 mt-0.5" />
-              <div className="space-y-0.5">
-                <p className="font-bold text-amber-200">Lokasi Perkiraan Terdeteksi</p>
-                <p className="text-[11px] leading-snug text-amber-100">
-                  Aktifkan <strong>Lokasi Akurat (Precise)</strong> di HP, matikan Hemat Daya, dan bergeser sebentar ke dekat jendela atau teras.
-                </p>
-              </div>
+        {/* ── Sticky Bottom Status Bar ────────────────────────────── */}
+        <div
+          className="shrink-0 border-t border-white/8 px-4 pt-2.5 w-full"
+          style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
+        >
+          {/* GPS loading */}
+          {(isRefiningGPS || isCheckingGPS) && (
+            <div className="flex items-center justify-center gap-2 py-1">
+              <SagaMapPinIcon tone="dark" className="w-3.5 h-3.5 shrink-0 animate-spin text-amber-400" />
+              <span className="text-xs font-semibold text-amber-300 truncate">
+                {isRefiningGPS
+                  ? 'Mencari sinyal GPS yang lebih akurat…'
+                  : 'Memverifikasi lokasi sekolah…'}
+              </span>
             </div>
           )}
 
-          {isRefiningGPS || isCheckingGPS ? (
-            <div className="bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs px-4 py-1.5 rounded-full inline-flex items-center gap-2 font-bold">
-              <SagaMapPinIcon tone="dark" className="w-4 h-4 shrink-0 animate-spin" />
+          {/* GPS accuracy warning */}
+          {!isRefiningGPS && !isCheckingGPS && (gpsSignalNotice === 'COARSE_APPROXIMATE' || (gpsCoords && gpsCoords.accuracy > 150)) && (
+            <div className="bg-amber-950/70 border border-amber-500/30 text-amber-100 text-[11px] px-3 py-2 rounded-xl text-left flex items-start gap-2 mb-2">
+              <SagaDeviceShieldIcon tone="dark" className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               <span>
-                {isRefiningGPS
-                  ? 'Sinyal GPS belum akurat (sedang mencari ulang...)'
-                  : 'Memastikan Anda berada di area sekolah...'}
+                <strong className="text-amber-200">Lokasi perkiraan.</strong>{' '}
+                Aktifkan Lokasi Akurat di pengaturan HP.
               </span>
             </div>
-          ) : gpsCoords ? (
-            <div className="space-y-2">
-              {(() => {
-                const liveAccuracyLow = gpsCoords.accuracy > (CONSTANTS.DEFAULTS.GPS_QR_MAX_ALLOWED_ACCURACY_METERS || 90);
-                const badgeStyle = gpsCoords.isMock
-                  ? 'bg-rose-500/20 border-rose-400/40 text-rose-200'
-                  : liveAccuracyLow
-                  ? 'bg-amber-500/20 border-amber-400/40 text-amber-200'
-                  : isWithinRadius
-                  ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200'
-                  : 'bg-rose-500/20 border-rose-400/40 text-rose-200';
-                const dotStyle = gpsCoords.isMock
-                  ? 'bg-rose-400'
-                  : liveAccuracyLow
-                  ? 'bg-amber-400'
-                  : isWithinRadius
-                  ? 'bg-emerald-400 animate-ping'
-                  : 'bg-rose-400';
+          )}
 
-                return (
-                  <div className={`border text-xs px-3.5 py-1.5 rounded-full inline-flex items-center gap-2 font-bold ${badgeStyle}`}>
-                    <span className={`w-2 h-2 rounded-full ${dotStyle}`} />
-                    <span>
-                      {gpsCoords.isMock
-                        ? 'Lokasi Tiruan Terdeteksi'
-                        : liveAccuracyLow
-                        ? `Sinyal GPS belum akurat (±${Math.round(gpsCoords.accuracy)}m)`
-                        : isWithinRadius
-                        ? `GPS Aman: ${gpsCoords.distanceMeters}m dari Pintu Kantor`
-                        : `Di Luar Radius: ${gpsCoords.distanceMeters}m (maks. ${allowedRadius}m)`}
-                    </span>
-                  </div>
-                );
-              })()}
-              
-              <div className="flex justify-center gap-2 pt-0.5">
-                <button
-                  type="button"
-                  onClick={fetchGPSLocation}
-                  className="min-h-10 px-3 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 text-xs font-bold rounded-xl transition-colors active:scale-95 cursor-pointer flex items-center gap-1.5"
-                >
-                  <SagaRefreshSyncIcon tone="dark" className="w-4 h-4 shrink-0" />
-                  <span>Ukur Ulang GPS</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsManualModalOpen(true)}
-                  className="min-h-10 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 text-xs font-bold rounded-xl transition-colors active:scale-95 cursor-pointer flex items-center gap-1.5"
-                >
-                  <SagaKeyboardIcon tone="dark" className="w-4 h-4 shrink-0" />
-                  <span>Input Manual</span>
-                </button>
+          {/* GPS status badge + action row */}
+          {!isRefiningGPS && !isCheckingGPS && gpsCoords && (() => {
+            const liveAccuracyLow = gpsCoords.accuracy > (CONSTANTS.DEFAULTS.GPS_QR_MAX_ALLOWED_ACCURACY_METERS || 90);
+            const badgeStyle = gpsCoords.isMock
+              ? 'bg-rose-500/15 border-rose-500/30 text-rose-300'
+              : liveAccuracyLow
+              ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+              : isWithinRadius
+              ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+              : 'bg-rose-500/15 border-rose-500/30 text-rose-300';
+            const dotStyle = gpsCoords.isMock
+              ? 'bg-rose-400'
+              : liveAccuracyLow
+              ? 'bg-amber-400'
+              : isWithinRadius
+              ? 'bg-emerald-400'
+              : 'bg-rose-400';
+
+            return (
+              <div className="space-y-2">
+                <div className={`w-full border text-xs px-3 py-2 rounded-xl flex items-center gap-2 font-semibold ${badgeStyle}`}>
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${dotStyle} ${isWithinRadius && !gpsCoords.isMock && !liveAccuracyLow ? 'animate-pulse' : ''}`} />
+                  <span className="truncate">
+                    {gpsCoords.isMock
+                      ? 'Lokasi Tiruan Terdeteksi'
+                      : liveAccuracyLow
+                      ? `GPS belum akurat (±${Math.round(gpsCoords.accuracy)}m)`
+                      : isWithinRadius
+                      ? `Area aman — ${gpsCoords.distanceMeters}m dari Pintu Kantor`
+                      : `Di luar radius: ${gpsCoords.distanceMeters}m (maks. ${allowedRadius}m)`}
+                  </span>
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={fetchGPSLocation}
+                    className="flex-1 h-11 bg-white/6 hover:bg-white/10 border border-white/12 text-slate-300 text-xs font-bold rounded-xl transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    <SagaRefreshSyncIcon tone="dark" className="w-4 h-4 shrink-0" />
+                    Ukur Ulang GPS
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsManualModalOpen(true)}
+                    className="flex-1 h-11 bg-white/6 hover:bg-white/10 border border-white/12 text-slate-300 text-xs font-bold rounded-xl transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    <SagaKeyboardIcon tone="dark" className="w-4 h-4 shrink-0" />
+                    Input Manual
+                  </button>
+                </div>
               </div>
-            </div>
-          ) : null}
+            );
+          })()}
         </div>
 
       </div>
