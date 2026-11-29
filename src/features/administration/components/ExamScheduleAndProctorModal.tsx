@@ -4,9 +4,7 @@ import {
   X,
   ArrowLeft,
   Calendar,
-  CalendarCheck,
   UserCheck,
-  User,
   Clock,
   Sparkles,
   Download,
@@ -25,9 +23,7 @@ import {
   DoorOpen,
   LayoutGrid,
   BookOpen,
-  Layers,
   Info,
-  Bot,
   Zap,
   Copy,
   Smartphone,
@@ -41,6 +37,12 @@ import {
   Upload,
   FileSpreadsheet,
 } from 'lucide-react';
+import {
+  SagaCalendarAgendaIcon,
+  SagaEmptyListIllustration,
+  SagaEmptyScheduleIllustration,
+  SagaPrinterIcon,
+} from '../../../components/ui/SagaServiceIcons';
 import * as XLSX from 'xlsx';
 import { formatTimeForInput, getTodayDateInJakarta } from '../../../utils/time.utils';
 import { useAuthStore } from '../../../store/useAuthStore';
@@ -264,6 +266,7 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
   }, []);
   const [myScheduleLevelFilter, setMyScheduleLevelFilter] = useState<'ALL' | 'SMP' | 'SMA'>('ALL');
   const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [toast, setToast] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [showAdministrativeDocsModal, setShowAdministrativeDocsModal] = useState<boolean>(false);
@@ -604,6 +607,38 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
     const timer = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(timer);
   }, [toast]);
+
+  // Support Escape key cleanly (dropdown first, then modal when no sub-modal is open)
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (isExportMenuOpen) {
+        setIsExportMenuOpen(false);
+        return;
+      }
+      if (
+        !isConfirmDeleteOpen &&
+        !showAdministrativeDocsModal &&
+        !isSwapModalOpen &&
+        !isSubjectSwapModalOpen &&
+        !isPeriodModalOpen
+      ) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    isOpen,
+    isExportMenuOpen,
+    isConfirmDeleteOpen,
+    showAdministrativeDocsModal,
+    isSwapModalOpen,
+    isSubjectSwapModalOpen,
+    isPeriodModalOpen,
+    onClose,
+  ]);
 
   // Load subjects from cache & official school subjects (Zero Egress, Clean Canonical Normalization)
   const loadSubjectsForYear = useCallback((year: string) => {
@@ -1016,7 +1051,7 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
     setProctorsPerRoom(1);
 
     setToast({
-      text: `🎓 Template ASAJ Tingkat Akhir (Kelas ${finalGradeFilter}) berhasil diterapkan!`,
+      text: `Template ASAJ Tingkat Akhir (Kelas ${finalGradeFilter}) berhasil diterapkan.`,
       type: 'success',
     });
   }, [availableClasses, availableSubjects, selectedLevel]);
@@ -1050,7 +1085,7 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
     if (cfg.aiCustomPrompt) setAiCustomPrompt(cfg.aiCustomPrompt);
 
     setToast({
-      text: '📋 Parameter berhasil disinkronkan dengan jadwal tersimpan saat ini.',
+      text: 'Parameter berhasil disinkronkan dengan jadwal tersimpan saat ini.',
       type: 'success',
     });
   }, [scheduleData]);
@@ -1059,7 +1094,7 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
   const handleAutoAssignOneClassOneRoom = useCallback(() => {
     const targetClasses = selectedClasses.length > 0 ? selectedClasses : availableClasses;
     if (targetClasses.length === 0) {
-      setToast({ text: 'Pilih rombel terlebih dahulu!', type: 'error' });
+      setToast({ text: 'Pilih rombel terlebih dahulu.', type: 'error' });
       return;
     }
     setTotalRooms(targetClasses.length);
@@ -1070,7 +1105,7 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
         : `Ruang ${idx + 1}`;
     });
     setClassRoomMapping(newMapping);
-    setToast({ text: `⚡ Berhasil: ${targetClasses.length} kelas dialokasikan masing-masing 1 ruangan.`, type: 'success' });
+    setToast({ text: `${targetClasses.length} kelas dialokasikan masing-masing 1 ruangan.`, type: 'success' });
   }, [selectedClasses, availableClasses, roomFormat]);
 
   // Helper 1-Klik: Pilih Mapel Sesuai Kapasitas Slot
@@ -1078,7 +1113,7 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
     if (totalSlotsCapacity <= 0) return;
     const targetCount = Math.min(totalSlotsCapacity, availableSubjects.length);
     setSelectedSubjects(availableSubjects.slice(0, targetCount));
-    setToast({ text: `⚡ Berhasil memilih ${targetCount} mapel sesuai kapasitas slot (${totalSlotsCapacity} sesi).`, type: 'success' });
+    setToast({ text: `${targetCount} mapel terpilih sesuai kapasitas (${totalSlotsCapacity} sesi).`, type: 'success' });
   }, [totalSlotsCapacity, availableSubjects]);
 
   // Helper 1-Klik: Terapkan Aturan Standar Anti-Bentrok
@@ -1087,12 +1122,13 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
     setExcludeCommitteeProctor(true);
     setAssignBackupProctor(true);
     setProctorsPerRoom(1);
-    setToast({ text: '⚡ Aturan standar anti-bentrok berhasil diterapkan!', type: 'success' });
+    setToast({ text: 'Aturan standar anti-bentrok berhasil diterapkan.', type: 'success' });
   }, []);
 
   // Load initial data
   const loadInitialData = useCallback(async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
       // 1. Check committee access
       const access = await ExamCommitteeRepository.checkCommitteeAccess(currentUser, activeAcademicYear);
@@ -1180,6 +1216,7 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
       }
     } catch (err) {
       logger.error('ExamScheduleAndProctorModal', 'Error loading initial data:', err);
+      setLoadError('Gagal memuat data jadwal ujian dan pengawas. Periksa koneksi lalu coba lagi.');
     } finally {
       setIsLoading(false);
     }
@@ -1281,7 +1318,7 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
       }
       setSelectedExamType(formExamType);
       setActiveTab('subjects');
-      setToast({ text: `Jadwal Ujian & Pengawas ${selectedLevel} berhasil di-generate secara cerdas oleh AI! 🎉`, type: 'success' });
+      setToast({ text: `Jadwal Ujian & Pengawas ${selectedLevel} berhasil disusun.`, type: 'success' });
     } catch (err: any) {
       logger.error('ExamScheduleAndProctorModal', 'Failed to generate schedule:', err);
       setToast({ text: `Gagal menyusun jadwal: ${err?.message || 'Periksa kendala input'}`, type: 'error' });
@@ -1339,8 +1376,8 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
       }
 
       const toastMessage = result.schedule.summary.totalProctorsAssigned === 0
-        ? `Jadwal ${result.config.examType} (${selectedLevel}) berhasil disusun tanpa roster pengawas (sesuai instruksi prompt). 🎉`
-        : `Jadwal ${result.config.examType} (${selectedLevel}) berhasil disusun otomatis oleh AI (${result.schedule.summary.totalDays} hari, ${result.schedule.summary.totalClasses} rombel)! 🎉`;
+        ? `Jadwal ${result.config.examType} (${selectedLevel}) berhasil disusun tanpa roster pengawas.`
+        : `Jadwal ${result.config.examType} (${selectedLevel}) berhasil disusun (${result.schedule.summary.totalDays} hari, ${result.schedule.summary.totalClasses} rombel).`;
 
       setToast({
         text: toastMessage,
@@ -1441,7 +1478,7 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
       setIsCopiedSample(true);
       setTimeout(() => setIsCopiedSample(false), 2500);
       setToast({
-        text: `Contoh prompt presisi ${selectedLevel} berhasil disalin ke clipboard! Silakan paste atau edit sesuai kebutuhan. 📋`,
+        text: `Contoh prompt ${selectedLevel} berhasil disalin ke clipboard.`,
         type: 'success',
       });
     } catch {
@@ -1454,7 +1491,7 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
     setAiPromptInput(sample);
     setSelectedPresetId(null);
     setToast({
-      text: `Contoh prompt presisi ${selectedLevel} berhasil dimasukkan ke kolom input! 🚀`,
+      text: `Contoh prompt ${selectedLevel} berhasil diterapkan ke kolom input.`,
       type: 'success',
     });
   };
@@ -1586,7 +1623,7 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
         // Kirim notifikasi sistem ke seluruh pendidik
         try {
           NotificationService.sendNativeNotification({
-            title: `📢 Jadwal Pengawas ${updatedSchedule.config.examType} (${selectedLevel}) Diterbitkan`,
+            title: `Jadwal Pengawas ${updatedSchedule.config.examType} (${selectedLevel}) Diterbitkan`,
             body: `Jadwal ujian dan alokasi ruang pengawas untuk ${selectedLevel} telah resmi diterbitkan oleh Admin/Panitia. Silakan periksa ruangan Anda di Beranda Guru.`,
             type: 'EVENT',
             roleTarget: 'ALL',
@@ -1596,7 +1633,7 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
         }
 
         setToast({
-          text: `Jadwal ${updatedSchedule.config.examType} (${selectedLevel}) berhasil disimpan & resmi dipublikasikan ke seluruh guru! 🎉`,
+          text: `Jadwal ${updatedSchedule.config.examType} (${selectedLevel}) berhasil disimpan & dipublikasikan ke seluruh guru.`,
           type: 'success',
         });
       } else {
@@ -1675,9 +1712,6 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
     if (myScheduleLevelFilter === 'SMA') return mySmaDuties;
     return myCombinedDuties;
   }, [myScheduleLevelFilter, mySmpDuties, mySmaDuties, myCombinedDuties]);
-
-  // Unified alias so all tabs (badge count, roster banner) reflect duties across both levels
-  const myProctorAssignments = myCombinedDuties;
 
   // Build Official Invigilation Matrix (Official School Layout)
   const effectiveInstitutionName = useMemo(() => {
@@ -1837,309 +1871,289 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
       role="dialog"
       aria-modal="true"
       aria-labelledby="exam-schedule-title"
-      className="fixed inset-0 z-50 flex flex-col bg-[#F8FAFC] text-slate-800 overflow-hidden font-sans animate-fadeIn"
+      className="fixed inset-0 z-50 flex flex-col bg-[#F8FAFC] text-[#0F172A] overflow-hidden font-sans"
     >
       {/* Toast Notification */}
       {toast && (
         <div
-          className={`fixed top-5 left-1/2 -translate-x-1/2 z-100 px-4 py-2.5 rounded-xl shadow-xl text-xs sm:text-sm font-semibold flex items-center gap-2 border animate-bounce ${
+          className={`fixed top-4 left-1/2 -translate-x-1/2 z-100 px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-semibold flex items-center gap-2 border ${
             toast.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+              ? 'bg-emerald-50 text-[#0D5C46] border-emerald-200'
               : 'bg-rose-50 text-rose-800 border-rose-200'
           }`}
         >
-          {toast.type === 'success' ? <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" /> : <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />}
+          {toast.type === 'success' ? (
+            <CheckCircle2 className="w-4 h-4 text-[#0D5C46] shrink-0" />
+          ) : (
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          )}
           <span>{toast.text}</span>
         </div>
       )}
 
-      {/* Fullscreen Workspace Header */}
-      <header className="px-4 pt-[max(12px,env(safe-area-inset-top))] pb-3 sm:px-6 sm:py-3.5 bg-white border-b border-slate-200 flex items-center justify-between shrink-0 shadow-2xs">
-        <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+      {/* Minimalist Fullscreen Header */}
+      <header className="min-h-14 sm:min-h-16 px-4 pt-[max(10px,env(safe-area-inset-top))] pb-2.5 sm:px-6 sm:py-3 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={onClose}
-            className="p-2 -ml-1 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors flex items-center gap-1.5 text-xs font-semibold shrink-0"
-            title="Kembali ke Dashboard"
+            aria-label="Kembali ke Dashboard"
+            className="w-11 h-11 -ml-1.5 rounded-xl flex items-center justify-center text-slate-700 hover:bg-slate-100 active:scale-95 transition-all cursor-pointer shrink-0"
+            title="Kembali"
           >
-            <ArrowLeft className="w-5 h-5 text-slate-600" />
-            <span className="hidden sm:inline">Kembali</span>
+            <ArrowLeft className="w-5 h-5" />
           </button>
-          <div className="h-6 w-px bg-slate-200 hidden sm:block shrink-0" />
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-linear-to-br from-[#023246] to-[#18536B] text-white flex items-center justify-center shadow-xs shrink-0">
-            <CalendarCheck className="w-5 h-5" />
-          </div>
+          <SagaCalendarAgendaIcon className="w-7 h-7 hidden sm:block shrink-0" />
           <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 id="exam-schedule-title" className="text-sm sm:text-base font-bold text-slate-900 tracking-tight truncate">
-                Jadwal Ujian & Pengawas (ASTS / ASAS)
-              </h2>
-              {accessInfo.isAdmin ? (
-                <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-purple-50 text-purple-700 border border-purple-200 rounded-full flex items-center gap-1 shrink-0">
-                  <Crown className="w-2.5 h-2.5" /> Administrator
-                </span>
-              ) : accessInfo.isCommittee ? (
-                <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-200 rounded-full flex items-center gap-1 shrink-0">
-                  <Sparkles className="w-2.5 h-2.5 text-amber-500" /> Panitia Ujian
-                </span>
-              ) : (
-                <span className="px-2 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200 rounded-full shrink-0">
-                  Mode Pengajar (Lihat Jadwal)
-                </span>
-              )}
-            </div>
-            <p className="text-[11px] text-slate-500 truncate">
+            <h2 id="exam-schedule-title" className="text-sm sm:text-base font-bold text-[#0F172A] truncate">
+              Jadwal Ujian &amp; Pengawas
+            </h2>
+            <p className="text-[11px] text-slate-600 truncate tabular-nums">
               {scheduleData
-                ? `${scheduleData.config.examTitle || scheduleData.config.examType} (${selectedLevel}) • TA ${activeAcademicYear} (${activeSemester}) • ${scheduleData.summary.totalDays} Hari Ujian`
-                : `Penyusunan jadwal otomatis berbasis AI (${selectedLevel}) • Tahun Ajaran ${activeAcademicYear}`}
+                ? `${scheduleData.config.examType} ${selectedLevel} • TA ${activeAcademicYear} (${activeSemester})`
+                : `${selectedExamType} ${selectedLevel} • TA ${activeAcademicYear} (${activeSemester})`}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 ml-2">
-          {scheduleData && (
-            <>
-              {/* Tombol Impor Excel Jadwal Ngawas */}
-              <input
-                type="file"
-                ref={excelInputRef}
-                onChange={handleImportExcel}
-                accept=".xlsx,.xls"
-                className="hidden"
-              />
-              <button
-                type="button"
-                onClick={() => excelInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold transition-all shadow-2xs cursor-pointer"
-                title="Unggah berkas Excel Jadwal Ngawas (seperti JADWAL NGAWAS ASAS.xlsx)"
-              >
-                <Upload className="w-3.5 h-3.5 text-emerald-700" />
-                <span>Impor Excel</span>
-              </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <input
+            type="file"
+            ref={excelInputRef}
+            onChange={handleImportExcel}
+            accept=".xlsx,.xls"
+            className="hidden"
+          />
 
-              {/* Dropdown Menu Ekspor & Cetak Terpadu */}
-              <div className="relative" ref={exportDropdownRef}>
-                <button
-                  type="button"
-                  onClick={() => setIsExportMenuOpen((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-bold transition-all shadow-2xs cursor-pointer"
-                  title="Pilihan Unduh Berkas dan Cetak Dokumen Resmi"
-                >
-                  <Download className="w-3.5 h-3.5 text-slate-700" />
-                  <span>Unduh & Cetak</span>
-                  <ChevronDown className={`w-3.5 h-3.5 text-slate-500 transition-transform ${isExportMenuOpen ? 'rotate-180' : ''}`} />
-                </button>
-
-                {isExportMenuOpen && (
-                  <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50 animate-in fade-in zoom-in-95">
-                    <div className="px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400 border-b border-slate-100">
-                      Opsi Ekspor & Dokumen
-                    </div>
-
-                    {/* 1. Unduh PDF Resmi */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsExportMenuOpen(false);
-                        if (invigilationMatrix) {
-                          ExamWordExporterService.downloadOfficialA4Html(invigilationMatrix);
-                          setToast({ text: 'Dokumen PDF berhasil diunduh.', type: 'success' });
-                        } else {
-                          setToast({ text: 'Belum ada jadwal untuk diunduh.', type: 'error' });
-                        }
-                      }}
-                      className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-3 transition-colors cursor-pointer"
-                    >
-                      <div className="w-8 h-8 rounded-lg bg-sky-50 flex items-center justify-center shrink-0 border border-sky-100">
-                        <Download className="w-4 h-4 text-sky-700" />
-                      </div>
-                      <div>
-                        <div className="text-xs font-bold text-slate-900">Unduh PDF Resmi (A4)</div>
-                        <div className="text-[10px] text-slate-500">Jadwal & matriks pengawas berstempel</div>
-                      </div>
-                    </button>
-
-                    {/* 2. Unduh Word */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsExportMenuOpen(false);
-                        if (invigilationMatrix) {
-                          ExamWordExporterService.exportToWord(invigilationMatrix);
-                          setToast({ text: 'Dokumen Word (.doc) berhasil diunduh.', type: 'success' });
-                        } else {
-                          setToast({ text: 'Belum ada jadwal pengawas untuk diekspor.', type: 'error' });
-                        }
-                      }}
-                      className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-3 transition-colors cursor-pointer"
-                    >
-                      <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center shrink-0 border border-blue-100">
-                        <FileText className="w-4 h-4 text-blue-700" />
-                      </div>
-                      <div>
-                        <div className="text-xs font-bold text-slate-900">Unduh Dokumen Word (.doc)</div>
-                        <div className="text-[10px] text-slate-500">Matriks resmi Microsoft Word</div>
-                      </div>
-                    </button>
-
-                    {/* 3. Unduh Excel */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsExportMenuOpen(false);
-                        ExamScheduleRepository.exportToExcel(scheduleData);
-                      }}
-                      className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-3 transition-colors cursor-pointer"
-                    >
-                      <div className="w-8 h-8 rounded-lg bg-emerald-50 flex items-center justify-center shrink-0 border border-emerald-100">
-                        <Download className="w-4 h-4 text-emerald-700" />
-                      </div>
-                      <div>
-                        <div className="text-xs font-bold text-slate-900">Unduh Rekap Excel (.xlsx)</div>
-                        <div className="text-[10px] text-slate-500">Lembar rekapitulasi sesi & jadwal</div>
-                      </div>
-                    </button>
-
-                    {/* 4. Cetak Langsung A4 */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsExportMenuOpen(false);
-                        if (invigilationMatrix) {
-                          ExamWordExporterService.printOfficialMatrix(invigilationMatrix, officialSignatoryOptions);
-                        } else {
-                          const originalTitle = document.title;
-                          document.title = `${scheduleData?.config.examTitle || 'Jadwal Ujian'} - ${effectiveInstitutionName}`;
-                          window.print();
-                          setTimeout(() => { document.title = originalTitle; }, 1000);
-                        }
-                      }}
-                      className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-3 transition-colors cursor-pointer"
-                    >
-                      <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center shrink-0 border border-slate-200">
-                        <Printer className="w-4 h-4 text-slate-700" />
-                      </div>
-                      <div>
-                        <div className="text-xs font-bold text-slate-900">Cetak Langsung (A4)</div>
-                        <div className="text-[10px] text-slate-500">Dialog cetak browser / printer fisik</div>
-                      </div>
-                    </button>
-
-                    <div className="h-px bg-slate-100 my-1" />
-
-                    {/* 5. Daftar Hadir Peserta Ujian */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsExportMenuOpen(false);
-                        setAdminDocInitialTab('STUDENT_ATTENDANCE_ROSTER');
-                        setShowAdministrativeDocsModal(true);
-                      }}
-                      className="w-full text-left px-3.5 py-2.5 hover:bg-emerald-50 flex items-center gap-3 transition-colors cursor-pointer"
-                    >
-                      <div className="w-8 h-8 rounded-lg bg-emerald-50 flex items-center justify-center shrink-0 border border-emerald-200">
-                        <GraduationCap className="w-4 h-4 text-emerald-700" />
-                      </div>
-                      <div>
-                        <div className="text-xs font-bold text-emerald-950">Daftar Hadir Peserta (Siswa)</div>
-                        <div className="text-[10px] text-emerald-700 font-mono">Format 13-0820-001 per ruangan</div>
-                      </div>
-                    </button>
-
-                    {/* 6. Dokumen Fisik Administrasi Lengkap */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsExportMenuOpen(false);
-                        setAdminDocInitialTab('PROCTOR_ATTENDANCE');
-                        setShowAdministrativeDocsModal(true);
-                      }}
-                      className="w-full text-left px-3.5 py-2.5 hover:bg-teal-50 flex items-center gap-3 transition-colors cursor-pointer"
-                    >
-                      <div className="w-8 h-8 rounded-lg bg-teal-50 flex items-center justify-center shrink-0 border border-teal-200">
-                        <ClipboardCheck className="w-4 h-4 text-teal-700" />
-                      </div>
-                      <div>
-                        <div className="text-xs font-bold text-teal-900">Dokumen Fisik Administrasi</div>
-                        <div className="text-[10px] text-teal-700">Daftar hadir pengawas, serah terima, berita acara</div>
-                      </div>
-                    </button>
-
-                    {/* 7. Unduh Format Template Excel Jadwal Ngawas */}
-                    <a
-                      href="/templates/JADWAL_NGAWAS_ASAS.xlsx"
-                      download="JADWAL_NGAWAS_ASAS.xlsx"
-                      className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-3 transition-colors cursor-pointer border-t border-slate-100"
-                    >
-                      <div className="w-8 h-8 rounded-lg bg-emerald-50 flex items-center justify-center shrink-0 border border-emerald-100">
-                        <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
-                      </div>
-                      <div>
-                        <div className="text-xs font-bold text-slate-900">Format Excel Jadwal Ngawas</div>
-                        <div className="text-[10px] text-slate-500">Berkas template resmi JADWAL NGAWAS ASAS.xlsx</div>
-                      </div>
-                    </a>
-                  </div>
-                )}
-              </div>
-
-              {/* Tombol Simpan & Publikasikan */}
-              {accessInfo.canManage && (
-                <button
-                  type="button"
-                  onClick={handlePublishSchedule}
-                  disabled={isPublishing}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer ${
-                    scheduleData.isPublished
-                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                      : 'bg-teal-700 hover:bg-teal-800 text-white'
-                  }`}
-                  title="Simpan dan Terbitkan Jadwal Ini ke Seluruh Guru"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>{isPublishing ? 'Menyimpan...' : scheduleData.isPublished ? 'Tersimpan & Terbit' : 'Simpan & Publikasikan'}</span>
-                </button>
-              )}
-
-              {/* Tombol Hapus Jadwal (Subtle Danger) */}
-              {accessInfo.canManage && (
-                <button
-                  type="button"
-                  onClick={() => setIsConfirmDeleteOpen(true)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-rose-700 hover:bg-rose-50 border border-rose-200 text-xs font-semibold transition-colors shadow-2xs cursor-pointer"
-                  title="Hapus Seluruh Jadwal Ujian Ini"
-                >
-                  <Trash2 className="w-3.5 h-3.5 text-rose-600" />
-                  <span className="hidden sm:inline">Hapus</span>
-                </button>
-              )}
-            </>
-          )}
-
-          {/* Tombol Kontrol Periode Ujian & Kepanitiaan (Admin & Panitia) */}
-          {accessInfo.canManage && (accessInfo.isAdmin || accessInfo.isCommittee) && (
+          {/* Compact Primary Publish CTA */}
+          {scheduleData && accessInfo.canManage && (
             <button
               type="button"
-              onClick={() => setIsPeriodModalOpen(true)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer border ${
-                periodStatus?.isActive
-                  ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300'
-                  : periodStatus?.isExpiredByTime
-                  ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
-                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'
+              onClick={handlePublishSchedule}
+              disabled={isPublishing}
+              className={`min-h-10 px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                scheduleData.isPublished
+                  ? 'bg-emerald-50 hover:bg-emerald-100 text-[#0D5C46] border border-emerald-200'
+                  : 'saga-btn-primary'
               }`}
-              title="Atur status aktif/nonaktif masa ujian dan batas waktu otomatis"
+              title="Simpan & publikasikan jadwal ke seluruh guru"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">Periode:</span>
-              <span>{periodStatus?.isActive ? 'Aktif' : 'Usai / Nonaktif'}</span>
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden xs:inline">
+                {isPublishing ? 'Menyimpan...' : scheduleData.isPublished ? 'Terbit' : 'Terbitkan'}
+              </span>
             </button>
+          )}
+
+          {/* Unified Export & Actions Dropdown */}
+          {(scheduleData || accessInfo.canManage) && (
+            <div className="relative" ref={exportDropdownRef}>
+              <button
+                type="button"
+                onClick={() => setIsExportMenuOpen((prev) => !prev)}
+                className="min-h-10 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0F172A] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                title="Ekspor, dokumen administrasi, impor Excel, dan opsi jadwal"
+              >
+                <Download className="w-3.5 h-3.5 text-[#0D5C46] shrink-0" />
+                <span>{scheduleData ? 'Ekspor & Opsi' : 'Opsi'}</span>
+                <ChevronDown className={`w-3.5 h-3.5 text-slate-500 transition-transform ${isExportMenuOpen ? 'rotate-180' : ''}`} />
+              </button>
+
+              {isExportMenuOpen && (
+                <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200 py-1.5 z-50">
+                  {scheduleData && (
+                    <>
+                      <div className="px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-100">
+                        Dokumen &amp; Cetak
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsExportMenuOpen(false);
+                          if (invigilationMatrix) {
+                            ExamWordExporterService.downloadOfficialA4Html(invigilationMatrix);
+                            setToast({ text: 'Dokumen PDF berhasil diunduh.', type: 'success' });
+                          } else {
+                            setToast({ text: 'Belum ada jadwal untuk diunduh.', type: 'error' });
+                          }
+                        }}
+                        className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-3 cursor-pointer"
+                      >
+                        <SagaPrinterIcon className="w-5 h-5 shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#0F172A]">Unduh PDF Resmi (A4)</div>
+                          <div className="text-[10px] text-slate-500">Matriks pengawas siap cetak</div>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsExportMenuOpen(false);
+                          if (invigilationMatrix) {
+                            ExamWordExporterService.exportToWord(invigilationMatrix);
+                            setToast({ text: 'Dokumen Word (.doc) berhasil diunduh.', type: 'success' });
+                          } else {
+                            setToast({ text: 'Belum ada jadwal pengawas untuk diekspor.', type: 'error' });
+                          }
+                        }}
+                        className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-3 cursor-pointer"
+                      >
+                        <FileText className="w-4 h-4 text-[#0D5C46] shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#0F172A]">Unduh Word (.doc)</div>
+                          <div className="text-[10px] text-slate-500">Format resmi Microsoft Word</div>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsExportMenuOpen(false);
+                          ExamScheduleRepository.exportToExcel(scheduleData);
+                        }}
+                        className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-3 cursor-pointer"
+                      >
+                        <FileSpreadsheet className="w-4 h-4 text-[#0D5C46] shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#0F172A]">Unduh Excel (.xlsx)</div>
+                          <div className="text-[10px] text-slate-500">Rekap sesi dan jadwal</div>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsExportMenuOpen(false);
+                          if (invigilationMatrix) {
+                            ExamWordExporterService.printOfficialMatrix(invigilationMatrix, officialSignatoryOptions);
+                          } else {
+                            const originalTitle = document.title;
+                            document.title = `${scheduleData?.config.examTitle || 'Jadwal Ujian'} - ${effectiveInstitutionName}`;
+                            window.print();
+                            setTimeout(() => { document.title = originalTitle; }, 1000);
+                          }
+                        }}
+                        className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-3 cursor-pointer"
+                      >
+                        <Printer className="w-4 h-4 text-slate-600 shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#0F172A]">Cetak Langsung (A4)</div>
+                          <div className="text-[10px] text-slate-500">Dialog cetak browser</div>
+                        </div>
+                      </button>
+
+                      <div className="h-px bg-slate-100 my-1" />
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsExportMenuOpen(false);
+                          setAdminDocInitialTab('STUDENT_ATTENDANCE_ROSTER');
+                          setShowAdministrativeDocsModal(true);
+                        }}
+                        className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-3 cursor-pointer"
+                      >
+                        <GraduationCap className="w-4 h-4 text-[#0D5C46] shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#0F172A]">Daftar Hadir Peserta</div>
+                          <div className="text-[10px] text-slate-500">Presensi siswa per ruangan</div>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsExportMenuOpen(false);
+                          setAdminDocInitialTab('PROCTOR_ATTENDANCE');
+                          setShowAdministrativeDocsModal(true);
+                        }}
+                        className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-3 cursor-pointer"
+                      >
+                        <ClipboardCheck className="w-4 h-4 text-[#0D5C46] shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#0F172A]">Dokumen Administrasi</div>
+                          <div className="text-[10px] text-slate-500">Daftar hadir pengawas &amp; berita acara</div>
+                        </div>
+                      </button>
+                    </>
+                  )}
+
+                  {scheduleData && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsExportMenuOpen(false);
+                          excelInputRef.current?.click();
+                        }}
+                        className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-3 cursor-pointer border-t border-slate-100"
+                      >
+                        <Upload className="w-4 h-4 text-[#0D5C46] shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#0F172A]">Impor Excel Jadwal Ngawas</div>
+                          <div className="text-[10px] text-slate-500">Unggah JADWAL NGAWAS ASAS.xlsx</div>
+                        </div>
+                      </button>
+
+                      <a
+                        href="/templates/JADWAL_NGAWAS_ASAS.xlsx"
+                        download="JADWAL_NGAWAS_ASAS.xlsx"
+                        onClick={() => setIsExportMenuOpen(false)}
+                        className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-3 cursor-pointer"
+                      >
+                        <FileSpreadsheet className="w-4 h-4 text-slate-600 shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#0F172A]">Unduh Template Excel</div>
+                          <div className="text-[10px] text-slate-500">Format resmi JADWAL NGAWAS</div>
+                        </div>
+                      </a>
+                    </>
+                  )}
+
+                  {accessInfo.canManage && (accessInfo.isAdmin || accessInfo.isCommittee) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsExportMenuOpen(false);
+                        setIsPeriodModalOpen(true);
+                      }}
+                      className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-3 cursor-pointer border-t border-slate-100"
+                    >
+                      <SlidersHorizontal className="w-4 h-4 text-[#0D5C46] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[#0F172A]">
+                          Periode Ujian ({periodStatus?.isActive ? 'Aktif' : 'Nonaktif'})
+                        </div>
+                        <div className="text-[10px] text-slate-500">Atur tampil/sembunyi di beranda guru</div>
+                      </div>
+                    </button>
+                  )}
+
+                  {scheduleData && accessInfo.canManage && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsExportMenuOpen(false);
+                        setIsConfirmDeleteOpen(true);
+                      }}
+                      className="w-full text-left px-3.5 py-2.5 hover:bg-rose-50 flex items-center gap-3 cursor-pointer border-t border-slate-100 text-rose-700"
+                    >
+                      <Trash2 className="w-4 h-4 text-rose-600 shrink-0" />
+                      <span className="text-xs font-bold">Hapus Jadwal Ini</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           )}
 
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors ml-1 cursor-pointer"
+            aria-label="Tutup"
+            className="hidden sm:flex w-10 h-10 rounded-xl items-center justify-center text-slate-500 hover:text-[#0F172A] hover:bg-slate-100 cursor-pointer shrink-0"
             title="Tutup (Esc)"
           >
             <X className="w-5 h-5" />
@@ -2147,20 +2161,17 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
         </div>
       </header>
 
-      {/* Banner Peringatan Status Periode Ujian Telah Usai / Selesai */}
+      {/* Banner Periode Nonaktif (Compact) */}
       {periodStatus && !periodStatus.isActive && (
-        <div className="px-4 py-2 bg-amber-500/10 border-b border-amber-300 text-amber-950 text-xs font-semibold flex items-center justify-between gap-3 shrink-0 animate-fadeIn">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0 animate-pulse" />
-            <span className="truncate">
-              <strong>Masa Ujian Telah Usai / Nonaktif:</strong> Bagian ujian dan kartu tugas kepanitiaan saat ini disembunyikan otomatis dari beranda guru.
-            </span>
-          </div>
+        <div className="px-4 sm:px-6 py-2 bg-amber-50 border-b border-amber-200 text-amber-900 text-xs font-medium flex items-center justify-between gap-2 shrink-0">
+          <span className="truncate">
+            <strong>Masa ujian nonaktif:</strong> Kartu tugas ujian disembunyikan dari beranda guru.
+          </span>
           {accessInfo.canManage && (accessInfo.isAdmin || accessInfo.isCommittee) && (
             <button
               type="button"
               onClick={() => setIsPeriodModalOpen(true)}
-              className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 hover:bg-amber-50 text-amber-900 font-bold text-[11px] shrink-0 cursor-pointer shadow-2xs"
+              className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 text-amber-900 font-bold text-[11px] shrink-0 cursor-pointer"
             >
               Atur Periode
             </button>
@@ -2168,64 +2179,59 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
         </div>
       )}
 
-      {/* Tab Navigation Bar */}
-      <div className="px-4 sm:px-6 bg-white border-b border-slate-200 flex items-center justify-between gap-3 overflow-x-auto shrink-0 shadow-2xs">
-        <div className="flex items-center gap-1.5 sm:gap-2 py-2">
-          {/* Level Switcher (SMP vs SMA): Jika ASAS, kunci ke SMP Ruang 1-7 */}
-          {selectedExamType === 'ASAS' ? (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-50 border border-teal-200 text-teal-900 text-xs font-black mr-2 shrink-0 shadow-2xs">
-              <span className="text-xs">🏫</span>
-              <span>SMP (Ruang 1 s.d. 7)</span>
-            </div>
-          ) : (
-            <div className="inline-flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 mr-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => handleLevelChange('SMP')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                  selectedLevel === 'SMP'
-                    ? 'bg-teal-700 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
-                }`}
-                title="Pilih Jenjang SMP Terpadu Al-Ittihadiyah"
-              >
-                <span className="text-xs">🏫</span>
-                <span>SMP</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleLevelChange('SMA')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                  selectedLevel === 'SMA'
-                    ? 'bg-blue-700 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
-                }`}
-                title="Pilih Jenjang SMA Terpadu As Salaam"
-              >
-                <span className="text-xs">🎓</span>
-                <span>SMA</span>
-              </button>
-            </div>
-          )}
+      {/* Minimalist Navigation Sub-Bar */}
+      <div className="px-4 sm:px-6 py-2 bg-white border-b border-slate-200 flex items-center gap-2 overflow-x-auto shrink-0">
+        {selectedExamType === 'ASAS' ? (
+          <span className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[#0D5C46] text-xs font-bold shrink-0">
+            SMP (R.1-7)
+          </span>
+        ) : (
+          <div className="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleLevelChange('SMP')}
+              className={`min-h-8 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                selectedLevel === 'SMP'
+                  ? 'bg-white text-[#0F172A] shadow-2xs'
+                  : 'text-slate-600 hover:text-[#0F172A]'
+              }`}
+            >
+              SMP
+            </button>
+            <button
+              type="button"
+              onClick={() => handleLevelChange('SMA')}
+              className={`min-h-8 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                selectedLevel === 'SMA'
+                  ? 'bg-white text-[#0F172A] shadow-2xs'
+                  : 'text-slate-600 hover:text-[#0F172A]'
+              }`}
+            >
+              SMA
+            </button>
+          </div>
+        )}
 
-          <div className="h-5 w-px bg-slate-200 shrink-0 mx-0.5" />
+        <div className="h-5 w-px bg-slate-200 shrink-0" />
 
-          {/* Group 1: Hasil Jadwal (Jadwal Siswa & Pengawas) */}
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setActiveTab('subjects')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`min-h-9 px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
               activeTab === 'subjects'
-                ? 'bg-[#023246] text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                ? 'bg-[#0D5C46] text-white'
+                : 'text-slate-600 hover:text-[#0F172A] hover:bg-slate-100'
             }`}
           >
-            <FileText className="w-3.5 h-3.5" />
+            <FileText className="w-3.5 h-3.5 shrink-0" />
             <span>Jadwal Siswa</span>
             {scheduleData && (
-              <span className={`px-1.5 py-0.2 text-[10px] font-bold rounded-full ${
-                activeTab === 'subjects' ? 'bg-teal-900 text-teal-100' : 'bg-slate-100 text-slate-700'
-              }`}>
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums leading-none ${
+                  activeTab === 'subjects' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'
+                }`}
+              >
                 {scheduleData.subjectSchedules.length}
               </span>
             )}
@@ -2234,18 +2240,20 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
           <button
             type="button"
             onClick={() => setActiveTab('proctors')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`min-h-9 px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
               activeTab === 'proctors'
-                ? 'bg-[#023246] text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                ? 'bg-[#0D5C46] text-white'
+                : 'text-slate-600 hover:text-[#0F172A] hover:bg-slate-100'
             }`}
           >
-            <Users className="w-3.5 h-3.5" />
+            <Users className="w-3.5 h-3.5 shrink-0" />
             <span>Roster Pengawas</span>
             {scheduleData && (
-              <span className={`px-1.5 py-0.2 text-[10px] font-bold rounded-full ${
-                activeTab === 'proctors' ? 'bg-teal-900 text-teal-100' : 'bg-slate-100 text-slate-700'
-              }`}>
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums leading-none ${
+                  activeTab === 'proctors' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'
+                }`}
+              >
                 {scheduleData.proctorSchedules.length}
               </span>
             )}
@@ -2254,17 +2262,23 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
           <button
             type="button"
             onClick={() => setActiveTab('my_schedule')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`min-h-9 px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
               activeTab === 'my_schedule'
-                ? 'bg-[#023246] text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                ? 'bg-[#0D5C46] text-white'
+                : 'text-slate-600 hover:text-[#0F172A] hover:bg-slate-100'
             }`}
           >
-            <UserCheck className="w-3.5 h-3.5 text-teal-600" />
+            <UserCheck className="w-3.5 h-3.5 shrink-0" />
             <span>Jadwal Saya</span>
-            {myProctorAssignments.length > 0 && (
-              <span className="px-1.5 py-0.2 text-[10px] font-black rounded-full bg-emerald-500 text-white">
-                {myProctorAssignments.length}
+            {myCombinedDuties.length > 0 && (
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums leading-none ${
+                  activeTab === 'my_schedule'
+                    ? 'bg-white text-[#0D5C46]'
+                    : 'bg-emerald-100 text-[#0D5C46]'
+                }`}
+              >
+                {myCombinedDuties.length}
               </span>
             )}
           </button>
@@ -2273,46 +2287,45 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
             <button
               type="button"
               onClick={() => setActiveTab('committee')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+              className={`min-h-9 px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
                 activeTab === 'committee'
-                  ? 'bg-purple-700 text-white shadow-xs'
-                  : 'text-purple-700 hover:bg-purple-50'
+                  ? 'bg-[#0D5C46] text-white'
+                  : 'text-slate-600 hover:text-[#0F172A] hover:bg-slate-100'
               }`}
             >
-              <Crown className="w-3.5 h-3.5" />
+              <Crown className="w-3.5 h-3.5 shrink-0" />
               <span>Panitia ({committeeMembers.length})</span>
             </button>
           )}
 
-          {/* Group 2: Pengaturan & AI Generator */}
           {accessInfo.canManage && (
             <>
-              <div className="h-5 w-px bg-slate-200 shrink-0 mx-1" />
+              <div className="h-5 w-px bg-slate-200 shrink-0 mx-0.5" />
 
               <button
                 type="button"
                 onClick={() => setActiveTab('ai_prompt')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                className={`min-h-9 px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
                   activeTab === 'ai_prompt'
-                    ? 'bg-slate-800 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                    ? 'bg-[#0D5C46] text-white'
+                    : 'text-slate-600 hover:text-[#0F172A] hover:bg-slate-100'
                 }`}
               >
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
                 <span>Asisten AI</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('form')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                className={`min-h-9 px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
                   activeTab === 'form'
-                    ? 'bg-slate-800 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                    ? 'bg-[#0D5C46] text-white'
+                    : 'text-slate-600 hover:text-[#0F172A] hover:bg-slate-100'
                 }`}
               >
-                <Sliders className="w-3.5 h-3.5" />
-                <span>Parameter Manual</span>
+                <Sliders className="w-3.5 h-3.5 shrink-0" />
+                <span>Parameter</span>
               </button>
             </>
           )}
@@ -2321,142 +2334,73 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
 
       {/* Layer Body */}
       <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#F8FAFC]">
+        {loadError && !isLoading && (
+          <div className="max-w-3xl mx-auto mb-4 p-5 rounded-2xl bg-white border border-rose-200 text-center space-y-3">
+            <p className="text-sm font-bold text-[#0F172A]">Gagal Memuat Jadwal Ujian</p>
+            <p className="text-xs text-slate-600 max-w-md mx-auto">{loadError}</p>
+            <button
+              type="button"
+              onClick={() => void loadInitialData()}
+              className="min-h-11 px-5 rounded-xl saga-btn-primary text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Coba Lagi</span>
+            </button>
+          </div>
+        )}
         {isLoading && (
-          <div className="flex items-center justify-center py-8 gap-2 text-xs font-bold text-slate-500">
-            <RefreshCw className="w-4 h-4 text-teal-600 animate-spin" />
-            <span>Memuat data jadwal & panitia...</span>
+          <div className="flex items-center justify-center py-8 gap-2 text-xs font-bold text-slate-600">
+            <RefreshCw className="w-4 h-4 text-[#0D5C46] animate-spin" />
+            <span>Memuat jadwal ujian &amp; pengawas...</span>
           </div>
         )}
         {/* ========================================================================= */}
         {/* TAB 0: ASISTEN AI JADWAL UJIAN (PROMPT CEPAT & OTOMATIS) */}
         {/* ========================================================================= */}
         {activeTab === 'ai_prompt' && accessInfo.canManage && (
-          <div className="w-full max-w-6xl xl:max-w-7xl mx-auto space-y-6 animate-fadeIn pb-16">
-            {/* 1. Header Banner */}
-            <div className="bg-linear-to-r from-[#023246] via-[#18536B] to-[#2457A6] rounded-2xl p-5 sm:p-6 text-white shadow-md space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-xl bg-white/10 backdrop-blur-xs border border-white/20 flex items-center justify-center text-amber-300 shrink-0">
-                    <Sparkles className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h3 className="text-base sm:text-lg font-bold tracking-tight text-white flex items-center gap-2">
-                      <span>Asisten AI Jadwal Ujian & Pengawas</span>
-                      <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-amber-400 text-slate-950 rounded-full">
-                        AI Cepat
-                      </span>
-                    </h3>
-                    <p className="text-xs text-teal-100/90 mt-0.5">
-                      Cukup masukkan instruksi kebutuhan ujian dalam bahasa sehari-hari. AI akan menyusun jadwal mapel dan membagi rata pengawas secara instan tanpa ribet.
-                    </p>
-                  </div>
+          <div className="w-full max-w-5xl mx-auto space-y-4 pb-12">
+            {/* Halaman Awal #0D5C46 Hero Banner */}
+            <div className="bg-[#0D5C46] text-white rounded-2xl p-4 sm:p-5 border border-[#094736] shadow-xs space-y-3">
+              <div className="flex items-start justify-between gap-2 flex-wrap">
+                <div className="min-w-0">
+                  <h3 className="text-base sm:text-lg font-bold text-white leading-snug">
+                    Asisten AI Jadwal Ujian
+                  </h3>
+                  <p className="text-xs text-emerald-100 mt-0.5">
+                    Ketik instruksi jadwal dalam bahasa sehari-hari untuk menyusun mapel &amp; pembagian pengawas otomatis.
+                  </p>
                 </div>
-                <div className="flex items-center gap-1.5 self-start sm:self-auto bg-white/10 backdrop-blur-xs px-3 py-1.5 rounded-xl border border-white/15 text-[11px] font-semibold text-teal-100 shrink-0">
-                  <span>{accessInfo.roleLabel}</span>
-                </div>
+                <span className="px-2.5 py-0.5 rounded-full bg-white/15 border border-white/15 text-[11px] font-bold text-white shrink-0">
+                  {selectedLevel}
+                </span>
               </div>
 
-              {/* Data Context Pills */}
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-3 border-t border-white/15 text-xs">
-                <div className="bg-black/20 rounded-xl p-3 border border-white/10">
-                  <span className="text-[10px] text-teal-200 block uppercase font-bold tracking-wider">Unit Sekolah</span>
-                  <span className="font-bold text-white text-sm">
-                    {selectedLevel === 'SMP' ? 'SMP Al-Ittihadiyah' : 'SMA As Salaam'}
-                  </span>
-                </div>
-                <div className="bg-black/20 rounded-xl p-2.5 border border-white/10">
-                  <span className="text-[10px] text-teal-200 block uppercase font-bold tracking-wider">Tahun Ajaran</span>
-                  <span className="font-bold text-white text-sm">{formAcademicYear || activeAcademicYear}</span>
-                </div>
-                <div className="bg-black/20 rounded-xl p-2.5 border border-white/10">
-                  <span className="text-[10px] text-teal-200 block uppercase font-bold tracking-wider">Semester</span>
-                  <span className="font-bold text-white text-sm">{activeSemester}</span>
-                </div>
-                <div className="bg-black/20 rounded-xl p-2.5 border border-white/10">
-                  <span className="text-[10px] text-teal-200 block uppercase font-bold tracking-wider">Rombel {selectedLevel}</span>
-                  <span className="font-bold text-white text-sm">{availableClasses.length} Kelas</span>
-                </div>
-                <div className="bg-black/20 rounded-xl p-2.5 border border-white/10 col-span-2 sm:col-span-1">
-                  <span className="text-[10px] text-teal-200 block uppercase font-bold tracking-wider">Guru Pengawas</span>
-                  <span className="font-bold text-white text-sm">{teachers.length} Guru Aktif</span>
-                </div>
-              </div>
-            </div>
-
-            {/* 2. Existing Schedule Status Banner (Bisa Dihapus / Diperbaharui) */}
-            {scheduleData && (
-              <div className="bg-white rounded-2xl p-5 border border-teal-200 shadow-2xs space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-teal-100 text-teal-700 flex items-center justify-center shrink-0">
-                      <CheckCircle2 className="w-5 h-5 text-teal-600" />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-sm font-bold text-slate-900">
-                          Jadwal {scheduleData.config.examTitle || scheduleData.config.examType} Sudah Tersimpan
-                        </span>
-                        <span className="px-2 py-0.5 text-[10px] font-bold bg-teal-100 text-teal-800 rounded-full">
-                          Aktif ({selectedLevel} • TA {scheduleData.config.academicYear})
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        Periode: {formatIndonesianDateLabel(scheduleData.config.startDate)} s.d. {formatIndonesianDateLabel(scheduleData.config.endDate)} • {scheduleData.summary.totalDays} Hari • {scheduleData.summary.totalClasses} Rombel • {scheduleData.summary.totalSubjects} Mapel • {scheduleData.summary.totalProctorsAssigned} Penugasan Pengawas
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Quick actions for existing schedule */}
-                <div className="flex items-center gap-2 flex-wrap pt-1">
+              <div className="bg-[#094736] rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs text-emerald-50 flex-wrap tabular-nums">
+                <span>
+                  TA {formAcademicYear || activeAcademicYear} ({activeSemester}) • {availableClasses.length} Rombel • {teachers.length} Guru
+                </span>
+                {scheduleData && (
                   <button
                     type="button"
                     onClick={() => setActiveTab('subjects')}
-                    className="px-3 py-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                    className="font-bold text-white hover:underline cursor-pointer"
                   >
-                    <FileText className="w-3.5 h-3.5 text-teal-600" />
-                    <span>Lihat Jadwal Siswa</span>
+                    Lihat Jadwal Aktif ({scheduleData.summary.totalDays} Hari)
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('proctors')}
-                    className="px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
-                  >
-                    <Users className="w-3.5 h-3.5 text-blue-600" />
-                    <span>Lihat Roster Pengawas</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('form')}
-                    className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
-                  >
-                    <Sliders className="w-3.5 h-3.5 text-slate-600" />
-                    <span>Buka Form Manual</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsConfirmDeleteOpen(true)}
-                    className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold inline-flex items-center gap-1.5 transition-colors ml-auto"
-                    title="Hapus Jadwal Saat Ini"
-                  >
-                    <Trash2 className="w-3.5 h-3.5 text-rose-600" />
-                    <span>Hapus Jadwal Ini</span>
-                  </button>
-                </div>
+                )}
               </div>
-            )}
+            </div>
 
-            {/* 3. Prompt Presets (1-Click Fill) */}
-            <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs space-y-3">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                  <Zap className="w-4 h-4 text-amber-500" />
-                  <span>Pilih Template Prompt Cepat {selectedLevel} (1-Klik Isi):</span>
-                </label>
-                <span className="text-[11px] text-slate-400">Klik salah satu untuk mengisi otomatis</span>
+            {/* Prompt Presets (1-Click Fill) */}
+            <div className="bg-white rounded-2xl p-4 border border-slate-200 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#0F172A]">
+                  Template Prompt Cepat ({selectedLevel})
+                </span>
+                <span className="text-[11px] text-slate-500">Pilih untuk mengisi otomatis</span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 {getExamAIPromptPresets(selectedLevel).map((preset) => {
                   const isSelected = selectedPresetId === preset.id;
                   return (
@@ -2467,25 +2411,25 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                         setSelectedPresetId(preset.id);
                         setAiPromptInput(preset.prompt);
                       }}
-                      className={`text-left p-3 rounded-xl border transition-all flex flex-col justify-between gap-1.5 min-h-19 ${
+                      className={`text-left p-3 rounded-xl border transition-colors flex flex-col justify-between gap-1.5 min-h-18 cursor-pointer ${
                         isSelected
-                          ? 'bg-teal-50 border-teal-500/50 shadow-2xs ring-1 ring-teal-500/30'
-                          : 'bg-slate-50 hover:bg-white border-slate-200 hover:border-slate-300'
+                          ? 'bg-emerald-50/70 border-[#0D5C46]'
+                          : 'bg-slate-50 hover:bg-white border-slate-200'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-900 truncate">{preset.title}</span>
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-xs font-bold text-[#0F172A] truncate">{preset.title}</span>
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase shrink-0 ${
+                          className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase shrink-0 ${
                             isSelected
-                              ? 'bg-teal-600 text-white'
+                              ? 'bg-[#0D5C46] text-white'
                               : 'bg-slate-200 text-slate-700'
                           }`}
                         >
                           {preset.badge}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-500 line-clamp-2 leading-relaxed">
+                      <p className="text-[11px] text-slate-600 line-clamp-2 leading-snug">
                         {preset.description}
                       </p>
                     </button>
@@ -2494,41 +2438,38 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
               </div>
             </div>
 
-            {/* 4. Prompt Input Box */}
-            <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs space-y-4">
+            {/* Prompt Input Box */}
+            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 space-y-3">
               <div>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
-                  <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                    <Bot className="w-4 h-4 text-teal-600" />
-                    <span>Instruksi Kebutuhan Jadwal Ujian ({selectedLevel}):</span>
+                  <label className="text-xs font-bold text-[#0F172A]">
+                    Instruksi Jadwal Ujian ({selectedLevel})
                   </label>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={handleCopySamplePrompt}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 transition-all shadow-2xs cursor-pointer active:scale-95"
-                      title={`Salin contoh prompt matriks pengawas ${selectedLevel} ke clipboard`}
+                      className="min-h-9 inline-flex items-center gap-1.5 px-3 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-[#0F172A] transition-colors cursor-pointer"
                     >
                       {isCopiedSample ? (
                         <>
-                          <Check className="w-3.5 h-3.5 text-emerald-600" />
-                          <span className="text-emerald-700 font-extrabold">Tersalin!</span>
+                          <Check className="w-3.5 h-3.5 text-[#0D5C46]" />
+                          <span className="text-[#0D5C46]">Tersalin</span>
                         </>
                       ) : (
                         <>
-                          <Copy className="w-3.5 h-3.5 text-teal-700" />
-                          <span>Salin Contoh Prompt</span>
+                          <Copy className="w-3.5 h-3.5 text-slate-600" />
+                          <span>Salin Contoh</span>
                         </>
                       )}
                     </button>
                     <button
                       type="button"
                       onClick={handleApplySamplePrompt}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 transition-all shadow-2xs cursor-pointer active:scale-95"
-                      title={`Terapkan contoh prompt ${selectedLevel} langsung ke kolom input`}
+                      className="min-h-9 inline-flex items-center gap-1.5 px-3 rounded-lg text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-[#0D5C46] border border-emerald-200 transition-colors cursor-pointer"
                     >
-                      <Zap className="w-3.5 h-3.5 text-amber-600" />
-                      <span>Pakai Contoh Ini</span>
+                      <Zap className="w-3.5 h-3.5" />
+                      <span>Pakai Contoh</span>
                     </button>
                   </div>
                 </div>
@@ -2539,35 +2480,16 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                     setAiPromptInput(e.target.value);
                     setSelectedPresetId(null);
                   }}
-                  placeholder="Contoh: Buatkan jadwal ASTS ganjil dari tanggal 28 September sampai 2 Oktober 2026, 2 sesi per hari (sesi 1 jam 07:30 - 09:00, sesi 2 jam 09:30 - 11:00). Khusus hari Rabu dan Kamis 3 mata pelajaran. Alokasi pengawas per mapel: PAI: P1 = ..., P2 = ..."
-                  className="w-full bg-white border border-slate-300 rounded-xl p-3.5 text-xs text-slate-900 placeholder:opacity-50 focus:outline-none focus:ring-2 focus:ring-teal-500/30 transition-all font-sans leading-relaxed resize-y min-h-28"
+                  placeholder="Contoh: Buatkan jadwal ASTS ganjil 28 September - 2 Oktober 2026, 2 sesi/hari (07:30-09:00, 09:30-11:00)..."
+                  className="w-full bg-white border border-slate-300 rounded-xl p-3.5 text-base sm:text-sm text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D5C46] leading-relaxed resize-y min-h-28"
                 />
-                <div className="flex items-center justify-between text-[11px] text-slate-400 mt-1">
-                  <span>{aiPromptInput.length} karakter</span>
-                  <span>💡 Tip: Klik tombol <b>Salin Contoh Prompt</b> atau <b>Pakai Contoh Ini</b> untuk format 100% presisi.</span>
+                <div className="text-[11px] text-slate-500 mt-1 tabular-nums">
+                  {aiPromptInput.length} karakter
                 </div>
               </div>
 
-              {/* Action Buttons */}
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-slate-100">
-                <div className="flex items-center gap-2 w-full sm:w-auto flex-wrap">
-                  <button
-                    type="button"
-                    onClick={handleCopySamplePrompt}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 transition-colors"
-                  >
-                    {isCopiedSample ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-600" />
-                        <span className="text-emerald-700">Tersalin ke Clipboard!</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5 text-teal-700" />
-                        <span>Salin Contoh Prompt</span>
-                      </>
-                    )}
-                  </button>
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-2 border-t border-slate-100">
+                <div className="flex items-center gap-2 w-full sm:w-auto">
                   <button
                     type="button"
                     onClick={() => {
@@ -2575,7 +2497,7 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                       setSelectedPresetId(null);
                     }}
                     disabled={!aiPromptInput || isGeneratingAI}
-                    className="px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-40 transition-colors"
+                    className="min-h-10 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 disabled:opacity-40 cursor-pointer"
                   >
                     Bersihkan
                   </button>
@@ -2589,9 +2511,9 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                       }
                     }}
                     disabled={isGeneratingAI}
-                    className="px-3 py-2 rounded-xl text-xs font-semibold text-teal-700 hover:bg-teal-50 disabled:opacity-40 transition-colors"
+                    className="min-h-10 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0D5C46] disabled:opacity-40 cursor-pointer"
                   >
-                    Reset ke Standar
+                    Reset Standar
                   </button>
                 </div>
 
@@ -2599,34 +2521,26 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                   type="button"
                   onClick={() => handleGenerateWithAIPrompt()}
                   disabled={isGeneratingAI || !aiPromptInput.trim()}
-                  className="w-full sm:w-auto min-h-11 px-6 py-2.5 rounded-xl bg-linear-to-r from-[#023246] to-[#18536B] hover:from-[#18536B] hover:to-[#2457A6] disabled:opacity-50 text-white text-xs sm:text-sm font-bold shadow-md flex items-center justify-center gap-2 transition-all active:scale-98"
+                  className="w-full sm:w-auto min-h-11 px-5 rounded-xl saga-btn-primary disabled:opacity-50 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
                 >
                   {isGeneratingAI ? (
                     <>
-                      <RefreshCw className="w-4 h-4 text-amber-300 animate-spin" />
-                      <span>AI Sedang Menyusun Jadwal...</span>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>Menyusun Jadwal...</span>
                     </>
                   ) : (
                     <>
-                      <Sparkles className="w-4 h-4 text-amber-300" />
-                      <span>{scheduleData ? '🔄 Perbarui Jadwal dengan AI' : '🚀 Susun Jadwal Ujian dengan AI'}</span>
+                      <Sparkles className="w-4 h-4" />
+                      <span>{scheduleData ? 'Perbarui Jadwal dengan AI' : 'Susun Jadwal dengan AI'}</span>
                     </>
                   )}
                 </button>
               </div>
 
-              {/* In-flight status / hint */}
               {isGeneratingAI && (
-                <div className="p-4 bg-teal-50 border border-teal-200 rounded-xl space-y-2 text-xs text-teal-950 animate-pulse">
-                  <div className="flex items-center gap-2 font-bold text-teal-900">
-                    <Sparkles className="w-4 h-4 text-teal-600" />
-                    <span>{aiGenerationMessage || 'Sedang memproses instruksi dengan AI Engine...'}</span>
-                  </div>
-                  <div className="space-y-1 text-[11px] text-teal-800">
-                    <p>✓ Menganalisis parameter waktu, rombel, dan mata pelajaran...</p>
-                    <p>✓ Menghitung pembagian tugas pengawas bebas bentrok mengajar...</p>
-                    <p>✓ Menyimpan buku besar jadwal ujian ke database cloud sekolah...</p>
-                  </div>
+                <div className="p-3.5 bg-emerald-50/70 border border-emerald-200 rounded-xl text-xs text-[#0F172A] flex items-center gap-2.5 font-medium">
+                  <RefreshCw className="w-4 h-4 text-[#0D5C46] animate-spin shrink-0" />
+                  <span>{aiGenerationMessage || 'Sedang menyusun jadwal mapel dan pembagian pengawas...'}</span>
                 </div>
               )}
             </div>
@@ -2636,179 +2550,98 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
         {/* ========================================================================= */}
         {/* TAB 1: FORM PARAMETER & AI GENERATOR (PANITIA ONLY) */}
         {activeTab === 'form' && accessInfo.canManage && (
-          <div className="w-full max-w-7xl mx-auto space-y-6 animate-fadeIn pb-12">
-            {/* Top Overview & Status Card */}
-            <div className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/90 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div>
-                <h3 className="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2">
-                  <Sparkles className="w-5 h-5 text-amber-500 shrink-0" />
-                  <span>Formulir Parameter Penyusunan Jadwal Ujian Cerdas (AI)</span>
-                </h3>
-                <p className="text-xs text-slate-500 mt-1 max-w-2xl leading-relaxed">
-                  Silakan lengkapi parameter pelaksanaan di bawah ini. AI Engine akan menghitung kapasitas slot, memetakan mata pelajaran, dan membagi tugas pengawas secara adil, seimbang, dan bebas bentrok.
-                </p>
-              </div>
-              <div className="flex items-center gap-2 self-start md:self-auto flex-wrap">
-                <span className="px-3 py-1.5 rounded-xl text-xs font-bold bg-teal-50 text-teal-800 border border-teal-200">
-                  Jenjang: <strong>{selectedLevel}</strong>
-                </span>
-                <span className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-800 border border-slate-200">
-                  TA: <strong>{formAcademicYear || activeAcademicYear}</strong>
-                </span>
-                <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-teal-50 text-teal-700 border border-teal-200 shrink-0">
-                  {accessInfo.roleLabel}
+          <div className="w-full max-w-6xl mx-auto space-y-5 pb-12">
+            {/* Halaman Awal #0D5C46 Quick Setup Hero */}
+            <div className="bg-[#0D5C46] text-white rounded-2xl p-4 sm:p-5 border border-[#094736] shadow-xs space-y-3.5">
+              <div className="flex items-start justify-between gap-2 flex-wrap">
+                <div>
+                  <h3 className="text-base sm:text-lg font-bold text-white leading-snug">
+                    Parameter Jadwal Manual ({selectedLevel})
+                  </h3>
+                  <p className="text-xs text-emerald-100 mt-0.5">
+                    Pilih setup cepat 1-klik atau atur tanggal, sesi, ruangan, mapel, dan pengawas di bawah.
+                  </p>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full bg-white/15 border border-white/15 text-[11px] font-bold text-white shrink-0 tabular-nums">
+                  TA {formAcademicYear || activeAcademicYear}
                 </span>
               </div>
-            </div>
 
-            {/* Alert Banner if schedule already exists */}
-            {scheduleData && (
-              <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900 shadow-2xs">
-                <div className="flex items-center gap-2.5">
-                  <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                <div className="bg-[#094736] border border-white/15 rounded-xl p-3 flex flex-col justify-between gap-2.5">
                   <div>
-                    <span className="font-bold text-slate-900 block">Jadwal Ujian Tersimpan Ditemukan</span>
-                    <span className="text-slate-600">
-                      Jadwal {scheduleData.config.examTitle || scheduleData.config.examType} (TA {scheduleData.config.academicYear}) sudah tersimpan di sistem. Anda dapat melihat hasil di tab Jadwal Ujian / Roster Pengawas, atau menghapus jadwal saat ini untuk menyusun ulang.
-                    </span>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('subjects')}
-                    className="px-3 py-1.5 rounded-xl bg-white border border-amber-300 text-amber-800 text-xs font-bold hover:bg-amber-100 transition-colors shadow-2xs cursor-pointer"
-                  >
-                    Lihat Jadwal
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsConfirmDeleteOpen(true)}
-                    className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors shadow-2xs flex items-center gap-1 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Hapus Jadwal Ini</span>
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* ⚡ Quick Setup & Satset Presets Recommendation Card */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 text-white shadow-md space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-teal-500/20 border border-teal-500/30 flex items-center justify-center text-teal-400 shrink-0">
-                    <Zap className="w-5 h-5 text-teal-400" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className="text-sm sm:text-base font-bold text-white tracking-tight">
-                        Rekomendasi Setup Cepat (Satset 1-Klik)
-                      </h4>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-teal-400 text-slate-950">
-                        Anti Ribet
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-300 mt-0.5">
-                      Pilih template skenario ujian di bawah untuk mengisi tanggal, sesi harian, rombel, ruangan, dan mapel secara optimal dalam sekali klik.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
-                {/* Option 1: Standar Sekolah */}
-                <div className="bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 rounded-xl p-3.5 transition-all flex flex-col justify-between space-y-3">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-teal-300 flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                        <span>Standar ASTS / ASAS</span>
-                      </span>
-                      <span className="text-[9px] font-bold px-1.5 py-0.2 bg-teal-400/20 text-teal-300 border border-teal-400/30 rounded">
-                        Paling Cocok
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-300 leading-snug">
-                      5 Hari (Senin–Jumat) &bull; 11 Mapel Pokok &bull; Senin–Kamis 3 Sesi, Jumat 2 Sesi &bull; 1 Kelas = 1 Ruang.
+                    <span className="text-xs font-bold text-white block">Standar ASTS / ASAS</span>
+                    <p className="text-[11px] text-emerald-100 mt-0.5 leading-snug">
+                      5 Hari • 11 Mapel • 3 Sesi (Jumat 2 Sesi)
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={applySatsetStandardSchool}
-                    className="w-full py-2 px-3 rounded-lg bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-2xs cursor-pointer"
+                    className="w-full min-h-10 px-3 rounded-lg saga-btn-hero-white font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Zap className="w-3.5 h-3.5" />
-                    <span>Terapkan Standar Sekolah</span>
+                    <span>Terapkan Standar</span>
                   </button>
                 </div>
 
-                {/* Option 2: Ujian Ringkas */}
-                <div className="bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 rounded-xl p-3.5 transition-all flex flex-col justify-between space-y-3">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-sky-300 flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                        <span>Ujian Ringkas (2 Sesi)</span>
-                      </span>
-                      <span className="text-[9px] font-bold px-1.5 py-0.2 bg-sky-400/20 text-sky-300 border border-sky-400/30 rounded">
-                        Beban Santai
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-300 leading-snug">
-                      5 Hari &bull; 9 Mapel &bull; Senin–Kamis 2 Sesi (selesai 11.30 WIB), Jumat 1 Sesi &bull; Jadwal lebih longgar.
+                <div className="bg-[#094736] border border-white/15 rounded-xl p-3 flex flex-col justify-between gap-2.5">
+                  <div>
+                    <span className="text-xs font-bold text-white block">Ujian Ringkas (2 Sesi)</span>
+                    <p className="text-[11px] text-emerald-100 mt-0.5 leading-snug">
+                      5 Hari • 9 Mapel • Selesai 11.30 WIB
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={applySatsetCompactExam}
-                    className="w-full py-2 px-3 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-2xs cursor-pointer"
+                    className="w-full min-h-10 px-3 rounded-lg border border-white/15 saga-btn-hero-action font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <Zap className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Terapkan Ujian Ringkas</span>
+                    <Clock className="w-3.5 h-3.5 text-emerald-200" />
+                    <span>Terapkan Ringkas</span>
                   </button>
                 </div>
 
-                {/* Option 3: Tingkat Akhir (ASAJ) */}
-                <div className="bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 rounded-xl p-3.5 transition-all flex flex-col justify-between space-y-3">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
-                        <GraduationCap className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                        <span>Ujian Akhir (ASAJ / US)</span>
-                      </span>
-                      <span className="text-[9px] font-bold px-1.5 py-0.2 bg-emerald-400/20 text-emerald-300 border border-emerald-400/30 rounded">
-                        Kelas {selectedLevel === 'SMP' ? '9' : '12'}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-300 leading-snug">
-                      Khusus rombel tingkat akhir &bull; 2 Sesi per hari &bull; Pengawas cadangan piket otomatis aktif.
+                <div className="bg-[#094736] border border-white/15 rounded-xl p-3 flex flex-col justify-between gap-2.5">
+                  <div>
+                    <span className="text-xs font-bold text-white block">Ujian Akhir (ASAJ)</span>
+                    <p className="text-[11px] text-emerald-100 mt-0.5 leading-snug">
+                      Kelas {selectedLevel === 'SMP' ? '9' : '12'} • 2 Sesi/hari • Cadangan aktif
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={applySatsetFinalGradeExam}
-                    className="w-full py-2 px-3 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-2xs cursor-pointer"
+                    className="w-full min-h-10 px-3 rounded-lg border border-white/15 saga-btn-hero-action font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <GraduationCap className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Terapkan Setup ASAJ</span>
+                    <GraduationCap className="w-3.5 h-3.5 text-emerald-200" />
+                    <span>Terapkan ASAJ</span>
                   </button>
                 </div>
               </div>
 
               {scheduleData && (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-800 text-xs">
-                  <span className="text-slate-400 text-[11px]">
-                    Ingin menggunakan seluruh konfigurasi dari jadwal yang tersimpan saat ini?
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/15 text-xs flex-wrap">
+                  <span className="text-emerald-100">
+                    Jadwal aktif tersedia ({scheduleData.config.examType} • TA {scheduleData.config.academicYear}).
                   </span>
-                  <button
-                    type="button"
-                    onClick={applyRestoreFromCurrentSchedule}
-                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-teal-300 text-[11px] font-bold transition-colors flex items-center gap-1 self-start sm:self-auto cursor-pointer"
-                  >
-                    <RefreshCw className="w-3 h-3 text-teal-400" />
-                    <span>Salin Semua dari Jadwal Aktif</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={applyRestoreFromCurrentSchedule}
+                      className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      <span>Salin Jadwal Aktif</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('subjects')}
+                      className="px-2.5 py-1 rounded-lg bg-white text-[#0D5C46] text-[11px] font-bold cursor-pointer"
+                    >
+                      Lihat Jadwal
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -2885,7 +2718,7 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                   {/* Quick Range Selector & Saturday Toggle */}
                   <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-slate-50 border border-slate-200/80 rounded-xl text-xs text-slate-700">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[11px] font-bold text-slate-500">⚡ Rentang Cepat:</span>
+                      <span className="text-[11px] font-bold text-slate-500">Rentang Cepat:</span>
                       <button
                         type="button"
                         onClick={() => {
@@ -2893,9 +2726,9 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                           setFormStartDate(mon);
                           setFormEndDate(getSmartDefaultExamEndDate(mon));
                         }}
-                        className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-white border border-teal-200 text-teal-700 hover:bg-teal-50 shadow-2xs transition-all cursor-pointer"
+                        className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-white border border-emerald-200 text-[#0D5C46] hover:bg-emerald-50 transition-colors cursor-pointer"
                       >
-                        🗓️ Senin - Jumat Pekan Ini
+                        Senin - Jumat Pekan Ini
                       </button>
                       <button
                         type="button"
@@ -2907,9 +2740,9 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                           setFormStartDate(monStr);
                           setFormEndDate(getSmartDefaultExamEndDate(monStr));
                         }}
-                        className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 shadow-2xs transition-all cursor-pointer"
+                        className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                       >
-                        🗓️ Senin - Jumat Pekan Depan
+                        Senin - Jumat Pekan Depan
                       </button>
                     </div>
 
@@ -2947,14 +2780,14 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                         onClick={() => setSessionMode('PER_DAY')}
                         className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                           sessionMode === 'PER_DAY'
-                            ? 'bg-teal-600 text-white shadow-2xs'
-                            : 'text-slate-600 hover:text-slate-900'
+                            ? 'bg-[#0D5C46] text-white'
+                            : 'text-slate-600 hover:text-[#0F172A]'
                         }`}
                       >
                         <Calendar className="w-3.5 h-3.5" />
                         <span>Kustom Per Hari</span>
-                        <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-black ${
-                          sessionMode === 'PER_DAY' ? 'bg-white/20 text-white' : 'bg-teal-50 text-teal-700'
+                        <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold ${
+                          sessionMode === 'PER_DAY' ? 'bg-white/20 text-white' : 'bg-emerald-50 text-[#0D5C46]'
                         }`}>
                           Rekomendasi
                         </span>
@@ -2964,8 +2797,8 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                         onClick={() => setSessionMode('UNIFORM')}
                         className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                           sessionMode === 'UNIFORM'
-                            ? 'bg-teal-600 text-white shadow-2xs'
-                            : 'text-slate-600 hover:text-slate-900'
+                            ? 'bg-[#0D5C46] text-white'
+                            : 'text-slate-600 hover:text-[#0F172A]'
                         }`}
                       >
                         <Sliders className="w-3.5 h-3.5" />
@@ -3160,7 +2993,7 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                                     onClick={() => handleDaySessionChange(dateInfo.date, cnt)}
                                     className={`py-1.5 rounded-lg text-[11px] font-bold text-center transition-all cursor-pointer ${
                                       currentCount === cnt
-                                        ? 'bg-teal-600 text-white shadow-2xs'
+                                        ? 'bg-[#0D5C46] text-white'
                                         : 'bg-white hover:bg-slate-200 text-slate-600 border border-slate-200/80'
                                     }`}
                                   >
@@ -3212,14 +3045,14 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                       </div>
 
                       {/* Summary bar */}
-                      <div className="p-3 bg-teal-50/80 border border-teal-200 rounded-xl flex items-center justify-between text-xs text-teal-900 flex-wrap gap-2">
+                      <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl flex items-center justify-between text-xs text-[#0F172A] flex-wrap gap-2">
                         <span className="font-bold">
-                          📊 Total Kapasitas Slot: <span className="text-teal-700 font-black">{totalSlotsCapacity} Sesi Ujian</span> ({validExamDates.length} hari pelaksanaan)
+                          Kapasitas Slot: <span className="text-[#0D5C46] tabular-nums">{totalSlotsCapacity} Sesi</span> ({validExamDates.length} hari)
                         </span>
-                        <span className="text-[11px] text-teal-700 font-semibold">
+                        <span className="text-[11px] text-[#0D5C46] font-semibold">
                           {totalSlotsCapacity >= selectedSubjects.length
-                            ? `✓ Kapasitas mencukupi untuk ${selectedSubjects.length} mata pelajaran terpilih`
-                            : `⚠️ Kurang ${selectedSubjects.length - totalSlotsCapacity} slot mapel. Tambah sesi pada hari tertentu.`}
+                            ? `Cukup untuk ${selectedSubjects.length} mapel`
+                            : `Kurang ${selectedSubjects.length - totalSlotsCapacity} slot mapel`}
                         </span>
                       </div>
                     </div>
@@ -3234,7 +3067,7 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                               type="button"
                               onClick={() => handleSessionsPerDayChange(n)}
                               className={`px-3 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                                sessionsPerDay === n ? 'bg-teal-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                                sessionsPerDay === n ? 'bg-[#0D5C46] text-white' : 'text-slate-600 hover:text-[#0F172A]'
                               }`}
                             >
                               {n} Sesi/Hari
@@ -3388,7 +3221,7 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                             }}
                             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                               isChecked
-                                ? 'bg-teal-600 text-white shadow-2xs'
+                                ? 'bg-[#0D5C46] text-white'
                                 : 'bg-slate-50 border border-slate-200 text-slate-600 hover:bg-slate-100'
                             }`}
                           >
@@ -3469,9 +3302,9 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                           <button
                             type="button"
                             onClick={() => setTotalRooms(Math.max(1, selectedClasses.length))}
-                            className="text-teal-700 font-bold hover:underline cursor-pointer"
+                            className="text-[#0D5C46] font-bold hover:underline cursor-pointer"
                           >
-                            🔄 Samakan Rombel ({selectedClasses.length})
+                            Samakan Rombel ({selectedClasses.length})
                           </button>
                         </div>
                       </div>
@@ -3485,7 +3318,7 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                             onClick={() => setRoomFormat('NUMERIC')}
                             className={`py-1.5 px-2 rounded-lg text-xs font-bold text-center transition-all cursor-pointer ${
                               roomFormat === 'NUMERIC'
-                                ? 'bg-teal-600 text-white shadow-2xs'
+                                ? 'bg-[#0D5C46] text-white'
                                 : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200'
                             }`}
                           >
@@ -3496,7 +3329,7 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                             onClick={() => setRoomFormat('DOUBLE_DIGIT')}
                             className={`py-1.5 px-2 rounded-lg text-xs font-bold text-center transition-all cursor-pointer ${
                               roomFormat === 'DOUBLE_DIGIT'
-                                ? 'bg-teal-600 text-white shadow-2xs'
+                                ? 'bg-[#0D5C46] text-white'
                                 : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200'
                             }`}
                           >
@@ -3763,7 +3596,7 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                           type="button"
                           onClick={() => setProctorsPerRoom(1)}
                           className={`px-3 py-1 rounded text-xs font-bold transition-all cursor-pointer ${
-                            proctorsPerRoom === 1 ? 'bg-teal-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                            proctorsPerRoom === 1 ? 'bg-[#0D5C46] text-white' : 'text-slate-600 hover:text-[#0F172A]'
                           }`}
                         >
                           1 Guru
@@ -3772,7 +3605,7 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                           type="button"
                           onClick={() => setProctorsPerRoom(2)}
                           className={`px-3 py-1 rounded text-xs font-bold transition-all cursor-pointer ${
-                            proctorsPerRoom === 2 ? 'bg-teal-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                            proctorsPerRoom === 2 ? 'bg-[#0D5C46] text-white' : 'text-slate-600 hover:text-[#0F172A]'
                           }`}
                         >
                           2 Guru
@@ -3833,17 +3666,17 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                   type="button"
                   onClick={handleGenerateSchedule}
                   disabled={isGenerating}
-                  className="w-full md:w-auto px-6 py-2.5 rounded-xl bg-[#023246] hover:bg-[#18536B] disabled:opacity-50 text-white text-xs sm:text-sm font-bold shadow-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+                  className="w-full md:w-auto min-h-11 px-6 rounded-xl saga-btn-primary disabled:opacity-50 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   {isGenerating ? (
                     <>
-                      <RefreshCw className="w-4 h-4 text-teal-300 animate-spin" />
-                      <span>AI Sedang Menyusun Jadwal...</span>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>Menyusun Jadwal...</span>
                     </>
                   ) : (
                     <>
-                      <Sparkles className="w-4 h-4 text-amber-400" />
-                      <span>Buat Jadwal Ujian & Pengawas Cerdas (AI)</span>
+                      <Sparkles className="w-4 h-4" />
+                      <span>Buat Jadwal Ujian &amp; Pengawas</span>
                     </>
                   )}
                 </button>
@@ -3856,32 +3689,34 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
         {/* TAB 2: JADWAL UJIAN SISWA (MATA PELAJARAN) */}
         {/* ========================================================================= */}
         {activeTab === 'subjects' && (
-          <div className="max-w-6xl mx-auto space-y-4 animate-fadeIn">
+          <div className="max-w-5xl mx-auto space-y-4">
             {!scheduleData ? (
-              <div className="bg-white rounded-2xl p-12 text-center border border-slate-200/90 shadow-xs space-y-3">
-                <Calendar className="w-12 h-12 text-slate-300 mx-auto" />
-                <h4 className="text-base font-bold text-slate-900">Belum Ada Jadwal Ujian untuk Periode Ini</h4>
-                <p className="text-xs text-slate-500 max-w-md mx-auto">
+              <div className="bg-white rounded-2xl p-8 sm:p-10 text-center border border-slate-200 space-y-3">
+                <SagaEmptyScheduleIllustration className="w-16 h-16 mx-auto" />
+                <h4 className="text-base font-bold text-[#0F172A]">Belum Ada Jadwal Ujian</h4>
+                <p className="text-xs text-slate-600 max-w-md mx-auto">
                   {accessInfo.canManage
-                    ? 'Buka tab "Form Parameter & AI" untuk menyusun jadwal asesmen secara otomatis, atau muat template jadwal resmi.'
-                    : 'Panitia Ujian belum mengesahkan jadwal ujian untuk tahun ajaran ini. Silakan hubungi Panitia Ujian sekolah.'}
+                    ? 'Susun jadwal via Asisten AI, atur Parameter Manual, atau muat template resmi sekolah.'
+                    : 'Jadwal akan tampil di sini setelah Panitia Ujian mengesahkannya.'}
                 </p>
                 {accessInfo.canManage && (
-                  <div className="mt-2 flex items-center justify-center gap-2 flex-wrap">
+                  <div className="pt-1 flex items-center justify-center gap-2 flex-wrap">
                     <button
                       type="button"
-                      onClick={() => setActiveTab('form')}
-                      className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+                      onClick={() => setActiveTab('ai_prompt')}
+                      className="min-h-11 px-4 rounded-xl saga-btn-primary text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                     >
-                      <Sliders className="w-4 h-4" /> Buka Formulir Panitia
+                      <Sparkles className="w-4 h-4" />
+                      <span>Susun via Asisten AI</span>
                     </button>
                     {!(selectedExamType === 'ASAS' && selectedLevel === 'SMA') && (
                       <button
                         type="button"
                         onClick={handleLoadCanonicalTemplate}
-                        className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+                        className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0F172A] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                       >
-                        <Sparkles className="w-4 h-4 text-amber-300" /> Muat Template Resmi ({selectedLevel} • {selectedExamType})
+                        <Download className="w-4 h-4 text-[#0D5C46]" />
+                        <span>Muat Template Resmi ({selectedLevel})</span>
                       </button>
                     )}
                   </div>
@@ -3889,89 +3724,91 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
               </div>
             ) : (
               <div className="space-y-4">
-                {/* Header Summary Pill */}
-                <div className="p-4 bg-teal-50 border border-teal-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-teal-900 shadow-2xs">
-                  <div>
-                    <span className="font-bold text-sm block text-teal-950">
-                      {scheduleData.config.examTitle || scheduleData.config.examType}
-                    </span>
-                    <span className="text-[11px] text-teal-800">
-                      {scheduleData.summary.totalDays} Hari Pelaksanaan • {scheduleData.summary.totalClasses} Rombel • {scheduleData.summary.totalSubjects} Mata Pelajaran
+                {/* Halaman Awal #0D5C46 Hero Summary Card */}
+                <div className="bg-[#0D5C46] text-white rounded-2xl p-4 sm:p-5 border border-[#094736] shadow-xs space-y-3">
+                  <div className="flex items-start justify-between gap-2 flex-wrap">
+                    <div className="min-w-0">
+                      <h3 className="text-base sm:text-lg font-bold text-white leading-snug">
+                        {scheduleData.config.examTitle || `${scheduleData.config.examType} ${selectedLevel}`}
+                      </h3>
+                      <p className="text-xs text-emerald-100 mt-0.5 tabular-nums">
+                        {scheduleData.summary.totalDays} Hari • {scheduleData.summary.totalClasses} Rombel • {scheduleData.summary.totalSubjects} Mapel
+                      </p>
+                    </div>
+                    <span className="px-2.5 py-0.5 rounded-full bg-white/15 border border-white/15 text-[11px] font-bold text-white shrink-0">
+                      {scheduleData.isPublished ? 'Sudah Terbit' : 'Draf Jadwal'}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <div className="text-[11px] bg-white px-3 py-1.5 rounded-xl border border-teal-200 font-semibold text-slate-700">
-                      Periode: {scheduleData.config.startDate} s.d. {scheduleData.config.endDate}
-                    </div>
-                    {accessInfo.canManage && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSubjectSwapInitialSlot(undefined);
-                            setIsSubjectSwapModalOpen(true);
-                          }}
-                          className="px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition-colors shadow-2xs flex items-center gap-1.5"
-                          title="Tukar atau ganti mata pelajaran langsung tanpa prompt ulang"
-                        >
-                          <ArrowLeftRight className="w-3.5 h-3.5" />
-                          <span>Tukar / Ganti Mapel</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('form')}
-                          className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold transition-colors shadow-2xs flex items-center gap-1.5"
-                          title="Ubah parameter atau buat jadwal baru"
-                        >
-                          <Sliders className="w-3.5 h-3.5 text-teal-600" />
-                          <span>Ubah Parameter</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setIsConfirmDeleteOpen(true)}
-                          className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors shadow-2xs flex items-center gap-1.5"
-                          title="Hapus seluruh jadwal ujian ini"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Hapus Jadwal</span>
-                        </button>
-                      </>
+
+                  <div className="bg-[#094736] rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs text-emerald-50 flex-wrap">
+                    <span className="inline-flex items-center gap-1.5 font-medium tabular-nums">
+                      <Calendar className="w-3.5 h-3.5 text-emerald-200 shrink-0" />
+                      <span>
+                        {formatIndonesianDateLabel(scheduleData.config.startDate)} - {formatIndonesianDateLabel(scheduleData.config.endDate)}
+                      </span>
+                    </span>
+                    {myCombinedDuties.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('my_schedule')}
+                        className="text-xs font-bold text-white hover:underline cursor-pointer"
+                      >
+                        Tugas Anda: {myCombinedDuties.length} Sesi
+                      </button>
                     )}
                   </div>
+
+                  {accessInfo.canManage && (
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSubjectSwapInitialSlot(undefined);
+                          setIsSubjectSwapModalOpen(true);
+                        }}
+                        className="min-h-10 px-3.5 rounded-xl saga-btn-hero-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <ArrowLeftRight className="w-3.5 h-3.5" />
+                        <span>Tukar / Ganti Mapel</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('form')}
+                        className="min-h-10 px-3.5 rounded-xl border border-white/15 saga-btn-hero-action text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Sliders className="w-3.5 h-3.5 text-emerald-200" />
+                        <span>Ubah Parameter</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
 
-                {/* View Mode Toggle */}
-                <div className="flex items-center justify-between gap-3 flex-wrap pb-1">
-                  <div className="inline-flex p-1 bg-slate-100/90 rounded-xl border border-slate-200 shadow-2xs">
-                    <button
-                      type="button"
-                      onClick={() => setSubjectViewMode('DAILY')}
-                      className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${
-                        subjectViewMode === 'DAILY'
-                          ? 'bg-white text-teal-900 shadow-xs font-black'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      <Calendar className="w-3.5 h-3.5 text-teal-600" />
-                      <span>Tampilan Harian (Sesi & Mapel)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSubjectViewMode('TABLE')}
-                      className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${
-                        subjectViewMode === 'TABLE'
-                          ? 'bg-white text-teal-900 shadow-xs font-black'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      <ListFilter className="w-3.5 h-3.5 text-teal-600" />
-                      <span>Tabel Detail (Per Rombel)</span>
-                    </button>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium">
-                    <Info className="w-3.5 h-3.5 text-teal-600 shrink-0" />
-                    <span>Dalam 1 hari pelaksanaan terdapat beberapa sesi ujian dengan mata pelajaran berbeda.</span>
-                  </div>
+                {/* Minimalist Segmented Switcher */}
+                <div className="inline-flex p-1 bg-slate-100 rounded-xl border border-slate-200 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setSubjectViewMode('DAILY')}
+                    className={`min-h-10 px-3.5 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-1.5 cursor-pointer ${
+                      subjectViewMode === 'DAILY'
+                        ? 'bg-white text-[#0F172A] shadow-2xs'
+                        : 'text-slate-600 hover:text-[#0F172A]'
+                    }`}
+                  >
+                    <Calendar className="w-3.5 h-3.5 text-[#0D5C46]" />
+                    <span>Per Hari</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSubjectViewMode('TABLE')}
+                    className={`min-h-10 px-3.5 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-1.5 cursor-pointer ${
+                      subjectViewMode === 'TABLE'
+                        ? 'bg-white text-[#0F172A] shadow-2xs'
+                        : 'text-slate-600 hover:text-[#0F172A]'
+                    }`}
+                  >
+                    <ListFilter className="w-3.5 h-3.5 text-[#0D5C46]" />
+                    <span>Tabel Lengkap</span>
+                  </button>
                 </div>
 
                 {subjectViewMode === 'DAILY' ? (
@@ -3981,61 +3818,42 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                       return (
                         <div
                           key={day.date}
-                          className={`rounded-2xl border transition-all shadow-xs overflow-hidden flex flex-col justify-between ${
-                            isFriday
-                              ? 'bg-amber-50/30 border-amber-200/90'
-                              : 'bg-white border-slate-200/90'
-                          }`}
+                          className="rounded-2xl border border-slate-200 bg-white overflow-hidden flex flex-col"
                         >
-                          {/* Card Header: Day & Date + Sesi & Mapel counts */}
-                          <div className={`p-4 border-b flex items-start justify-between gap-3 ${
-                            isFriday ? 'bg-amber-100/40 border-amber-200/80' : 'bg-slate-50/80 border-slate-100'
-                          }`}>
-                            <div className="space-y-0.5">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <h4 className="text-base font-black text-slate-900 tracking-tight">
+                          {/* Clean Day Header */}
+                          <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <h4 className="text-sm sm:text-base font-bold text-[#0F172A]">
                                   {day.dayName}
                                 </h4>
                                 {isFriday && (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-200 text-amber-900">
-                                    <Sparkles className="w-2.5 h-2.5" />
-                                    Khusus Jumat
+                                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-900">
+                                    Jumat
                                   </span>
                                 )}
                               </div>
-                              <p className="text-xs font-medium text-slate-500">
+                              <p className="text-xs text-slate-600 tabular-nums">
                                 {formatIndonesianDateLabel(day.date)}
                               </p>
                             </div>
-
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-extrabold bg-white text-teal-800 border border-teal-200/80 shadow-2xs">
-                                <Layers className="w-3 h-3 text-teal-600" />
-                                <span>{day.sessions.length} Sesi</span>
-                              </span>
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-white text-slate-700 border border-slate-200 shadow-2xs">
-                                <BookOpen className="w-3 h-3 text-slate-500" />
-                                <span>{day.sessions.length} Mapel</span>
-                              </span>
-                            </div>
+                            <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-white text-[#0D5C46] border border-slate-200 tabular-nums shrink-0">
+                              {day.sessions.length} Sesi
+                            </span>
                           </div>
 
-                          {/* Sessions List */}
-                          <div className="p-4 space-y-3 flex-1">
+                          {/* Minimalist Sessions List */}
+                          <div className="divide-y divide-slate-100 flex-1">
                             {day.sessions.map((sess) => {
                               const durationText = getSessionDurationText(sess.startTime, sess.endTime);
                               return (
-                                <div
-                                  key={`${sess.sessionNumber}_${sess.subject}`}
-                                  className="rounded-xl p-3.5 bg-slate-50/70 hover:bg-slate-50 border border-slate-200/80 shadow-2xs hover:shadow-xs transition-all space-y-3"
-                                >
-                                  {/* Session Header Row: Sesi Badge + Subject Title + Time */}
-                                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200/60 pb-2.5">
+                                <div key={`${sess.sessionNumber}_${sess.subject}`} className="p-4 space-y-2.5">
+                                  <div className="flex items-center justify-between gap-2">
                                     <div className="flex items-center gap-2 min-w-0">
-                                      <span className="shrink-0 px-2 py-0.5 rounded-md bg-teal-700 text-white font-black text-[10px] uppercase tracking-wider shadow-2xs">
+                                      <span className="shrink-0 px-2 py-0.5 rounded-md bg-[#0D5C46] text-white font-bold text-[10px] uppercase">
                                         Sesi {sess.sessionNumber}
                                       </span>
-                                      <h5 className="text-sm sm:text-base font-black text-slate-900 truncate tracking-tight">
+                                      <h5 className="text-sm font-bold text-[#0F172A] truncate">
                                         {sess.subject}
                                       </h5>
                                       {accessInfo.canManage && (
@@ -4045,73 +3863,44 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                                             setSubjectSwapInitialSlot({ date: day.date, sessionNumber: sess.sessionNumber });
                                             setIsSubjectSwapModalOpen(true);
                                           }}
-                                          className="p-1 rounded-md hover:bg-slate-200/80 text-slate-400 hover:text-teal-700 transition-colors shrink-0"
+                                          className="p-1 rounded-md hover:bg-slate-100 text-slate-400 hover:text-[#0D5C46] transition-colors shrink-0 cursor-pointer"
                                           title={`Tukar atau ganti mata pelajaran ${sess.subject}`}
                                         >
                                           <ArrowLeftRight className="w-3.5 h-3.5" />
                                         </button>
                                       )}
                                     </div>
-
-                                    <div className="inline-flex items-center gap-1.5 shrink-0 bg-white px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-bold text-slate-700 shadow-2xs self-start sm:self-auto">
-                                      <Clock className="w-3.5 h-3.5 text-teal-600 shrink-0" />
-                                      <span className="font-mono">{sess.startTime} - {sess.endTime} WIB</span>
-                                      {durationText && (
-                                        <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.2 rounded ml-0.5">
-                                          {durationText}
-                                        </span>
-                                      )}
-                                    </div>
+                                    <span className="text-xs font-mono font-semibold text-slate-600 shrink-0 tabular-nums">
+                                      {sess.startTime}-{sess.endTime}{durationText ? ` (${durationText})` : ''}
+                                    </span>
                                   </div>
 
-                                  {/* Room & Class Allocation Section */}
-                                  <div className="space-y-1.5">
-                                    <div className="flex items-center justify-between text-[11px] text-slate-500 font-bold px-0.5">
-                                      <span className="flex items-center gap-1.5 text-slate-600">
-                                        <DoorOpen className="w-3.5 h-3.5 text-teal-600" />
-                                        <span>Alokasi Rombel & Ruang Ujian:</span>
-                                      </span>
-                                      <span className="text-[10px] text-slate-400 font-medium">
-                                        {sess.classes.length} Rombel
-                                      </span>
-                                    </div>
-
-                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                                      {sess.classes.map((cls) => {
-                                        const matchingItem = scheduleData.subjectSchedules.find(
-                                          (s) => s.date === day.date && s.sessionNumber === sess.sessionNumber && s.className === cls
-                                        );
-                                        return (
-                                          <div
-                                            key={cls}
-                                            className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white border border-slate-200/90 shadow-2xs hover:border-teal-300 transition-colors"
-                                          >
-                                            <span className="text-xs font-bold text-slate-800 truncate">
-                                              Kelas {cls}
-                                            </span>
-                                            <span className="shrink-0 ml-1.5 px-2 py-0.5 rounded text-[10px] font-black text-teal-800 bg-teal-50 border border-teal-200/70">
-                                              {matchingItem?.roomName || `Ruang ${cls}`}
-                                            </span>
-                                          </div>
-                                        );
-                                      })}
-                                    </div>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {sess.classes.map((cls) => {
+                                      const matchingItem = scheduleData.subjectSchedules.find(
+                                        (s) => s.date === day.date && s.sessionNumber === sess.sessionNumber && s.className === cls
+                                      );
+                                      const roomLabel = matchingItem?.roomName || `Ruang ${cls}`;
+                                      return (
+                                        <span
+                                          key={cls}
+                                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs text-[#0F172A]"
+                                        >
+                                          <span className="font-semibold">{cls}</span>
+                                          <span className="text-slate-400">•</span>
+                                          <span className="font-bold text-[#0D5C46]">{roomLabel}</span>
+                                        </span>
+                                      );
+                                    })}
                                   </div>
                                 </div>
                               );
                             })}
                           </div>
 
-                          {/* Friday Footer Notice */}
                           {isFriday && (
-                            <div className="p-3 mx-4 mb-4 rounded-xl bg-amber-100/60 border border-amber-200/90 flex items-start gap-2.5 text-xs text-amber-900 font-medium">
-                              <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                              <div className="space-y-0.5">
-                                <p className="font-bold text-amber-950">Jadwal Khusus Hari Jumat</p>
-                                <p className="text-[11px] text-amber-800 leading-relaxed">
-                                  Seluruh sesi ujian diselesaikan maksimal pukul 10:30 WIB untuk persiapan Ibadah Sholat Jumat.
-                                </p>
-                              </div>
+                            <div className="px-4 py-2.5 bg-amber-50/70 border-t border-amber-200/80 text-[11px] font-medium text-amber-900">
+                              Jadwal Jumat selesai maksimal 10:30 WIB untuk persiapan Sholat Jumat.
                             </div>
                           )}
                         </div>
@@ -4120,18 +3909,18 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                   </div>
                 ) : (
                   /* Subject Schedule Table */
-                  <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                  <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs">
                         <thead className="bg-slate-50 text-slate-600 uppercase tracking-wider font-bold border-b border-slate-200">
                           <tr>
                             <th className="py-3 px-3.5 text-center w-12">No</th>
-                            <th className="py-3 px-3.5">Hari & Tanggal</th>
+                            <th className="py-3 px-3.5">Hari &amp; Tanggal</th>
                             <th className="py-3 px-3 text-center">Sesi</th>
                             <th className="py-3 px-3 text-center">Waktu</th>
-                            <th className="py-3 px-3.5">Kelas / Rombel</th>
-                            <th className="py-3 px-3.5 font-black text-slate-900">Mata Pelajaran</th>
-                            <th className="py-3 px-3.5 text-center">Ruangan</th>
+                            <th className="py-3 px-3.5">Kelas</th>
+                            <th className="py-3 px-3.5 font-bold text-[#0F172A]">Mata Pelajaran</th>
+                            <th className="py-3 px-3.5 text-center">Ruang</th>
                             {accessInfo.canManage && (
                               <th className="py-3 px-3 text-center w-20">Aksi</th>
                             )}
@@ -4139,21 +3928,22 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                         </thead>
                         <tbody className="divide-y divide-slate-100 font-medium">
                           {scheduleData.subjectSchedules.map((item, idx) => (
-                            <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
-                              <td className="py-2.5 px-3.5 text-center text-slate-400 font-mono">{idx + 1}</td>
+                            <tr key={item.id} className="hover:bg-slate-50 transition-colors">
+                              <td className="py-2.5 px-3.5 text-center text-slate-500 font-mono tabular-nums">{idx + 1}</td>
                               <td className="py-2.5 px-3.5">
-                                <span className="font-bold text-slate-900">{item.dayName}</span>, <span className="text-slate-600">{item.date}</span>
+                                <span className="font-bold text-[#0F172A]">{item.dayName}</span>,{' '}
+                                <span className="text-slate-600">{item.date}</span>
                               </td>
-                              <td className="py-2.5 px-3 text-center font-bold text-teal-700">Sesi {item.sessionNumber}</td>
-                              <td className="py-2.5 px-3 text-center font-mono text-slate-600">{item.startTime} - {item.endTime}</td>
+                              <td className="py-2.5 px-3 text-center font-bold text-[#0D5C46]">Sesi {item.sessionNumber}</td>
+                              <td className="py-2.5 px-3 text-center font-mono text-slate-600 tabular-nums">{item.startTime} - {item.endTime}</td>
                               <td className="py-2.5 px-3.5">
-                                <span className="px-2 py-0.5 rounded text-[10px] font-black bg-slate-100 text-slate-700 border border-slate-200">
-                                  Kelas {item.className}
+                                <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-slate-100 text-[#0F172A]">
+                                  {item.className}
                                 </span>
                               </td>
-                              <td className="py-2.5 px-3.5 font-bold text-slate-900">{item.subject}</td>
+                              <td className="py-2.5 px-3.5 font-bold text-[#0F172A]">{item.subject}</td>
                               <td className="py-2.5 px-3.5 text-center">
-                                <span className="px-2.5 py-0.5 rounded-md text-[11px] font-black bg-teal-50 text-teal-800 border border-teal-200 shadow-2xs inline-block">
+                                <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 text-[#0D5C46] border border-emerald-200 inline-block">
                                   {item.roomName || `Ruang ${item.className}`}
                                 </span>
                               </td>
@@ -4166,7 +3956,7 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                                         setSubjectSwapInitialSlot({ date: item.date, sessionNumber: item.sessionNumber });
                                         setIsSubjectSwapModalOpen(true);
                                       }}
-                                      className="p-1.5 rounded-lg text-slate-400 hover:text-teal-600 hover:bg-teal-50 transition-colors"
+                                      className="p-1.5 rounded-lg text-slate-400 hover:text-[#0D5C46] hover:bg-emerald-50 transition-colors cursor-pointer"
                                       title={`Ganti atau tukar mata pelajaran ${item.subject} (${item.className})`}
                                     >
                                       <Edit3 className="w-3.5 h-3.5" />
@@ -4174,7 +3964,7 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                                     <button
                                       type="button"
                                       onClick={() => handleDeleteSingleSubject(item.id, item.subject, item.className)}
-                                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                                       title={`Hapus ujian ${item.subject} (${item.className})`}
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
@@ -4196,32 +3986,34 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
 
         {/* ===============        {/* ========================================================================= */}
         {activeTab === 'proctors' && (
-          <div className="max-w-6xl mx-auto space-y-4 animate-fadeIn">
+          <div className="max-w-5xl mx-auto space-y-4">
             {!scheduleData ? (
-              <div className="bg-white rounded-2xl p-12 text-center border border-slate-200/90 shadow-xs space-y-3">
-                <Users className="w-12 h-12 text-slate-300 mx-auto" />
-                <h4 className="text-base font-bold text-slate-900">Belum Ada Roster Pengawas Ujian</h4>
-                <p className="text-xs text-slate-500 max-w-md mx-auto">
+              <div className="bg-white rounded-2xl p-8 sm:p-10 text-center border border-slate-200 space-y-3">
+                <SagaEmptyListIllustration className="w-16 h-16 mx-auto" />
+                <h4 className="text-base font-bold text-[#0F172A]">Belum Ada Roster Pengawas</h4>
+                <p className="text-xs text-slate-600 max-w-md mx-auto">
                   {accessInfo.canManage
-                    ? 'Susun jadwal melalui Formulir Panitia / AI atau muat template jadwal resmi untuk membentuk roster pengawas.'
-                    : 'Jadwal pengawas akan tampil setelah Panitia Ujian menyusun atau mengesahkan jadwal asesmen.'}
+                    ? 'Susun jadwal via Asisten AI, Parameter Manual, atau muat template resmi sekolah.'
+                    : 'Roster pengawas akan tampil di sini setelah Panitia Ujian mengesahkan jadwal.'}
                 </p>
                 {accessInfo.canManage && (
-                  <div className="mt-2 flex items-center justify-center gap-2 flex-wrap">
+                  <div className="pt-1 flex items-center justify-center gap-2 flex-wrap">
                     <button
                       type="button"
-                      onClick={() => setActiveTab('form')}
-                      className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+                      onClick={() => setActiveTab('ai_prompt')}
+                      className="min-h-11 px-4 rounded-xl saga-btn-primary text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                     >
-                      <Sliders className="w-4 h-4" /> Buka Formulir Panitia
+                      <Sparkles className="w-4 h-4" />
+                      <span>Susun via Asisten AI</span>
                     </button>
                     {!(selectedExamType === 'ASAS' && selectedLevel === 'SMA') && (
                       <button
                         type="button"
                         onClick={handleLoadCanonicalTemplate}
-                        className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+                        className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0F172A] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                       >
-                        <Sparkles className="w-4 h-4 text-amber-300" /> Muat Template Resmi ({selectedLevel} • {selectedExamType})
+                        <Download className="w-4 h-4 text-[#0D5C46]" />
+                        <span>Muat Template Resmi ({selectedLevel})</span>
                       </button>
                     )}
                   </div>
@@ -4229,247 +4021,175 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
               </div>
             ) : (
               <div className="space-y-4">
-                {/* View Switcher & Action Toolbar */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3 sm:p-3.5 rounded-2xl border border-slate-200/90 shadow-xs">
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                    <span className="text-xs font-bold text-slate-600 shrink-0">Tampilan:</span>
-                    <div className="inline-flex flex-wrap p-1 bg-slate-100/90 rounded-xl border border-slate-200 gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setProctorViewMode('CARDS')}
-                        className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 ${
-                          proctorViewMode === 'CARDS'
-                            ? 'bg-white text-[#023246] shadow-2xs font-extrabold'
-                            : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                      >
-                        <Smartphone className="w-3.5 h-3.5 text-teal-600" />
-                        <span>Kartu Roster (HP)</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setProctorViewMode('MATRIX')}
-                        className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 ${
-                          proctorViewMode === 'MATRIX'
-                            ? 'bg-white text-[#023246] shadow-2xs font-extrabold'
-                            : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                      >
-                        <LayoutGrid className="w-3.5 h-3.5 text-teal-600" />
-                        <span>Format Resmi (A4)</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setProctorViewMode('TABLE')}
-                        className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 ${
-                          proctorViewMode === 'TABLE'
-                            ? 'bg-white text-[#023246] shadow-2xs font-extrabold'
-                            : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                      >
-                        <ListFilter className="w-3.5 h-3.5 text-slate-500" />
-                        <span>Roster Pengawas (Detail)</span>
-                      </button>
+                {/* Halaman Awal #0D5C46 Hero Summary Card */}
+                <div className="bg-[#0D5C46] text-white rounded-2xl p-4 sm:p-5 border border-[#094736] shadow-xs space-y-3">
+                  <div className="flex items-start justify-between gap-2 flex-wrap">
+                    <div className="min-w-0">
+                      <h3 className="text-base sm:text-lg font-bold text-white leading-snug">
+                        {scheduleData.config.examTitle || `${scheduleData.config.examType} ${selectedLevel}`}
+                      </h3>
+                      <p className="text-xs text-emerald-100 mt-0.5 tabular-nums">
+                        {scheduleData.summary.totalDays} Hari • {scheduleData.summary.totalProctorsAssigned} Sesi Mengawas • TA {scheduleData.config.academicYear || activeAcademicYear}
+                      </p>
                     </div>
+                    <span className="px-2.5 py-0.5 rounded-full bg-white/15 border border-white/15 text-[11px] font-bold text-white shrink-0">
+                      {selectedLevel}
+                    </span>
                   </div>
 
-                  <div className="flex items-center gap-2 self-end sm:self-auto">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (invigilationMatrix) {
-                          ExamWordExporterService.exportToWord(invigilationMatrix);
-                          setToast({ text: 'Dokumen Word (.doc) berhasil diunduh.', type: 'success' });
-                        }
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold transition-colors shadow-2xs"
-                      title="Unduh Dokumen Microsoft Word (.doc)"
-                    >
-                      <FileText className="w-3.5 h-3.5 text-blue-600" />
-                      <span>Unduh Word (.doc)</span>
-                    </button>
-                    {accessInfo.canManage && scheduleData && scheduleData.proctorSchedules.length > 0 && (
+                  {myCombinedDuties.length > 0 && (
+                    <div className="bg-[#094736] rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs text-emerald-50 flex-wrap">
+                      <span className="font-medium">
+                        Tugas Mengawas Anda: <strong className="text-white tabular-nums">{myCombinedDuties.length} Sesi</strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('my_schedule')}
+                        className="px-2.5 py-1 rounded-lg bg-white text-[#0D5C46] text-[11px] font-bold cursor-pointer hover:bg-emerald-50 transition-colors shrink-0"
+                      >
+                        Lihat Jadwal Saya
+                      </button>
+                    </div>
+                  )}
+
+                  {accessInfo.canManage && (
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {scheduleData.proctorSchedules.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSwapInitialSlotId(undefined);
+                            setIsSwapModalOpen(true);
+                          }}
+                          className="min-h-10 px-3.5 rounded-xl saga-btn-hero-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <ArrowLeftRight className="w-3.5 h-3.5" />
+                          <span>Tukar Pengawas</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
-                          setSwapInitialSlotId(undefined);
-                          setIsSwapModalOpen(true);
+                          setAdminDocInitialTab('PROCTOR_ATTENDANCE');
+                          setShowAdministrativeDocsModal(true);
                         }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-all shadow-2xs cursor-pointer"
-                        title="Tukar atau Ganti Jadwal Pengawas Ujian (Admin)"
+                        className="min-h-10 px-3.5 rounded-xl border border-white/15 saga-btn-hero-action text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                       >
-                        <ArrowLeftRight className="w-3.5 h-3.5" />
-                        <span>Tukar / Ganti Pengawas</span>
+                        <ClipboardCheck className="w-3.5 h-3.5 text-emerald-200" />
+                        <span>Dokumen Administrasi</span>
                       </button>
-                    )}
-                    {accessInfo.canManage && (
-                      <button
-                        type="button"
-                        onClick={handlePublishSchedule}
-                        disabled={isPublishing}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer ${
-                          scheduleData?.isPublished
-                            ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                            : 'bg-teal-700 hover:bg-teal-800 text-white'
-                        }`}
-                        title="Simpan dan Terbitkan Jadwal ke Guru"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>{isPublishing ? 'Menyimpan...' : scheduleData?.isPublished ? 'Tersimpan & Terbit' : 'Simpan & Publikasikan'}</span>
-                      </button>
-                    )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Minimalist View Switcher Row */}
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="inline-flex p-1 bg-slate-100 rounded-xl border border-slate-200 gap-1">
                     <button
                       type="button"
-                      onClick={() => {
-                        if (invigilationMatrix) {
-                          ExamWordExporterService.downloadOfficialA4Html(invigilationMatrix);
-                          setToast({ text: 'Dokumen PDF berhasil diunduh.', type: 'success' });
-                        } else {
-                          setToast({ text: 'Belum ada jadwal untuk diunduh.', type: 'error' });
-                        }
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-bold transition-colors shadow-2xs cursor-pointer"
-                      title="Unduh Jadwal Format Resmi Sekolah (PDF)"
+                      onClick={() => setProctorViewMode('CARDS')}
+                      className={`min-h-10 px-3 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-1.5 cursor-pointer ${
+                        proctorViewMode === 'CARDS'
+                          ? 'bg-white text-[#0F172A] shadow-2xs'
+                          : 'text-slate-600 hover:text-[#0F172A]'
+                      }`}
                     >
-                      <Download className="w-3.5 h-3.5 text-sky-700" />
-                      <span>Unduh PDF</span>
+                      <Smartphone className="w-3.5 h-3.5 text-[#0D5C46]" />
+                      <span>Kartu</span>
                     </button>
-
                     <button
                       type="button"
-                      onClick={() => {
-                        if (invigilationMatrix) {
-                          ExamWordExporterService.printOfficialMatrix(invigilationMatrix, officialSignatoryOptions);
-                        } else {
-                          const originalTitle = document.title;
-                          document.title = `${scheduleData?.config.examTitle || 'Jadwal Ujian'} - ${effectiveInstitutionName}`;
-                          window.print();
-                          setTimeout(() => { document.title = originalTitle; }, 1000);
-                        }
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-bold transition-colors shadow-2xs cursor-pointer"
-                      title="Cetak Jadwal Format Resmi Sekolah (A4)"
+                      onClick={() => setProctorViewMode('MATRIX')}
+                      className={`min-h-10 px-3 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-1.5 cursor-pointer ${
+                        proctorViewMode === 'MATRIX'
+                          ? 'bg-white text-[#0F172A] shadow-2xs'
+                          : 'text-slate-600 hover:text-[#0F172A]'
+                      }`}
                     >
-                      <Printer className="w-3.5 h-3.5 text-teal-700" />
-                      <span>Cetak / PDF (A4)</span>
+                      <LayoutGrid className="w-3.5 h-3.5 text-[#0D5C46]" />
+                      <span>Matriks A4</span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setProctorViewMode('TABLE')}
+                      className={`min-h-10 px-3 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-1.5 cursor-pointer ${
+                        proctorViewMode === 'TABLE'
+                          ? 'bg-white text-[#0F172A] shadow-2xs'
+                          : 'text-slate-600 hover:text-[#0F172A]'
+                      }`}
+                    >
+                      <ListFilter className="w-3.5 h-3.5 text-[#0D5C46]" />
+                      <span>Tabel</span>
+                    </button>
+                  </div>
 
+                  {!accessInfo.canManage && (
                     <button
                       type="button"
                       onClick={() => {
                         setAdminDocInitialTab('PROCTOR_ATTENDANCE');
                         setShowAdministrativeDocsModal(true);
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold transition-colors shadow-2xs cursor-pointer"
-                      title="Buka Dokumen Administrasi Ujian Resmi (Daftar Hadir Pengawas, Serah Terima Soal, Berita Acara, Daftar Hadir Panitia)"
+                      className="min-h-10 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0F172A] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                     >
-                      <ClipboardCheck className="w-3.5 h-3.5 text-teal-200" />
-                      <span>Dokumen Administrasi</span>
+                      <ClipboardCheck className="w-3.5 h-3.5 text-[#0D5C46]" />
+                      <span>Dokumen</span>
                     </button>
-                  </div>
+                  )}
                 </div>
 
-                {/* MODE 1: KARTU ROSTER PENGAWAS MOBILE (KHUSUS TAMPILAN HP YANG RAPI & JELAS) */}
+                {/* MODE 1: KARTU ROSTER PENGAWAS (MINIMALIST & RINGKAS) */}
                 {proctorViewMode === 'CARDS' && (
                   <div className="space-y-4">
-                    {/* Header Summary Card */}
-                    <div className="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-xs">
-                      <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-slate-100">
-                        <div>
-                          <h4 className="text-sm font-black text-slate-900">
-                            {scheduleData.config.examTitle || `${scheduleData.config.examType} ${selectedLevel}`}
-                          </h4>
-                          <p className="text-[11px] text-slate-500 font-medium">
-                            Tahun Pelajaran {scheduleData.config.academicYear || activeAcademicYear} • Jenjang {selectedLevel}
-                          </p>
-                        </div>
-                        <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-teal-50 text-teal-800 border border-teal-200">
-                          {scheduleData.summary.totalDays} Hari • {scheduleData.summary.totalProctorsAssigned} Sesi Mengawas
-                        </span>
-                      </div>
-
-                      {myCombinedDuties.length > 0 && (
-                        <div className="mt-3 p-3 rounded-xl bg-linear-to-r from-amber-50 to-orange-50 border border-amber-200/80 flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span className="text-lg">⭐</span>
-                            <div>
-                              <p className="text-xs font-black text-amber-950">
-                                Tugas Mengawas Anda ({currentUser.full_name || 'Guru'})
-                              </p>
-                              <p className="text-[11px] text-amber-800">
-                                Anda terjadwal di <strong className="font-extrabold">{myCombinedDuties.length} sesi ujian</strong>
-                                {mySmpDuties.length > 0 && mySmaDuties.length > 0 && (
-                                  <span> ({mySmpDuties.length} SMP • {mySmaDuties.length} SMA)</span>
-                                )}.
-                              </p>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setActiveTab('my_schedule')}
-                            className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shrink-0 transition-colors shadow-2xs cursor-pointer"
-                          >
-                            Jadwal Saya
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Grouped Day & Session Cards */}
                     {groupedProctorCards.length === 0 ? (
-                      <div className="bg-white rounded-2xl p-8 text-center border border-slate-200/90 shadow-xs space-y-2">
-                        <Users className="w-10 h-10 text-slate-300 mx-auto" />
-                        <h5 className="text-sm font-bold text-slate-800">Belum Ada Pembagian Ruang Pengawas</h5>
-                        <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                          Jadwal ini belum memiliki pembagian pengawas ruang atau disusun tanpa roster pengawas.
+                      <div className="bg-white rounded-2xl p-8 text-center border border-slate-200 space-y-2.5">
+                        <SagaEmptyListIllustration className="w-14 h-14 mx-auto" />
+                        <h5 className="text-sm font-bold text-[#0F172A]">Belum Ada Pembagian Pengawas</h5>
+                        <p className="text-xs text-slate-600 max-w-sm mx-auto">
+                          Jadwal ini belum memiliki pembagian ruang pengawas.
                         </p>
                       </div>
                     ) : (
                       <div className="space-y-4">
                         {groupedProctorCards.map((day, dayIdx) => (
-                          <div key={day.date} className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                          <div key={day.date} className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
                             {/* Day Header Banner */}
-                            <div className="bg-slate-50/90 px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-2">
-                                <span className="w-6 h-6 rounded-lg bg-[#023246] text-white text-xs font-black flex items-center justify-center">
+                            <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2.5">
+                                <span className="w-7 h-7 rounded-lg bg-[#0D5C46] text-white text-xs font-bold flex items-center justify-center tabular-nums shrink-0">
                                   {dayIdx + 1}
                                 </span>
-                                <div>
-                                  <h5 className="text-xs sm:text-sm font-black text-slate-900">
-                                    {day.dayFormatted}
-                                  </h5>
-                                  <p className="text-[10px] sm:text-[11px] text-slate-500 font-semibold">
-                                    {day.sessions.length} Sesi Ujian
-                                  </p>
-                                </div>
+                                <h5 className="text-sm font-bold text-[#0F172A]">
+                                  {day.dayFormatted}
+                                </h5>
                               </div>
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-600">
-                                {day.date}
+                              <span className="text-xs font-bold px-2.5 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-600 tabular-nums shrink-0">
+                                {day.sessions.length} Sesi
                               </span>
                             </div>
 
                             {/* Sessions in Day */}
-                            <div className="p-3 sm:p-4 space-y-4">
+                            <div className="p-3.5 sm:p-4 space-y-4">
                               {day.sessions.map((sess) => (
                                 <div key={sess.sessionNumber} className="space-y-2.5">
                                   {/* Session Header Pill */}
-                                  <div className="flex items-center justify-between gap-2 bg-teal-50/80 px-3 py-1.5 rounded-xl border border-teal-200/70 text-xs">
-                                    <div className="flex items-center gap-1.5 font-black text-teal-950">
-                                      <Clock className="w-3.5 h-3.5 text-teal-700" />
+                                  <div className="flex items-center justify-between gap-2 bg-emerald-50/70 px-3 py-2 rounded-xl border border-emerald-200 text-xs">
+                                    <div className="flex items-center gap-1.5 font-bold text-[#0F172A]">
+                                      <Clock className="w-3.5 h-3.5 text-[#0D5C46] shrink-0" />
                                       <span>Sesi {sess.sessionNumber}</span>
                                       {sess.sessionTime && (
-                                        <span className="font-semibold text-teal-800 text-[11px]">
+                                        <span className="font-medium text-slate-600 tabular-nums">
                                           ({sess.sessionTime.replace(':', '.').replace('-', '–')})
                                         </span>
                                       )}
                                     </div>
-                                    <span className="font-bold text-teal-900 bg-white px-2 py-0.5 rounded-md border border-teal-200 text-[11px]">
+                                    <span className="font-bold text-[#0D5C46] bg-white px-2.5 py-0.5 rounded-md border border-emerald-200 text-[11px]">
                                       {sess.subject}
                                     </span>
                                   </div>
 
-                                  {/* Rooms Grid */}
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                                  {/* Compact Minimalist Rooms Grid */}
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                                     {sess.rooms.map((p) => {
                                       const isMe =
                                         currentUser &&
@@ -4487,73 +4207,43 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                                       return (
                                         <div
                                           key={p.id}
-                                          className={`p-3 rounded-xl border transition-all text-xs flex flex-col justify-between gap-2 ${
+                                          className={`p-3 rounded-xl border transition-colors text-xs space-y-1.5 ${
                                             isMe
-                                              ? 'bg-amber-50/80 border-amber-300 ring-2 ring-amber-400/40 shadow-xs'
-                                              : 'bg-white border-slate-200 hover:border-slate-300'
+                                              ? 'bg-emerald-50/60 border-[#0D5C46]'
+                                              : 'bg-white border-slate-200'
                                           }`}
                                         >
-                                          <div className="space-y-1.5">
-                                            {/* Room Top Bar */}
-                                            <div className="flex items-center justify-between gap-1.5">
-                                              <span className="font-black text-slate-900 flex items-center gap-1">
-                                                <DoorOpen className="w-3.5 h-3.5 text-slate-400" />
-                                                {p.roomName}
-                                              </span>
-                                              {isMe ? (
-                                                <span className="inline-flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-md bg-amber-500 text-white shadow-2xs">
-                                                  ⭐ Tugas Anda
-                                                </span>
-                                              ) : (
-                                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 font-mono">
-                                                  {p.className || '-'}
+                                          <div className="flex items-center justify-between gap-1.5">
+                                            <div className="flex items-center gap-1.5 min-w-0">
+                                              <span className="font-bold text-[#0F172A] truncate">{p.roomName}</span>
+                                              {p.className && (
+                                                <span className="text-[11px] font-medium text-slate-500">
+                                                  • {p.className}
                                                 </span>
                                               )}
                                             </div>
-
-                                            {/* Proctor Name & Code */}
-                                            <div className="pt-1 border-t border-slate-100 space-y-1">
-                                              <div className="flex items-start justify-between gap-2">
-                                                <div className="min-w-0">
-                                                  <div className="flex items-center gap-1.5 flex-wrap">
-                                                    <span className="text-[10px] font-semibold text-slate-400 block uppercase">
-                                                      Pengawas Utama
-                                                    </span>
-                                                    {p.isSwapped && (
-                                                      <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-black uppercase">
-                                                        Ditukar
-                                                      </span>
-                                                    )}
-                                                  </div>
-                                                  <span className={`font-bold block truncate ${isMe ? 'text-amber-950 font-black' : 'text-slate-800'}`}>
-                                                    {p.mainProctorName || 'Belum Ditentukan'}
-                                                  </span>
-                                                </div>
-                                                <span className="px-1.5 py-0.5 rounded font-mono font-black text-[11px] bg-slate-100 text-teal-900 border border-slate-300 shrink-0">
-                                                  {proctorCode}
+                                            <div className="flex items-center gap-1 shrink-0">
+                                              {isMe && (
+                                                <span className="px-2 py-0.5 rounded-md bg-[#0D5C46] text-white text-[10px] font-bold">
+                                                  Anda
                                                 </span>
-                                              </div>
-
-                                              {p.secondaryProctorName && (
-                                                <div className="text-[11px] pt-1 border-t border-slate-100 text-slate-600">
-                                                  <span className="text-[10px] text-slate-400 block">Pengawas 2:</span>
-                                                  <span className="font-medium text-slate-700">{p.secondaryProctorName}</span>
-                                                </div>
                                               )}
-
-                                              {p.backupProctorName && (
-                                                <div className="text-[10px] text-slate-500">
-                                                  Cadangan: {p.backupProctorName}
-                                                </div>
-                                              )}
+                                              <span className="px-2 py-0.5 rounded-md font-mono font-bold text-[11px] bg-slate-100 text-[#0D5C46] border border-slate-200">
+                                                {proctorCode}
+                                              </span>
                                             </div>
                                           </div>
 
-                                          {/* Subject Pill Footer */}
-                                          <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between gap-1 text-[11px] text-slate-500">
-                                            <div className="flex items-center gap-1 min-w-0">
-                                              <span className="truncate">{p.subject}</span>
-                                              <span className="text-[10px] text-slate-400 font-mono">({sess.sessionTime})</span>
+                                          <div className="flex items-center justify-between gap-2">
+                                            <div className="min-w-0 flex items-center gap-1.5">
+                                              <span className="font-semibold text-[#0F172A] truncate">
+                                                {p.mainProctorName || 'Belum Ditentukan'}
+                                              </span>
+                                              {p.isSwapped && (
+                                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold shrink-0">
+                                                  Ditukar
+                                                </span>
+                                              )}
                                             </div>
                                             {accessInfo.canManage && (
                                               <button
@@ -4562,14 +4252,22 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                                                   setSwapInitialSlotId(p.id);
                                                   setIsSwapModalOpen(true);
                                                 }}
-                                                className="px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-bold flex items-center gap-1 transition-colors cursor-pointer shrink-0"
-                                                title="Tukar atau ganti pengawas ruangan ini"
+                                                className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-[#0F172A] text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                                                title="Tukar pengawas"
                                               >
-                                                <ArrowLeftRight className="w-2.5 h-2.5 text-amber-700" />
+                                                <ArrowLeftRight className="w-2.5 h-2.5" />
                                                 <span>Ganti</span>
                                               </button>
                                             )}
                                           </div>
+
+                                          {(p.secondaryProctorName || p.backupProctorName) && (
+                                            <p className="text-[11px] text-slate-500 truncate pt-1 border-t border-slate-100">
+                                              {p.secondaryProctorName ? `P.2: ${p.secondaryProctorName}` : ''}
+                                              {p.secondaryProctorName && p.backupProctorName ? ' • ' : ''}
+                                              {p.backupProctorName ? `Cad: ${p.backupProctorName}` : ''}
+                                            </p>
+                                          )}
                                         </div>
                                       );
                                     })}
@@ -4582,12 +4280,12 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
 
                         {/* Teacher Legend Card for Mobile */}
                         {invigilationMatrix && invigilationMatrix.teacherLegend.length > 0 && (
-                          <div className="bg-white rounded-2xl border border-slate-200 p-3.5 sm:p-4 shadow-xs space-y-2.5">
+                          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2.5">
                             <div className="flex items-center justify-between">
-                              <h5 className="text-xs font-black text-slate-900 uppercase tracking-wide">
-                                Daftar Kode Pengawas Ruang
+                              <h5 className="text-xs font-bold text-[#0F172A] uppercase tracking-wide">
+                                Daftar Kode Pengawas
                               </h5>
-                              <span className="text-[11px] text-slate-500 font-medium">
+                              <span className="text-[11px] text-slate-600 font-medium tabular-nums">
                                 {invigilationMatrix.teacherLegend.length} Guru
                               </span>
                             </div>
@@ -4597,18 +4295,15 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                                 return (
                                   <div
                                     key={t.code}
-                                    className={`p-2 rounded-xl border flex items-center justify-between gap-2 text-xs ${
-                                      isMe ? 'bg-amber-50/70 border-amber-300 font-bold' : 'bg-slate-50/60 border-slate-200'
+                                    className={`px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-xs ${
+                                      isMe ? 'bg-emerald-50/70 border-[#0D5C46] font-bold' : 'bg-slate-50 border-slate-200'
                                     }`}
                                   >
                                     <div className="min-w-0">
-                                      <div className="flex items-center gap-1.5">
-                                        <span className="font-bold text-slate-900 truncate">{t.fullName}</span>
-                                        {isMe && <span className="text-[10px] text-amber-600 font-black">★</span>}
-                                      </div>
-                                      <span className="text-[10px] text-slate-500 block truncate">{t.subject}</span>
+                                      <span className="font-bold text-[#0F172A] truncate block">{t.fullName}</span>
+                                      <span className="text-[11px] text-slate-500 block truncate">{t.subject}</span>
                                     </div>
-                                    <span className="px-2 py-0.5 rounded font-mono font-black text-xs bg-white text-teal-900 border border-slate-300 shrink-0">
+                                    <span className="px-2 py-0.5 rounded font-mono font-bold text-xs bg-white text-[#0D5C46] border border-slate-200 shrink-0">
                                       {t.code}
                                     </span>
                                   </div>
@@ -4626,43 +4321,47 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                 {proctorViewMode === 'MATRIX' && invigilationMatrix && (
                   <div className="space-y-4">
                     {/* Mobile swipe hint banner */}
-                    <div className="flex sm:hidden items-center gap-2 p-3 bg-amber-50 border border-amber-200 rounded-xl text-[11px] font-semibold text-amber-900">
-                      <span className="text-sm">👉</span>
-                      <span>Geser tabel ke samping untuk melihat seluruh ruang ujian (R 01 s.d. {invigilationMatrix.rooms[invigilationMatrix.rooms.length - 1]?.label || 'R 10'}).</span>
+                    <div className="flex sm:hidden items-center gap-2 p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl text-[11px] font-medium text-[#0F172A]">
+                      <ArrowLeftRight className="w-4 h-4 text-[#0D5C46] shrink-0" />
+                      <span>Geser tabel ke samping untuk melihat seluruh ruang ({invigilationMatrix.rooms[0]?.label || 'R 01'} - {invigilationMatrix.rooms[invigilationMatrix.rooms.length - 1]?.label || 'R 10'}).</span>
                     </div>
 
                     {/* Cross-Level Conflict Alert Banner */}
                     {crossLevelConflicts.length > 0 && (
-                      <div className="p-4 bg-amber-50 border-2 border-amber-300 rounded-2xl text-xs space-y-2.5 shadow-xs">
-                        <div className="flex items-center gap-2 text-amber-950 font-black text-sm">
-                          <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
-                          <span>Peringatan Evaluasi: Terdeteksi {crossLevelConflicts.length} Jadwal Bentrok Guru Pengawas Lintas Jenjang (SMP & SMA) pada Dokumen Fisik!</span>
+                      <div className="p-4 bg-amber-50 border border-amber-300 rounded-2xl text-xs space-y-2.5">
+                        <div className="flex items-center gap-2 text-amber-950 font-bold text-sm">
+                          <AlertCircle className="w-5 h-5 text-amber-700 shrink-0" />
+                          <span>Terdeteksi {crossLevelConflicts.length} Jadwal Bentrok Lintas Jenjang (SMP &amp; SMA)</span>
                         </div>
                         {crossLevelConflicts.map((c, idx) => (
-                          <div key={idx} className="bg-white/90 p-3.5 rounded-xl border border-amber-200 text-slate-800 space-y-2 shadow-2xs">
-                            <p className="font-extrabold text-slate-900 text-xs">
-                              • Guru <span className="text-rose-700 underline decoration-rose-300 font-black">{c.teacherName}</span> tertulis mengawas di 2 tempat sekaligus pada waktu yang sama: <span className="text-teal-900 font-bold">{c.dayName}, {c.date} (Sesi {c.sessionNumber} • {c.timeRange})</span>
+                          <div key={idx} className="bg-white p-3.5 rounded-xl border border-amber-200 text-[#0F172A] space-y-2">
+                            <p className="font-bold text-xs">
+                              {c.teacherName}: {c.dayName}, {c.date} (Sesi {c.sessionNumber} • {c.timeRange})
                             </p>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
-                              <div className="p-2.5 bg-teal-50/80 border border-teal-200 rounded-lg space-y-0.5">
-                                <div className="font-black text-teal-950 flex items-center justify-between">
-                                  <span>SMP Terpadu Al-Ittihadiyah</span>
-                                  <span className="px-1.5 py-0.2 bg-teal-200 text-teal-900 rounded font-black text-[10px]">Kode {c.smpDuty.proctorCode}</span>
+                              <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg space-y-0.5">
+                                <div className="font-bold text-[#0D5C46] flex items-center justify-between">
+                                  <span>SMP Al-Ittihadiyah</span>
+                                  <span>Kode {c.smpDuty.proctorCode}</span>
                                 </div>
-                                <div className="text-teal-800 font-medium">Ruang: <strong>{c.smpDuty.roomName}</strong> ({c.smpDuty.className}) • Mapel: <strong>{c.smpDuty.subject}</strong></div>
+                                <div className="text-slate-700">
+                                  {c.smpDuty.roomName} ({c.smpDuty.className}) • {c.smpDuty.subject}
+                                </div>
                               </div>
-                              <div className="p-2.5 bg-indigo-50/80 border border-indigo-200 rounded-lg space-y-0.5">
-                                <div className="font-black text-indigo-950 flex items-center justify-between">
-                                  <span>SMA Terpadu As Salaam</span>
-                                  <span className="px-1.5 py-0.2 bg-indigo-200 text-indigo-900 rounded font-black text-[10px]">Kode {c.smaDuty.proctorCode}</span>
+                              <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg space-y-0.5">
+                                <div className="font-bold text-[#0F172A] flex items-center justify-between">
+                                  <span>SMA As Salaam</span>
+                                  <span>Kode {c.smaDuty.proctorCode}</span>
                                 </div>
-                                <div className="text-indigo-800 font-medium">Ruang: <strong>{c.smaDuty.roomName}</strong> ({c.smaDuty.className}) • Mapel: <strong>{c.smaDuty.subject}</strong></div>
+                                <div className="text-slate-700">
+                                  {c.smaDuty.roomName} ({c.smaDuty.className}) • {c.smaDuty.subject}
+                                </div>
                               </div>
                             </div>
                             {c.availableReplacementTeachers.length > 0 && (
-                              <div className="text-[11px] text-emerald-800 pt-1 border-t border-slate-100 flex items-start gap-1.5">
-                                <span className="font-bold shrink-0">💡 Guru yang Bebas Tugas di Sesi Ini:</span>
-                                <span>{c.availableReplacementTeachers.map((t) => `${t.fullName} (Kode ${t.smpCode || '-'})`).join(', ')}</span>
+                              <div className="text-[11px] text-[#0D5C46] pt-1 border-t border-slate-100">
+                                <strong>Pengganti tersedia:</strong>{' '}
+                                {c.availableReplacementTeachers.map((t) => `${t.fullName} (Kode ${t.smpCode || '-'})`).join(', ')}
                               </div>
                             )}
                           </div>
@@ -4848,78 +4547,84 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                 {/* MODE 2: ROSTER PENGAWAS DETAIL (VIEW LAMA) */}
                 {proctorViewMode === 'TABLE' && (
                   <div className="space-y-4">
-                    {/* AI Allocation Stats */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      <div className="p-3.5 bg-white rounded-xl border border-slate-200/90 shadow-xs">
-                        <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Total Tugas Mengawas</span>
-                        <span className="text-2xl font-black text-teal-700 mt-1 block">{scheduleData.summary.totalProctorsAssigned} Sesi</span>
+                    {/* Stats Row */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      <div className="p-3.5 bg-white rounded-2xl border border-slate-200">
+                        <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Total Tugas</span>
+                        <span className="text-xl font-bold text-[#0D5C46] mt-1 block tabular-nums">{scheduleData.summary.totalProctorsAssigned} Sesi</span>
                       </div>
-                      <div className="p-3.5 bg-white rounded-xl border border-slate-200/90 shadow-xs">
-                        <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Rata-rata / Guru</span>
-                        <span className="text-2xl font-black text-slate-900 mt-1 block">{scheduleData.summary.averageSessionsPerTeacher} Sesi</span>
+                      <div className="p-3.5 bg-white rounded-2xl border border-slate-200">
+                        <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Rata-rata / Guru</span>
+                        <span className="text-xl font-bold text-[#0F172A] mt-1 block tabular-nums">{scheduleData.summary.averageSessionsPerTeacher} Sesi</span>
                       </div>
-                      <div className="p-3.5 bg-white rounded-xl border border-slate-200/90 shadow-xs">
-                        <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Integritas Ujian</span>
-                        <span className="text-xs font-bold text-emerald-700 mt-2 block">✓ 100% Bebas Mapel Sendiri</span>
+                      <div className="p-3.5 bg-white rounded-2xl border border-slate-200">
+                        <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Integritas</span>
+                        <span className="text-xs font-bold text-[#0D5C46] mt-2 inline-flex items-center gap-1">
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>Bebas Mapel Sendiri</span>
+                        </span>
                       </div>
-                      <div className="p-3.5 bg-white rounded-xl border border-slate-200/90 shadow-xs">
-                        <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Double-Booking</span>
-                        <span className="text-xs font-bold text-emerald-700 mt-2 block">✓ 0 Konflik Jadwal</span>
+                      <div className="p-3.5 bg-white rounded-2xl border border-slate-200">
+                        <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Konflik</span>
+                        <span className="text-xs font-bold text-[#0D5C46] mt-2 inline-flex items-center gap-1">
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>0 Konflik Jadwal</span>
+                        </span>
                       </div>
                     </div>
 
                     {/* Proctor Table */}
-                    <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
                       <div className="overflow-x-auto">
                         <table className="w-full text-left text-xs">
                           <thead className="bg-slate-50 text-slate-600 uppercase tracking-wider font-bold border-b border-slate-200">
                             <tr>
                               <th className="py-3 px-3.5 text-center w-12">No</th>
-                              <th className="py-3 px-3.5">Hari, Tanggal & Sesi</th>
-                              <th className="py-3 px-3.5">Ruang / Rombel</th>
+                              <th className="py-3 px-3.5">Hari &amp; Sesi</th>
+                              <th className="py-3 px-3.5">Ruang / Kelas</th>
                               <th className="py-3 px-3.5">Mata Pelajaran</th>
-                              <th className="py-3 px-3.5 font-black text-teal-900">Pengawas Utama</th>
-                              <th className="py-3 px-3.5 text-slate-600">Pengawas Cadangan / Piket</th>
+                              <th className="py-3 px-3.5 font-bold text-[#0F172A]">Pengawas Utama</th>
+                              <th className="py-3 px-3.5 text-slate-600">Cadangan</th>
                               <th className="py-3 px-3.5 text-center">Aksi</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100 font-medium">
                             {scheduleData.proctorSchedules.length === 0 ? (
                               <tr>
-                                <td colSpan={7} className="py-12 px-4 text-center">
-                                  <div className="max-w-md mx-auto space-y-2">
-                                    <Users className="w-10 h-10 text-slate-300 mx-auto" />
-                                    <p className="font-bold text-slate-700 text-sm">Roster Pengawas Tidak Dibuat</p>
-                                    <p className="text-xs text-slate-500 leading-relaxed">
-                                      Instruksi prompt tidak menyebutkan alokasi guru pengawas sehingga sistem hanya menyusun jadwal mata pelajaran siswa. Anda dapat melakukan perbaruan prompt dengan menyertakan instruksi pengawas atau membagikan pengawas secara manual jika diperlukan.
+                                <td colSpan={7} className="py-10 px-4 text-center">
+                                  <div className="max-w-sm mx-auto space-y-2">
+                                    <SagaEmptyListIllustration className="w-14 h-14 mx-auto" />
+                                    <p className="font-bold text-[#0F172A] text-sm">Roster Pengawas Kosong</p>
+                                    <p className="text-xs text-slate-600">
+                                      Belum ada alokasi guru pengawas pada jadwal ini.
                                     </p>
                                   </div>
                                 </td>
                               </tr>
                             ) : (
                               scheduleData.proctorSchedules.map((item, idx) => (
-                                <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
-                                  <td className="py-2.5 px-3.5 text-center text-slate-400 font-mono">{idx + 1}</td>
+                                <tr key={item.id} className="hover:bg-slate-50 transition-colors">
+                                  <td className="py-2.5 px-3.5 text-center text-slate-500 font-mono tabular-nums">{idx + 1}</td>
                                   <td className="py-2.5 px-3.5">
-                                    <span className="font-bold text-slate-900">{item.dayName}</span>, {item.date} • <span className="font-bold text-teal-700">Sesi {item.sessionNumber}</span> ({item.startTime}-{item.endTime})
+                                    <span className="font-bold text-[#0F172A]">{item.dayName}</span>, {item.date} •{' '}
+                                    <span className="font-bold text-[#0D5C46]">Sesi {item.sessionNumber}</span> ({item.startTime}-{item.endTime})
                                   </td>
                                   <td className="py-2.5 px-3.5">
-                                    <span className="font-black text-teal-900 text-xs block">{item.roomName}</span>
-                                    <span className="text-[10px] text-slate-500 font-semibold">Kelas {item.className}</span>
+                                    <span className="font-bold text-[#0D5C46] text-xs block">{item.roomName}</span>
+                                    <span className="text-[10px] text-slate-500">Kelas {item.className}</span>
                                   </td>
-                                  <td className="py-2.5 px-3.5 font-semibold text-slate-700">{item.subject}</td>
-                                  <td className="py-2.5 px-3.5 font-bold text-teal-700">
+                                  <td className="py-2.5 px-3.5 font-semibold text-[#0F172A]">{item.subject}</td>
+                                  <td className="py-2.5 px-3.5 font-bold text-[#0F172A]">
                                     <div className="flex items-center gap-1.5 flex-wrap">
-                                      <User className="w-3.5 h-3.5 text-teal-600 shrink-0" />
                                       <span>{item.mainProctorName}</span>
                                       {item.isSwapped && (
-                                        <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-black uppercase">
+                                        <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">
                                           Ditukar
                                         </span>
                                       )}
                                     </div>
                                   </td>
-                                  <td className="py-2.5 px-3.5 text-slate-500 text-[11px]">
+                                  <td className="py-2.5 px-3.5 text-slate-600 text-[11px]">
                                     {item.backupProctorName || '-'}
                                   </td>
                                   <td className="py-2.5 px-3.5 text-center">
@@ -4930,11 +4635,11 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                                           setSwapInitialSlotId(item.id);
                                           setIsSwapModalOpen(true);
                                         }}
-                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-bold transition-colors cursor-pointer"
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#0F172A] text-[11px] font-bold transition-colors cursor-pointer"
                                         title="Tukar atau ganti pengawas untuk sesi ini"
                                       >
-                                        <ArrowLeftRight className="w-3 h-3 text-amber-700" />
-                                        <span>Ganti / Tukar</span>
+                                        <ArrowLeftRight className="w-3 h-3 text-[#0D5C46]" />
+                                        <span>Ganti</span>
                                       </button>
                                     ) : (
                                       <span className="text-slate-400 font-mono text-[10px]">-</span>
@@ -4955,25 +4660,28 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
         )}
 
         {/* ========================================================================= */}
-        {/* TAB 4: JADWAL MENGAWAS SAYA (PERSONAL VIEW across SMP & SMA) */}
+        {/* TAB 4: JADWAL MENGAWAS SAYA (MINIMALIST ALIRAN HALAMAN AWAL) */}
         {/* ========================================================================= */}
         {activeTab === 'my_schedule' && (
-          <div className="max-w-4xl mx-auto space-y-4 animate-fadeIn">
-            <div className="p-4 bg-white rounded-2xl border border-slate-200/90 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center border border-teal-200 font-bold shrink-0">
-                  <UserCheck className="w-5 h-5" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-bold text-slate-900">{currentUser?.full_name || 'Bapak/Ibu Guru'}</h4>
-                  <p className="text-[11px] text-slate-500">
-                    NPP: {currentUser?.nip || currentUser?.npp || '-'} • Total Tugas Mengawas:{' '}
-                    <strong className="text-teal-700 font-extrabold">{myCombinedDuties.length} Sesi</strong>
+          <div className="max-w-4xl mx-auto space-y-4">
+            {/* Halaman Awal #0D5C46 Hero Summary Card */}
+            <div className="bg-[#0D5C46] text-white rounded-2xl p-4 sm:p-5 border border-[#094736] shadow-xs space-y-3">
+              <div className="flex items-start justify-between gap-2 flex-wrap">
+                <div className="min-w-0">
+                  <h3 className="text-base sm:text-lg font-bold text-white leading-snug">
+                    {currentUser?.full_name || 'Bapak/Ibu Guru'}
+                  </h3>
+                  <p className="text-xs text-emerald-100 mt-0.5 tabular-nums">
+                    NPP: {currentUser?.nip || currentUser?.npp || '-'} • Total Tugas:{' '}
+                    <strong className="text-white">{myCombinedDuties.length} Sesi</strong>
                     {mySmpDuties.length > 0 && mySmaDuties.length > 0 && (
-                      <span className="text-slate-600 font-medium"> ({mySmpDuties.length} Sesi SMP • {mySmaDuties.length} Sesi SMA)</span>
+                      <span> ({mySmpDuties.length} SMP • {mySmaDuties.length} SMA)</span>
                     )}
                   </p>
                 </div>
+                <span className="px-2.5 py-0.5 rounded-full bg-white/15 border border-white/15 text-[11px] font-bold text-white shrink-0">
+                  Jadwal Saya
+                </span>
               </div>
 
               {displayedMyDuties.length > 0 && (
@@ -5008,11 +4716,10 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                       );
                       setToast({ text: 'Surat Tugas Mengawas (PDF) berhasil diunduh.', type: 'success' });
                     }}
-                    className="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
-                    title="Unduh Surat Tugas Mengawas Resmi (PDF)"
+                    className="min-h-10 px-3.5 rounded-xl saga-btn-hero-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>Unduh Jadwal (PDF)</span>
+                    <span>Unduh Surat Tugas (PDF)</span>
                   </button>
 
                   <button
@@ -5044,63 +4751,57 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                         officialSignatoryOptions.kepsekNpp
                       );
                     }}
-                    className="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold flex items-center gap-2 transition-all shadow-xs cursor-pointer"
+                    className="min-h-10 px-3.5 rounded-xl border border-white/15 saga-btn-hero-action text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Printer className="w-4 h-4" />
-                    <span>Cetak Jadwal Saya (A4)</span>
+                    <SagaPrinterIcon tone="dark" className="w-3.5 h-3.5" />
+                    <span>Cetak A4</span>
                   </button>
                 </div>
               )}
             </div>
 
-            {/* Level Filter Switcher Pills (Hanya ditampilkan jika terdapat tugas lintas jenjang SMP & SMA) */}
+            {/* Clean Segmented Level Filter */}
             {mySmaDuties.length > 0 && (
-              <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200 shadow-2xs w-full sm:w-auto">
+              <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200 w-full sm:w-auto">
                 <button
                   type="button"
                   onClick={() => setMyScheduleLevelFilter('ALL')}
-                  className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  className={`flex-1 sm:flex-initial min-h-9 px-3 rounded-lg text-xs font-bold transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                     myScheduleLevelFilter === 'ALL'
-                      ? 'bg-[#023246] text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                      ? 'bg-white text-[#0F172A] shadow-2xs'
+                      : 'text-slate-600 hover:text-[#0F172A]'
                   }`}
                 >
-                  <span>Semua Jenjang</span>
-                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
-                    myScheduleLevelFilter === 'ALL' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
-                  }`}>
+                  <span>Semua</span>
+                  <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-200/80 text-slate-700 tabular-nums leading-none">
                     {myCombinedDuties.length}
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setMyScheduleLevelFilter('SMP')}
-                  className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  className={`flex-1 sm:flex-initial min-h-9 px-3 rounded-lg text-xs font-bold transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                     myScheduleLevelFilter === 'SMP'
-                      ? 'bg-teal-700 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                      ? 'bg-white text-[#0F172A] shadow-2xs'
+                      : 'text-slate-600 hover:text-[#0F172A]'
                   }`}
                 >
-                  <span>🏫 SMP</span>
-                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
-                    myScheduleLevelFilter === 'SMP' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
-                  }`}>
+                  <span>SMP</span>
+                  <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-[#0D5C46] tabular-nums leading-none">
                     {mySmpDuties.length}
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setMyScheduleLevelFilter('SMA')}
-                  className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  className={`flex-1 sm:flex-initial min-h-9 px-3 rounded-lg text-xs font-bold transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                     myScheduleLevelFilter === 'SMA'
-                      ? 'bg-blue-700 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                      ? 'bg-white text-[#0F172A] shadow-2xs'
+                      : 'text-slate-600 hover:text-[#0F172A]'
                   }`}
                 >
-                  <span>🎓 SMA</span>
-                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
-                    myScheduleLevelFilter === 'SMA' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
-                  }`}>
+                  <span>SMA</span>
+                  <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-200/80 text-slate-700 tabular-nums leading-none">
                     {mySmaDuties.length}
                   </span>
                 </button>
@@ -5108,21 +4809,21 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
             )}
 
             {displayedMyDuties.length === 0 ? (
-              <div className="bg-white rounded-2xl p-10 text-center border border-slate-200/90 shadow-xs space-y-2">
-                <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
-                <h4 className="text-sm font-bold text-slate-800">
+              <div className="bg-white rounded-2xl p-8 sm:p-10 text-center border border-slate-200 space-y-2.5">
+                <SagaEmptyScheduleIllustration className="w-14 h-14 mx-auto" />
+                <h4 className="text-sm font-bold text-[#0F172A]">
                   {myScheduleLevelFilter === 'ALL'
-                    ? 'Tidak Ada Tugas Mengawas untuk Akun Anda (SMP maupun SMA)'
-                    : `Tidak Ada Tugas Mengawas untuk Akun Anda pada Jenjang ${myScheduleLevelFilter}`}
+                    ? 'Belum Ada Tugas Mengawas'
+                    : `Belum Ada Tugas Mengawas ${myScheduleLevelFilter}`}
                 </h4>
-                <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                <p className="text-xs text-slate-600 max-w-sm mx-auto">
                   {myScheduleLevelFilter === 'ALL'
-                    ? 'Anda tidak dijadwalkan mengawas ruangan pada periode asesmen ini (mungkin bertugas sebagai Panitia Ujian atau guru non-pengawas).'
-                    : `Anda tidak memiliki penugasan mengawas pada jenjang ${myScheduleLevelFilter}. Silakan periksa tab jenjang lainnya.`}
+                    ? 'Akun Anda tidak dijadwalkan mengawas pada periode asesmen ini.'
+                    : `Tidak ada jadwal mengawas di jenjang ${myScheduleLevelFilter}.`}
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {displayedMyDuties.map((duty, idx) => {
                   const isSma = duty.educationLevel === 'SMA';
                   const code = resolveTeacherCodeForDuty(duty);
@@ -5130,66 +4831,47 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
                   return (
                     <div
                       key={duty.id || `${duty.educationLevel}_${duty.date}_${duty.sessionNumber}_${idx}`}
-                      className={`bg-white rounded-2xl p-4 border shadow-xs space-y-3 transition-all ${
-                        isSma
-                          ? 'border-blue-200/90 hover:border-blue-400/80 bg-linear-to-br from-white via-blue-50/20 to-white'
-                          : 'border-teal-200/90 hover:border-teal-400/80 bg-linear-to-br from-white via-teal-50/20 to-white'
-                      }`}
+                      className="bg-white rounded-2xl p-4 border border-slate-200 space-y-2.5"
                     >
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span
-                            className={`px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider border ${
-                              isSma
-                                ? 'bg-blue-50 text-blue-800 border-blue-200'
-                                : 'bg-teal-50 text-teal-800 border-teal-200'
-                            }`}
-                          >
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-[#0F172A]">
                             Tugas #{idx + 1}
                           </span>
                           <span
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase border flex items-center gap-1 ${
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
                               isSma
-                                ? 'bg-blue-100 text-blue-900 border-blue-300'
-                                : 'bg-teal-100 text-teal-900 border-teal-300'
+                                ? 'bg-slate-200 text-[#0F172A]'
+                                : 'bg-emerald-100 text-[#0D5C46]'
                             }`}
                           >
-                            {isSma ? '🎓 SMA' : '🏫 SMP'}
+                            {isSma ? 'SMA' : 'SMP'}
                           </span>
                           {code && code !== '-' && (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-black bg-amber-100 text-amber-900 border border-amber-300">
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-100 text-[#0D5C46]">
                               Kode {code}
                             </span>
                           )}
                         </div>
-                        <span className="text-xs font-mono font-bold text-slate-600">
-                          {duty.startTime} - {duty.endTime} WIB
+                        <span className="text-xs font-mono font-semibold text-slate-600 tabular-nums shrink-0">
+                          {duty.startTime} - {duty.endTime}
                         </span>
                       </div>
 
                       <div>
-                        <h5 className="text-sm font-bold text-slate-900">
+                        <h5 className="text-sm font-bold text-[#0F172A]">
                           {duty.dayName}, {duty.date}
                         </h5>
                         <p className="text-xs text-slate-600 mt-0.5">
-                          <strong className={isSma ? 'text-blue-700 font-extrabold' : 'text-teal-700 font-extrabold'}>
-                            Sesi {duty.sessionNumber}
-                          </strong>{' '}
-                          • Mapel: <strong className="text-slate-900">{duty.subject}</strong>
+                          <strong className="text-[#0D5C46]">Sesi {duty.sessionNumber}</strong> • {duty.subject}
                         </p>
                       </div>
 
-                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-                        <span className="text-slate-500 font-medium truncate">
-                          {isSma ? 'SMA Terpadu As Salaam' : 'SMP Terpadu Al-Ittihadiyah'}:
+                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs gap-2">
+                        <span className="text-slate-500 truncate">
+                          {isSma ? 'SMA As Salaam' : 'SMP Al-Ittihadiyah'}
                         </span>
-                        <span
-                          className={`font-black px-2.5 py-1 rounded-md border shrink-0 ${
-                            isSma
-                              ? 'text-blue-900 bg-blue-50 border-blue-200'
-                              : 'text-teal-900 bg-teal-50 border-teal-200'
-                          }`}
-                        >
+                        <span className="font-bold px-2.5 py-0.5 rounded-lg bg-emerald-50 text-[#0D5C46] border border-emerald-200 shrink-0">
                           {duty.roomName} ({duty.className})
                         </span>
                       </div>
@@ -5205,95 +4887,89 @@ Mohon pertahankan nama lengkap beserta gelar, urutan P1 sampai P5, dan alokasi p
         {/* TAB 5: PENGATURAN PANITIA UJIAN (KHUSUS ADMIN) */}
         {/* ========================================================================= */}
         {activeTab === 'committee' && accessInfo.isAdmin && (
-          <div className="max-w-4xl mx-auto space-y-5 animate-fadeIn">
-            <div className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/90 shadow-xs space-y-4">
-              <div className="flex items-start justify-between pb-3 border-b border-slate-200">
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                    <Crown className="w-5 h-5 text-purple-600" />
-                    Penetapan Panitia Ujian Sekolah (Tahun Ajaran {activeAcademicYear})
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Guru yang ditandai sebagai Panitia Ujian akan mendapatkan hak akses untuk membuat formulir dan menjalankan generator jadwal ujian.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleSaveCommittee}
-                  className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors"
-                >
-                  <Check className="w-4 h-4" />
-                  <span>Simpan Susunan Panitia</span>
-                </button>
+          <div className="max-w-4xl mx-auto space-y-4">
+            <div className="bg-[#0D5C46] text-white rounded-2xl p-4 sm:p-5 border border-[#094736] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base sm:text-lg font-bold text-white leading-snug">
+                  Penetapan Panitia Ujian
+                </h3>
+                <p className="text-xs text-emerald-100 mt-0.5">
+                  Tahun Ajaran {activeAcademicYear} • {committeeMembers.length} anggota terdaftar
+                </p>
               </div>
+              <button
+                type="button"
+                onClick={handleSaveCommittee}
+                className="min-h-11 px-4 rounded-xl saga-btn-hero-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <Check className="w-4 h-4" />
+                <span>Simpan Susunan Panitia</span>
+              </button>
+            </div>
 
-              {/* Teacher Checklist Table */}
-              <div className="space-y-2 max-h-[60vh] overflow-y-auto pr-1">
-                {teachers.map((t) => {
-                  const existing = committeeEditingList.find((c) => c.userId === t.id);
-                  const isChecked = !!existing;
+            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 space-y-2 max-h-[62vh] overflow-y-auto">
+              {teachers.map((t) => {
+                const existing = committeeEditingList.find((c) => c.userId === t.id);
+                const isChecked = !!existing;
 
-                  return (
-                    <div
-                      key={t.id}
-                      className={`flex items-center justify-between p-3 rounded-xl border transition-all ${
-                        isChecked ? 'bg-purple-50/70 border-purple-200' : 'bg-white border-slate-200 hover:bg-slate-50'
-                      }`}
-                    >
-                      <label className="flex items-center gap-3 cursor-pointer select-none">
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setCommitteeEditingList((prev) => [
-                                ...prev,
-                                {
-                                  userId: t.id,
-                                  fullName: t.full_name || 'Guru',
-                                  npp: t.nip || t.npp || undefined,
-                                  role: 'ANGGOTA',
-                                },
-                              ]);
-                            } else {
-                              setCommitteeEditingList((prev) => prev.filter((c) => c.userId !== t.id));
-                            }
-                          }}
-                          className="rounded text-purple-600 focus:ring-purple-500 w-4 h-4"
-                        />
-                        <div>
-                          <span className="text-xs font-bold text-slate-900 block">{t.full_name}</span>
-                          <span className="text-[11px] text-slate-500 block">
-                            NPP: {t.nip || t.npp || '-'} • Mapel: {Array.isArray(t.teaching_assignment) ? t.teaching_assignment.join(', ') : (t.teaching_assignment || '-')}
-                          </span>
-                        </div>
-                      </label>
+                return (
+                  <div
+                    key={t.id}
+                    className={`flex items-center justify-between gap-2 p-3 rounded-xl border transition-colors ${
+                      isChecked ? 'bg-emerald-50/70 border-[#0D5C46]' : 'bg-white border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <label className="flex items-center gap-3 cursor-pointer select-none min-w-0 flex-1">
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setCommitteeEditingList((prev) => [
+                              ...prev,
+                              {
+                                userId: t.id,
+                                fullName: t.full_name || 'Guru',
+                                npp: t.nip || t.npp || undefined,
+                                role: 'ANGGOTA',
+                              },
+                            ]);
+                          } else {
+                            setCommitteeEditingList((prev) => prev.filter((c) => c.userId !== t.id));
+                          }
+                        }}
+                        className="accent-[#0D5C46] w-4 h-4 shrink-0 cursor-pointer"
+                      />
+                      <div className="min-w-0">
+                        <span className="text-xs sm:text-sm font-bold text-[#0F172A] block truncate">{t.full_name}</span>
+                        <span className="text-[11px] text-slate-600 block truncate">
+                          NPP: {t.nip || t.npp || '-'} • Mapel: {Array.isArray(t.teaching_assignment) ? t.teaching_assignment.join(', ') : (t.teaching_assignment || '-')}
+                        </span>
+                      </div>
+                    </label>
 
-                      {isChecked && (
-                        <div className="flex items-center gap-2">
-                          <span className="text-[10px] font-bold text-purple-900 uppercase">Jabatan:</span>
-                          <select
-                            value={existing.role}
-                            onChange={(e) => {
-                              const newRole = e.target.value as CommitteeRole;
-                              setCommitteeEditingList((prev) =>
-                                prev.map((c) => (c.userId === t.id ? { ...c, role: newRole } : c))
-                              );
-                            }}
-                            className="bg-white border border-purple-300 rounded-lg px-2.5 py-1 text-xs font-bold text-purple-900 focus:outline-none"
-                          >
-                            <option value="PENANGGUNG_JAWAB">Penanggung Jawab</option>
-                            <option value="KETUA">Ketua Panitia</option>
-                            <option value="SEKRETARIS">Sekretaris</option>
-                            <option value="BENDAHARA">Bendahara</option>
-                            <option value="ANGGOTA">Anggota Panitia</option>
-                          </select>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+                    {isChecked && (
+                      <select
+                        aria-label={`Jabatan panitia ${t.full_name}`}
+                        value={existing.role}
+                        onChange={(e) => {
+                          const newRole = e.target.value as CommitteeRole;
+                          setCommitteeEditingList((prev) =>
+                            prev.map((c) => (c.userId === t.id ? { ...c, role: newRole } : c))
+                          );
+                        }}
+                        className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46] shrink-0"
+                      >
+                        <option value="PENANGGUNG_JAWAB">Penanggung Jawab</option>
+                        <option value="KETUA">Ketua Panitia</option>
+                        <option value="SEKRETARIS">Sekretaris</option>
+                        <option value="BENDAHARA">Bendahara</option>
+                        <option value="ANGGOTA">Anggota Panitia</option>
+                      </select>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
