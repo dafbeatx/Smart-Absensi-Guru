@@ -42,15 +42,20 @@ export async function runOfficialStudentsAndArabicTestSuite(): Promise<TestSuite
       (s) => s.className === 'SMA' && s.fullName === 'MUHAMAD TAHFIDZ'
     );
 
+    const hasGibran7 = OFFICIAL_STUDENTS_2026_2027.some(
+      (s) => s.className === '7' && s.fullName === 'GIBRAN SYAIR RAMADHAN'
+    );
+
     assert(
-      'Official Students 01: Exactly 147 students partitioned across 6 classes synced with oral exam fix list',
-      totalStudents === 147 &&
-        count7 === 31 &&
+      'Official Students 01: Exactly 148 students partitioned across 6 classes synced with oral exam fix list',
+      totalStudents === 148 &&
+        count7 === 32 &&
         count8A === 15 &&
         count8B === 30 &&
         count9A === 20 &&
         count9B === 26 &&
         countSMA === 25 &&
+        hasGibran7 &&
         hasNazriel8B &&
         hasFadliSma &&
         hasTahfidzSma,
@@ -69,14 +74,14 @@ export async function runOfficialStudentsAndArabicTestSuite(): Promise<TestSuite
       `8A P: ${is8AAllFemale}, 9A P: ${is9AAllFemale}, 8B L: ${is8BAllMale}, 9B L: ${is9BAllMale}`
     );
 
-    // Test 3: MockProvider syncStudentsFromGradeMaster loads all 147 official students
+    // Test 3: MockProvider syncStudentsFromGradeMaster loads all 148 official students
     const mockProvider = new MockProvider();
     const syncRes = await mockProvider.syncStudentsFromGradeMaster('2026/2027');
     const loadedStudents = await mockProvider.getStudents();
 
     assert(
-      'Official Students 03: MockProvider syncStudentsFromGradeMaster loads all 147 students',
-      loadedStudents.length === 147 && syncRes.syncedCount === 147,
+      'Official Students 03: MockProvider syncStudentsFromGradeMaster loads all 148 students',
+      loadedStudents.length === 148 && syncRes.syncedCount === 148,
       `Loaded: ${loadedStudents.length}, Synced: ${syncRes.syncedCount}`
     );
 
@@ -91,8 +96,8 @@ export async function runOfficialStudentsAndArabicTestSuite(): Promise<TestSuite
 
     assert(
       'Official Students 04: StudentRepository.getStudentsByClass returns accurate counts per class with 7/7A alias support',
-      studentsClass7.length === 31 &&
-        studentsClass7Alias.length === 31 &&
+      studentsClass7.length === 32 &&
+        studentsClass7Alias.length === 32 &&
         studentsClass8A.length === 15 &&
         studentsClass8B.length === 30 &&
         studentsClass9A.length === 20 &&

@@ -6,7 +6,10 @@
 
 import type { UserProfile } from '../types/database.types';
 import type { OralExamAssignment } from '../types/oral-exam.types';
-import { getDefaultOralExamAssignments } from '../data/oral-exam-groups';
+import {
+  getDefaultOralExamAssignments,
+  reconcileMissingOfficialOralExamStudents,
+} from '../data/oral-exam-groups';
 import { AdministrationRepository } from './AdministrationRepository';
 import { ProviderFactory } from '../providers/provider-factory';
 import { logger } from '../utils/logger.utils';
@@ -26,7 +29,7 @@ export class OralExamAssignmentRepository {
       if (provider.getOralExamAssignments) {
         const remote = await provider.getOralExamAssignments(targetYear, token);
         if (Array.isArray(remote)) {
-          return remote;
+          return reconcileMissingOfficialOralExamStudents(remote);
         }
       }
     } catch (err) {

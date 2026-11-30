@@ -230,7 +230,32 @@ export function buildSessionsFromAssignments(
           );
         });
         if (matched) {
-          result.push(matched);
+          const existingIds = new Set(matched.students.map((st) => st.studentId));
+          const existingNames = new Set(
+            matched.students.map((st) => st.studentName.trim().toLowerCase())
+          );
+          const missingAssignedStudents = (grp.students || []).filter(
+            (as) =>
+              !existingIds.has(as.studentId) &&
+              !existingNames.has(as.studentName.trim().toLowerCase())
+          );
+          if (missingAssignedStudents.length > 0) {
+            result.push({
+              ...matched,
+              students: [
+                ...matched.students,
+                ...missingAssignedStudents.map((st, idx) => ({
+                  studentId: st.studentId || `${grp.id}_st_${matched.students.length + idx + 1}`,
+                  studentName: st.studentName,
+                  nisn: st.nisn,
+                  className: st.className || grp.className,
+                  btqScope: st.btqScope,
+                })),
+              ],
+            });
+          } else {
+            result.push(matched);
+          }
           return;
         }
       }

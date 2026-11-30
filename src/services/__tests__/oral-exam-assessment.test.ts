@@ -28,6 +28,7 @@ import {
   getDefaultOralExamAssignments,
   findAssignmentsForTeacher,
   hydrateOralExamAssignmentsWithTeachers,
+  reconcileMissingOfficialOralExamStudents,
   resolveAssignmentDisplayForUser,
 } from '../../data/oral-exam-groups';
 import { ProviderFactory } from '../../providers/provider-factory';
@@ -318,24 +319,54 @@ export const runOralExamAssessmentTestSuite = async (): Promise<{
     );
 
     // =========================================================================
-    // Test 6: 12 Kelompok Penguji Resmi (144 Peserta) & Auto-Matching Penguji
+    // Test 6: 12 Kelompok Penguji Resmi (145 Peserta) & Auto-Matching Penguji
     // =========================================================================
     const totalOfficialGroupStudents = ORAL_EXAM_OFFICIAL_GROUPS.reduce(
       (acc, grp) => acc + grp.students.length,
       0
     );
     const matchAdi = findMatchingOfficialOralGroup('Adi Prastyo, S.Pd');
+    const matchAdiRealProfile = findMatchingOfficialOralGroup('Adi Prasetyo, S.Pd., G.r');
     const matchAsrof = findMatchingOfficialOralGroup('Qodiatul Asrof Ramadhoni, S.E., G.r');
     const matchFarhan = findMatchingOfficialOralGroup('Farhan Sopian Sahid, S.Pd.I');
 
+    const legacyAdiCloud = getDefaultOralExamAssignments('2026/2027').map((g) =>
+      g.id === 'oral_grp_01_adi'
+        ? {
+            ...g,
+            updatedAt: '2026-11-29T10:00:00.000Z',
+            students: g.students.filter((st) => st.studentName !== 'Gibran Syair Ramadhan'),
+          }
+        : g
+    );
+    const reconciledLegacy = reconcileMissingOfficialOralExamStudents(legacyAdiCloud);
+    const reconciledAdi = reconciledLegacy.find((g) => g.id === 'oral_grp_01_adi');
+
+    const postCutoffCustomAdi = legacyAdiCloud.map((g) =>
+      g.id === 'oral_grp_01_adi'
+        ? { ...g, updatedAt: '2026-12-01T08:00:00.000Z' }
+        : g
+    );
+    const untouchedCustomAdi = reconcileMissingOfficialOralExamStudents(postCutoffCustomAdi).find(
+      (g) => g.id === 'oral_grp_01_adi'
+    );
+
     assert(
-      'Official Groups: 12 kelompok penguji memuat total tepat 144 siswa (termasuk Ruang SMA) dan mencocokkan penguji login',
+      'Official Groups: 12 kelompok penguji memuat total tepat 145 siswa (termasuk Gibran Syair Ramadhan di Ruang 01 Adi Prasetyo) & backfill aman untuk cloud lama',
       ORAL_EXAM_OFFICIAL_GROUPS.length === 12 &&
-        totalOfficialGroupStudents === 144 &&
-        Boolean(matchAdi && matchAdi.roomNumber === 'Ruang 01' && matchAdi.students.length === 11) &&
+        totalOfficialGroupStudents === 145 &&
+        Boolean(matchAdi && matchAdi.roomNumber === 'Ruang 01' && matchAdi.students.length === 12) &&
+        Boolean(matchAdiRealProfile && matchAdiRealProfile.id === 'oral_grp_01_adi') &&
+        Boolean(
+          matchAdi?.students.some(
+            (s) => s.studentId === 'oral_grp_01_adi_s12' && s.studentName === 'Gibran Syair Ramadhan'
+          )
+        ) &&
+        Boolean(reconciledAdi && reconciledAdi.students.length === 12) &&
+        Boolean(untouchedCustomAdi && untouchedCustomAdi.students.length === 11) &&
         Boolean(matchAsrof && matchAsrof.className === 'SMA' && matchAsrof.students.length === 13) &&
         Boolean(matchFarhan && matchFarhan.className === 'SMA' && matchFarhan.students.length === 11),
-      `Groups=${ORAL_EXAM_OFFICIAL_GROUPS.length}, Total=${totalOfficialGroupStudents}, Adi=${matchAdi?.students.length}, Asrof=${matchAsrof?.className}`
+      `Groups=${ORAL_EXAM_OFFICIAL_GROUPS.length}, Total=${totalOfficialGroupStudents}, Adi=${matchAdi?.students.length}, ReconciledAdi=${reconciledAdi?.students.length}`
     );
 
     // =========================================================================

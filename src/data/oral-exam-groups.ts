@@ -7,7 +7,7 @@ import {
 
 /**
  * SMART ABSENSI GURU - KELOMPOK PENGUJI & PESERTA UJIAN LISAN RESMI
- * Sumber pembagian resmi sekolah (12 Kelompok Penguji, 144 Peserta across Ruang 01–05 & SMA).
+ * Sumber pembagian resmi sekolah (12 Kelompok Penguji, 145 Peserta across Ruang 01–05 & SMA).
  */
 
 export interface OfficialOralExamGroup {
@@ -45,6 +45,7 @@ export const ORAL_EXAM_OFFICIAL_GROUPS: OfficialOralExamGroup[] = [
       'Muhamad Milan Azka',
       'Muhamad Ridwan Aulah',
       'Muhammad Hamdan Zulfan',
+      'Gibran Syair Ramadhan',
     ]),
   },
   {
@@ -499,4 +500,74 @@ export function findAssignmentsForTeacher(
     }
     return false;
   });
+}
+
+const OFFICIAL_ROSTER_BACKFILLS: ReadonlyArray<{
+  groupId: string;
+  studentId: string;
+  studentName: string;
+  className: string;
+  addedAtIso: string;
+}> = [
+  {
+    groupId: 'oral_grp_01_adi',
+    studentId: 'oral_grp_01_adi_s12',
+    studentName: 'Gibran Syair Ramadhan',
+    className: '7',
+    addedAtIso: '2026-11-30T03:45:00.000Z',
+  },
+];
+
+/**
+ * Menyisipkan siswa resmi baru ke kelompok tujuan apabila data penugasan cloud tersimpan
+ * sebelum pembaruan daftar resmi dan siswa tersebut belum ada di kelompok mana pun.
+ */
+export function reconcileMissingOfficialOralExamStudents(
+  assignments: OralExamAssignment[]
+): OralExamAssignment[] {
+  if (!Array.isArray(assignments) || assignments.length === 0) return assignments;
+
+  const existingNamesAcrossGroups = new Set<string>();
+  const existingIdsAcrossGroups = new Set<string>();
+  for (const grp of assignments) {
+    for (const st of grp?.students || []) {
+      if (st?.studentName) existingNamesAcrossGroups.add(st.studentName.trim().toLowerCase());
+      if (st?.studentId) existingIdsAcrossGroups.add(st.studentId);
+    }
+  }
+
+  let didChange = false;
+  const next = assignments.map((grp) => {
+    const matchingBackfills = OFFICIAL_ROSTER_BACKFILLS.filter((entry) => {
+      if (grp.id !== entry.groupId || grp.isActive === false) return false;
+      const normName = entry.studentName.trim().toLowerCase();
+      if (existingNamesAcrossGroups.has(normName) || existingIdsAcrossGroups.has(entry.studentId)) {
+        return false;
+      }
+      const updatedMs = grp.updatedAt ? Date.parse(grp.updatedAt) : NaN;
+      const addedMs = Date.parse(entry.addedAtIso);
+      return Number.isNaN(updatedMs) || updatedMs < addedMs;
+    });
+
+    if (matchingBackfills.length === 0) return grp;
+    didChange = true;
+    matchingBackfills.forEach((b) => {
+      existingNamesAcrossGroups.add(b.studentName.trim().toLowerCase());
+      existingIdsAcrossGroups.add(b.studentId);
+    });
+
+    return {
+      ...grp,
+      students: [
+        ...(grp.students || []),
+        ...matchingBackfills.map((b) => ({
+          studentId: b.studentId,
+          studentName: b.studentName,
+          className: b.className,
+        })),
+      ],
+    };
+  });
+
+  return didChange ? next : assignments;
 }

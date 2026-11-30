@@ -1,16 +1,16 @@
 import type { StudentItem } from '../types/database.types';
 
 /**
- * SMART ABSENSI GURU - DATA MASTER RESMI 147 SISWA TAHUN AJARAN 2026/2027
+ * SMART ABSENSI GURU - DATA MASTER RESMI 148 SISWA TAHUN AJARAN 2026/2027
  * Sumber: File/FORMAT PENILAIAN ASTS & ASAS.xlsx + sinkronisasi UJIAN MENGAJI DAN BILINGUAL fix.docx
  * Rincian:
- * - Kelas 7: 31 siswa
+ * - Kelas 7: 32 siswa
  * - Kelas 8A: 15 siswa
  * - Kelas 8B: 30 siswa
  * - Kelas 9A: 20 siswa
  * - Kelas 9B: 26 siswa
  * - Kelas SMA: 25 siswa
- * Total: 147 siswa
+ * Total: 148 siswa
  */
 export const OFFICIAL_STUDENTS_2026_2027: StudentItem[] = [
   {
@@ -320,6 +320,16 @@ export const OFFICIAL_STUDENTS_2026_2027: StudentItem[] = [
     "className": "7",
     "academicYear": "2026/2027",
     "gender": "P",
+    "cardStatus": "ACTIVE",
+    "attendanceRate": 100
+  },
+  {
+    "id": "std_2026_7_gibran_s",
+    "nisn": "",
+    "fullName": "GIBRAN SYAIR RAMADHAN",
+    "className": "7",
+    "academicYear": "2026/2027",
+    "gender": "L",
     "cardStatus": "ACTIVE",
     "attendanceRate": 100
   },

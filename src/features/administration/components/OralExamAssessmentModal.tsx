@@ -1085,9 +1085,21 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
   ) => {
     try {
       setIsExporting(true);
-      const { buildOralExamSessionFromAssignment, OralExamDocxService } = await import('../../../lib/oral-exam-docx.lib');
+      const {
+        buildOralExamSessionFromAssignment,
+        buildSessionsFromAssignments,
+        OralExamDocxService,
+      } = await import('../../../lib/oral-exam-docx.lib');
       const targetSession =
-        existingSession ||
+        (existingSession
+          ? buildSessionsFromAssignments([assignment], {
+              track,
+              academicYear: activeAcademicYear,
+              semester: activeSemester,
+              existingSessions: [existingSession],
+              preferExistingScores: true,
+            })[0]
+          : null) ||
         buildOralExamSessionFromAssignment(assignment, track, {
           academicYear: activeAcademicYear,
           semester: activeSemester,
