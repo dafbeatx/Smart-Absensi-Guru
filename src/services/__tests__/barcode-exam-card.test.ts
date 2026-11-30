@@ -193,6 +193,20 @@ export const runBarcodeExamCardTestSuite = async (): Promise<{
       'Template kosong aman'
     );
 
+    // 8. Mode Terpadu ALL: Menampilkan kartu peserta SMP & SMA bersamaan dengan kop per siswa
+    const unifiedHtml = BarcodeExamCardService.generateExamCardsA4HTML(allStudents, {
+      ...smpConfig,
+      level: 'ALL',
+    });
+    assert(
+      'Unified ALL: Kartu peserta SMP & SMA dirender bersama dengan kop masing-masing jenjang',
+      unifiedHtml.includes('Ahmad Faiz Al-Ghifari') &&
+        unifiedHtml.includes('Achmad Dani Pratama') &&
+        unifiedHtml.includes('SMP TERPADU AL-ITTIHADIYAH') &&
+        unifiedHtml.includes('SMA TERPADU AS SALAAM'),
+      'Semua jenjang SMP & SMA hadir lengkap dengan identitas sekolah masing-masing'
+    );
+
   } catch (err: unknown) {
     const error = err as Error;
     failed++;

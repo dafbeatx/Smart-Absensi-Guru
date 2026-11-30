@@ -18,8 +18,9 @@
  */
 
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
-  X,
+  ArrowLeft,
   Printer,
   FileText,
   Download,
@@ -40,6 +41,10 @@ import {
   Hash,
   RefreshCw,
   LayoutGrid,
+  Maximize2,
+  Minimize2,
+  Layers,
+  ExternalLink,
 } from 'lucide-react';
 import type {
   ExamScheduleData,
@@ -50,8 +55,11 @@ import {
   ExamAdministrativeDocsService,
   type AdminDocType,
   type AdminDocOptions,
+  type AdminDocLevelScope,
 } from '../../../services/exam-administrative-docs.service';
 import { StudentRepository, STUDENTS_UPDATED_EVENT } from '../../../repositories/StudentRepository';
+import { resolveSchoolLevel } from '../../../utils/class.utils';
+import { openHtmlBlobPrintWindow } from '../../../utils/html.utils';
 
 interface ExamAdministrativeDocsModalProps {
   isOpen: boolean;
@@ -77,65 +85,25 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
   initialDocType = 'PROCTOR_ATTENDANCE',
   officialSignatoryOptions,
 }) => {
-  const isSma = useMemo(() => {
-    return (
-      scheduleData.educationLevel === 'SMA' ||
-      scheduleData.config.educationLevel === 'SMA' ||
-      scheduleData.config.selectedClasses?.some((c) => /10|11|12|sma|ipa|ips/i.test(c)) ||
-      false
-    );
-  }, [scheduleData]);
+  // Cakupan jenjang default 'ALL' menyatukan SMP & SMA tanpa pemisahan paksa, filter SMP & SMA tetap tersedia
+  const [levelScope, setLevelScope] = useState<AdminDocLevelScope>('ALL');
 
-  // Extract rooms: SMP strictly 5 rooms (Kelas 7, 8A, 8B, 9A, 9B), SMA strictly Ruang 06 (or configured rooms)
-  const availableRooms = useMemo(() => {
-    const rSet = new Set<string>();
+  const scheduleSummary = useMemo(
+    () => ExamAdministrativeDocsService.detectScheduleLevelSummary(scheduleData),
+    [scheduleData]
+  );
 
-    if (scheduleData.proctorSchedules && scheduleData.proctorSchedules.length > 0) {
-      scheduleData.proctorSchedules.forEach((p) => {
-        if (p.roomName) {
-          rSet.add(ExamAdministrativeDocsService.canonicalRoomName(p.roomName));
-        }
-      });
-    }
+  // Semua ruangan (digunakan untuk penyimpanan & sinkronisasi penuh SMP + SMA)
+  const allUnifiedRooms = useMemo(
+    () => ExamAdministrativeDocsService.extractAvailableRooms(scheduleData, { levelScope: 'ALL' }),
+    [scheduleData]
+  );
 
-    if (scheduleData.subjectSchedules && scheduleData.subjectSchedules.length > 0) {
-      scheduleData.subjectSchedules.forEach((s) => {
-        if (s.roomName) {
-          rSet.add(ExamAdministrativeDocsService.canonicalRoomName(s.roomName));
-        }
-      });
-    }
-
-    if (scheduleData.config.classRoomMapping) {
-      Object.values(scheduleData.config.classRoomMapping).forEach((r) => {
-        if (r) rSet.add(ExamAdministrativeDocsService.canonicalRoomName(r));
-      });
-    }
-
-    if (scheduleData.config.customRoomNumbers && scheduleData.config.customRoomNumbers.length > 0) {
-      scheduleData.config.customRoomNumbers.forEach((n) => {
-        rSet.add(`Ruang ${String(n).padStart(2, '0')}`);
-      });
-    }
-
-    if (isSma) {
-      if (rSet.size === 0) {
-        rSet.add('Ruang 06');
-      }
-    } else {
-      const minRooms = 5;
-      const targetRoomCount = Math.max(minRooms, scheduleData.config.totalRooms || minRooms);
-      for (let i = 1; i <= targetRoomCount; i++) {
-        rSet.add(`Ruang ${String(i).padStart(2, '0')}`);
-      }
-    }
-
-    return Array.from(rSet).sort((a, b) => {
-      const numA = parseInt((a.match(/\d+/) || ['0'])[0], 10);
-      const numB = parseInt((b.match(/\d+/) || ['0'])[0], 10);
-      return numA - numB;
-    });
-  }, [scheduleData, isSma]);
+  // Ruangan aktif yang ditampilkan sesuai cakupan jenjang (ALL / SMP / SMA)
+  const availableRooms = useMemo(
+    () => ExamAdministrativeDocsService.extractAvailableRooms(scheduleData, { levelScope }),
+    [scheduleData, levelScope]
+  );
 
   const [viewMode, setViewMode] = useState<ViewMode>('PREVIEW');
   const [activeDocType, setActiveDocType] = useState<AdminDocType>(initialDocType);
@@ -145,11 +113,16 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
     initialDocType === 'STUDENT_ATTENDANCE_ROSTER' || initialDocType === 'SEATING_LAYOUT' ? 'landscape' : 'portrait'
   );
   const [includeNumberPrefix, setIncludeNumberPrefix] = useState<boolean>(true);
+  const [fitPreviewToWidth, setFitPreviewToWidth] = useState<boolean>(true);
+  const [previewContainerWidth, setPreviewContainerWidth] = useState<number>(1024);
+  const [iframeContentHeight, setIframeContentHeight] = useState<number>(1123);
   const [toastState, setToastState] = useState<{ msg: string; type: 'info' | 'error' } | null>(null);
   const [isExporting, setIsExporting] = useState<boolean>(false);
 
   const isMountedRef = useRef<boolean>(true);
   const syncSeqRef = useRef<number>(0);
+  const previewContainerRef = useRef<HTMLDivElement>(null);
+  const previewIframeRef = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -158,24 +131,61 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
     };
   }, []);
 
-  // Synchronize activeEditRoom whenever availableRooms updates
+  // Reset initialDocType and orientation when modal re-opens with a new initialDocType
+  useEffect(() => {
+    if (!isOpen) return;
+    setActiveDocType(initialDocType);
+    setPageOrientation(
+      initialDocType === 'STUDENT_ATTENDANCE_ROSTER' || initialDocType === 'SEATING_LAYOUT'
+        ? 'landscape'
+        : 'portrait'
+    );
+  }, [isOpen, initialDocType]);
+
+  // Synchronize activeEditRoom & selectedRoom whenever availableRooms updates
   useEffect(() => {
     if (availableRooms.length > 0 && !availableRooms.includes(activeEditRoom)) {
       setActiveEditRoom(availableRooms[0]);
     }
-  }, [availableRooms, activeEditRoom]);
+    if (selectedRoom !== 'ALL' && availableRooms.length > 0 && !availableRooms.includes(selectedRoom)) {
+      setSelectedRoom('ALL');
+    }
+  }, [availableRooms, activeEditRoom, selectedRoom]);
 
-  // Storage key scoped to education level and schedule to prevent cross-level roster overwrites
+  // Track preview viewport width so A4 paper fits cleanly on both HP (720x1640) and wide desktop
+  useEffect(() => {
+    if (!isOpen || viewMode !== 'PREVIEW') return;
+    const node = previewContainerRef.current;
+    if (!node) return;
+
+    const measure = () => {
+      const w = node.clientWidth;
+      if (w > 0) setPreviewContainerWidth(w);
+    };
+    measure();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const obs = new ResizeObserver(measure);
+      obs.observe(node);
+      return () => obs.disconnect();
+    }
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [isOpen, viewMode]);
+
+  // Unified storage key across SMP & SMA per schedule so edits stay preserved when switching filter
   const storageKey = useMemo(() => {
-    const level = scheduleData.educationLevel || scheduleData.config.educationLevel || (isSma ? 'SMA' : 'SMP');
-    return `smart_absensi_exam_student_roster_v3_${level}_${scheduleData.id || 'default'}`;
-  }, [scheduleData, isSma]);
+    return `smart_absensi_exam_student_roster_v4_ALL_${scheduleData.id || 'default'}`;
+  }, [scheduleData.id]);
 
   const customEditedKey = `${storageKey}_custom_edited`;
   const prevStorageKeyRef = useRef<string>(storageKey);
 
-  const loadRosterForSchedule = useCallback((targetSchedule: ExamScheduleData, key: string, targetIsSma: boolean) => {
-    const freshFromDir = ExamAdministrativeDocsService.resolveRoomStudents(targetSchedule, { includeNumberPrefix: true });
+  const loadRosterForSchedule = useCallback((targetSchedule: ExamScheduleData, key: string) => {
+    const freshFromDir = ExamAdministrativeDocsService.resolveRoomStudents(targetSchedule, {
+      includeNumberPrefix: true,
+      levelScope: 'ALL',
+    });
 
     try {
       if (typeof localStorage !== 'undefined') {
@@ -188,18 +198,16 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
               return parsed;
             }
 
-            // Check if any room has empty array or SMP Ruang 3 has outdated 8B
-            const isStaleSmpOrder = !targetIsSma && (parsed['Ruang 03'] || parsed['Ruang 3'] || []).some(
+            // Ensure Ruang 03 SMP order & Class 7 Ruang 01 gender ordering + full room coverage match directory
+            const isStaleSmpOrder = (parsed['Ruang 03'] || parsed['Ruang 3'] || []).some(
               (s: any) => s.className === '8B'
             );
-            // Invalidate cache if SMP Ruang 01 has no males or first student is not male
             const r1List = parsed['Ruang 01'] || parsed['Ruang 1'] || [];
-            const isStaleClass7Gender = !targetIsSma && r1List.length > 0 && (
+            const isStaleClass7Gender = r1List.length > 0 && (
               !r1List.some((s: any) => s.gender === 'L') ||
               r1List[0].gender === 'P'
             );
 
-            // Periksa apakah jumlah atau susunan siswa di saved berbeda dengan direktori siswa terbaru
             let isRosterStale = false;
             for (const roomKey of Object.keys(freshFromDir)) {
               const freshList = freshFromDir[roomKey] || [];
@@ -230,20 +238,20 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
     return freshFromDir;
   }, []);
 
-  // Custom Editable Roster state (persisted to localStorage)
+  // Custom Editable Roster state (unified SMP + SMA, persisted to localStorage)
   const [customRosterMap, setCustomRosterMap] = useState<Record<string, Array<{
     urut: number;
     participantNumber: string;
     fullName: string;
     gender: string;
     className: string;
-  }>>>(() => loadRosterForSchedule(scheduleData, storageKey, isSma));
+  }>>>(() => loadRosterForSchedule(scheduleData, storageKey));
 
   // Persist custom roster to localStorage on any modification (skip overwrite on schedule key switch)
   useEffect(() => {
     if (prevStorageKeyRef.current !== storageKey) {
       prevStorageKeyRef.current = storageKey;
-      setCustomRosterMap(loadRosterForSchedule(scheduleData, storageKey, isSma));
+      setCustomRosterMap(loadRosterForSchedule(scheduleData, storageKey));
       return;
     }
     try {
@@ -253,13 +261,16 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
     } catch (e) {
       console.warn('Gagal menyimpan custom roster ke localStorage:', e);
     }
-  }, [customRosterMap, storageKey, scheduleData, isSma, loadRosterForSchedule]);
+  }, [customRosterMap, storageKey, scheduleData, loadRosterForSchedule]);
 
-  // Zero-Empty-Room Guarantee: ensure every room in availableRooms has populated students
+  // Zero-Empty-Room Guarantee across all unified rooms (SMP + SMA)
   useEffect(() => {
-    const missingRooms = availableRooms.filter((r) => !customRosterMap[r] || customRosterMap[r].length === 0);
+    const missingRooms = allUnifiedRooms.filter((r) => !customRosterMap[r] || customRosterMap[r].length === 0);
     if (missingRooms.length > 0) {
-      const defaultMap = ExamAdministrativeDocsService.resolveRoomStudents(scheduleData, { includeNumberPrefix: true });
+      const defaultMap = ExamAdministrativeDocsService.resolveRoomStudents(scheduleData, {
+        includeNumberPrefix: true,
+        levelScope: 'ALL',
+      });
       setCustomRosterMap((prev) => {
         const next = { ...prev };
         let changed = false;
@@ -272,10 +283,9 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
         return changed ? next : prev;
       });
     }
-  }, [availableRooms, scheduleData, customRosterMap]);
+  }, [allUnifiedRooms, scheduleData, customRosterMap]);
 
-  // Sinkronisasi otomatis: ambil data siswa terkini dari StudentRepository saat modal terbuka
-  // (melindungi edit manual user kecuali user menekan tombol "Sinkron Siswa" secara eksplisit)
+  // Sinkronisasi otomatis: ambil data siswa terkini SMP & SMA dari StudentRepository saat dibuka
   const syncWithStudentDirectory = useCallback(async (forceSync = false) => {
     const currentSeq = ++syncSeqRef.current;
     try {
@@ -296,6 +306,7 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
         scheduleData,
         {
           includeNumberPrefix: true,
+          levelScope: 'ALL',
           studentsList: freshStudents && freshStudents.length > 0 ? freshStudents : undefined,
         }
       );
@@ -311,7 +322,7 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
 
       setCustomRosterMap(freshMap);
       if (forceSync) {
-        setToastState({ msg: 'Berhasil disinkronkan dengan data terbaru Direktori Siswa & RFID!', type: 'info' });
+        setToastState({ msg: 'Berhasil disinkronkan dengan data terbaru Direktori Siswa (SMP & SMA)!', type: 'info' });
         setTimeout(() => {
           if (isMountedRef.current) setToastState(null);
         }, 3500);
@@ -338,7 +349,6 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
 
     if (typeof window !== 'undefined') {
       window.addEventListener(STUDENTS_UPDATED_EVENT, handleStudentsUpdated);
-      // Juga dengarkan event storage lintas tab/window
       const handleStorage = (e: StorageEvent) => {
         if (e.key === 'smart_absensi_students') {
           handleStudentsUpdated();
@@ -358,11 +368,12 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
       committeeHeadName: officialSignatoryOptions?.committeeHeadName,
       kepsekName: officialSignatoryOptions?.kepsekName,
       roomFilter: selectedRoom,
+      levelScope,
       orientation: pageOrientation,
       includeNumberPrefix,
       customRoomStudentsMap: customRosterMap,
     };
-  }, [officialSignatoryOptions, selectedRoom, pageOrientation, includeNumberPrefix, customRosterMap]);
+  }, [officialSignatoryOptions, selectedRoom, levelScope, pageOrientation, includeNumberPrefix, customRosterMap]);
 
   // Generate live HTML string for the current active doc
   const currentHtml = useMemo(() => {
@@ -406,6 +417,35 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
     }
   }, [isOpen, activeDocType, matrix, scheduleData, committeeMembers, docOptions]);
 
+  // Smart room class summary label derived from roster or schedule
+  const getRoomClassSummary = useCallback((roomName: string): string => {
+    const students = customRosterMap[roomName] || [];
+    if (students.length > 0) {
+      const classes = Array.from(new Set(students.map((s) => s.className).filter(Boolean)));
+      if (classes.length === 1) return `Kelas ${classes[0]}`;
+      if (classes.length > 1 && classes.length <= 3) return `Kelas ${classes.join(', ')}`;
+      if (classes.length > 3) {
+        const hasSma = classes.some((c) => resolveSchoolLevel(c) === 'SMA');
+        return hasSma ? `SMA (${classes.slice(0, 3).join(', ')})` : `${classes.length} Rombel`;
+      }
+    }
+    const canon = ExamAdministrativeDocsService.canonicalRoomName(roomName).toLowerCase();
+    const slotMatch = (scheduleData.proctorSchedules || []).find(
+      (p) => p.roomName && ExamAdministrativeDocsService.canonicalRoomName(p.roomName).toLowerCase() === canon
+    );
+    if (slotMatch?.className) {
+      return /^ruang/i.test(slotMatch.className) ? slotMatch.className : `Kelas ${slotMatch.className}`;
+    }
+    const roomNum = parseInt(roomName.replace(/[^\d]/g, ''), 10);
+    if (roomNum === 6 && !scheduleSummary.isRoom6OccupiedBySmp) return 'SMA (10, 11, 12)';
+    if (roomNum === 1) return 'Kelas 7';
+    if (roomNum === 2) return 'Kelas 8A';
+    if (roomNum === 3) return 'Kelas 9A';
+    if (roomNum === 4) return 'Kelas 9B';
+    if (roomNum === 5) return 'Kelas 8B';
+    return '';
+  }, [customRosterMap, scheduleData.proctorSchedules, scheduleSummary.isRoom6OccupiedBySmp]);
+
   const showToast = (msg: string, type: 'info' | 'error' = 'info') => {
     setToastState({ msg, type });
     setTimeout(() => {
@@ -446,24 +486,28 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
     setCustomRosterMap((prev) => {
       const roomList = prev[room] ? [...prev[room]] : [];
       let totalBefore = 0;
-      for (const r of availableRooms) {
+      for (const r of allUnifiedRooms) {
         if (r === room) break;
         totalBefore += (prev[r] || []).length;
       }
       const newGlobalIdx = totalBefore + roomList.length + 1;
-      const roomIdx = availableRooms.indexOf(room);
       const roomNum = parseInt(room.replace(/[^\d]/g, ''), 10);
+      const roomLevel = ExamAdministrativeDocsService.resolveRoomEducationLevel(room, roomList, scheduleData);
       const defaultClass =
-        roomNum === 6
+        roomList[0]?.className ||
+        (roomLevel === 'SMA'
           ? '10'
-          : isSma
-          ? (roomIdx === 0 ? '10' : roomIdx === 1 ? '11' : '12')
-          : (roomNum === 1 || roomIdx === 0 ? '7'
-            : roomNum === 2 || roomIdx === 1 ? '8A'
-            : roomNum === 3 || roomIdx === 2 ? '9A'
-            : roomNum === 4 || roomIdx === 3 ? '9B'
-            : roomNum === 5 || roomIdx === 4 ? '8B'
-            : '7');
+          : roomNum === 1
+          ? '7'
+          : roomNum === 2
+          ? '8A'
+          : roomNum === 3
+          ? '9A'
+          : roomNum === 4
+          ? '9B'
+          : roomNum === 5
+          ? '8B'
+          : '7');
 
       const newStudent = {
         urut: roomList.length + 1,
@@ -503,12 +547,13 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
     markCustomEdited();
     setCustomRosterMap((prev) => {
       let globalIdx = 1;
-      const newMap: typeof prev = {};
-      availableRooms.forEach((r) => {
+      const newMap: typeof prev = { ...prev };
+      allUnifiedRooms.forEach((r) => {
         let list = prev[r] ? [...prev[r]] : [];
         const roomNum = parseInt(r.replace(/[^\d]/g, ''), 10);
-        // Khusus Kelas 7 (Ruang 1): Laki-laki terlebih dahulu baru Perempuan
-        if (roomNum === 1 || r === availableRooms[0]) {
+        const roomLevel = ExamAdministrativeDocsService.resolveRoomEducationLevel(r, list, scheduleData);
+        // Khusus Kelas 7 (Ruang 1 SMP): Laki-laki terlebih dahulu baru Perempuan
+        if (roomNum === 1 && roomLevel === 'SMP') {
           const males = list
             .filter((s) => (s.gender || 'L').toUpperCase() === 'L')
             .sort((a, b) => a.fullName.localeCompare(b.fullName, 'id'));
@@ -532,12 +577,17 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
       });
       return newMap;
     });
-    showToast('Nomor peserta berhasil diurutkan berurutan (Kelas 7: Laki-laki lalu Perempuan)!');
+    showToast('Nomor peserta diurutkan berurutan dari Ruang 01 hingga ruangan terakhir!');
   };
 
   const handleSortClass7Gender = () => {
     markCustomEdited();
-    const room = availableRooms.find((r) => parseInt(r.replace(/[^\d]/g, ''), 10) === 1) || availableRooms[0] || 'Ruang 01';
+    const room =
+      allUnifiedRooms.find(
+        (r) =>
+          parseInt(r.replace(/[^\d]/g, ''), 10) === 1 &&
+          ExamAdministrativeDocsService.resolveRoomEducationLevel(r, customRosterMap[r], scheduleData) === 'SMP'
+      ) || 'Ruang 01';
     setCustomRosterMap((prev) => {
       const list = prev[room] ? [...prev[room]] : [];
       const males = list
@@ -558,11 +608,14 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
         [room]: sorted,
       };
     });
-    showToast('Kelas 7 (Ruang 01) berhasil diurutkan: Laki-laki terlebih dahulu (A-Z), baru Perempuan (A-Z)!');
+    showToast('Kelas 7 (Ruang 01) diurutkan: Laki-laki dahulu (A-Z), lalu Perempuan (A-Z)!');
   };
 
   const handleResetRoom = (room: string) => {
-    const defaultMap = ExamAdministrativeDocsService.resolveRoomStudents(scheduleData, { includeNumberPrefix: true });
+    const defaultMap = ExamAdministrativeDocsService.resolveRoomStudents(scheduleData, {
+      includeNumberPrefix: true,
+      levelScope: 'ALL',
+    });
     setCustomRosterMap((prev) => ({
       ...prev,
       [room]: defaultMap[room] || [],
@@ -571,18 +624,48 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
   };
 
   const handleResetAllRooms = () => {
-    if (window.confirm(`Reset seluruh daftar siswa di semua ${availableRooms.length} ruangan ke data resmi awal? Perubahan kustom Anda akan dihapus.`)) {
+    if (window.confirm(`Reset seluruh daftar siswa di semua ${allUnifiedRooms.length} ruangan (SMP & SMA) ke data resmi awal? Perubahan kustom Anda akan dihapus.`)) {
       try {
         if (typeof localStorage !== 'undefined') {
           localStorage.removeItem(storageKey);
           localStorage.removeItem(customEditedKey);
-          localStorage.removeItem(`smart_absensi_exam_student_roster_${isSma ? 'SMA' : 'SMP'}_${scheduleData.id || 'default'}`);
+          localStorage.removeItem(`smart_absensi_exam_student_roster_v3_SMP_${scheduleData.id || 'default'}`);
+          localStorage.removeItem(`smart_absensi_exam_student_roster_v3_SMA_${scheduleData.id || 'default'}`);
+          localStorage.removeItem(`smart_absensi_exam_student_roster_SMP_${scheduleData.id || 'default'}`);
+          localStorage.removeItem(`smart_absensi_exam_student_roster_SMA_${scheduleData.id || 'default'}`);
           localStorage.removeItem('smart_absensi_exam_student_roster_custom');
         }
       } catch {}
-      const defaultMap = ExamAdministrativeDocsService.resolveRoomStudents(scheduleData, { includeNumberPrefix: true });
+      const defaultMap = ExamAdministrativeDocsService.resolveRoomStudents(scheduleData, {
+        includeNumberPrefix: true,
+        levelScope: 'ALL',
+      });
       setCustomRosterMap(defaultMap);
-      showToast(`Seluruh daftar siswa ${availableRooms.length} ruangan berhasil di-reset ke data resmi default.`);
+      showToast(`Seluruh daftar siswa ${allUnifiedRooms.length} ruangan berhasil di-reset ke data resmi default.`);
+    }
+  };
+
+  const handleOpenFullTab = () => {
+    if (!currentHtml) return;
+    const win = openHtmlBlobPrintWindow(currentHtml, { autoPrint: false });
+    if (!win) {
+      void handleDownloadA4();
+    }
+  };
+
+  const handlePreviewIframeLoad = () => {
+    try {
+      const iframe = previewIframeRef.current;
+      const bodyEl = iframe?.contentDocument?.body;
+      const docEl = iframe?.contentDocument?.documentElement;
+      if (!iframe || !bodyEl) return;
+      iframe.style.height = `${minDocHeightPx}px`;
+      const measured = Math.max(bodyEl.scrollHeight || 0, docEl?.scrollHeight || 0);
+      if (measured > 300) {
+        setIframeContentHeight(measured + 24);
+      }
+    } catch {
+      // ignore cross-origin style measurement edge cases
     }
   };
 
@@ -598,12 +681,14 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
         STUDENT_ATTENDANCE_SUMMARY: 'Rekapitulasi Kehadiran Peserta Ujian',
         COMMITTEE_ATTENDANCE: 'Daftar Hadir Panitia Ujian',
       };
-      ExamAdministrativeDocsService.printHtmlDocument(currentHtml, titles[activeDocType]);
+      ExamAdministrativeDocsService.printHtmlDocument(currentHtml, titles[activeDocType], docOptions);
     } catch (err) {
       console.error('Gagal mencetak dokumen A4:', err);
       showToast('Gagal membuka dialog cetak dokumen. Silakan coba lagi.', 'error');
     }
   };
+
+  const scopeFileSlug = levelScope === 'ALL' ? 'SMP_SMA' : levelScope;
 
   const handleDownloadA4 = async () => {
     if (isExporting) return;
@@ -617,7 +702,7 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
     };
     const examType = scheduleData.config.examType || 'ASTS';
     const academicYear = (scheduleData.config.academicYear || '2026/2027').replace('/', '-');
-    const fileName = `${filePrefix[activeDocType]}_${examType}_${academicYear}_A4.pdf`;
+    const fileName = `${filePrefix[activeDocType]}_${scopeFileSlug}_${examType}_${academicYear}_A4.pdf`;
 
     setIsExporting(true);
     showToast(`Menyiapkan unduhan PDF (${fileName})...`);
@@ -648,7 +733,7 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
     };
     const examType = scheduleData.config.examType || 'ASTS';
     const academicYear = (scheduleData.config.academicYear || '2026/2027').replace('/', '-');
-    const fileName = `${filePrefix[activeDocType]}_${examType}_${academicYear}_A4.doc`;
+    const fileName = `${filePrefix[activeDocType]}_${scopeFileSlug}_${examType}_${academicYear}_A4.doc`;
 
     setIsExporting(true);
     try {
@@ -685,601 +770,837 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
     if (!isOpen || typeof document === 'undefined') return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
     return () => {
       document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen]);
+  }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
+  const totalVisibleStudents = useMemo(
+    () => availableRooms.reduce((sum, r) => sum + (customRosterMap[r]?.length || 0), 0),
+    [availableRooms, customRosterMap]
+  );
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-slate-900/70 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="relative w-full max-w-5xl bg-white rounded-none sm:rounded-2xl shadow-2xl flex flex-col h-dvh sm:h-[94dvh] sm:max-h-225 border-0 sm:border sm:border-slate-200 overflow-hidden">
-        {/* MODAL HEADER */}
-        <div className="px-4 pt-[max(14px,env(safe-area-inset-top))] pb-3.5 sm:px-6 sm:py-3.5 border-b border-slate-200 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-700 shadow-2xs">
-              <FileText className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-lg font-bold text-slate-800 leading-tight">
-                  Dokumen Administrasi Ujian Resmi
-                </h2>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-teal-100 text-teal-800 border border-teal-200">
-                  {scheduleData.config.examType || 'ASTS'}
-                </span>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                  Format Kertas: A4
-                </span>
-              </div>
-              <p className="text-xs text-slate-500">
-                Format fisik dinas resmi siap cetak & simpan A4 (.pdf, .doc, .xlsx)
-              </p>
-            </div>
+  const isActiveEditRoomClass7Smp = useMemo(() => {
+    const roomNum = parseInt(activeEditRoom.replace(/[^\d]/g, ''), 10);
+    return (
+      roomNum === 1 &&
+      ExamAdministrativeDocsService.resolveRoomEducationLevel(
+        activeEditRoom,
+        customRosterMap[activeEditRoom],
+        scheduleData
+      ) === 'SMP'
+    );
+  }, [activeEditRoom, customRosterMap, scheduleData]);
+
+  // A4 dimensions at 96 DPI (Landscape: 1122px, Portrait: 794px)
+  const docWidthPx = pageOrientation === 'landscape' ? 1122 : 794;
+  const minDocHeightPx = pageOrientation === 'landscape' ? 794 : 1123;
+  useEffect(() => {
+    setIframeContentHeight(minDocHeightPx);
+  }, [activeDocType, levelScope, selectedRoom, minDocHeightPx]);
+
+  const previewHorizontalPad = previewContainerWidth < 640 ? 16 : 48;
+  const computedFitScale = useMemo(() => {
+    if (!fitPreviewToWidth) return 1;
+    const availableW = Math.max(260, previewContainerWidth - previewHorizontalPad);
+    return Math.min(1, Math.max(0.28, availableW / docWidthPx));
+  }, [fitPreviewToWidth, previewContainerWidth, previewHorizontalPad, docWidthPx]);
+  const effectiveDocHeightPx = Math.max(minDocHeightPx, iframeContentHeight);
+
+  if (!isOpen || typeof document === 'undefined') return null;
+
+  const scopeSummaryLabel =
+    levelScope === 'ALL'
+      ? `Terpadu SMP & SMA (${availableRooms.length} Ruang • ${totalVisibleStudents} Siswa)`
+      : levelScope === 'SMP'
+      ? `SMP Al-Ittihadiyah (${availableRooms.length} Ruang • ${totalVisibleStudents} Siswa)`
+      : `SMA As Salaam (${availableRooms.length} Ruang • ${totalVisibleStudents} Siswa)`;
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="exam-admin-docs-title"
+      className="fixed inset-0 z-70 flex flex-col w-full h-dvh bg-[#F8FAFC] text-[#0F172A] overflow-hidden font-sans"
+    >
+      {/* FULL-SCREEN STICKY HEADER */}
+      <header className="px-3 sm:px-6 pt-[max(10px,env(safe-area-inset-top))] pb-2.5 sm:py-3 border-b border-slate-200 bg-white flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Kembali ke Jadwal Ujian"
+            className="w-11 h-11 -ml-1 rounded-xl flex items-center justify-center text-slate-700 hover:text-slate-900 hover:bg-slate-100 active:scale-95 transition-all cursor-pointer shrink-0"
+            title="Kembali"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+
+          <div className="hidden sm:flex w-9 h-9 rounded-xl bg-teal-50 border border-teal-200 items-center justify-center text-teal-700 shrink-0">
+            <FileText className="w-5 h-5" />
           </div>
 
-          {/* ACTION BUTTONS (DOWNLOAD, PRINT, WORD, EXCEL) */}
-          <div className="flex items-center flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={handleDownloadA4}
-              disabled={isExporting}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-300 text-xs font-bold transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
-              title="Unduh format dokumen resmi PDF (A4) siap pakai"
-            >
-              <Download className="w-3.5 h-3.5 text-sky-700" />
-              <span>Unduh PDF</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handlePrintA4}
-              disabled={isExporting}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition-all shadow-xs cursor-pointer disabled:opacity-50"
-              title="Cetak langsung ke kertas A4 atau Simpan sebagai PDF"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>Cetak / PDF (A4)</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleExportWord}
-              disabled={isExporting}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
-              title="Unduh format Microsoft Word (.doc) ukuran A4 untuk diedit bebas"
-            >
-              <FileText className="w-3.5 h-3.5 text-blue-600" />
-              <span>Unduh Word (A4)</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleExportExcel}
-              disabled={isExporting}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
-              title="Unduh format Microsoft Excel (.xlsx) ukuran A4"
-            >
-              <Download className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Unduh Excel (A4)</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => syncWithStudentDirectory(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold transition-colors shadow-2xs cursor-pointer"
-              title="Sinkronkan ulang daftar siswa dari Direktori Siswa & RFID terbaru"
-            >
-              <RefreshCw className="w-3.5 h-3.5 text-amber-700" />
-              <span>Sinkron Siswa</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-8 h-8 rounded-xl hover:bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-600 transition-colors ml-1 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <h2
+                id="exam-admin-docs-title"
+                className="text-sm sm:text-base font-extrabold text-slate-900 leading-tight truncate"
+              >
+                Dokumen Administrasi Ujian Resmi
+              </h2>
+              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-teal-50 text-teal-800 border border-teal-200 shrink-0">
+                {scheduleData.config.examType || 'ASTS'} • A4
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-500 truncate">
+              {scopeSummaryLabel}
+            </p>
           </div>
         </div>
 
-        {/* WORKSPACE MODE SWITCHER & CONTROLS BAR */}
-        <div className="px-4 sm:px-6 py-2 bg-white border-b border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 shrink-0">
-          {/* VIEW MODE TOGGLE BUTTONS */}
+        {/* DESKTOP PRIMARY EXPORT ACTIONS */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => syncWithStudentDirectory(true)}
+            className="min-h-10 sm:min-h-9 inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition-colors cursor-pointer"
+            title="Sinkronkan daftar siswa SMP & SMA dari Direktori Siswa terbaru"
+          >
+            <RefreshCw className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+            <span className="hidden sm:inline">Sinkron Siswa</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleOpenFullTab}
+            disabled={isExporting}
+            className="hidden lg:inline-flex min-h-9 items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+            title="Buka dokumen penuh di tab browser baru"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            <span>Tab Baru</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDownloadA4}
+            disabled={isExporting}
+            className="hidden md:inline-flex min-h-9 items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+            title="Unduh format dokumen resmi PDF (A4)"
+          >
+            <Download className="w-3.5 h-3.5 text-sky-700" />
+            <span>Unduh PDF</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportWord}
+            disabled={isExporting}
+            className="hidden md:inline-flex min-h-9 items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+            title="Unduh Microsoft Word (.doc) A4"
+          >
+            <FileText className="w-3.5 h-3.5 text-blue-600" />
+            <span>Word</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            disabled={isExporting}
+            className="hidden md:inline-flex min-h-9 items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+            title="Unduh Microsoft Excel (.xlsx) A4"
+          >
+            <Download className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Excel</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handlePrintA4}
+            disabled={isExporting}
+            className="hidden md:inline-flex min-h-9 items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0D5C46] hover:bg-[#094736] text-white text-xs font-bold transition-colors shadow-xs cursor-pointer disabled:opacity-50"
+            title="Cetak langsung ke kertas A4 atau Simpan sebagai PDF"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span>Cetak A4</span>
+          </button>
+        </div>
+      </header>
+
+      {/* UNIFIED CONTROLS BAR: VIEW MODE, LEVEL SCOPE (SMP+SMA / SMP / SMA), ORIENTATION & ROOM FILTER */}
+      <div className="px-3 sm:px-6 py-2 bg-white border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* VIEW MODE SWITCHER */}
           <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
             <button
               type="button"
               onClick={() => setViewMode('PREVIEW')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 viewMode === 'PREVIEW'
-                  ? 'bg-white text-slate-900 shadow-xs border border-slate-200/80 ring-1 ring-teal-500/20'
+                  ? 'bg-white text-slate-900 shadow-xs border border-slate-200/80'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
               }`}
             >
-              <Eye className="w-3.5 h-3.5 text-teal-600" />
-              <span>Pratinjau Dokumen (A4)</span>
+              <Eye className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+              <span>Pratinjau</span>
             </button>
 
             <button
               type="button"
               onClick={() => setViewMode('EDIT_ROSTER')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 viewMode === 'EDIT_ROSTER'
-                  ? 'bg-teal-700 text-white shadow-xs'
+                  ? 'bg-[#0D5C46] text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
               }`}
             >
-              <Edit3 className="w-3.5 h-3.5" />
-              <span>Review & Edit Siswa ({isSma ? 'SMA Ruang 6' : 'SMP 5 Ruang'})</span>
+              <Edit3 className="w-3.5 h-3.5 shrink-0" />
+              <span>Edit Siswa ({availableRooms.length} Ruang)</span>
             </button>
           </div>
 
-          {/* CONTROLS (ORIENTASI KERTAS & FILTER RUANGAN) */}
-          <div className="flex items-center flex-wrap gap-2.5 self-end sm:self-auto">
-            {/* RADIO BUTTON ORIENTASI KERTAS A4 */}
-            <div className="flex items-center gap-2 bg-slate-50 px-2.5 py-1 rounded-xl border border-slate-200 shadow-2xs">
-              <span className="text-[11px] font-bold text-slate-700">Kertas A4:</span>
-              <label className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-800 cursor-pointer select-none">
-                <input
-                  type="radio"
-                  name="pageOrientation"
-                  value="portrait"
-                  checked={pageOrientation === 'portrait'}
-                  onChange={() => setPageOrientation('portrait')}
-                  className="w-3.5 h-3.5 text-teal-600 focus:ring-teal-500 cursor-pointer"
-                />
-                <span>Portrait (210×297mm)</span>
-              </label>
-              <label className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-800 cursor-pointer select-none ml-1">
-                <input
-                  type="radio"
-                  name="pageOrientation"
-                  value="landscape"
-                  checked={pageOrientation === 'landscape'}
-                  onChange={() => setPageOrientation('landscape')}
-                  className="w-3.5 h-3.5 text-teal-600 focus:ring-teal-500 cursor-pointer"
-                />
-                <span>Landscape (297×210mm)</span>
-              </label>
-            </div>
-
-            {/* PREVIEW ROOM SELECTOR */}
-            {viewMode === 'PREVIEW' && (activeDocType === 'HANDOVER_DOCS' || activeDocType === 'STUDENT_ATTENDANCE_ROSTER' || activeDocType === 'SEATING_LAYOUT') && (
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-semibold text-slate-600 flex items-center gap-1">
-                  <DoorOpen className="w-3.5 h-3.5 text-slate-500" />
-                  Ruang:
-                </span>
-                <select
-                  value={selectedRoom}
-                  onChange={(e) => setSelectedRoom(e.target.value)}
-                  className="text-xs font-bold bg-white border border-slate-300 rounded-xl px-2 py-1 text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/30 shadow-2xs cursor-pointer"
-                >
-                  <option value="ALL">Semua Ruangan (1 - {availableRooms.length})</option>
-                  {availableRooms.map((r, idx) => {
-                    const roomNum = parseInt(r.replace(/[^\d]/g, ''), 10);
-                    const classLabel =
-                      roomNum === 6
-                        ? 'Kelas 10, 11, 12'
-                        : isSma
-                        ? (idx === 0 ? 'Kelas 10' : idx === 1 ? 'Kelas 11' : idx === 2 ? 'Kelas 12' : '')
-                        : (roomNum === 1 || idx === 0 ? 'Kelas 7'
-                          : roomNum === 2 || idx === 1 ? 'Kelas 8A'
-                          : roomNum === 3 || idx === 2 ? 'Kelas 9A'
-                          : roomNum === 4 || idx === 3 ? 'Kelas 9B'
-                          : roomNum === 5 || idx === 4 ? 'Kelas 8B'
-                          : '');
-                    return (
-                      <option key={r} value={r}>
-                        {r} {classLabel ? `(${classLabel})` : ''}
-                      </option>
-                    );
-                  })}
-                </select>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (selectedRoom !== 'ALL') setActiveEditRoom(selectedRoom);
-                    setViewMode('EDIT_ROSTER');
-                  }}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-bold transition-colors cursor-pointer shadow-2xs"
-                  title="Buka panel edit data siswa untuk ruangan ini"
-                >
-                  <Edit3 className="w-3 h-3 text-teal-700" />
-                  <span>Edit Data</span>
-                </button>
-
-                {activeDocType === 'HANDOVER_DOCS' && (
-                  <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700 cursor-pointer select-none bg-white px-2 py-1 rounded-xl border border-slate-300 shadow-2xs">
-                    <input
-                      type="checkbox"
-                      checked={includeNumberPrefix}
-                      onChange={(e) => setIncludeNumberPrefix(e.target.checked)}
-                      className="w-3.5 h-3.5 rounded text-teal-600 focus:ring-teal-500 cursor-pointer"
-                    />
-                    <span>No. Urut (1, 2)</span>
-                  </label>
-                )}
-              </div>
-            )}
+          {/* CAKUPAN JENJANG: SEMUA (SMP & SMA) | SMP | SMA (TANPA PEMISAHAN PAKSA) */}
+          <div
+            className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200"
+            role="group"
+            aria-label="Filter Jenjang Dokumen"
+          >
+            <button
+              type="button"
+              onClick={() => setLevelScope('ALL')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                levelScope === 'ALL'
+                  ? 'bg-[#023246] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+              }`}
+              title="Tampilkan seluruh dokumen SMP & SMA terpadu dalam satu paket"
+            >
+              <Layers className="w-3.5 h-3.5 shrink-0" />
+              <span>Semua (SMP &amp; SMA)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setLevelScope('SMP')}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                levelScope === 'SMP'
+                  ? 'bg-emerald-700 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+              }`}
+              title="Filter khusus dokumen SMP Terpadu Al-Ittihadiyah"
+            >
+              SMP
+            </button>
+            <button
+              type="button"
+              onClick={() => setLevelScope('SMA')}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                levelScope === 'SMA'
+                  ? 'bg-sky-800 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+              }`}
+              title="Filter khusus dokumen SMA Terpadu As Salaam"
+            >
+              SMA
+            </button>
           </div>
         </div>
 
-        {/* DOCUMENT TYPE TABS (ONLY VISIBLE IN PREVIEW MODE) */}
-        {viewMode === 'PREVIEW' && (
-          <div className="px-4 sm:px-6 py-2 bg-slate-50 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+        {/* RIGHT CONTROLS: ORIENTASI A4, SKALA PRATINJAU & FILTER RUANGAN */}
+        <div className="flex items-center flex-wrap gap-2">
+          {/* ORIENTASI KERTAS */}
+          <div className="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1 rounded-xl border border-slate-200">
+            <span className="text-[11px] font-bold text-slate-600">A4:</span>
             <button
               type="button"
-              onClick={() => {
-                setActiveDocType('PROCTOR_ATTENDANCE');
-                setPageOrientation('portrait');
-              }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                activeDocType === 'PROCTOR_ATTENDANCE'
-                  ? 'bg-white text-teal-700 shadow-xs border border-slate-200/80 ring-1 ring-teal-500/20'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+              onClick={() => setPageOrientation('portrait')}
+              className={`px-2 py-0.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                pageOrientation === 'portrait'
+                  ? 'bg-slate-800 text-white'
+                  : 'text-slate-600 hover:bg-slate-200'
               }`}
             >
-              <Users className="w-3.5 h-3.5 text-teal-600" />
-              <span>1. Daftar Hadir Pengawas</span>
+              Portrait
             </button>
-
             <button
               type="button"
-              onClick={() => {
-                setActiveDocType('STUDENT_ATTENDANCE_ROSTER');
-                setPageOrientation('landscape');
-              }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                activeDocType === 'STUDENT_ATTENDANCE_ROSTER'
-                  ? 'bg-white text-teal-700 shadow-xs border border-slate-200/80 ring-1 ring-teal-500/20'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+              onClick={() => setPageOrientation('landscape')}
+              className={`px-2 py-0.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                pageOrientation === 'landscape'
+                  ? 'bg-slate-800 text-white'
+                  : 'text-slate-600 hover:bg-slate-200'
               }`}
             >
-              <GraduationCap className="w-3.5 h-3.5 text-teal-600" />
-              <span>2. Daftar Hadir Peserta</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setActiveDocType('SEATING_LAYOUT');
-                setPageOrientation('landscape');
-              }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                activeDocType === 'SEATING_LAYOUT'
-                  ? 'bg-white text-teal-700 shadow-xs border border-slate-200/80 ring-1 ring-teal-500/20'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
-              }`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5 text-teal-600" />
-              <span>3. Denah Tempat Duduk</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveDocType('HANDOVER_DOCS')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                activeDocType === 'HANDOVER_DOCS'
-                  ? 'bg-white text-teal-700 shadow-xs border border-slate-200/80 ring-1 ring-teal-500/20'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
-              }`}
-            >
-              <ClipboardCheck className="w-3.5 h-3.5 text-teal-600" />
-              <span>4. Serah Terima Soal & LJK</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setActiveDocType('STUDENT_ATTENDANCE_SUMMARY');
-                setPageOrientation('portrait');
-              }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                activeDocType === 'STUDENT_ATTENDANCE_SUMMARY'
-                  ? 'bg-white text-teal-700 shadow-xs border border-slate-200/80 ring-1 ring-teal-500/20'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
-              }`}
-            >
-              <BarChart3 className="w-3.5 h-3.5 text-teal-600" />
-              <span>5. Rekap Kehadiran Siswa</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setActiveDocType('COMMITTEE_ATTENDANCE');
-                setPageOrientation('portrait');
-              }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                activeDocType === 'COMMITTEE_ATTENDANCE'
-                  ? 'bg-white text-teal-700 shadow-xs border border-slate-200/80 ring-1 ring-teal-500/20'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
-              }`}
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-teal-600" />
-              <span>6. Daftar Hadir Panitia</span>
+              Landscape
             </button>
           </div>
-        )}
 
-        {/* TOAST ALERT NOTIFICATION */}
-        {toastState && (
-          <div
-            className={`absolute top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl text-xs font-semibold shadow-lg flex items-center gap-2 animate-in fade-in slide-in-from-top-2 ${
-              toastState.type === 'error'
-                ? 'bg-rose-900 text-white border border-rose-500'
-                : 'bg-slate-900 text-white'
-            }`}
-          >
-            {toastState.type === 'error' ? (
-              <AlertTriangle className="w-4 h-4 text-rose-300" />
-            ) : (
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-            )}
-            <span>{toastState.msg}</span>
-          </div>
-        )}
+          {viewMode === 'PREVIEW' && (
+            <button
+              type="button"
+              onClick={() => setFitPreviewToWidth((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold transition-colors cursor-pointer"
+              title={fitPreviewToWidth ? 'Tampilkan ukuran A4 100% asli' : 'Paskan lebar halaman A4 ke layar'}
+            >
+              {fitPreviewToWidth ? (
+                <>
+                  <Minimize2 className="w-3.5 h-3.5 text-teal-700" />
+                  <span>Pas Layar ({Math.round(computedFitScale * 100)}%)</span>
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="w-3.5 h-3.5 text-slate-700" />
+                  <span>100% Asli</span>
+                </>
+              )}
+            </button>
+          )}
 
-        {/* MAIN WORKSPACE: PREVIEW OR REVIEW & EDIT */}
-        {viewMode === 'EDIT_ROSTER' ? (
-          <div className="flex-1 bg-slate-100/80 p-3 sm:p-5 overflow-y-auto flex flex-col">
-            {/* ROOM SELECTOR TABS */}
-            <div className="bg-white rounded-xl border border-slate-200 p-2.5 shadow-xs mb-3 flex items-center justify-between flex-wrap gap-2">
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider mr-1 shrink-0">
-                  Pilih Ruangan:
-                </span>
-                {availableRooms.map((r, idx) => {
-                  const roomNum = parseInt(r.replace(/[^\d]/g, ''), 10);
-                  const classLabel =
-                    roomNum === 6
-                      ? 'Kelas 10, 11, 12'
-                      : isSma
-                      ? (idx === 0 ? 'Kelas 10' : idx === 1 ? 'Kelas 11' : 'Kelas 12')
-                      : (roomNum === 1 || idx === 0 ? 'Kelas 7'
-                        : roomNum === 2 || idx === 1 ? 'Kelas 8A'
-                        : roomNum === 3 || idx === 2 ? 'Kelas 9A'
-                        : roomNum === 4 || idx === 3 ? 'Kelas 9B'
-                        : roomNum === 5 || idx === 4 ? 'Kelas 8B'
-                        : '');
-                  const count = (customRosterMap[r] || []).length;
-                  const isActive = activeEditRoom === r;
-
+          {/* PREVIEW ROOM SELECTOR */}
+          {viewMode === 'PREVIEW' && (activeDocType === 'HANDOVER_DOCS' || activeDocType === 'STUDENT_ATTENDANCE_ROSTER' || activeDocType === 'SEATING_LAYOUT') && (
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-xs font-semibold text-slate-600 flex items-center gap-1">
+                <DoorOpen className="w-3.5 h-3.5 text-slate-500" />
+                <span className="hidden sm:inline">Ruang:</span>
+              </span>
+              <select
+                value={selectedRoom}
+                onChange={(e) => setSelectedRoom(e.target.value)}
+                className="text-base sm:text-xs font-bold bg-white border border-slate-300 rounded-xl px-2.5 py-1.5 sm:py-1 text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/30 cursor-pointer"
+              >
+                <option value="ALL">
+                  Semua Ruangan ({availableRooms.length} Ruang)
+                </option>
+                {availableRooms.map((r) => {
+                  const classLabel = getRoomClassSummary(r);
                   return (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => setActiveEditRoom(r)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                        isActive
-                          ? 'bg-teal-700 text-white shadow-xs'
-                          : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200'
-                      }`}
-                    >
-                      <span>{r}</span>
-                      {classLabel && (
-                        <span className={`text-[11px] font-normal ${isActive ? 'text-teal-100' : 'text-slate-500'}`}>
-                          ({classLabel})
-                        </span>
-                      )}
-                      <span className={`ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold ${isActive ? 'bg-teal-800 text-teal-100' : 'bg-slate-200 text-slate-700'}`}>
-                        {count} Siswa
-                      </span>
-                    </button>
+                    <option key={r} value={r}>
+                      {r} {classLabel ? `(${classLabel})` : ''}
+                    </option>
                   );
                 })}
-              </div>
+              </select>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('PREVIEW')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                  <span>Lihat di Pratinjau (A4)</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (selectedRoom !== 'ALL') setActiveEditRoom(selectedRoom);
+                  setViewMode('EDIT_ROSTER');
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 sm:py-1 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-bold transition-colors cursor-pointer"
+                title="Buka panel edit data siswa untuk ruangan ini"
+              >
+                <Edit3 className="w-3 h-3 text-teal-700" />
+                <span>Edit</span>
+              </button>
+
+              {activeDocType === 'HANDOVER_DOCS' && (
+                <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700 cursor-pointer select-none bg-white px-2.5 py-1 rounded-xl border border-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={includeNumberPrefix}
+                    onChange={(e) => setIncludeNumberPrefix(e.target.checked)}
+                    className="w-3.5 h-3.5 rounded text-teal-600 focus:ring-teal-500 cursor-pointer"
+                  />
+                  <span>No. Urut</span>
+                </label>
+              )}
             </div>
-
-            {/* ACTION TOOLBAR FOR CURRENT ACTIVE ROOM */}
-            <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-xs mb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <div className="flex items-center gap-2 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => handleAddStudent(activeEditRoom)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition-all shadow-2xs cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Tambah Siswa</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleRenumberAllSequentially}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-300 text-xs font-bold transition-all shadow-2xs cursor-pointer"
-                  title="Urutkan ulang nomor peserta 13-0820-001 dari siswa pertama sampai ruangan terakhir"
-                >
-                  <Hash className="w-3.5 h-3.5 text-sky-700" />
-                  <span>Urutkan No. Peserta (13-0820-001 dst.)</span>
-                </button>
-
-                {(parseInt(activeEditRoom.replace(/[^\d]/g, ''), 10) === 1 || activeEditRoom === availableRooms[0]) && (
-                  <button
-                    type="button"
-                    onClick={handleSortClass7Gender}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-bold transition-all shadow-2xs cursor-pointer"
-                    title="Urutkan siswa Kelas 7: Laki-laki terlebih dahulu (A-Z), baru Perempuan (A-Z)"
-                  >
-                    <Users className="w-3.5 h-3.5 text-indigo-700" />
-                    <span>Urutkan Laki-laki Dulu</span>
-                  </button>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => syncWithStudentDirectory(true)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-semibold transition-colors cursor-pointer"
-                  title="Sinkronkan seluruh ruangan dengan data terbaru dari Direktori Siswa & RFID"
-                >
-                  <RefreshCw className="w-3.5 h-3.5 text-amber-700" />
-                  <span>Sinkron Direktori Siswa</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleResetRoom(activeEditRoom)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
-                  title={`Kembalikan ${activeEditRoom} ke daftar resmi default`}
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reset {activeEditRoom}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleResetAllRooms}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition-colors cursor-pointer"
-                  title={`Reset seluruh daftar siswa ${availableRooms.length} ruangan ke data resmi default`}
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reset Semua {availableRooms.length} Ruangan</span>
-                </button>
-              </div>
-            </div>
-
-            {/* EDITABLE TABLE CARD */}
-            <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden flex-1 flex flex-col">
-              <div className="overflow-x-auto flex-1">
-                <table className="w-full border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold">
-                      <th className="py-2.5 px-3 text-center w-12">No</th>
-                      <th className="py-2.5 px-3 text-left w-44">No. Peserta (13-0820-...)</th>
-                      <th className="py-2.5 px-3 text-left">Nama Lengkap Siswa</th>
-                      <th className="py-2.5 px-3 text-center w-20">L/P</th>
-                      <th className="py-2.5 px-3 text-center w-28">Kelas</th>
-                      <th className="py-2.5 px-3 text-center w-16">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {(customRosterMap[activeEditRoom] || []).map((student, idx) => (
-                      <tr key={idx} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="py-2 px-3 text-center font-bold text-slate-500">
-                          {student.urut || idx + 1}
-                        </td>
-                        <td className="py-1.5 px-3">
-                          <input
-                            type="text"
-                            value={student.participantNumber}
-                            onChange={(e) => handleStudentChange(activeEditRoom, idx, 'participantNumber', e.target.value)}
-                            className="w-full font-mono text-xs font-bold bg-white border border-slate-300 rounded px-2 py-1 text-slate-800 focus:outline-none focus:ring-1 focus:ring-teal-500"
-                            placeholder="13-0820-001"
-                          />
-                        </td>
-                        <td className="py-1.5 px-3">
-                          <input
-                            type="text"
-                            value={student.fullName}
-                            onChange={(e) => handleStudentChange(activeEditRoom, idx, 'fullName', e.target.value)}
-                            className="w-full font-bold text-xs uppercase bg-white border border-slate-300 rounded px-2.5 py-1 text-slate-900 focus:outline-none focus:ring-1 focus:ring-teal-500"
-                            placeholder="NAMA LENGKAP SISWA"
-                          />
-                        </td>
-                        <td className="py-1.5 px-3 text-center">
-                          <select
-                            value={student.gender}
-                            onChange={(e) => handleStudentChange(activeEditRoom, idx, 'gender', e.target.value)}
-                            className="font-bold text-xs bg-white border border-slate-300 rounded px-2 py-1 text-slate-800 focus:outline-none focus:ring-1 focus:ring-teal-500 cursor-pointer"
-                          >
-                            <option value="L">L</option>
-                            <option value="P">P</option>
-                          </select>
-                        </td>
-                        <td className="py-1.5 px-3 text-center">
-                          <input
-                            type="text"
-                            value={student.className}
-                            onChange={(e) => handleStudentChange(activeEditRoom, idx, 'className', e.target.value)}
-                            className="w-full text-center font-bold text-xs bg-white border border-slate-300 rounded px-2 py-1 text-slate-800 focus:outline-none focus:ring-1 focus:ring-teal-500"
-                            placeholder="Kelas"
-                          />
-                        </td>
-                        <td className="py-1.5 px-3 text-center">
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteStudent(activeEditRoom, idx)}
-                            className="w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                            title="Hapus siswa ini"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="p-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
-                <div className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-teal-600" />
-                  <span>
-                    Total: <strong>{(customRosterMap[activeEditRoom] || []).length} siswa</strong> di {activeEditRoom}. Perubahan otomatis tersimpan dan langsung disinkronkan ke file PDF, Word, & Excel A4.
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleAddStudent(activeEditRoom)}
-                  className="text-xs font-bold text-teal-700 hover:text-teal-800 inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Tambah Siswa Lagi</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : (
-          /* LIVE A4 DOCUMENT PREVIEW (ISOLATED IFRAME WYSIWYG) */
-          <div className="flex-1 bg-slate-100/80 p-3 sm:p-6 overflow-y-auto flex justify-center">
-            <div
-              className={`w-full bg-white shadow-xl rounded-sm border border-slate-300/80 overflow-hidden flex flex-col transition-all duration-200 ${
-                pageOrientation === 'landscape'
-                  ? 'max-w-[297mm] min-h-[210mm]'
-                  : 'max-w-[210mm] min-h-[297mm]'
-              }`}
-            >
-              <iframe
-                title="Pratinjau Dokumen Administrasi Ujian"
-                srcDoc={currentHtml}
-                className={`w-full flex-1 border-none ${
-                  pageOrientation === 'landscape' ? 'min-h-160' : 'min-h-200'
-                }`}
-                style={{ backgroundColor: '#ffffff' }}
-              />
-            </div>
-          </div>
-        )}
-
-        {/* MODAL FOOTER */}
-        <div className="px-4 sm:px-6 py-2.5 pb-[max(12px,env(safe-area-inset-bottom))] bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 shrink-0">
-          <div className="flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-teal-600" />
-            <span>
-              Format Dokumen: Standar Dinas Pendidikan | Ukuran Kertas: A4 ({pageOrientation === 'landscape' ? '297×210mm' : '210×297mm'})
-            </span>
-          </div>
-          <div className="font-semibold text-slate-700">
-            Jaminan 5 Ruangan SMP Terisi Lengkap | 1-Click Export (PDF, Word, Excel)
-          </div>
+          )}
         </div>
       </div>
-    </div>
+
+      {/* DOCUMENT TYPE TABS (ONLY VISIBLE IN PREVIEW MODE) */}
+      {viewMode === 'PREVIEW' && (
+        <div className="px-3 sm:px-6 py-2 bg-slate-50 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveDocType('PROCTOR_ATTENDANCE');
+              setPageOrientation('portrait');
+            }}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+              activeDocType === 'PROCTOR_ATTENDANCE'
+                ? 'bg-white text-teal-800 shadow-xs border border-teal-300'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5 text-teal-600" />
+            <span>1. Daftar Hadir Pengawas</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveDocType('STUDENT_ATTENDANCE_ROSTER');
+              setPageOrientation('landscape');
+            }}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+              activeDocType === 'STUDENT_ATTENDANCE_ROSTER'
+                ? 'bg-white text-teal-800 shadow-xs border border-teal-300'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+            }`}
+          >
+            <GraduationCap className="w-3.5 h-3.5 text-teal-600" />
+            <span>2. Daftar Hadir Peserta</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveDocType('SEATING_LAYOUT');
+              setPageOrientation('landscape');
+            }}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+              activeDocType === 'SEATING_LAYOUT'
+                ? 'bg-white text-teal-800 shadow-xs border border-teal-300'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+            }`}
+          >
+            <LayoutGrid className="w-3.5 h-3.5 text-teal-600" />
+            <span>3. Denah Tempat Duduk</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveDocType('HANDOVER_DOCS');
+              setPageOrientation('portrait');
+            }}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+              activeDocType === 'HANDOVER_DOCS'
+                ? 'bg-white text-teal-800 shadow-xs border border-teal-300'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+            }`}
+          >
+            <ClipboardCheck className="w-3.5 h-3.5 text-teal-600" />
+            <span>4. Serah Terima Soal &amp; LJK</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveDocType('STUDENT_ATTENDANCE_SUMMARY');
+              setPageOrientation('portrait');
+            }}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+              activeDocType === 'STUDENT_ATTENDANCE_SUMMARY'
+                ? 'bg-white text-teal-800 shadow-xs border border-teal-300'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+            }`}
+          >
+            <BarChart3 className="w-3.5 h-3.5 text-teal-600" />
+            <span>5. Rekap Kehadiran Siswa</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveDocType('COMMITTEE_ATTENDANCE');
+              setPageOrientation('portrait');
+            }}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+              activeDocType === 'COMMITTEE_ATTENDANCE'
+                ? 'bg-white text-teal-800 shadow-xs border border-teal-300'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+            }`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-teal-600" />
+            <span>6. Daftar Hadir Panitia</span>
+          </button>
+        </div>
+      )}
+
+      {/* TOAST ALERT NOTIFICATION */}
+      {toastState && (
+        <div
+          className={`fixed top-16 left-1/2 -translate-x-1/2 z-80 px-4 py-2.5 rounded-xl text-xs font-semibold shadow-lg flex items-center gap-2 max-w-[calc(100vw-24px)] ${
+            toastState.type === 'error'
+              ? 'bg-rose-900 text-white border border-rose-500'
+              : 'bg-slate-900 text-white'
+          }`}
+        >
+          {toastState.type === 'error' ? (
+            <AlertTriangle className="w-4 h-4 text-rose-300 shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          )}
+          <span className="truncate">{toastState.msg}</span>
+        </div>
+      )}
+
+      {/* MAIN WORKSPACE: PREVIEW OR REVIEW & EDIT */}
+      {viewMode === 'EDIT_ROSTER' ? (
+        <div className="flex-1 bg-slate-100 p-3 sm:p-5 overflow-y-auto overscroll-contain flex flex-col">
+          {/* ROOM SELECTOR TABS */}
+          <div className="bg-white rounded-xl border border-slate-200 p-2.5 shadow-2xs mb-3 flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+              <span className="text-xs font-bold text-slate-500 uppercase tracking-wider mr-1 shrink-0">
+                Pilih Ruangan:
+              </span>
+              {availableRooms.map((r) => {
+                const classLabel = getRoomClassSummary(r);
+                const count = (customRosterMap[r] || []).length;
+                const isActive = activeEditRoom === r;
+
+                return (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setActiveEditRoom(r)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+                      isActive
+                        ? 'bg-[#0D5C46] text-white shadow-xs'
+                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200'
+                    }`}
+                  >
+                    <span>{r}</span>
+                    {classLabel && (
+                      <span className={`text-[11px] font-normal ${isActive ? 'text-emerald-100' : 'text-slate-500'}`}>
+                        ({classLabel})
+                      </span>
+                    )}
+                    <span className={`ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold ${isActive ? 'bg-black/20 text-white' : 'bg-slate-200 text-slate-700'}`}>
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setViewMode('PREVIEW')}
+              className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition-all shadow-2xs cursor-pointer"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              <span>Lihat Pratinjau (A4)</span>
+            </button>
+          </div>
+
+          {/* ACTION TOOLBAR FOR CURRENT ACTIVE ROOM */}
+          <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs mb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => handleAddStudent(activeEditRoom)}
+                className="min-h-10 sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0D5C46] hover:bg-[#094736] text-white text-xs font-bold transition-all cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Tambah Siswa</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleRenumberAllSequentially}
+                className="min-h-10 sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-bold transition-all cursor-pointer"
+                title="Urutkan ulang nomor peserta 13-0820-001 dari Ruang 01 sampai ruangan terakhir"
+              >
+                <Hash className="w-3.5 h-3.5 text-sky-700" />
+                <span>Urutkan No. Peserta</span>
+              </button>
+
+              {isActiveEditRoomClass7Smp && (
+                <button
+                  type="button"
+                  onClick={handleSortClass7Gender}
+                  className="min-h-10 sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-bold transition-all cursor-pointer"
+                  title="Urutkan siswa Kelas 7: Laki-laki terlebih dahulu (A-Z), baru Perempuan (A-Z)"
+                >
+                  <Users className="w-3.5 h-3.5 text-indigo-700" />
+                  <span>Urutkan Laki-laki Dulu</span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => syncWithStudentDirectory(true)}
+                className="min-h-10 sm:min-h-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold transition-colors cursor-pointer"
+                title="Sinkronkan seluruh ruangan SMP & SMA dari Direktori Siswa"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-amber-700" />
+                <span>Sinkron Direktori</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleResetRoom(activeEditRoom)}
+                className="min-h-10 sm:min-h-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+                title={`Kembalikan ${activeEditRoom} ke daftar resmi default`}
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset {activeEditRoom}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleResetAllRooms}
+                className="min-h-10 sm:min-h-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition-colors cursor-pointer"
+                title={`Reset seluruh daftar siswa ${allUnifiedRooms.length} ruangan (SMP & SMA) ke data resmi default`}
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset Semua ({allUnifiedRooms.length} Ruang)</span>
+              </button>
+            </div>
+          </div>
+
+          {/* MOBILE CARD EDITOR (INFINIX NOTE 8 FRIENDLY — TEXT >= 16PX, NO HORIZONTAL SQUEEZE) */}
+          <div className="md:hidden space-y-2.5 pb-4">
+            {(customRosterMap[activeEditRoom] || []).map((student, idx) => (
+              <div
+                key={idx}
+                className="bg-white rounded-xl border border-slate-200 p-3.5 space-y-2.5 shadow-2xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
+                    <span className="w-6 h-6 rounded-lg bg-slate-100 flex items-center justify-center font-mono text-slate-800">
+                      {student.urut || idx + 1}
+                    </span>
+                    <span>Peserta #{idx + 1}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteStudent(activeEditRoom, idx)}
+                    className="min-w-10 min-h-10 inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                    title="Hapus siswa ini"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <input
+                  type="text"
+                  value={student.fullName}
+                  onChange={(e) => handleStudentChange(activeEditRoom, idx, 'fullName', e.target.value)}
+                  className="w-full min-h-11 font-bold text-base uppercase bg-slate-50 border border-slate-300 rounded-xl px-3 text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                  placeholder="NAMA LENGKAP SISWA"
+                />
+
+                <div className="grid grid-cols-12 gap-2">
+                  <div className="col-span-6">
+                    <input
+                      type="text"
+                      value={student.participantNumber}
+                      onChange={(e) => handleStudentChange(activeEditRoom, idx, 'participantNumber', e.target.value)}
+                      className="w-full min-h-11 font-mono text-base font-bold bg-white border border-slate-300 rounded-xl px-2.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                      placeholder="13-0820-001"
+                    />
+                  </div>
+                  <div className="col-span-3">
+                    <select
+                      value={student.gender}
+                      onChange={(e) => handleStudentChange(activeEditRoom, idx, 'gender', e.target.value)}
+                      className="w-full min-h-11 font-bold text-base bg-white border border-slate-300 rounded-xl px-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                    >
+                      <option value="L">L</option>
+                      <option value="P">P</option>
+                    </select>
+                  </div>
+                  <div className="col-span-3">
+                    <input
+                      type="text"
+                      value={student.className}
+                      onChange={(e) => handleStudentChange(activeEditRoom, idx, 'className', e.target.value)}
+                      className="w-full min-h-11 text-center font-bold text-base bg-white border border-slate-300 rounded-xl px-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                      placeholder="Kelas"
+                    />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* DESKTOP EDITABLE TABLE CARD */}
+          <div className="hidden md:flex bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden flex-1 flex-col">
+            <div className="overflow-x-auto flex-1">
+              <table className="w-full border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold">
+                    <th className="py-2.5 px-3 text-center w-12">No</th>
+                    <th className="py-2.5 px-3 text-left w-44">No. Peserta (13-0820-...)</th>
+                    <th className="py-2.5 px-3 text-left">Nama Lengkap Siswa</th>
+                    <th className="py-2.5 px-3 text-center w-20">L/P</th>
+                    <th className="py-2.5 px-3 text-center w-28">Kelas</th>
+                    <th className="py-2.5 px-3 text-center w-16">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {(customRosterMap[activeEditRoom] || []).map((student, idx) => (
+                    <tr key={idx} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="py-2 px-3 text-center font-bold text-slate-500">
+                        {student.urut || idx + 1}
+                      </td>
+                      <td className="py-1.5 px-3">
+                        <input
+                          type="text"
+                          value={student.participantNumber}
+                          onChange={(e) => handleStudentChange(activeEditRoom, idx, 'participantNumber', e.target.value)}
+                          className="w-full font-mono text-xs font-bold bg-white border border-slate-300 rounded px-2 py-1 text-slate-800 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                          placeholder="13-0820-001"
+                        />
+                      </td>
+                      <td className="py-1.5 px-3">
+                        <input
+                          type="text"
+                          value={student.fullName}
+                          onChange={(e) => handleStudentChange(activeEditRoom, idx, 'fullName', e.target.value)}
+                          className="w-full font-bold text-xs uppercase bg-white border border-slate-300 rounded px-2.5 py-1 text-slate-900 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                          placeholder="NAMA LENGKAP SISWA"
+                        />
+                      </td>
+                      <td className="py-1.5 px-3 text-center">
+                        <select
+                          value={student.gender}
+                          onChange={(e) => handleStudentChange(activeEditRoom, idx, 'gender', e.target.value)}
+                          className="font-bold text-xs bg-white border border-slate-300 rounded px-2 py-1 text-slate-800 focus:outline-none focus:ring-1 focus:ring-teal-500 cursor-pointer"
+                        >
+                          <option value="L">L</option>
+                          <option value="P">P</option>
+                        </select>
+                      </td>
+                      <td className="py-1.5 px-3 text-center">
+                        <input
+                          type="text"
+                          value={student.className}
+                          onChange={(e) => handleStudentChange(activeEditRoom, idx, 'className', e.target.value)}
+                          className="w-full text-center font-bold text-xs bg-white border border-slate-300 rounded px-2 py-1 text-slate-800 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                          placeholder="Kelas"
+                        />
+                      </td>
+                      <td className="py-1.5 px-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteStudent(activeEditRoom, idx)}
+                          className="w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                          title="Hapus siswa ini"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="p-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
+              <div className="flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-teal-600" />
+                <span>
+                  Total: <strong>{(customRosterMap[activeEditRoom] || []).length} siswa</strong> di {activeEditRoom}. Perubahan otomatis tersimpan &amp; disinkronkan ke PDF, Word, dan Excel A4.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleAddStudent(activeEditRoom)}
+                className="text-xs font-bold text-teal-700 hover:text-teal-800 inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Tambah Siswa Lagi</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        /* LIVE FULL-VIEWPORT A4 DOCUMENT PREVIEW (RESPONSIVE FIT-TO-WIDTH, ZERO POPUP FRAME) */
+        <div
+          ref={previewContainerRef}
+          className="flex-1 bg-slate-200/75 p-2 sm:p-6 overflow-auto overscroll-contain"
+        >
+          <div
+            className="mx-auto bg-white shadow-lg border border-slate-300 overflow-hidden"
+            style={{
+              width: `${Math.round(docWidthPx * computedFitScale)}px`,
+              height: `${Math.round(effectiveDocHeightPx * computedFitScale)}px`,
+            }}
+          >
+            <iframe
+              key={`${activeDocType}-${levelScope}-${selectedRoom}-${pageOrientation}`}
+              ref={previewIframeRef}
+              onLoad={handlePreviewIframeLoad}
+              title="Pratinjau Dokumen Administrasi Ujian"
+              srcDoc={currentHtml}
+              className="border-none block"
+              style={{
+                width: `${docWidthPx}px`,
+                height: `${effectiveDocHeightPx}px`,
+                backgroundColor: '#ffffff',
+                transform: computedFitScale < 1 ? `scale(${computedFitScale})` : undefined,
+                transformOrigin: 'top left',
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* MOBILE STICKY BOTTOM ACTION BAR (THUMB ZONE) */}
+      <div className="md:hidden sticky bottom-0 bg-white/95 backdrop-blur-md border-t border-slate-200 px-3 pt-2 pb-[max(12px,env(safe-area-inset-bottom))] shrink-0 z-20 flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={handleDownloadA4}
+          disabled={isExporting}
+          className="flex-1 min-h-11 px-3 rounded-xl bg-[#0D5C46] hover:bg-[#094736] text-white text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+        >
+          <Download className="w-4 h-4 shrink-0" />
+          <span>Unduh PDF</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handlePrintA4}
+          disabled={isExporting}
+          className="min-h-11 px-3 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+        >
+          <Printer className="w-4 h-4 shrink-0" />
+          <span>Cetak</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleExportWord}
+          disabled={isExporting}
+          className="min-h-11 px-3 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 text-xs font-bold flex items-center justify-center gap-1 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+          title="Unduh Word (.doc)"
+        >
+          <FileText className="w-4 h-4 shrink-0" />
+          <span>Word</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleExportExcel}
+          disabled={isExporting}
+          className="min-h-11 px-3 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold flex items-center justify-center gap-1 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+          title="Unduh Excel (.xlsx)"
+        >
+          <Download className="w-4 h-4 shrink-0" />
+          <span>XLS</span>
+        </button>
+      </div>
+
+      {/* DESKTOP STATUS FOOTER */}
+      <footer className="hidden md:flex px-6 py-2 bg-white border-t border-slate-200 items-center justify-between gap-2 text-xs text-slate-500 shrink-0">
+        <div className="flex items-center gap-1.5">
+          <Sparkles className="w-3.5 h-3.5 text-teal-600" />
+          <span>
+            Format Dinas Resmi • Kertas A4 ({pageOrientation === 'landscape' ? '297×210mm' : '210×297mm'})
+          </span>
+        </div>
+        <div className="font-semibold text-slate-700">
+          {scopeSummaryLabel} • Ekspor Penuh (PDF, Word, Excel)
+        </div>
+      </footer>
+    </div>,
+    document.body
   );
 };

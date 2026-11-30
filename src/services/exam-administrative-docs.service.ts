@@ -22,9 +22,17 @@ import type {
 } from '../types/exam-schedule.types';
 import type { ExamInvigilationMatrix } from './exam-matrix-builder.service';
 import { SIGNATORY_OFFICIALS, getDynamicBranding } from '../lib/excel-generator.lib';
-import { normalizeClassCode } from '../utils/class.utils';
-import { escapeHtml, getLevelSchoolBranding, openHtmlBlobPrintWindow, triggerBlobDownload } from '../utils/html.utils';
+import { normalizeClassCode, resolveSchoolLevel } from '../utils/class.utils';
+import {
+  escapeHtml,
+  getLevelSchoolBranding,
+  getUnifiedSchoolBranding,
+  openHtmlBlobPrintWindow,
+  triggerBlobDownload,
+} from '../utils/html.utils';
 import { getDeletedStudentKeys, getStudentNaturalKey } from '../utils/student-dedup.utils';
+
+export type AdminDocLevelScope = 'ALL' | 'SMP' | 'SMA';
 
 export type AdminDocType =
   | 'PROCTOR_ATTENDANCE'
@@ -41,8 +49,9 @@ export interface AdminDocOptions {
   committeeHeadNpp?: string;
   kepsekName?: string;
   roomFilter?: string; // 'ALL' or 'Ruang 01', 'Ruang 1', etc.
-  totalRegisteredStudents?: number | Record<string, number>; // total or per subject
+  levelScope?: AdminDocLevelScope; // 'ALL' (SMP + SMA terpadu) | 'SMP' | 'SMA'
   orientation?: 'portrait' | 'landscape';
+  totalRegisteredStudents?: number | Record<string, number>; // total or per subject
   includeNumberPrefix?: boolean;
   participantNumberPrefix?: string; // e.g. "13-0820-"
   studentsList?: Array<{
@@ -157,16 +166,274 @@ export class ExamAdministrativeDocsService {
     return 'September 2026';
   }
 
-  private static resolveScheduleBranding(scheduleData: ExamScheduleData) {
-    const branding = getDynamicBranding();
-    const isSma =
-      scheduleData.educationLevel === 'SMA' ||
-      scheduleData.config.educationLevel === 'SMA' ||
-      scheduleData.config.selectedClasses?.some((c) => /10|11|12|sma|ipa|ips/i.test(c)) ||
-      false;
+  /**
+   * Detects whether an exam schedule covers SMP, SMA, or both levels together.
+   */
+  public static detectScheduleLevelSummary(scheduleData: ExamScheduleData): {
+    hasSmp: boolean;
+    hasSma: boolean;
+    isCombined: boolean;
+    isSmaOnly: boolean;
+    isSmpOnly: boolean;
+    isRoom6OccupiedBySmp: boolean;
+  } {
+    let hasSmp = false;
+    let hasSma = false;
+
+    const inspectClassString = (raw?: string, fallback?: string) => {
+      if (!raw) return;
+      const clean = raw.trim();
+      if (!clean || /^ruang\s*\d+$/i.test(clean)) return;
+      const tokens = clean.split(/[,/&]+/).map((t) => t.trim()).filter(Boolean);
+      const parts = tokens.length > 0 ? tokens : [clean];
+      parts.forEach((part) => {
+        if (/^ruang\s*\d+$/i.test(part)) return;
+        const lvl = resolveSchoolLevel(part, fallback);
+        if (lvl === 'SMA') hasSma = true;
+        else hasSmp = true;
+      });
+    };
+
+    const configLevel = scheduleData.educationLevel || scheduleData.config?.educationLevel;
+    (scheduleData.config?.selectedClasses || []).forEach((c) => inspectClassString(c, configLevel));
+    (scheduleData.subjectSchedules || []).forEach((s) => inspectClassString(s.className, configLevel));
+    (scheduleData.proctorSchedules || []).forEach((p) => {
+      if (p.educationLevel === 'SMA') hasSma = true;
+      else if (p.educationLevel === 'SMP') hasSmp = true;
+      if (p.className) inspectClassString(p.className, p.educationLevel || configLevel);
+    });
+
+    if (!hasSmp && !hasSma) {
+      if (configLevel === 'SMA') hasSma = true;
+      else hasSmp = true;
+    }
+
+    const r6Mapped = Object.entries(scheduleData.config?.classRoomMapping || {}).some(([clsKey, roomVal]) => {
+      const rNum = parseInt((roomVal || '').replace(/[^\d]/g, ''), 10);
+      return rNum === 6 && resolveSchoolLevel(clsKey) === 'SMP';
+    });
+    const r6ProctorSmp = (scheduleData.proctorSchedules || []).some((p) => {
+      const rNum = parseInt((p.roomName || '').replace(/[^\d]/g, ''), 10);
+      if (rNum !== 6) return false;
+      if (p.educationLevel === 'SMA') return false;
+      return Boolean(p.className && resolveSchoolLevel(p.className) === 'SMP');
+    });
+    const isRoom6OccupiedBySmp = r6Mapped || r6ProctorSmp;
+
     return {
-      isSma,
-      ...getLevelSchoolBranding(isSma ? 'SMA' : 'SMP', branding.institutionName),
+      hasSmp,
+      hasSma,
+      isCombined: hasSmp && hasSma,
+      isSmaOnly: hasSma && !hasSmp,
+      isSmpOnly: hasSmp && !hasSma,
+      isRoom6OccupiedBySmp,
+    };
+  }
+
+  /**
+   * Resolves the education level ('SMP' | 'SMA') for a specific room using actual roster/schedule metadata.
+   */
+  public static resolveRoomEducationLevel(
+    roomName: string,
+    students: Array<{ className?: string }> | undefined,
+    scheduleData: ExamScheduleData,
+    options?: AdminDocOptions
+  ): 'SMP' | 'SMA' {
+    if (options?.levelScope === 'SMP' || options?.levelScope === 'SMA') {
+      return options.levelScope;
+    }
+
+    if (students && students.length > 0) {
+      let roomSmp = 0;
+      let roomSma = 0;
+      students.forEach((st) => {
+        if (!st.className) return;
+        if (resolveSchoolLevel(st.className) === 'SMA') roomSma++;
+        else roomSmp++;
+      });
+      if (roomSma > 0 && roomSmp === 0) return 'SMA';
+      if (roomSmp > 0 && roomSma === 0) return 'SMP';
+      if (roomSma > roomSmp) return 'SMA';
+      if (roomSmp > roomSma) return 'SMP';
+    }
+
+    const canonTarget = this.canonicalRoomName(roomName).toLowerCase();
+    const matchedProctor = (scheduleData.proctorSchedules || []).find(
+      (p) => p.roomName && this.canonicalRoomName(p.roomName).toLowerCase() === canonTarget
+    );
+    if (matchedProctor) {
+      if (matchedProctor.educationLevel === 'SMA' || matchedProctor.educationLevel === 'SMP') {
+        return matchedProctor.educationLevel;
+      }
+      if (matchedProctor.className) {
+        return resolveSchoolLevel(matchedProctor.className);
+      }
+    }
+
+    const mappedClass = Object.entries(scheduleData.config?.classRoomMapping || {}).find(
+      ([, rVal]) => rVal && this.canonicalRoomName(rVal).toLowerCase() === canonTarget
+    );
+    if (mappedClass) {
+      return resolveSchoolLevel(mappedClass[0]);
+    }
+
+    const roomNum = parseInt(roomName.replace(/[^\d]/g, ''), 10);
+    const summary = this.detectScheduleLevelSummary(scheduleData);
+    if (roomNum === 6 && !summary.isRoom6OccupiedBySmp) {
+      return 'SMA';
+    }
+    if (roomNum >= 1 && roomNum <= 5 && summary.hasSmp) {
+      return 'SMP';
+    }
+
+    return summary.isSmaOnly ? 'SMA' : 'SMP';
+  }
+
+  /**
+   * Resolves all canonical room names for a schedule according to the requested levelScope.
+   * When levelScope === 'ALL' (or schedule covers both SMP & SMA), ensures both SMP rooms (01-05)
+   * and SMA room (06) are included together without segregation.
+   */
+  public static extractAvailableRooms(
+    scheduleData: ExamScheduleData,
+    options?: AdminDocOptions
+  ): string[] {
+    const summary = this.detectScheduleLevelSummary(scheduleData);
+    const scope = options?.levelScope;
+    const isUnifiedMode = scope === 'ALL' || (!scope && summary.isCombined);
+    const includeSmp = scope === 'SMP' || isUnifiedMode || (!scope && summary.hasSmp);
+    const includeSma = scope === 'SMA' || isUnifiedMode || (!scope && summary.hasSma);
+
+    const rSet = new Set<string>();
+
+    const matchesScopeForRoom = (roomName: string, classHint?: string, levelHint?: string): boolean => {
+      if (includeSmp && includeSma) return true;
+      const roomNum = parseInt(roomName.replace(/[^\d]/g, ''), 10);
+      let lvl: 'SMP' | 'SMA';
+      if (levelHint === 'SMP' || levelHint === 'SMA') {
+        lvl = levelHint;
+      } else if (classHint && !/^ruang\s*\d+$/i.test(classHint.trim())) {
+        lvl = resolveSchoolLevel(classHint);
+      } else if (roomNum === 6 && !summary.isRoom6OccupiedBySmp) {
+        lvl = 'SMA';
+      } else if (roomNum >= 1 && roomNum <= 5) {
+        lvl = 'SMP';
+      } else {
+        lvl = summary.isSmaOnly ? 'SMA' : 'SMP';
+      }
+      return (lvl === 'SMP' && includeSmp) || (lvl === 'SMA' && includeSma);
+    };
+
+    if (scheduleData.proctorSchedules && scheduleData.proctorSchedules.length > 0) {
+      scheduleData.proctorSchedules.forEach((p) => {
+        if (p.roomName && matchesScopeForRoom(p.roomName, p.className, p.educationLevel)) {
+          rSet.add(this.canonicalRoomName(p.roomName));
+        }
+      });
+    }
+
+    if (scheduleData.subjectSchedules && scheduleData.subjectSchedules.length > 0) {
+      scheduleData.subjectSchedules.forEach((s) => {
+        if (s.roomName && matchesScopeForRoom(s.roomName, s.className, scheduleData.config?.educationLevel)) {
+          rSet.add(this.canonicalRoomName(s.roomName));
+        }
+      });
+    }
+
+    if (scheduleData.config?.classRoomMapping) {
+      Object.entries(scheduleData.config.classRoomMapping).forEach(([cls, r]) => {
+        if (r && matchesScopeForRoom(r, cls, scheduleData.config?.educationLevel)) {
+          rSet.add(this.canonicalRoomName(r));
+        }
+      });
+    }
+
+    if (scheduleData.config?.customRoomNumbers && scheduleData.config.customRoomNumbers.length > 0) {
+      scheduleData.config.customRoomNumbers.forEach((n) => {
+        const roomLabel = `Ruang ${String(n).padStart(2, '0')}`;
+        if (matchesScopeForRoom(roomLabel)) {
+          rSet.add(roomLabel);
+        }
+      });
+    }
+
+    if (includeSmp) {
+      const minRooms = 5;
+      const targetSmpRooms = Math.max(
+        minRooms,
+        !includeSma ? (scheduleData.config?.totalRooms || minRooms) : minRooms
+      );
+      for (let i = 1; i <= targetSmpRooms; i++) {
+        rSet.add(`Ruang ${String(i).padStart(2, '0')}`);
+      }
+    }
+
+    if (includeSma) {
+      const hasAnySmaRoomInSet = Array.from(rSet).some((r) => {
+        const num = parseInt(r.replace(/[^\d]/g, ''), 10);
+        if (num === 6 && !summary.isRoom6OccupiedBySmp) return true;
+        return this.resolveRoomEducationLevel(r, options?.customRoomStudentsMap?.[r], scheduleData) === 'SMA';
+      });
+      if (!hasAnySmaRoomInSet) {
+        if (!summary.isRoom6OccupiedBySmp) {
+          rSet.add('Ruang 06');
+        } else if (scope === 'SMA' && rSet.size === 0) {
+          rSet.add('Ruang 06');
+        } else if (scope === 'ALL') {
+          rSet.add(rSet.has('Ruang 07') ? 'Ruang 08' : 'Ruang 07');
+        }
+      }
+    }
+
+    return Array.from(rSet).sort((a, b) => {
+      const numA = parseInt((a.match(/\d+/) || ['0'])[0], 10);
+      const numB = parseInt((b.match(/\d+/) || ['0'])[0], 10);
+      return numA - numB;
+    });
+  }
+
+  private static resolveSingleLevelBranding(level: 'SMP' | 'SMA', rawOverride?: string | null) {
+    const clean = rawOverride?.trim() || '';
+    const isCombinedName =
+      Boolean(clean) &&
+      /smp|ittihadiyah/i.test(clean) &&
+      /sma|salaam|smatas/i.test(clean);
+    return getLevelSchoolBranding(level, isCombinedName ? undefined : clean);
+  }
+
+  private static resolveScheduleBranding(scheduleData: ExamScheduleData, options?: AdminDocOptions) {
+    const branding = getDynamicBranding();
+    const summary = this.detectScheduleLevelSummary(scheduleData);
+    const scope = options?.levelScope;
+
+    if (scope === 'SMP') {
+      return {
+        isSma: false,
+        isUnified: false,
+        ...this.resolveSingleLevelBranding('SMP', branding.institutionName),
+      };
+    }
+
+    if (scope === 'SMA') {
+      return {
+        isSma: true,
+        isUnified: false,
+        ...this.resolveSingleLevelBranding('SMA', branding.institutionName),
+      };
+    }
+
+    if (scope === 'ALL' || summary.isCombined) {
+      return {
+        isSma: false,
+        isUnified: true,
+        ...getUnifiedSchoolBranding(branding.institutionName),
+      };
+    }
+
+    return {
+      isSma: summary.isSmaOnly,
+      isUnified: false,
+      ...this.resolveSingleLevelBranding(summary.isSmaOnly ? 'SMA' : 'SMP', branding.institutionName),
     };
   }
 
@@ -415,9 +682,13 @@ export class ExamAdministrativeDocsService {
     scheduleData: ExamScheduleData,
     options?: AdminDocOptions
   ): string {
-    const levelBranding = this.resolveScheduleBranding(scheduleData);
+    const levelBranding = this.resolveScheduleBranding(scheduleData, options);
     const config = scheduleData.config;
-    const institutionName = matrix?.institutionName || levelBranding.institutionName;
+    const scope = options?.levelScope;
+    const institutionName =
+      scope === 'ALL' || scope === 'SMP' || scope === 'SMA'
+        ? levelBranding.institutionName
+        : matrix?.institutionName || levelBranding.institutionName;
     const examTitle = matrix?.title || config.examTitle || 'ASESMEN SUMATIF TENGAH SEMESTER (ASTS)';
     const academicYear = config.academicYear || '2026/2027';
 
@@ -430,7 +701,25 @@ export class ExamAdministrativeDocsService {
       { date: '2026-05-15', dayName: "JUM'AT", dateFormattedDmy: '15/05/2026', dateFormattedLong: "Jum'at, 15 Mei 2026" },
     ];
 
-    let proctors = matrix?.teacherLegend?.map((t) => t.fullName) || [];
+    let proctors: string[] = [];
+    if ((scope === 'SMP' || scope === 'SMA') && scheduleData.proctorSchedules?.length) {
+      const summary = this.detectScheduleLevelSummary(scheduleData);
+      const scopedNames = new Set<string>();
+      scheduleData.proctorSchedules.forEach((p) => {
+        const roomLevel = this.resolveRoomEducationLevel(p.roomName || '', undefined, scheduleData);
+        const slotLevel = p.educationLevel || (p.className && !summary.isRoom6OccupiedBySmp ? resolveSchoolLevel(p.className) : roomLevel);
+        if (slotLevel === scope) {
+          if (p.mainProctorName) scopedNames.add(p.mainProctorName);
+          if (p.backupProctorName) scopedNames.add(p.backupProctorName);
+        }
+      });
+      if (scopedNames.size > 0) {
+        proctors = Array.from(scopedNames);
+      }
+    }
+    if (proctors.length === 0) {
+      proctors = matrix?.teacherLegend?.map((t) => t.fullName) || [];
+    }
     if (proctors.length === 0 && scheduleData.proctorSchedules) {
       const names = new Set<string>();
       scheduleData.proctorSchedules.forEach((p) => {
@@ -537,9 +826,17 @@ export class ExamAdministrativeDocsService {
     scheduleData: ExamScheduleData,
     options?: AdminDocOptions
   ): string {
-    const levelBranding = this.resolveScheduleBranding(scheduleData);
+    const levelBranding = this.resolveScheduleBranding(scheduleData, options);
+    const roomLevel = this.resolveRoomEducationLevel(
+      roomName,
+      options?.customRoomStudentsMap?.[this.canonicalRoomName(roomName)] || options?.customRoomStudentsMap?.[roomName],
+      scheduleData,
+      options
+    );
+    const dynamicInst = getDynamicBranding().institutionName;
+    const roomBranding = this.resolveSingleLevelBranding(roomLevel, dynamicInst);
     const config = scheduleData.config;
-    const institutionName = levelBranding.institutionName;
+    const institutionName = levelBranding.isUnified ? roomBranding.institutionName : levelBranding.institutionName;
     const academicYear = config.academicYear || '2026/2027';
     const examTypeStr = config.examTitle || config.examType || 'ASESMEN SUMATIF TENGAH SEMESTER (ASTS)';
 
@@ -562,9 +859,16 @@ export class ExamAdministrativeDocsService {
 
     examDays.forEach((day, dIdx) => {
       const dutiesThisDay = roomDuties.filter((d) => d.date === day.date);
-      const subjectsThisDay = scheduleData.subjectSchedules
+      const daySubjects = scheduleData.subjectSchedules
         ? scheduleData.subjectSchedules.filter((s) => s.date === day.date)
         : [];
+      const canonTargetRoom = this.canonicalRoomName(roomName).toLowerCase();
+      const levelMatchedSubjects = daySubjects.filter(
+        (s) =>
+          (s.roomName && this.canonicalRoomName(s.roomName).toLowerCase() === canonTargetRoom) ||
+          (s.className && !/^ruang\s*\d+$/i.test(s.className.trim()) && resolveSchoolLevel(s.className) === roomLevel)
+      );
+      const subjectsThisDay = levelMatchedSubjects.length > 0 ? levelMatchedSubjects : daySubjects;
 
       const showNumbers = options?.includeNumberPrefix !== false;
       const rowItemStyle = 'min-height: 28px; line-height: 24px; padding: 2px 0;';
@@ -702,27 +1006,13 @@ export class ExamAdministrativeDocsService {
     scheduleData: ExamScheduleData,
     options?: AdminDocOptions
   ): string {
-    const { institutionName } = this.resolveScheduleBranding(scheduleData);
-
-    let rooms: string[] = [];
-    if (scheduleData.proctorSchedules) {
-      const roomSet = new Set<string>();
-      scheduleData.proctorSchedules.forEach((p) => {
-        if (p.roomName) roomSet.add(p.roomName);
-      });
-      rooms = Array.from(roomSet);
-    }
-    if (rooms.length === 0) {
-      const totalRooms = scheduleData.config.totalRooms || 3;
-      for (let i = 1; i <= totalRooms; i++) {
-        rooms.push(`Ruang ${String(i).padStart(2, '0')}`);
-      }
-    }
+    const { institutionName } = this.resolveScheduleBranding(scheduleData, options);
+    const rooms = this.extractAvailableRooms(scheduleData, options);
 
     const selectedRoom = options?.roomFilter;
     const roomsToRender =
       selectedRoom && selectedRoom !== 'ALL'
-        ? rooms.filter((r) => r.toLowerCase() === selectedRoom.toLowerCase())
+        ? rooms.filter((r) => this.canonicalRoomName(r).toLowerCase() === this.canonicalRoomName(selectedRoom).toLowerCase())
         : rooms;
 
     const sections = roomsToRender.map((r, idx) => {
@@ -818,10 +1108,29 @@ export class ExamAdministrativeDocsService {
     return s.substring(0, 11);
   }
 
-  public static extractRosterSubjects(scheduleData: ExamScheduleData, isSma: boolean): string[] {
+  public static extractRosterSubjects(
+    scheduleData: ExamScheduleData,
+    isSma: boolean,
+    roomName?: string
+  ): string[] {
     const extracted: string[] = [];
+    const targetRoomCanon = roomName ? this.canonicalRoomName(roomName).toLowerCase() : null;
+    const targetLevel = isSma ? 'SMA' : 'SMP';
+
     if (scheduleData.subjectSchedules && scheduleData.subjectSchedules.length > 0) {
-      scheduleData.subjectSchedules.forEach((sub) => {
+      // 1. Prefer subjects matching the specific room/level when available
+      const matchingItems = scheduleData.subjectSchedules.filter((sub) => {
+        if (targetRoomCanon && sub.roomName) {
+          if (this.canonicalRoomName(sub.roomName).toLowerCase() === targetRoomCanon) return true;
+        }
+        if (sub.className && !/^ruang\s*\d+$/i.test(sub.className.trim())) {
+          return resolveSchoolLevel(sub.className) === targetLevel;
+        }
+        return !targetRoomCanon;
+      });
+
+      const itemsToScan = matchingItems.length > 0 ? matchingItems : [];
+      itemsToScan.forEach((sub) => {
         if (sub.subject && sub.subject.trim()) {
           const compacted = this.compactSubjectName(sub.subject);
           if (!extracted.includes(compacted)) {
@@ -830,7 +1139,7 @@ export class ExamAdministrativeDocsService {
         }
       });
     }
-    // Jika mata pelajaran di jadwal kurang dari 5, gunakan daftar 13 mapel fisik sekolah
+    // Jika mata pelajaran di jadwal kurang dari 5, gunakan daftar 13 mapel fisik sekolah per jenjang
     if (extracted.length < 5) {
       return isSma ? [...this.OFFICIAL_SMA_ASTS_SUBJECTS] : [...this.OFFICIAL_SMP_ASTS_SUBJECTS];
     }
@@ -1072,56 +1381,37 @@ export class ExamAdministrativeDocsService {
     className: string;
   }>> {
     const prefix = options?.participantNumberPrefix || '13-0820-';
-    const isSma =
-      scheduleData.educationLevel === 'SMA' ||
-      scheduleData.config.educationLevel === 'SMA' ||
-      scheduleData.config.selectedClasses?.some((c) => /10|11|12|sma|ipa|ips/i.test(c)) ||
-      false;
+    const summary = this.detectScheduleLevelSummary(scheduleData);
+    const scope = options?.levelScope;
+    const isUnifiedMode = scope === 'ALL' || (!scope && summary.isCombined);
+    const includeSmp = scope === 'SMP' || isUnifiedMode || (!scope && summary.hasSmp);
+    const includeSma = scope === 'SMA' || isUnifiedMode || (!scope && summary.hasSma);
+    const isSma = summary.isSmaOnly || scope === 'SMA';
 
-    // 1. Ekstraksi daftar ruangan dari jadwal & standardisasi nama (selalu tepat 5 ruangan untuk SMP, Ruang 06 untuk SMA)
-    const rSet = new Set<string>();
+    // 1. Ekstraksi daftar ruangan terpadu sesuai cakupan jenjang (SMP 01-05 & SMA 06 tanpa pemisahan)
+    const rooms = this.extractAvailableRooms(scheduleData, options);
 
-    if (scheduleData.proctorSchedules && scheduleData.proctorSchedules.length > 0) {
-      scheduleData.proctorSchedules.forEach((p) => {
-        if (p.roomName) rSet.add(this.canonicalRoomName(p.roomName));
-      });
-    }
-
-    if (scheduleData.subjectSchedules && scheduleData.subjectSchedules.length > 0) {
-      scheduleData.subjectSchedules.forEach((s) => {
-        if (s.roomName) rSet.add(this.canonicalRoomName(s.roomName));
-      });
-    }
-
-    if (scheduleData.config.classRoomMapping) {
-      Object.values(scheduleData.config.classRoomMapping).forEach((r) => {
-        if (r) rSet.add(this.canonicalRoomName(r));
-      });
-    }
-
-    if (scheduleData.config.customRoomNumbers && scheduleData.config.customRoomNumbers.length > 0) {
-      scheduleData.config.customRoomNumbers.forEach((n) => {
-        rSet.add(`Ruang ${String(n).padStart(2, '0')}`);
-      });
-    }
-
-    if (isSma) {
-      if (rSet.size === 0) {
-        rSet.add('Ruang 06');
+    // Helper pengurutan khusus Kelas 7 Ruang 01 SMP (Laki-laki dahulu A-Z, lalu Perempuan A-Z)
+    const sortClass7RoomStudents = <T extends { fullName: string; gender: string; className: string }>(
+      list: T[],
+      roomName: string
+    ): T[] => {
+      const roomNum = parseInt(roomName.replace(/[^\d]/g, ''), 10);
+      const roomLevel = this.resolveRoomEducationLevel(roomName, list, scheduleData);
+      if (roomNum === 1 && roomLevel === 'SMP') {
+        const males = list
+          .filter((s) => (s.gender || 'L').toUpperCase() === 'L')
+          .sort((a, b) => (a.fullName || '').localeCompare(b.fullName || '', 'id'));
+        const females = list
+          .filter((s) => (s.gender || '').toUpperCase() === 'P')
+          .sort((a, b) => (a.fullName || '').localeCompare(b.fullName || '', 'id'));
+        const others = list
+          .filter((s) => (s.gender || '').toUpperCase() !== 'L' && (s.gender || '').toUpperCase() !== 'P')
+          .sort((a, b) => (a.fullName || '').localeCompare(b.fullName || '', 'id'));
+        return [...males, ...females, ...others];
       }
-    } else {
-      const minRooms = 5;
-      const targetRoomCount = Math.max(minRooms, scheduleData.config.totalRooms || minRooms);
-      for (let i = 1; i <= targetRoomCount; i++) {
-        rSet.add(`Ruang ${String(i).padStart(2, '0')}`);
-      }
-    }
-
-    const rooms: string[] = Array.from(rSet).sort((a, b) => {
-      const numA = parseInt((a.match(/\d+/) || ['0'])[0], 10);
-      const numB = parseInt((b.match(/\d+/) || ['0'])[0], 10);
-      return numA - numB;
-    });
+      return [...list].sort((a, b) => (a.fullName || '').localeCompare(b.fullName || '', 'id'));
+    };
 
     // 1b. Jika pengguna telah me-review & mengedit daftar siswa melalui modal Review & Edit
     if (options?.customRoomStudentsMap && Object.keys(options.customRoomStudentsMap).length > 0) {
@@ -1148,19 +1438,10 @@ export class ExamAdministrativeDocsService {
             const key = getStudentNaturalKey(st.className, st.fullName);
             return !deletedKeys.has(key);
           });
-          let sortedCustom = cleanCustom;
-          if (roomNum === 1 || idx === 0) {
-            const males = cleanCustom
-              .filter((s) => (s.gender || 'L').toUpperCase() === 'L')
-              .sort((a, b) => (a.fullName || '').localeCompare(b.fullName || '', 'id'));
-            const females = cleanCustom
-              .filter((s) => (s.gender || '').toUpperCase() === 'P')
-              .sort((a, b) => (a.fullName || '').localeCompare(b.fullName || '', 'id'));
-            const others = cleanCustom
-              .filter((s) => (s.gender || '').toUpperCase() !== 'L' && (s.gender || '').toUpperCase() !== 'P')
-              .sort((a, b) => (a.fullName || '').localeCompare(b.fullName || '', 'id'));
-            sortedCustom = [...males, ...females, ...others];
-          }
+          const sortedCustom =
+            roomNum === 1 && this.resolveRoomEducationLevel(rName, cleanCustom, scheduleData) === 'SMP'
+              ? sortClass7RoomStudents(cleanCustom, rName)
+              : cleanCustom;
 
           verifiedMap[rName] = sortedCustom.map((st, i) => {
             const participantNumber = st.participantNumber && st.participantNumber.trim() !== ''
@@ -1173,7 +1454,7 @@ export class ExamAdministrativeDocsService {
               fullName: (st.fullName || '').toUpperCase(),
               gender: st.gender || 'P',
               className: st.className || (
-                roomNum === 6 ? '10' :
+                roomNum === 6 && !summary.isRoom6OccupiedBySmp ? 'SMA' :
                 roomNum === 1 || idx === 0 ? '7' :
                 roomNum === 2 || idx === 1 ? '8A' :
                 roomNum === 3 || idx === 2 ? '9A' :
@@ -1184,11 +1465,13 @@ export class ExamAdministrativeDocsService {
           });
         } else {
           // Fallback resmi agar ruangan tidak kosong
+          const roomLevel = this.resolveRoomEducationLevel(rName, undefined, scheduleData, options);
           let fallback;
-          if (roomNum === 6 || rName.includes('6')) {
+          if ((roomNum === 6 && !summary.isRoom6OccupiedBySmp) || (roomLevel === 'SMA' && rooms.filter((r) => this.resolveRoomEducationLevel(r, undefined, scheduleData) === 'SMA').length === 1)) {
             fallback = this.OFFICIAL_SMA_ROOM_6_STUDENTS;
-          } else if (isSma) {
-            fallback = idx === 0 ? this.OFFICIAL_SMA_ROOM_1_STUDENTS : idx === 1 ? this.OFFICIAL_SMA_ROOM_2_STUDENTS : this.OFFICIAL_SMA_ROOM_3_STUDENTS;
+          } else if (roomLevel === 'SMA') {
+            const smaIdx = rooms.filter((r) => this.resolveRoomEducationLevel(r, undefined, scheduleData) === 'SMA').indexOf(rName);
+            fallback = smaIdx === 0 ? this.OFFICIAL_SMA_ROOM_1_STUDENTS : smaIdx === 1 ? this.OFFICIAL_SMA_ROOM_2_STUDENTS : this.OFFICIAL_SMA_ROOM_3_STUDENTS;
           } else {
             fallback = roomNum === 1 ? this.OFFICIAL_SMP_ROOM_1_STUDENTS
               : roomNum === 2 ? this.OFFICIAL_SMP_ROOM_2_STUDENTS
@@ -1220,15 +1503,34 @@ export class ExamAdministrativeDocsService {
       return verifiedMap;
     }
 
-    // 2. Susun daftar siswa per ruangan - PER KELAS
-    // Ruang 1: Kelas 7
-    // Ruang 2: Kelas 8A
-    // Ruang 3: Kelas 9A
-    // Ruang 4: Kelas 9B
-    // Ruang 5: Kelas 8B
-    // Ruang 6: Kelas 10, 11, 12 (SMA)
+    // 2. Susun daftar siswa per ruangan - PER KELAS & LINTAS JENJANG TERPADU
     const rawStudentMap: Record<string, Array<{ fullName: string; gender: string; className: string }>> = {};
     rooms.forEach((r) => { rawStudentMap[r] = []; });
+
+    const findSmaTargetRoom = (normCls: string): string => {
+      if (scheduleData.config?.classRoomMapping) {
+        for (const [clsKey, rVal] of Object.entries(scheduleData.config.classRoomMapping)) {
+          if (resolveSchoolLevel(clsKey) === 'SMA') {
+            const canon = this.canonicalRoomName(rVal);
+            if (rooms.includes(canon)) return canon;
+          }
+        }
+      }
+      if (!summary.isRoom6OccupiedBySmp) {
+        const r6 = rooms.find((r) => parseInt(r.replace(/[^\d]/g, ''), 10) === 6);
+        if (r6) return r6;
+      }
+      const smaRooms = rooms.filter(
+        (r) => this.resolveRoomEducationLevel(r, undefined, scheduleData) === 'SMA'
+      );
+      if (smaRooms.length >= 3) {
+        if (/^10/.test(normCls)) return smaRooms[0];
+        if (/^11/.test(normCls)) return smaRooms[1];
+        if (/^12/.test(normCls)) return smaRooms[2];
+      }
+      if (smaRooms.length > 0) return smaRooms[0];
+      return rooms[rooms.length - 1] || 'Ruang 06';
+    };
 
     const getTargetRoomForStudent = (
       st: { roomName?: string; className?: string; class?: string; kelas?: string }
@@ -1243,7 +1545,7 @@ export class ExamAdministrativeDocsService {
       const rawUpper = rawCls.toUpperCase().replace(/\s+/g, '');
 
       // 1. Check if classRoomMapping maps this class to a room
-      if (scheduleData.config.classRoomMapping) {
+      if (scheduleData.config?.classRoomMapping) {
         for (const [clsKey, rVal] of Object.entries(scheduleData.config.classRoomMapping)) {
           const normKey = normalizeClassCode(clsKey);
           const rawKey = clsKey.trim().toUpperCase().replace(/\s+/g, '');
@@ -1260,25 +1562,11 @@ export class ExamAdministrativeDocsService {
       }
 
       // 2. Check if student belongs to SMA (Kelas 10, 11, 12, SMA, IPA, IPS)
-      const isStudentSma = /^10|11|12|SMA|IPA|IPS/i.test(normCls) || /10|11|12|X|XI|XII|SMA|IPA|IPS/i.test(rawUpper);
-      if (isStudentSma) {
-        // If Ruang 06 exists in rooms, all SMA students go to Ruang 06!
-        const r6 = rooms.find((r) => parseInt(r.replace(/[^\d]/g, ''), 10) === 6);
-        if (r6) return r6;
-
-        // If multiple separate SMA rooms exist (e.g. Ruang 1 = 10, Ruang 2 = 11, Ruang 3 = 12)
-        if (/^10/.test(normCls)) return rooms[0] || 'Ruang 01';
-        if (/^11/.test(normCls)) return rooms[1] || 'Ruang 02';
-        if (/^12/.test(normCls)) return rooms[2] || 'Ruang 03';
-        return rooms[0] || 'Ruang 01';
+      if (resolveSchoolLevel(rawCls) === 'SMA') {
+        return findSmaTargetRoom(normCls);
       }
 
-      // 3. SMP mapping deterministik per kelas (sesuai nomor ruangan fisik):
-      // Ruang 1 -> Kelas 7
-      // Ruang 2 -> Kelas 8A
-      // Ruang 3 -> Kelas 9A
-      // Ruang 4 -> Kelas 9B
-      // Ruang 5 -> Kelas 8B
+      // 3. SMP mapping deterministik per kelas (sesuai nomor ruangan fisik)
       const findRoomByNum = (n: number) => rooms.find((r) => parseInt(r.replace(/[^\d]/g, ''), 10) === n);
       if (/^8A/i.test(normCls) || /^8A|VIIIA/i.test(rawUpper)) return findRoomByNum(2) || rooms[1] || 'Ruang 02';
       if (/^8B/i.test(normCls) || /^8B|VIIIB/i.test(rawUpper)) return findRoomByNum(5) || rooms[4] || 'Ruang 05';
@@ -1318,19 +1606,23 @@ export class ExamAdministrativeDocsService {
     });
 
     if (cleanSourceStudents.length > 0) {
-      const targetLevel = isSma ? 'SMA' : 'SMP';
       const levelFiltered = cleanSourceStudents.filter((s) => {
         const rawCls = s.className || s.kelas || '';
-        const normCls = normalizeClassCode(rawCls);
-        const isClsSma = /^10|11|12|SMA|IPA|IPS/i.test(normCls) || /10|11|12|X|XI|XII|SMA|IPA|IPS/i.test(rawCls);
-        return targetLevel === 'SMA' ? isClsSma : !isClsSma;
+        const stLevel = resolveSchoolLevel(rawCls);
+        return (stLevel === 'SMP' && includeSmp) || (stLevel === 'SMA' && includeSma);
       });
 
-      const studentsToUse = levelFiltered.length > 0 ? levelFiltered : cleanSourceStudents;
+      const studentsToUse =
+        levelFiltered.length > 0
+          ? levelFiltered
+          : !includeSmp || !includeSma
+          ? []
+          : cleanSourceStudents;
+
       studentsToUse.forEach((s) => {
         const targetRoom = getTargetRoomForStudent(s);
         const normClass = normalizeClassCode(s.className || s.kelas || '') || (
-          targetRoom.includes('6') ? '10' :
+          targetRoom.includes('6') && !summary.isRoom6OccupiedBySmp ? 'SMA' :
           targetRoom.includes('1') ? '7' :
           targetRoom.includes('2') ? '8A' :
           targetRoom.includes('3') ? '9A' :
@@ -1338,7 +1630,6 @@ export class ExamAdministrativeDocsService {
           targetRoom.includes('5') ? '8B' : '7'
         );
 
-        // Hindari duplikasi jika sudah ada siswa bernama sama di ruangan
         const existingInRoom = rawStudentMap[targetRoom] || [];
         const isAlreadyAdded = existingInRoom.some(
           (e) => e.fullName.toUpperCase() === (s.fullName || s.name || '').toUpperCase()
@@ -1355,24 +1646,34 @@ export class ExamAdministrativeDocsService {
     }
 
     // 2b. JAMINAN MUTLAK: SETIAP RUANGAN TERISI LENGKAP, TIDAK BOLEH ADA RUANGAN YANG KOSONG
-    rooms.forEach((rName, idx) => {
+    const smaRoomsInList = rooms.filter(
+      (r) => this.resolveRoomEducationLevel(r, undefined, scheduleData, options) === 'SMA'
+    );
+    rooms.forEach((rName) => {
       if (!rawStudentMap[rName] || rawStudentMap[rName].length === 0) {
         const roomNum = parseInt(rName.replace(/[^\d]/g, ''), 10);
+        const roomLevel = this.resolveRoomEducationLevel(rName, undefined, scheduleData, options);
         let fallbackList: Array<{ fullName: string; gender: string; className: string }> = [];
-        if (roomNum === 6 || rName.includes('6')) {
-          // Ruang 6 is SMA: Kelas 10, 11, 12 (36 siswa)
+
+        if (roomLevel === 'SMA' || (roomNum === 6 && !summary.isRoom6OccupiedBySmp)) {
+          if (smaRoomsInList.length <= 1 || roomNum === 6) {
+            fallbackList = this.OFFICIAL_SMA_ROOM_6_STUDENTS;
+          } else {
+            const smaIdx = smaRoomsInList.indexOf(rName);
+            if (smaIdx === 0) fallbackList = this.OFFICIAL_SMA_ROOM_1_STUDENTS;
+            else if (smaIdx === 1) fallbackList = this.OFFICIAL_SMA_ROOM_2_STUDENTS;
+            else if (smaIdx === 2) fallbackList = this.OFFICIAL_SMA_ROOM_3_STUDENTS;
+            else fallbackList = this.OFFICIAL_SMA_ROOM_6_STUDENTS;
+          }
+        } else if (isSma && !includeSmp) {
           fallbackList = this.OFFICIAL_SMA_ROOM_6_STUDENTS;
-        } else if (isSma) {
-          if (idx === 0) fallbackList = this.OFFICIAL_SMA_ROOM_1_STUDENTS;
-          else if (idx === 1) fallbackList = this.OFFICIAL_SMA_ROOM_2_STUDENTS;
-          else if (idx === 2) fallbackList = this.OFFICIAL_SMA_ROOM_3_STUDENTS;
-          else fallbackList = this.OFFICIAL_SMA_ROOM_6_STUDENTS;
         } else {
-          if (roomNum === 1 || idx === 0) fallbackList = this.OFFICIAL_SMP_ROOM_1_STUDENTS;
-          else if (roomNum === 2 || idx === 1) fallbackList = this.OFFICIAL_SMP_ROOM_2_STUDENTS;
-          else if (roomNum === 3 || idx === 2) fallbackList = this.OFFICIAL_SMP_ROOM_3_STUDENTS;
-          else if (roomNum === 4 || idx === 3) fallbackList = this.OFFICIAL_SMP_ROOM_4_STUDENTS;
-          else if (roomNum === 5 || idx === 4) fallbackList = this.OFFICIAL_SMP_ROOM_5_STUDENTS;
+          if (roomNum === 1) fallbackList = this.OFFICIAL_SMP_ROOM_1_STUDENTS;
+          else if (roomNum === 2) fallbackList = this.OFFICIAL_SMP_ROOM_2_STUDENTS;
+          else if (roomNum === 3) fallbackList = this.OFFICIAL_SMP_ROOM_3_STUDENTS;
+          else if (roomNum === 4) fallbackList = this.OFFICIAL_SMP_ROOM_4_STUDENTS;
+          else if (roomNum === 5) fallbackList = this.OFFICIAL_SMP_ROOM_5_STUDENTS;
+          else if (roomNum === 6 && summary.isRoom6OccupiedBySmp) fallbackList = this.OFFICIAL_SMP_ROOM_4_STUDENTS;
           else fallbackList = this.OFFICIAL_SMP_ROOM_1_STUDENTS;
         }
         const activeFallback = fallbackList.filter((st) => {
@@ -1383,27 +1684,9 @@ export class ExamAdministrativeDocsService {
       }
     });
 
-    // 2c. ATURAN RESMI: Khusus Kelas 7 (Ruang 1), urutkan siswa LAKI-LAKI terlebih dahulu (A-Z), baru PEREMPUAN (A-Z)
-    // Untuk ruangan lainnya (Ruang 2: 8A, Ruang 3: 9A, Ruang 4: 9B, Ruang 5: 8B, Ruang 6: SMA), urutkan secara alfabetis A-Z
-    rooms.forEach((rName, idx) => {
-      const roomNum = parseInt(rName.replace(/[^\d]/g, ''), 10);
-      const currentList = rawStudentMap[rName] || [];
-      if (roomNum === 1 || idx === 0) {
-        const males = currentList
-          .filter((s) => (s.gender || 'L').toUpperCase() === 'L')
-          .sort((a, b) => a.fullName.localeCompare(b.fullName, 'id'));
-        const females = currentList
-          .filter((s) => (s.gender || '').toUpperCase() === 'P')
-          .sort((a, b) => a.fullName.localeCompare(b.fullName, 'id'));
-        const others = currentList
-          .filter((s) => (s.gender || '').toUpperCase() !== 'L' && (s.gender || '').toUpperCase() !== 'P')
-          .sort((a, b) => a.fullName.localeCompare(b.fullName, 'id'));
-        rawStudentMap[rName] = [...males, ...females, ...others];
-      } else {
-        rawStudentMap[rName] = [...currentList].sort((a, b) =>
-          a.fullName.localeCompare(b.fullName, 'id')
-        );
-      }
+    // 2c. ATURAN RESMI: Khusus Kelas 7 (Ruang 1 SMP), urutkan siswa LAKI-LAKI terlebih dahulu (A-Z), baru PEREMPUAN (A-Z)
+    rooms.forEach((rName) => {
+      rawStudentMap[rName] = sortClass7RoomStudents(rawStudentMap[rName] || [], rName);
     });
 
     // 3. Penomoran Peserta Sekuensial: 13-0820-001 dari peserta pertama Ruang 1 berlanjut ke seluruh ruangan
@@ -1447,7 +1730,10 @@ export class ExamAdministrativeDocsService {
     scheduleData: ExamScheduleData,
     options?: AdminDocOptions
   ): string {
-    const { isSma, institutionName } = this.resolveScheduleBranding(scheduleData);
+    const roomLevel = this.resolveRoomEducationLevel(roomName, students, scheduleData, options);
+    const isSma = roomLevel === 'SMA';
+    const dynamicInst = getDynamicBranding().institutionName;
+    const institutionName = this.resolveSingleLevelBranding(roomLevel, dynamicInst).institutionName;
     const config = scheduleData.config;
     const academicYear = config.academicYear || '2025/2026';
     const semesterStr = config.semester ? config.semester.toUpperCase() : 'GENAP';
@@ -1466,7 +1752,7 @@ export class ExamAdministrativeDocsService {
     const roomNumStr = roomNumMatch ? String(parseInt(roomNumMatch[0], 10)).padStart(2, '0') : '';
     const roomBadge = roomNumStr ? `Ruang ${roomNumStr}` : roomName;
 
-    const subjects = this.extractRosterSubjects(scheduleData, isSma);
+    const subjects = this.extractRosterSubjects(scheduleData, isSma, roomName);
 
     const city = options?.city || 'Bogor';
     const signDate = this.resolveFullSignDate(scheduleData, options?.signDateMonthYear);
@@ -1568,7 +1854,7 @@ export class ExamAdministrativeDocsService {
     options?: AdminDocOptions
   ): string {
     const orientation = options?.orientation || 'landscape';
-    const { institutionName } = this.resolveScheduleBranding(scheduleData);
+    const { institutionName } = this.resolveScheduleBranding(scheduleData, options);
 
     const roomStudentMap = this.resolveRoomStudents(scheduleData, options);
     const rooms = Object.keys(roomStudentMap);
@@ -1764,7 +2050,7 @@ export class ExamAdministrativeDocsService {
     options?: AdminDocOptions
   ): string {
     const orientation = 'landscape';
-    const { institutionName } = this.resolveScheduleBranding(scheduleData);
+    const { institutionName } = this.resolveScheduleBranding(scheduleData, options);
 
     const roomStudentMap = this.resolveRoomStudents(scheduleData, options);
     const rooms = Object.keys(roomStudentMap);
@@ -1813,7 +2099,8 @@ export class ExamAdministrativeDocsService {
     scheduleData: ExamScheduleData,
     options?: AdminDocOptions
   ): string {
-    const { institutionName } = this.resolveScheduleBranding(scheduleData);
+    const { institutionName } = this.resolveScheduleBranding(scheduleData, options);
+    const scope = options?.levelScope;
     const config = scheduleData.config;
     const academicYear = config.academicYear || '2025/2026';
     const examTitle = config.examTitle || `ASESMEN ${config.examType || 'SUMATIF'}`;
@@ -1824,7 +2111,14 @@ export class ExamAdministrativeDocsService {
 
     const subjectList: string[] = [];
     if (scheduleData.subjectSchedules && scheduleData.subjectSchedules.length > 0) {
-      scheduleData.subjectSchedules.forEach((s) => {
+      const relevant = (scope === 'SMP' || scope === 'SMA')
+        ? scheduleData.subjectSchedules.filter((s) =>
+            s.className && !/^ruang\s*\d+$/i.test(s.className.trim())
+              ? resolveSchoolLevel(s.className) === scope
+              : true
+          )
+        : scheduleData.subjectSchedules;
+      (relevant.length > 0 ? relevant : scheduleData.subjectSchedules).forEach((s) => {
         if (s.subject && !subjectList.includes(s.subject)) {
           subjectList.push(s.subject);
         }
@@ -1923,7 +2217,7 @@ export class ExamAdministrativeDocsService {
     scheduleData: ExamScheduleData,
     options?: AdminDocOptions
   ): string {
-    const { institutionName } = this.resolveScheduleBranding(scheduleData);
+    const { institutionName } = this.resolveScheduleBranding(scheduleData, options);
     const config = scheduleData.config;
     const academicYear = config.academicYear || '2025/2026';
     const examTypeStr = config.examTitle || config.examType || 'ASESMEN SUMATIF AKHIR JENJANG (ASAJ)';
@@ -2249,12 +2543,9 @@ export class ExamAdministrativeDocsService {
   ): any {
     const branding = getDynamicBranding();
     const config = scheduleData.config;
-    const isSma =
-      scheduleData.educationLevel === 'SMA' ||
-      scheduleData.config.educationLevel === 'SMA' ||
-      config.selectedClasses?.some((c) => /10|11|12|sma|ipa|ips/i.test(c)) ||
-      false;
-    const institutionName = branding.institutionName || (isSma ? 'SMA TERPADU AS SALAAM' : 'SMP TERPADU AL-ITTIHADIYAH');
+    const roomLevel = this.resolveRoomEducationLevel(roomName, students, scheduleData, options);
+    const isSma = roomLevel === 'SMA';
+    const institutionName = this.resolveSingleLevelBranding(roomLevel, branding.institutionName).institutionName;
     const academicYear = config.academicYear || '2025/2026';
     const semesterStr = config.semester ? config.semester.toUpperCase() : 'GENAP';
 
@@ -2272,7 +2563,7 @@ export class ExamAdministrativeDocsService {
     const roomNumStr = roomNumMatch ? String(parseInt(roomNumMatch[0], 10)).padStart(2, '0') : '';
     const roomBadge = roomNumStr ? `Ruang ${roomNumStr}` : roomName;
 
-    const subjects = this.extractRosterSubjects(scheduleData, isSma);
+    const subjects = this.extractRosterSubjects(scheduleData, isSma, roomName);
     const totalCols = 4 + subjects.length; // 4 identity columns + subjects
     const lastColIdx = totalCols - 1;
 
@@ -2669,9 +2960,16 @@ export class ExamAdministrativeDocsService {
     scheduleData: ExamScheduleData,
     options?: AdminDocOptions
   ): any {
-    const levelBranding = this.resolveScheduleBranding(scheduleData);
+    const levelBranding = this.resolveScheduleBranding(scheduleData, options);
+    const roomLevel = this.resolveRoomEducationLevel(
+      roomName,
+      options?.customRoomStudentsMap?.[this.canonicalRoomName(roomName)] || options?.customRoomStudentsMap?.[roomName],
+      scheduleData,
+      options
+    );
+    const roomBranding = this.resolveSingleLevelBranding(roomLevel, getDynamicBranding().institutionName);
     const config = scheduleData.config;
-    const institutionName = levelBranding.institutionName;
+    const institutionName = levelBranding.isUnified ? roomBranding.institutionName : levelBranding.institutionName;
     const academicYear = config.academicYear || '2026/2027';
     const examTypeStr = config.examTitle || config.examType || 'ASESMEN SUMATIF TENGAH SEMESTER (ASTS)';
     const examTypeShort = config.examType || 'ASTS';
@@ -2975,9 +3273,13 @@ export class ExamAdministrativeDocsService {
     fileNameOverride?: string
   ): void {
     const { matrix, scheduleData, committeeMembers, options } = payload;
-    const branding = getDynamicBranding();
+    const levelBranding = this.resolveScheduleBranding(scheduleData, options);
+    const scope = options?.levelScope;
     const config = scheduleData.config;
-    const institutionName = branding.institutionName || 'SMP TERPADU AL-ITTIHADIYAH';
+    const institutionName =
+      docType === 'PROCTOR_ATTENDANCE' && !scope
+        ? matrix?.institutionName || levelBranding.institutionName
+        : levelBranding.institutionName;
     const academicYear = config.academicYear || '2026/2027';
     const city = options?.city || 'Bogor';
     const signDate = this.resolveSignDate(scheduleData, options?.signDateMonthYear);
@@ -3088,7 +3390,23 @@ export class ExamAdministrativeDocsService {
         setCell(3 + idx, 6, `${d.dayName.toUpperCase()}\n${d.dateFormattedDmy}`, STYLE_TH);
       });
 
-      let proctors = matrix?.teacherLegend?.map((t) => t.fullName) || [];
+      let proctors: string[] = [];
+      if ((scope === 'SMP' || scope === 'SMA') && scheduleData.proctorSchedules?.length) {
+        const summary = this.detectScheduleLevelSummary(scheduleData);
+        const scopedNames = new Set<string>();
+        scheduleData.proctorSchedules.forEach((p) => {
+          const roomLvl = this.resolveRoomEducationLevel(p.roomName || '', undefined, scheduleData);
+          const slotLvl = p.educationLevel || (p.className && !summary.isRoom6OccupiedBySmp ? resolveSchoolLevel(p.className) : roomLvl);
+          if (slotLvl === scope) {
+            if (p.mainProctorName) scopedNames.add(p.mainProctorName);
+            if (p.backupProctorName) scopedNames.add(p.backupProctorName);
+          }
+        });
+        if (scopedNames.size > 0) proctors = Array.from(scopedNames);
+      }
+      if (proctors.length === 0) {
+        proctors = matrix?.teacherLegend?.map((t) => t.fullName) || [];
+      }
       if (proctors.length === 0 && scheduleData.proctorSchedules) {
         const names = new Set<string>();
         scheduleData.proctorSchedules.forEach((p) => {
@@ -3194,46 +3512,7 @@ export class ExamAdministrativeDocsService {
       // -------------------------------------------------------------
       // EXCEL: SERAH TERIMA NASKAH SOAL & LJK PER RUANGAN
       // -------------------------------------------------------------
-      const isSma =
-        scheduleData.educationLevel === 'SMA' ||
-        scheduleData.config.educationLevel === 'SMA' ||
-        config.selectedClasses?.some((c) => /10|11|12|sma|ipa|ips/i.test(c)) ||
-        false;
-      const rSet = new Set<string>();
-      if (scheduleData.proctorSchedules) {
-        scheduleData.proctorSchedules.forEach((p) => {
-          if (p.roomName) rSet.add(this.canonicalRoomName(p.roomName));
-        });
-      }
-      if (scheduleData.subjectSchedules) {
-        scheduleData.subjectSchedules.forEach((s) => {
-          if (s.roomName) rSet.add(this.canonicalRoomName(s.roomName));
-        });
-      }
-      if (scheduleData.config.classRoomMapping) {
-        Object.values(scheduleData.config.classRoomMapping).forEach((r) => {
-          if (r) rSet.add(this.canonicalRoomName(r));
-        });
-      }
-      if (scheduleData.config.customRoomNumbers && scheduleData.config.customRoomNumbers.length > 0) {
-        scheduleData.config.customRoomNumbers.forEach((n) => {
-          rSet.add(`Ruang ${String(n).padStart(2, '0')}`);
-        });
-      }
-      if (isSma) {
-        if (rSet.size === 0) rSet.add('Ruang 06');
-      } else {
-        const minRooms = 5;
-        const targetRoomCount = Math.max(minRooms, scheduleData.config.totalRooms || minRooms);
-        for (let i = 1; i <= targetRoomCount; i++) {
-          rSet.add(`Ruang ${String(i).padStart(2, '0')}`);
-        }
-      }
-      const rooms: string[] = Array.from(rSet).sort((a, b) => {
-        const numA = parseInt((a.match(/\d+/) || ['0'])[0], 10);
-        const numB = parseInt((b.match(/\d+/) || ['0'])[0], 10);
-        return numA - numB;
-      });
+      const rooms = this.extractAvailableRooms(scheduleData, options);
 
       const selectedRoom = options?.roomFilter;
       const roomsToExport = selectedRoom && selectedRoom !== 'ALL'
@@ -3293,7 +3572,14 @@ export class ExamAdministrativeDocsService {
 
       const subjectList: string[] = [];
       if (scheduleData.subjectSchedules) {
-        scheduleData.subjectSchedules.forEach((s) => {
+        const relevant = (scope === 'SMP' || scope === 'SMA')
+          ? scheduleData.subjectSchedules.filter((s) =>
+              s.className && !/^ruang\s*\d+$/i.test(s.className.trim())
+                ? resolveSchoolLevel(s.className) === scope
+                : true
+            )
+          : scheduleData.subjectSchedules;
+        (relevant.length > 0 ? relevant : scheduleData.subjectSchedules).forEach((s) => {
           if (s.subject && !subjectList.includes(s.subject)) subjectList.push(s.subject);
         });
       }

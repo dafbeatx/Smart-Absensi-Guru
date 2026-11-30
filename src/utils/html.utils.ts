@@ -176,6 +176,54 @@ export function getLevelSchoolBranding(
   };
 }
 
+export interface UnifiedSchoolBranding {
+  level: 'ALL';
+  institutionName: string;
+  shortName: string;
+  address: string;
+  logoPath: string;
+  smpLogoPath: string;
+  smaLogoPath: string;
+  kopImagePath: string | null;
+  stampPath: string | null;
+  accentColor: string;
+  hasOfficialStamp: boolean;
+}
+
+/**
+ * Resolves combined SMP Terpadu Al-Ittihadiyah & SMA Terpadu As Salaam branding
+ * for unified cross-level school administrative documents without discarding either school identity.
+ */
+export function getUnifiedSchoolBranding(
+  overrideName?: string | null,
+  overrideAddress?: string | null
+): UnifiedSchoolBranding {
+  const cleanOverrideName = overrideName?.trim() || '';
+  const cleanOverrideAddr = overrideAddress?.trim() || '';
+  const hasCombinedOverride =
+    Boolean(cleanOverrideName) &&
+    (/smp/i.test(cleanOverrideName) || /ittihadiyah/i.test(cleanOverrideName)) &&
+    (/sma/i.test(cleanOverrideName) || /salaam|smatas/i.test(cleanOverrideName));
+
+  return {
+    level: 'ALL',
+    institutionName: hasCombinedOverride
+      ? cleanOverrideName.toUpperCase()
+      : 'SMP TERPADU AL-ITTIHADIYAH & SMA TERPADU AS SALAAM',
+    shortName: hasCombinedOverride
+      ? cleanOverrideName
+      : 'SMP Terpadu Al-Ittihadiyah & SMA Terpadu As Salaam',
+    address: cleanOverrideAddr || 'Ciampea - Kab. Bogor, Jawa Barat',
+    logoPath: '/logo-smp-terpadu-al-ittihadiyah.png',
+    smpLogoPath: '/logo-smp-terpadu-al-ittihadiyah.png',
+    smaLogoPath: '/logo-sma-terpadu-as-salaam.png',
+    kopImagePath: '/kop-surat-al-ittihadiyah.jpg',
+    stampPath: null,
+    accentColor: '#0D5C46',
+    hasOfficialStamp: false,
+  };
+}
+
 /**
  * Resolves relative `/asset.png` URLs so `<img>` elements load cleanly inside
  * `blob:` print tabs, Electron (`file://`), and Capacitor WebView.

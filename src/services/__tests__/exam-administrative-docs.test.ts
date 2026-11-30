@@ -869,6 +869,166 @@ export const runExamAdministrativeDocsTestSuite = async (): Promise<{
     `Seating worksheet 35 students desk row 6/7 failed: R6C1='${cellR6C1}' (expected 030), R7C1='${cellR7C1}' (expected 031)`
   );
 
+  // 14. Regresi Dokumen Terpadu (SMP & SMA Tanpa Pemisahan Paksa + Filter Jenjang Opsional)
+  const unifiedSchedule: ExamScheduleData = {
+    ...sampleScheduleData,
+    config: {
+      ...sampleScheduleData.config,
+      selectedClasses: Array.from(
+        new Set([
+          ...(sampleScheduleData.config.selectedClasses || []),
+          ...(smaScheduleData.config.selectedClasses || []),
+        ])
+      ),
+    },
+    proctorSchedules: [
+      ...sampleScheduleData.proctorSchedules,
+      ...smaScheduleData.proctorSchedules,
+    ],
+  };
+
+  const levelSummary = ExamAdministrativeDocsService.detectScheduleLevelSummary(unifiedSchedule);
+  if (levelSummary.hasSmp && levelSummary.hasSma && levelSummary.isCombined) {
+    passed++;
+    results.push({
+      testName: '14a. detectScheduleLevelSummary mendeteksi jadwal gabungan SMP & SMA secara akurat',
+      status: 'PASS',
+      details: `SMP=${levelSummary.hasSmp}, SMA=${levelSummary.hasSma}, combined=${levelSummary.isCombined}`,
+    });
+  } else {
+    failed++;
+    results.push({
+      testName: '14a. detectScheduleLevelSummary mendeteksi jadwal gabungan SMP & SMA secara akurat',
+      status: 'FAIL',
+      details: `Summary tidak sesuai: ${JSON.stringify(levelSummary)}`,
+    });
+  }
+
+  const unifiedAllRooms = ExamAdministrativeDocsService.extractAvailableRooms(unifiedSchedule, { levelScope: 'ALL' });
+  const unifiedSmpRooms = ExamAdministrativeDocsService.extractAvailableRooms(unifiedSchedule, { levelScope: 'SMP' });
+  const unifiedSmaRooms = ExamAdministrativeDocsService.extractAvailableRooms(unifiedSchedule, { levelScope: 'SMA' });
+  const hasBothLevelRooms =
+    unifiedAllRooms.includes('Ruang 01') &&
+    unifiedAllRooms.includes('Ruang 06') &&
+    unifiedSmpRooms.includes('Ruang 01') &&
+    !unifiedSmpRooms.includes('Ruang 06') &&
+    unifiedSmaRooms.includes('Ruang 06') &&
+    !unifiedSmaRooms.includes('Ruang 01');
+  if (hasBothLevelRooms) {
+    passed++;
+    results.push({
+      testName: '14b. extractAvailableRooms mendukung mode ALL (SMP+SMA) maupun filter SMP/SMA terpisah',
+      status: 'PASS',
+      details: `ALL=${unifiedAllRooms.length}, SMP=${unifiedSmpRooms.length}, SMA=${unifiedSmaRooms.length}`,
+    });
+  } else {
+    failed++;
+    results.push({
+      testName: '14b. extractAvailableRooms mendukung mode ALL (SMP+SMA) maupun filter SMP/SMA terpisah',
+      status: 'FAIL',
+      details: `ALL=${JSON.stringify(unifiedAllRooms)}, SMP=${JSON.stringify(unifiedSmpRooms)}, SMA=${JSON.stringify(unifiedSmaRooms)}`,
+    });
+  }
+
+  const unifiedRoomStudents = ExamAdministrativeDocsService.resolveRoomStudents(unifiedSchedule, { levelScope: 'ALL' });
+  const smpOnlyRoomStudents = ExamAdministrativeDocsService.resolveRoomStudents(unifiedSchedule, { levelScope: 'SMP' });
+  const smaOnlyRoomStudents = ExamAdministrativeDocsService.resolveRoomStudents(unifiedSchedule, { levelScope: 'SMA' });
+  const keepsBothRoomStudents =
+    (unifiedRoomStudents['Ruang 01']?.length || 0) > 0 &&
+    (unifiedRoomStudents['Ruang 06']?.length || 0) > 0 &&
+    (smpOnlyRoomStudents['Ruang 01']?.length || 0) > 0 &&
+    !(smpOnlyRoomStudents['Ruang 06']?.length) &&
+    (smaOnlyRoomStudents['Ruang 06']?.length || 0) > 0 &&
+    !(smaOnlyRoomStudents['Ruang 01']?.length);
+  if (keepsBothRoomStudents) {
+    passed++;
+    results.push({
+      testName: '14c. resolveRoomStudents tidak menggugurkan siswa SMP saat SMA juga ada pada mode ALL',
+      status: 'PASS',
+      details: `R01=${unifiedRoomStudents['Ruang 01']?.length}, R06=${unifiedRoomStudents['Ruang 06']?.length}`,
+    });
+  } else {
+    failed++;
+    results.push({
+      testName: '14c. resolveRoomStudents tidak menggugurkan siswa SMP saat SMA juga ada pada mode ALL',
+      status: 'FAIL',
+      details: `Keys ALL=${Object.keys(unifiedRoomStudents).join(',')}`,
+    });
+  }
+
+  const unifiedProctorHtml = ExamAdministrativeDocsService.generateProctorAttendanceHtml(
+    null,
+    unifiedSchedule,
+    { levelScope: 'ALL' }
+  );
+  const smpScopedProctorHtml = ExamAdministrativeDocsService.generateProctorAttendanceHtml(
+    null,
+    unifiedSchedule,
+    { levelScope: 'SMP' }
+  );
+  const smaScopedProctorHtml = ExamAdministrativeDocsService.generateProctorAttendanceHtml(
+    null,
+    unifiedSchedule,
+    { levelScope: 'SMA' }
+  );
+  if (
+    unifiedProctorHtml.includes('SMP TERPADU AL-ITTIHADIYAH &amp; SMA TERPADU AS SALAAM') ||
+    unifiedProctorHtml.includes('SMP TERPADU AL-ITTIHADIYAH & SMA TERPADU AS SALAAM')
+  ) {
+    if (
+      smpScopedProctorHtml.includes('SMP TERPADU AL-ITTIHADIYAH') &&
+      !smpScopedProctorHtml.includes('SMA TERPADU AS SALAAM') &&
+      smaScopedProctorHtml.includes('SMA TERPADU AS SALAAM') &&
+      !smaScopedProctorHtml.includes('SMP TERPADU AL-ITTIHADIYAH')
+    ) {
+      passed++;
+      results.push({
+        testName: '14d. Kop Dokumen Administrasi adaptif (ALL gabungan & filter SMP/SMA spesifik)',
+        status: 'PASS',
+        details: 'Kop ALL menampilkan gabungan yayasan; filter SMP & SMA menampilkan kop masing-masing.',
+      });
+    } else {
+      failed++;
+      results.push({
+        testName: '14d. Kop Dokumen Administrasi adaptif (ALL gabungan & filter SMP/SMA spesifik)',
+        status: 'FAIL',
+        details: 'Filter SMP/SMA masih mencampur kop sekolah lain.',
+      });
+    }
+  } else {
+    failed++;
+    results.push({
+      testName: '14d. Kop Dokumen Administrasi adaptif (ALL gabungan & filter SMP/SMA spesifik)',
+      status: 'FAIL',
+      details: 'Kop gabungan SMP & SMA tidak ditemukan pada output ALL.',
+    });
+  }
+
+  const unifiedRosterHtml = ExamAdministrativeDocsService.generateStudentAttendanceRosterHtml(unifiedSchedule, {
+    levelScope: 'ALL',
+    roomFilter: 'ALL',
+  });
+  const hasUnifiedRosterPerRoomSubjects =
+    unifiedRosterHtml.includes('SMP TERPADU AL-ITTIHADIYAH') &&
+    unifiedRosterHtml.includes('SMA TERPADU AS SALAAM') &&
+    unifiedRosterHtml.includes('IPA') &&
+    unifiedRosterHtml.includes('Fisika');
+  if (hasUnifiedRosterPerRoomSubjects) {
+    passed++;
+    results.push({
+      testName: '14e. Daftar Hadir Peserta ALL merender ruang SMP (IPA) & ruang SMA (Fisika) dengan identitas sekolah masing-masing',
+      status: 'PASS',
+      details: 'Ruang SMP dan Ruang SMA tampil bersama dalam satu dokumen dengan mapel dan kop sesuai jenjang ruang.',
+    });
+  } else {
+    failed++;
+    results.push({
+      testName: '14e. Daftar Hadir Peserta ALL merender ruang SMP (IPA) & ruang SMA (Fisika) dengan identitas sekolah masing-masing',
+      status: 'FAIL',
+      details: 'Roster ALL gagal mempertahankan identitas ruang SMP atau SMA.',
+    });
+  }
+
   // Clean up any test files written by XLSX.writeFile during node execution if created
   try {
     const fs = await import('fs');

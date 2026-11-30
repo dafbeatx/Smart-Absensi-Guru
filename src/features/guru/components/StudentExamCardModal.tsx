@@ -14,6 +14,7 @@ import {
   detectEducationLevel,
   filterStudentsByLevel,
   type ExamCardRenderOptions,
+  type ExamCardLevelScope,
   type EducationLevel,
 } from '../../../lib/barcode-exam-card.lib';
 import { SIGNATORY_OFFICIALS } from '../../../lib/excel-generator.lib';
@@ -33,6 +34,8 @@ import {
   QrCode,
   Tag,
   CreditCard,
+  Layers,
+  GraduationCap,
 } from 'lucide-react';
 
 export interface StudentExamCardModalProps {
@@ -53,10 +56,10 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Jenjang Pendidikan: 'SMP' | 'SMA' (Wajib terpisah sesuai arahan)
-  const [selectedLevel, setSelectedLevel] = useState<EducationLevel>(() => {
+  // Cakupan Jenjang: 'ALL' (Semua SMP & SMA Terpadu sebagai default), serta filter 'SMP' & 'SMA'
+  const [selectedLevel, setSelectedLevel] = useState<ExamCardLevelScope>(() => {
     if (defaultClassName) return detectEducationLevel(defaultClassName);
-    return 'SMP';
+    return 'ALL';
   });
 
   const [selectedClass, setSelectedClass] = useState<string>(defaultClassName || 'ALL');
@@ -79,8 +82,8 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
         const data = await StudentRepository.getStudents(token || undefined);
         if (isMounted) {
           setStudents(data);
-          if (data.length > 0 && !selectedStudentId) {
-            setSelectedStudentId(data[0].id);
+          if (data.length > 0) {
+            setSelectedStudentId((prev) => prev || data[0].id);
           }
         }
       } catch (err) {
@@ -143,11 +146,29 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
     });
   }, [activeStudent]);
 
-  // Current options
-  const isSMP = selectedLevel === 'SMP';
-  const schoolName = isSMP ? 'SMP TERPADU AL-ITTIHADIYAH' : 'SMA TERPADU AS SALAAM';
-  const schoolColor = isSMP ? '#047857' : '#065f46';
-  const logoSrc = isSMP ? SMP_AL_ITTIHADIYAH_LOGO_BASE64 : SMA_AS_SALAAM_LOGO_BASE64;
+  // Konfigurasi kop pratinjau & banner aktif sesuai cakupan ('ALL' | 'SMP' | 'SMA')
+  const activePreviewLevel: EducationLevel =
+    selectedLevel === 'ALL'
+      ? activeStudent
+        ? detectEducationLevel(activeStudent.className)
+        : 'SMP'
+      : selectedLevel;
+  const isUnifiedLevel = selectedLevel === 'ALL';
+  const isPreviewSMP = activePreviewLevel === 'SMP';
+  const previewSchoolName = isPreviewSMP ? 'SMP TERPADU AL-ITTIHADIYAH' : 'SMA TERPADU AS SALAAM';
+  const bannerSchoolName = isUnifiedLevel
+    ? 'SMP TERPADU AL-ITTIHADIYAH & SMA TERPADU AS SALAAM'
+    : previewSchoolName;
+  const previewSchoolColor = isPreviewSMP ? '#047857' : '#065f46';
+  const bannerBgClass = isUnifiedLevel
+    ? 'bg-[#023246]'
+    : selectedLevel === 'SMP'
+    ? 'bg-[#047857]'
+    : 'bg-[#023246]';
+  const previewLogoSrc = isPreviewSMP ? SMP_AL_ITTIHADIYAH_LOGO_BASE64 : SMA_AS_SALAAM_LOGO_BASE64;
+  const logoSrc = selectedLevel === 'SMA' ? SMA_AS_SALAAM_LOGO_BASE64 : SMP_AL_ITTIHADIYAH_LOGO_BASE64;
+  const levelDisplayLabel = isUnifiedLevel ? 'SMP & SMA' : selectedLevel;
+  const levelFileSlug = isUnifiedLevel ? 'SMP_SMA' : selectedLevel;
 
   const examOptions: ExamCardRenderOptions = useMemo(() => {
     return {
@@ -156,15 +177,26 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
       academicYear,
       semester,
       roomName,
-      institutionName: schoolName,
-      institutionAddress: isSMP ? 'Ciampea - Bogor' : 'Bogor - Jawa Barat',
+      institutionName: bannerSchoolName,
+      institutionAddress:
+        selectedLevel === 'SMA' ? 'Bogor - Jawa Barat' : 'Ciampea - Bogor',
       principalName: SIGNATORY_OFFICIALS.KEPSEK_NAME,
     };
-  }, [selectedLevel, examTitle, academicYear, semester, roomName, schoolName, isSMP]);
+  }, [selectedLevel, examTitle, academicYear, semester, roomName, bannerSchoolName]);
+
+  const buildSingleStudentOptions = (student: StudentItem): ExamCardRenderOptions => {
+    const stLevel = detectEducationLevel(student.className);
+    return {
+      ...examOptions,
+      level: stLevel,
+      institutionName: stLevel === 'SMP' ? 'SMP TERPADU AL-ITTIHADIYAH' : 'SMA TERPADU AS SALAAM',
+      institutionAddress: stLevel === 'SMP' ? 'Ciampea - Bogor' : 'Bogor - Jawa Barat',
+    };
+  };
 
   const handlePrintAllFiltered = () => {
     if (filteredStudents.length === 0) {
-      showToast('error', 'Tidak Ada Siswa', `Tidak ada data siswa ${selectedLevel} yang terpilih untuk dicetak.`);
+      showToast('error', 'Tidak Ada Siswa', `Tidak ada data siswa (${levelDisplayLabel}) yang terpilih untuk dicetak.`);
       return;
     }
 
@@ -173,27 +205,28 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
       showToast(
         'success',
         'Jendela Cetak Dibuka',
-        `Menyiapkan ${filteredStudents.length} kartu ujian ${selectedLevel} (Ukuran KTP 85.6x54mm • 8 kartu/lembar A4).`
+        `Menyiapkan ${filteredStudents.length} kartu ujian ${levelDisplayLabel} (Ukuran KTP 85.6x54mm • 8 kartu/lembar A4).`
       );
     } else {
       showToast(
         'info',
         'Dialihkan ke Unduhan PDF',
-        `Pop-up cetak diblokir — mengunduh PDF ${filteredStudents.length} kartu ujian ${selectedLevel}.`
+        `Pop-up cetak diblokir — mengunduh PDF ${filteredStudents.length} kartu ujian ${levelDisplayLabel}.`
       );
     }
   };
 
   const handlePrintSingle = (student: StudentItem) => {
-    const opened = BarcodeExamCardService.printExamCards([student], examOptions);
+    const stOptions = buildSingleStudentOptions(student);
+    const opened = BarcodeExamCardService.printExamCards([student], stOptions);
     if (opened) {
-      showToast('success', 'Mencetak Kartu', `Kartu ujian KTP untuk ${student.fullName} (${selectedLevel}) siap dicetak.`);
+      showToast('success', 'Mencetak Kartu', `Kartu ujian KTP untuk ${student.fullName} (${stOptions.level}) siap dicetak.`);
     }
   };
 
   const handleDownloadAllFiltered = async () => {
     if (filteredStudents.length === 0) {
-      showToast('error', 'Tidak Ada Siswa', `Tidak ada data siswa ${selectedLevel} yang terpilih untuk diunduh.`);
+      showToast('error', 'Tidak Ada Siswa', `Tidak ada data siswa (${levelDisplayLabel}) yang terpilih untuk diunduh.`);
       return;
     }
     const cleanYear = academicYear.replace(/\//g, '-');
@@ -201,22 +234,23 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
     await BarcodeExamCardService.downloadExamCardsA4(
       filteredStudents,
       examOptions,
-      `Kartu_Peserta_${selectedLevel}_${cleanYear}.pdf`
+      `Kartu_Peserta_${levelFileSlug}_${cleanYear}.pdf`
     );
     showToast(
       'success',
       'Kartu Ujian Diunduh',
-      `File PDF ${filteredStudents.length} kartu ujian ${selectedLevel} berhasil diunduh.`
+      `File PDF ${filteredStudents.length} kartu ujian ${levelDisplayLabel} berhasil diunduh.`
     );
   };
 
   const handleDownloadSingle = async (student: StudentItem) => {
     const cleanName = student.fullName.replace(/[^\w]/g, '_');
+    const stOptions = buildSingleStudentOptions(student);
     showToast('info', 'Menyiapkan PDF', `Sedang menyusun file PDF kartu ${student.fullName}...`);
     await BarcodeExamCardService.downloadExamCardsA4(
       [student],
-      examOptions,
-      `Kartu_Peserta_${cleanName}_${selectedLevel}.pdf`
+      stOptions,
+      `Kartu_Peserta_${cleanName}_${stOptions.level}.pdf`
     );
     showToast('success', 'Kartu Diunduh', `File PDF kartu ujian untuk ${student.fullName} berhasil diunduh.`);
   };
@@ -225,21 +259,42 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="🏷️ Generator Kartu Peserta Ujian & Barcode Siswa"
+      title="Generator Kartu Peserta Ujian & Barcode Siswa"
       maxWidth="2xl"
       mobileFullscreen
     >
       <div className="space-y-3.5 py-1 text-slate-800">
-        {/* ── 1. TAB PEMILIH JENJANG PENDIDIKAN (SMP VS SMA TERPISAH) ─────── */}
+        {/* ── 1. TAB PEMILIH CAKUPAN JENJANG (TERPADU + FILTER SMP/SMA) ── */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-2 bg-slate-100 rounded-2xl border border-slate-200">
-          <div className="flex items-center gap-1.5 p-1 bg-white rounded-xl shadow-2xs border border-slate-200/80">
+          <div className="flex items-center gap-1.5 p-1 bg-white rounded-xl shadow-2xs border border-slate-200/80 overflow-x-auto no-scrollbar">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedLevel('ALL');
+                setSelectedClass('ALL');
+              }}
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg font-bold text-xs transition-all cursor-pointer whitespace-nowrap ${
+                selectedLevel === 'ALL'
+                  ? 'bg-[#0D5C46] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5 shrink-0" />
+              <span>Semua (SMP &amp; SMA)</span>
+              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold ${
+                selectedLevel === 'ALL' ? 'bg-emerald-900 text-emerald-100' : 'bg-slate-200 text-slate-700'
+              }`}>
+                {students.length} Siswa
+              </span>
+            </button>
+
             <button
               type="button"
               onClick={() => {
                 setSelectedLevel('SMP');
                 setSelectedClass('ALL');
               }}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg font-bold text-xs transition-all cursor-pointer ${
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg font-bold text-xs transition-all cursor-pointer whitespace-nowrap ${
                 selectedLevel === 'SMP'
                   ? 'bg-emerald-700 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
@@ -250,11 +305,11 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
                 alt="Logo SMP"
                 className="w-4 h-4 object-contain rounded-full bg-white p-0.2 shrink-0"
               />
-              <span>SMP Terpadu Al-Ittihadiyah</span>
+              <span>SMP Al-Ittihadiyah</span>
               <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold ${
                 selectedLevel === 'SMP' ? 'bg-emerald-800 text-emerald-100' : 'bg-slate-200 text-slate-700'
               }`}>
-                {smpStudentsCount} Siswa
+                {smpStudentsCount}
               </span>
             </button>
 
@@ -264,23 +319,23 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
                 setSelectedLevel('SMA');
                 setSelectedClass('ALL');
               }}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg font-bold text-xs transition-all cursor-pointer ${
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg font-bold text-xs transition-all cursor-pointer whitespace-nowrap ${
                 selectedLevel === 'SMA'
                   ? 'bg-[#023246] text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
               }`}
             >
-              <span className="text-sm">🏫</span>
-              <span>SMA Terpadu As Salaam</span>
+              <GraduationCap className="w-3.5 h-3.5 shrink-0" />
+              <span>SMA As Salaam</span>
               <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold ${
                 selectedLevel === 'SMA' ? 'bg-[#18536B] text-cyan-100' : 'bg-slate-200 text-slate-700'
               }`}>
-                {smaStudentsCount} Siswa
+                {smaStudentsCount}
               </span>
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5 px-2 text-[11px] font-bold text-slate-600">
+          <div className="flex items-center gap-1.5 px-2 text-[11px] font-bold text-slate-600 shrink-0">
             <CreditCard className="w-3.5 h-3.5 text-emerald-700" />
             <span>Ukuran KTP (85.6mm x 54mm)</span>
           </div>
@@ -288,9 +343,7 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
 
         {/* ── 2. BANNER INFO KOP DAN TOMBOL CETAK UTAMA ───────────────────── */}
         <div
-          className={`p-3 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md text-white transition-colors ${
-            isSMP ? 'bg-[#047857]' : 'bg-[#023246]'
-          }`}
+          className={`p-3 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md text-white transition-colors ${bannerBgClass}`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-white p-1 flex items-center justify-center shrink-0 shadow-xs">
@@ -303,10 +356,14 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
                 </span>
               </div>
               <h4 className="font-black text-xs sm:text-sm text-white tracking-tight truncate">
-                {schoolName}
+                {bannerSchoolName}
               </h4>
               <p className="text-[10px] text-emerald-100/90 truncate">
-                {isSMP ? 'Kop dilengkapi Logo Resmi Hijau Al-Ittihadiyah & Ciampea Bogor' : 'Kop Surat Resmi SMA Terpadu As Salaam'}
+                {isUnifiedLevel
+                  ? 'Mode Terpadu SMP & SMA • Kop, logo, dan pengesahan tiap kartu otomatis mengikuti jenjang siswa'
+                  : selectedLevel === 'SMP'
+                  ? 'Kop dilengkapi Logo Resmi Hijau Al-Ittihadiyah & Ciampea Bogor'
+                  : 'Kop Surat Resmi SMA Terpadu As Salaam'}
               </p>
             </div>
           </div>
@@ -331,7 +388,7 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
               className="bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs shadow-md flex items-center gap-1.5 cursor-pointer"
             >
               <Printer className="w-4 h-4" />
-              <span>Cetak {filteredStudents.length} Kartu ({selectedLevel})</span>
+              <span>Cetak {filteredStudents.length} Kartu ({levelDisplayLabel})</span>
             </Button>
           </div>
         </div>
@@ -397,14 +454,14 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
           <div>
             <label className="flex items-center gap-1 text-[11px] font-bold text-slate-700 mb-1">
               <Filter className="w-3.5 h-3.5 text-[#287094]" />
-              Rombel / Kelas ({selectedLevel})
+              Rombel / Kelas ({levelDisplayLabel})
             </label>
             <select
               value={selectedClass}
               onChange={(e) => setSelectedClass(e.target.value)}
               className="w-full min-h-11 sm:min-h-0 bg-white border border-slate-300 rounded-xl px-2.5 py-2 sm:p-1.5 text-base sm:text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#287094]"
             >
-              <option value="ALL">Semua Kelas {selectedLevel} ({levelStudents.length} Siswa)</option>
+              <option value="ALL">Semua Kelas {levelDisplayLabel} ({levelStudents.length} Siswa)</option>
               {availableClasses.map((cls) => (
                 <option key={cls} value={cls}>
                   {cls} ({levelStudents.filter((s) => s.className === cls).length} Siswa)
@@ -423,7 +480,7 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
                 <Search className="w-3.5 h-3.5 absolute left-3 top-3.5 sm:top-2.5 text-slate-400" />
                 <input
                   type="text"
-                  placeholder={`Cari nama/NISN siswa ${selectedLevel}...`}
+                  placeholder={`Cari nama/NISN siswa ${levelDisplayLabel}...`}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full min-h-11 sm:min-h-0 pl-8 pr-3 py-2 sm:py-1.5 bg-white border border-slate-200 rounded-xl text-base sm:text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#287094]"
@@ -431,10 +488,10 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
               </div>
               <div className="mt-1 flex items-center justify-between text-[10px] text-slate-500 px-1">
                 <span>
-                  Menampilkan <strong>{filteredStudents.length}</strong> siswa {selectedLevel}
+                  Menampilkan <strong>{filteredStudents.length}</strong> siswa ({levelDisplayLabel})
                 </span>
                 <span className="font-semibold text-emerald-800">
-                  {selectedClass === 'ALL' ? `Semua Rombel ${selectedLevel}` : selectedClass}
+                  {selectedClass === 'ALL' ? `Semua Rombel ${levelDisplayLabel}` : selectedClass}
                 </span>
               </div>
             </div>
@@ -444,11 +501,11 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
               {isLoading ? (
                 <div className="p-8 text-center text-xs text-slate-400">
                   <RefreshCw className="w-5 h-5 mx-auto mb-2 animate-spin text-[#287094]" />
-                  Memuat data siswa {selectedLevel}...
+                  Memuat data siswa {levelDisplayLabel}...
                 </div>
               ) : filteredStudents.length === 0 ? (
                 <div className="p-8 text-center text-xs text-slate-400">
-                  Tidak ada data siswa {selectedLevel} yang cocok dengan filter.
+                  Tidak ada data siswa {levelDisplayLabel} yang cocok dengan filter.
                 </div>
               ) : (
                 filteredStudents.map((s, idx) => {
@@ -519,28 +576,28 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
             {activeStudent ? (
               <div
                 className="w-full max-w-sm bg-white rounded-xl p-3 shadow-md space-y-1.5 relative overflow-hidden font-sans border-2"
-                style={{ borderColor: schoolColor }}
+                style={{ borderColor: previewSchoolColor }}
               >
                 {/* Kop Kartu dengan Logo */}
                 <div
                   className="flex items-center gap-2 pb-1.5 border-b-2"
-                  style={{ borderColor: schoolColor }}
+                  style={{ borderColor: previewSchoolColor }}
                 >
                   <div className="w-8 h-8 flex items-center justify-center shrink-0">
-                    <img src={logoSrc} alt="Logo" className="w-full h-full object-contain" />
+                    <img src={previewLogoSrc} alt="Logo" className="w-full h-full object-contain" />
                   </div>
                   <div className="text-center flex-1 min-w-0">
                     <p
                       className="text-[9.5px] font-black uppercase tracking-tight truncate leading-tight"
-                      style={{ color: schoolColor }}
+                      style={{ color: previewSchoolColor }}
                     >
-                      {schoolName}
+                      {previewSchoolName}
                     </p>
                     <p className="text-[9px] font-black text-slate-900 uppercase truncate leading-tight">
                       {examTitle}
                     </p>
                     <p className="text-[7px] font-semibold text-slate-500 truncate leading-tight">
-                      TA {academicYear} • SEMESTER {semester.toUpperCase()} • {isSMP ? 'CIAMPEA BOGOR' : 'BOGOR JAWA BARAT'}
+                      TA {academicYear} • SEMESTER {semester.toUpperCase()} • {isPreviewSMP ? 'CIAMPEA BOGOR' : 'BOGOR JAWA BARAT'}
                     </p>
                   </div>
                 </div>
@@ -559,7 +616,7 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
                       <tr>
                         <td className="w-16 text-slate-500 font-semibold py-0.2">No. Peserta</td>
                         <td className="w-2 font-bold">:</td>
-                        <td className="font-mono font-black py-0.2" style={{ color: schoolColor }}>
+                        <td className="font-mono font-black py-0.2" style={{ color: previewSchoolColor }}>
                           {BarcodeExamCardService.formatExamParticipantNumber(activeStudent, 0)}
                         </td>
                       </tr>
@@ -604,7 +661,7 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
                     <p className="text-slate-600">Mengetahui,</p>
                     <p className="font-bold text-slate-900">Kepala Sekolah</p>
                     <div className="h-6 relative">
-                      {!isSMP && (
+                      {!isPreviewSMP && (
                         <img
                           src="/stempel-ttd-kepsek-as-salaam.png"
                           alt="Tanda Tangan & Stempel Kepala Sekolah"

@@ -4,6 +4,7 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import { logger } from '../utils/logger.utils';
 import { ProviderFactory } from '../providers/provider-factory';
 import { resolveCanonicalProctorCodeStr } from '../constants/exam-proctor-codes';
+import { resolveSchoolLevel } from '../utils/class.utils';
 
 export const EXAM_SCHEDULE_STORAGE_PREFIX = 'smart_absensi_exam_schedule_';
 export const EXAM_SCHEDULE_UPDATED_EVENT = 'smart_absensi_exam_schedule_updated';
@@ -1805,20 +1806,41 @@ export class ExamScheduleRepository {
   public static exportToExcel(schedule: ExamScheduleData): void {
     const appSettings = useSettingsStore.getState().settings;
     const effectiveLevel = schedule.config.educationLevel || schedule.educationLevel;
+    const detectedLevels = new Set<'SMP' | 'SMA'>();
+    (schedule.config.selectedClasses || []).forEach((cls) => {
+      if (cls && !/^ruang\s*\d+$/i.test(cls.trim())) {
+        detectedLevels.add(resolveSchoolLevel(cls, effectiveLevel));
+      }
+    });
+    (schedule.proctorSchedules || []).forEach((p) => {
+      if (p.educationLevel === 'SMP' || p.educationLevel === 'SMA') {
+        detectedLevels.add(p.educationLevel);
+      } else if (p.className && !/^ruang\s*\d+$/i.test(p.className.trim())) {
+        detectedLevels.add(resolveSchoolLevel(p.className, effectiveLevel));
+      }
+    });
+
     let defaultInstitution = 'SMP Terpadu Al-Ittihadiyah & SMA Terpadu As Salaam';
-    if (effectiveLevel === 'SMP') {
+    if (detectedLevels.has('SMP') && detectedLevels.has('SMA')) {
+      defaultInstitution = 'SMP Terpadu Al-Ittihadiyah & SMA Terpadu As Salaam';
+    } else if (effectiveLevel === 'SMP' && !detectedLevels.has('SMA')) {
       defaultInstitution = 'SMP Terpadu Al-Ittihadiyah';
-    } else if (effectiveLevel === 'SMA') {
+    } else if (effectiveLevel === 'SMA' && !detectedLevels.has('SMP')) {
       defaultInstitution = 'SMA Terpadu As Salaam';
     }
     const institutionName = appSettings.institution_name || defaultInstitution;
 
     const { config, subjectSchedules, proctorSchedules } = schedule;
 
+    const levelDisplay =
+      detectedLevels.has('SMP') && detectedLevels.has('SMA')
+        ? 'SMP & SMA'
+        : effectiveLevel || '';
+
     // --- SHEET 1: JADWAL UJIAN MAPEL SISWA ---
     const subjectRows: (string | number)[][] = [
       [institutionName.toUpperCase()],
-      [`JADWAL UJIAN MATA PELAJARAN — ${config.examTitle || config.examType}${effectiveLevel ? ` (${effectiveLevel})` : ''}`],
+      [`JADWAL UJIAN MATA PELAJARAN — ${config.examTitle || config.examType}${levelDisplay ? ` (${levelDisplay})` : ''}`],
       [`Tahun Ajaran: ${config.academicYear} | Semester: ${config.semester}`],
       [`Periode Pelaksanaan: ${config.startDate} s.d. ${config.endDate}`],
       [''],
@@ -1862,7 +1884,7 @@ export class ExamScheduleRepository {
     // --- SHEET 2: JADWAL PENGAWAS GURU ---
     const proctorRows: (string | number)[][] = [
       [institutionName.toUpperCase()],
-      [`JADWAL TUGAS MENGAWAS UJIAN GURU — ${config.examTitle || config.examType}${effectiveLevel ? ` (${effectiveLevel})` : ''}`],
+      [`JADWAL TUGAS MENGAWAS UJIAN GURU — ${config.examTitle || config.examType}${levelDisplay ? ` (${levelDisplay})` : ''}`],
       [`Tahun Ajaran: ${config.academicYear} | Semester: ${config.semester}`],
       [''],
       [

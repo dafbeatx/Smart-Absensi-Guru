@@ -15,12 +15,14 @@ import {
   escapeHtml,
   formatNppHtmlLine,
   getLevelSchoolBranding,
+  getUnifiedSchoolBranding,
   openHtmlBlobPrintWindow,
   resolvePrintAssetUrl,
 } from '../utils/html.utils';
 import { exportHtmlToPdf } from './pdf-export.lib';
 
 export type EducationLevel = 'SMP' | 'SMA';
+export type ExamCardLevelScope = EducationLevel | 'ALL';
 
 export interface StudentCardData {
   id: string;
@@ -38,7 +40,7 @@ export interface StudentCardData {
 export type AnyStudentData = StudentItem | StudentCardData;
 
 export interface ExamCardRenderOptions {
-  level?: EducationLevel; // 'SMP' | 'SMA' (Wajib terpisah)
+  level?: ExamCardLevelScope; // 'ALL' (SMP & SMA terpadu) | 'SMP' | 'SMA'
   examTitle?: string;
   namaUjian?: string; // alias
   academicYear?: string;
@@ -65,9 +67,10 @@ export function detectEducationLevel(className?: string): EducationLevel {
 }
 
 /**
- * Filter daftar siswa agar murni hanya berisi jenjang yang dipilih (tidak bercampur)
+ * Filter daftar siswa berdasarkan jenjang ('ALL' menggabungkan SMP & SMA; 'SMP'/'SMA' menyaring khusus jenjang tsb)
  */
-export function filterStudentsByLevel<T extends AnyStudentData>(students: T[], level: EducationLevel): T[] {
+export function filterStudentsByLevel<T extends AnyStudentData>(students: T[], level: ExamCardLevelScope): T[] {
+  if (level === 'ALL') return students;
   return students.filter((s) => {
     const cls = (s as any).className || (s as any).kelas || '';
     return detectEducationLevel(cls) === level;
@@ -188,20 +191,21 @@ export class BarcodeExamCardService {
     students: AnyStudentData[],
     options: ExamCardRenderOptions
   ): string {
-    const selectedLevel: EducationLevel = options.level || 'SMP';
-    const isSMP = selectedLevel === 'SMP';
-    const levelBranding = getLevelSchoolBranding(
-      selectedLevel,
-      options.institutionName || options.namaSekolah,
-      options.institutionAddress
-    );
+    const requestedScope: ExamCardLevelScope = options.level || 'SMP';
+    const isUnifiedScope = requestedScope === 'ALL';
+    const singleFallbackLevel: EducationLevel = requestedScope === 'SMA' ? 'SMA' : 'SMP';
+    const levelBranding = isUnifiedScope
+      ? getUnifiedSchoolBranding(options.institutionName || options.namaSekolah, options.institutionAddress)
+      : getLevelSchoolBranding(
+          singleFallbackLevel,
+          options.institutionName || options.namaSekolah,
+          options.institutionAddress
+        );
 
-    // Konfigurasi Lembaga Berdasarkan Jenjang (SMP vs SMA Terpisah)
     const schoolName = levelBranding.institutionName;
-    const schoolAddress = levelBranding.address;
-    const headerColor = levelBranding.accentColor; // Hijau Al-Ittihadiyah vs Hijau Hutan As Salaam
-    const logoSrc = resolvePrintAssetUrl(isSMP ? SMP_AL_ITTIHADIYAH_LOGO_BASE64 : SMA_AS_SALAAM_LOGO_BASE64);
-    const stampSrc = levelBranding.stampPath ? resolvePrintAssetUrl(levelBranding.stampPath) : null;
+    const headerColor = levelBranding.accentColor;
+    const scopeDisplayLabel = isUnifiedScope ? 'SMP & SMA' : requestedScope;
+    const scopeFileSlug = isUnifiedScope ? 'SMP_SMA' : requestedScope;
 
     const kepsekName = options.principalName || options.kepalaSekolah || SIGNATORY_OFFICIALS.KEPSEK_NAME;
     const rawTitle = options.examTitle || options.namaUjian || 'PENILAIAN AKHIR SEMESTER (PAS) GANJIL';
@@ -214,7 +218,7 @@ export class BarcodeExamCardService {
       style: 'font-size: 5px; color: #64748b;',
     });
 
-    // Filter siswa agar tidak tercampur jika opsi level diberikan
+    // Filter siswa hanya jika filter SMP atau SMA spesifik dipilih ('ALL' menampilkan SMP & SMA terpadu)
     const activeStudents = options.level ? filterStudentsByLevel(students, options.level) : students;
 
     if (!activeStudents || activeStudents.length === 0) {
@@ -230,7 +234,7 @@ export class BarcodeExamCardService {
   </style>
 </head>
 <body>
-  <h2>Tidak ada data peserta ujian yang ditemukan untuk jenjang ${escapeHtml(selectedLevel)}.</h2>
+  <h2>Tidak ada data peserta ujian yang ditemukan untuk cakupan ${escapeHtml(scopeDisplayLabel)}.</h2>
   <p>Silakan pilih jenjang atau rombel kelas yang sesuai.</p>
 </body>
 </html>
@@ -249,7 +253,7 @@ export class BarcodeExamCardService {
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <title>Kartu Peserta Ujian (${escapeHtml(selectedLevel)}) - ${escapeHtml(schoolName)}</title>
+  <title>Kartu Peserta Ujian (${escapeHtml(scopeDisplayLabel)}) - ${escapeHtml(schoolName)}</title>
   <style>
     @page {
       size: A4 portrait;
@@ -541,15 +545,15 @@ export class BarcodeExamCardService {
 <body>
   <div class="print-bar no-print">
     <div>
-      <div style="font-weight: 800; font-size: 14px;">🏷️ Kartu Peserta Ujian ${selectedLevel} (Ukuran Standar KTP 85.6mm x 54mm)</div>
-      <div style="font-size: 11px; opacity: 0.9;">${schoolName} • Total ${activeStudents.length} Siswa • Layout 8 Kartu / Lembar A4 Siap Gunting</div>
+      <div style="font-weight: 800; font-size: 14px;">Kartu Peserta Ujian ${escapeHtml(scopeDisplayLabel)} (Ukuran Standar KTP 85.6mm x 54mm)</div>
+      <div style="font-size: 11px; opacity: 0.9;">${escapeHtml(schoolName)} • Total ${activeStudents.length} Siswa • Layout 8 Kartu / Lembar A4 Siap Gunting</div>
     </div>
     <div style="display: flex; gap: 8px;">
       <button class="btn-print" onclick="window.print()">
-        🖨️ Cetak Semua Kartu (${selectedLevel})
+        Cetak Semua Kartu (${escapeHtml(scopeDisplayLabel)})
       </button>
       <button class="btn-download" onclick="downloadAllCardsFile()">
-        📥 Unduh File Kartu (A4)
+        Unduh File Kartu (A4)
       </button>
     </div>
   </div>
@@ -563,6 +567,22 @@ export class BarcodeExamCardService {
           const studentClass = (student as any).className || (student as any).kelas || '-';
           const studentRoom = (student as any).ruang || defaultRoom;
           const studentNisn = student.nisn || '-';
+          const cardLevel: EducationLevel = isUnifiedScope
+            ? detectEducationLevel(studentClass)
+            : singleFallbackLevel;
+          const cardBranding = isUnifiedScope
+            ? getLevelSchoolBranding(cardLevel, undefined, options.institutionAddress)
+            : levelBranding;
+          const cardIsSmp = cardLevel === 'SMP';
+          const cardSchoolName = cardBranding.institutionName;
+          const cardAddress = cardBranding.address;
+          const cardColor = cardBranding.accentColor;
+          const cardLogoSrc = resolvePrintAssetUrl(
+            cardIsSmp ? SMP_AL_ITTIHADIYAH_LOGO_BASE64 : SMA_AS_SALAAM_LOGO_BASE64
+          );
+          const cardStampSrc = cardBranding.stampPath
+            ? resolvePrintAssetUrl(cardBranding.stampPath)
+            : null;
           const examNumber =
             (student as any).nomor_peserta ||
             BarcodeExamCardService.formatExamParticipantNumber(student, globalIdx);
@@ -575,15 +595,15 @@ export class BarcodeExamCardService {
           return `
             <div class="exam-card-wrapper">
               <span class="cut-guide">✂️</span>
-              <div class="exam-card">
-                <div class="card-header">
+              <div class="exam-card" style="border-color: ${cardColor};">
+                <div class="card-header" style="border-bottom-color: ${cardColor};">
                   <div class="logo-box">
-                    <img src="${escapeHtml(logoSrc)}" alt="Logo ${escapeHtml(selectedLevel)}" />
+                    <img src="${escapeHtml(cardLogoSrc)}" alt="Logo ${escapeHtml(cardLevel)}" />
                   </div>
                   <div class="header-text">
-                    <div class="inst-name">${escapeHtml(schoolName)}</div>
+                    <div class="inst-name" style="color: ${cardColor};">${escapeHtml(cardSchoolName)}</div>
                     <div class="doc-title">${escapeHtml(title)}</div>
-                    <div class="doc-sub">TA ${escapeHtml(academicYear)} • SEMESTER ${escapeHtml(semesterStr)} • ${escapeHtml(schoolAddress)}</div>
+                    <div class="doc-sub">TA ${escapeHtml(academicYear)} • SEMESTER ${escapeHtml(semesterStr)} • ${escapeHtml(cardAddress)}</div>
                   </div>
                 </div>
 
@@ -597,7 +617,7 @@ export class BarcodeExamCardService {
                     <tr>
                       <td class="lbl">No. Peserta</td>
                       <td class="sep">:</td>
-                      <td class="val" style="color: ${headerColor}; font-family: monospace;">${escapeHtml(examNumber)}</td>
+                      <td class="val" style="color: ${cardColor}; font-family: monospace;">${escapeHtml(examNumber)}</td>
                     </tr>
                     <tr>
                       <td class="lbl">Nama Siswa</td>
@@ -631,7 +651,7 @@ export class BarcodeExamCardService {
                     <div>Mengetahui,</div>
                     <div style="font-weight: bold; margin-bottom: 12px;">Kepala Sekolah</div>
                     <div class="stamp-container">
-                      ${stampSrc ? `<img src="${escapeHtml(stampSrc)}" alt="Stempel &amp; TTD Kepala Sekolah" style="width: 100%; height: 100%; object-fit: contain;" />` : ''}
+                      ${cardStampSrc ? `<img src="${escapeHtml(cardStampSrc)}" alt="Stempel &amp; TTD Kepala Sekolah" style="width: 100%; height: 100%; object-fit: contain;" />` : ''}
                     </div>
                     <div class="sig-name">${escapeHtml(kepsekName)}</div>
                     ${kepsekNppHtml}
@@ -650,7 +670,7 @@ export class BarcodeExamCardService {
     function downloadAllCardsFile() {
       if (window.opener && window.opener.__exportHtmlToPdf) {
         window.opener.__exportHtmlToPdf(document.documentElement.outerHTML, {
-          filename: ${JSON.stringify(`Kartu_Peserta_${selectedLevel}_${cleanAcademicYear}.pdf`)},
+          filename: ${JSON.stringify(`Kartu_Peserta_${scopeFileSlug}_${cleanAcademicYear}.pdf`)},
           orientation: 'portrait'
         });
       } else {
@@ -694,11 +714,11 @@ export class BarcodeExamCardService {
   ): Promise<void> {
     if (typeof window === 'undefined') return;
     const html = this.generateExamCardsA4HTML(students, options);
-    const selectedLevel = options.level || 'SMP';
+    const scopeSlug = options.level === 'ALL' ? 'SMP_SMA' : options.level || 'SMP';
     const year = (options.tahunAjaran || '2026-2027').replace('/', '-');
     const filename = filenameOverride
       ? filenameOverride.replace(/\.html$/i, '.pdf')
-      : `Kartu_Peserta_${selectedLevel}_${year}.pdf`;
+      : `Kartu_Peserta_${scopeSlug}_${year}.pdf`;
 
     await exportHtmlToPdf(html, {
       filename,

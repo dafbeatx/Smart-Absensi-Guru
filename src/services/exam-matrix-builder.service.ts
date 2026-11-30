@@ -8,6 +8,7 @@ import type { ExamScheduleData, ExamProctorItem, ExamSubjectScheduleItem } from 
 import type { UserProfile } from '../types/database.types';
 import { ExamSchedulerService } from './exam-scheduler.service';
 import { normalizeSubjectName } from '../config/school-subjects.config';
+import { resolveSchoolLevel } from '../utils/class.utils';
 import {
   CANONICAL_PROCTOR_CODES,
   findCanonicalProctorEntry,
@@ -220,9 +221,28 @@ export class ExamMatrixBuilderService {
   ): ExamInvigilationMatrix {
     const { config, proctorSchedules } = scheduleData;
 
+    const classAndProctorLevels = new Set<'SMP' | 'SMA'>();
+    (config.selectedClasses || []).forEach((cls) => {
+      if (cls && !/^ruang\s*\d+$/i.test(cls.trim())) {
+        classAndProctorLevels.add(resolveSchoolLevel(cls, config.educationLevel));
+      }
+    });
+    (proctorSchedules || []).forEach((p) => {
+      if (p.educationLevel === 'SMP' || p.educationLevel === 'SMA') {
+        classAndProctorLevels.add(p.educationLevel);
+      } else if (p.className && !/^ruang\s*\d+$/i.test(p.className.trim())) {
+        classAndProctorLevels.add(resolveSchoolLevel(p.className, config.educationLevel));
+      }
+    });
+
+    const isUnifiedLevels = classAndProctorLevels.has('SMP') && classAndProctorLevels.has('SMA');
     const institutionName =
       institutionNameOverride ||
-      (config.educationLevel === 'SMA' ? 'SMA TERPADU AS SALAAM' : 'SMP TERPADU AL-ITTIHADIYAH');
+      (isUnifiedLevels
+        ? 'SMP TERPADU AL-ITTIHADIYAH & SMA TERPADU AS SALAAM'
+        : config.educationLevel === 'SMA' || classAndProctorLevels.has('SMA')
+        ? 'SMA TERPADU AS SALAAM'
+        : 'SMP TERPADU AL-ITTIHADIYAH');
     const examName = config.examType === 'ASAS'
       ? 'ASESMEN SUMATIF AKHIR SEMESTER (ASAS)'
       : config.examType === 'ASTS'
