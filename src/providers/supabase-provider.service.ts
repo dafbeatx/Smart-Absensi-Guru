@@ -381,28 +381,35 @@ export class SupabaseProvider implements IDataProvider {
 
       let resp: Response | null = null;
       let shouldFallbackToDirectDb = false;
+      const loginController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const loginTimeoutId = loginController ? setTimeout(() => loginController.abort(), 20000) : null;
 
       try {
         resp = await fetch('/api/auth/login', {
           method: 'POST',
           credentials: 'include',
           headers,
+          signal: loginController?.signal,
           body: JSON.stringify({
             identity: cleanIdentity,
             pin: dto.pin,
             device_uuid: dto.device_uuid,
             device_model: dto.device_model,
-            turnstile_token: dto.turnstile_token,
-            'cf-turnstile-response': dto.turnstile_token,
           }),
         });
       } catch (networkErr: any) {
-        if (isDevMode) {
+        if (isDevMode && networkErr?.name !== 'AbortError') {
           shouldFallbackToDirectDb = true;
           logger.warn('SupabaseProvider', 'Dev serverless login API unreachable, falling back locally', networkErr);
         } else {
-          throw new Error('Gagal terhubung ke server autentikasi. Periksa koneksi internet Anda lalu coba lagi.');
+          throw new Error(
+            networkErr?.name === 'AbortError'
+              ? 'Koneksi internet terlalu lambat (timeout). Pastikan sinyal stabil lalu coba masuk kembali.'
+              : 'Gagal terhubung ke server autentikasi. Periksa koneksi internet Anda lalu coba lagi.'
+          );
         }
+      } finally {
+        if (loginTimeoutId !== null) clearTimeout(loginTimeoutId);
       }
 
       if (resp) {

@@ -766,45 +766,44 @@ export async function runAuthHardeningSessionTestSuite(): Promise<TestSuiteResul
     );
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 23. Turnstile Production Security: Zero Fallback/Timeout Bypass & Fail-Closed
+    // 23. Slow-Network Login Resilience (Zero Cloudflare Dependency) & Rate Limit
     // ─────────────────────────────────────────────────────────────────────────
     const origSecret = process.env.TURNSTILE_SECRET_KEY;
     const origVercelEnv = process.env.VERCEL_ENV;
-    process.env.TURNSTILE_SECRET_KEY = 'test-secret-key';
+    delete process.env.TURNSTILE_SECRET_KEY;
+    process.env.VERCEL_ENV = 'production';
 
-    const { req: reqTimeoutBypass, res: resTimeoutBypass } = createMockReqRes({
+    const { req: reqProdWebNoTurnstile, res: resProdWebNoTurnstile } = createMockReqRes({
       method: 'POST',
       headers: { origin: 'https://smart-absensi-guru-eight.vercel.app' },
       body: {
         identity: '081234567890',
         pin: '123456',
-        turnstile_token: 'cf-timeout-fallback-token',
       },
     });
-    await loginHandler(reqTimeoutBypass, resTimeoutBypass);
+    await loginHandler(reqProdWebNoTurnstile, resProdWebNoTurnstile);
 
-    const { req: reqWebNativeSpoof, res: resWebNativeSpoof } = createMockReqRes({
-      method: 'POST',
-      headers: {
-        origin: 'https://smart-absensi-guru-eight.vercel.app',
-        'x-saga-platform': 'android-capacitor',
-      },
-      body: {
-        identity: '081234567890',
-        pin: '123456',
-        device_uuid: 'device-uuid-spoof-12345',
-        turnstile_token: 'native-android-verified-token',
-      },
-    });
-    await loginHandler(reqWebNativeSpoof, resWebNativeSpoof);
-
-    delete process.env.TURNSTILE_SECRET_KEY;
-    process.env.VERCEL_ENV = 'production';
-    const { req: reqProdNoSecret, res: resProdNoSecret } = createMockReqRes({
-      method: 'POST',
-      body: { identity: '081234567890', pin: '123456' },
-    });
-    await loginHandler(reqProdNoSecret, resProdNoSecret);
+    let rateLimitedStatus = 200;
+    let rateLimitedCode = '';
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const { req: reqBruteIp, res: resBruteIp } = createMockReqRes({
+        method: 'POST',
+        headers: {
+          origin: 'https://smart-absensi-guru-eight.vercel.app',
+          'x-forwarded-for': '203.0.113.77',
+        },
+        body: {
+          identity: '089999988888',
+          pin: '000000',
+        },
+      });
+      await loginHandler(reqBruteIp, resBruteIp);
+      if (resBruteIp.getStatusCode() === 429) {
+        rateLimitedStatus = resBruteIp.getStatusCode();
+        rateLimitedCode = resBruteIp.getData()?.errorCode || '';
+        break;
+      }
+    }
 
     if (origSecret !== undefined) process.env.TURNSTILE_SECRET_KEY = origSecret;
     else delete process.env.TURNSTILE_SECRET_KEY;
@@ -812,12 +811,12 @@ export async function runAuthHardeningSessionTestSuite(): Promise<TestSuiteResul
     else delete process.env.VERCEL_ENV;
 
     assert(
-      'Auth Hardening 23: Server Turnstile rejects cf-timeout bypass, blocks native spoofing from web Origin, and fails closed in production',
-      resTimeoutBypass.getStatusCode() === 403 &&
-        resTimeoutBypass.getData()?.errorCode === 'BOT_VERIFICATION_FAILED' &&
-        resWebNativeSpoof.getStatusCode() === 403 &&
-        resProdNoSecret.getStatusCode() === 503,
-      `Timeout: ${resTimeoutBypass.getStatusCode()}, WebSpoof: ${resWebNativeSpoof.getStatusCode()}, ProdNoSecret: ${resProdNoSecret.getStatusCode()}`
+      'Auth Hardening 23: Production web login succeeds without Cloudflare Turnstile and enforces IP/identity brute-force rate limit',
+      resProdWebNoTurnstile.getStatusCode() === 200 &&
+        String(resProdWebNoTurnstile.getData()?.token || '').startsWith('saga_sess_') &&
+        rateLimitedStatus === 429 &&
+        rateLimitedCode === 'RATE_LIMIT_EXCEEDED',
+      `ProdWebNoTurnstile: ${resProdWebNoTurnstile.getStatusCode()}, RateLimit: ${rateLimitedStatus} (${rateLimitedCode})`
     );
 
     // ─────────────────────────────────────────────────────────────────────────

@@ -26,10 +26,6 @@ export default defineConfig({
             handler: 'NetworkOnly',
           },
           {
-            urlPattern: /^https:\/\/challenges\.cloudflare\.com\/.*/i,
-            handler: 'NetworkOnly',
-          },
-          {
             urlPattern: /^https:\/\/.*\.supabase\.co\/.*/i,
             handler: 'NetworkOnly',
           },

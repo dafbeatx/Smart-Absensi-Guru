@@ -1,7 +1,7 @@
 // api/auth/login.ts
 // Serverless Auth Engine for Smart Absensi Guru (SAGA)
 // Handles:
-// - POST /api/auth/login (State-machine login + Turnstile + IP Rate Limiter + CSPRNG Session + HttpOnly Cookie)
+// - POST /api/auth/login (State-machine login + IP Rate Limiter + Account Lockout + CSPRNG Session + HttpOnly Cookie)
 // - GET/POST /api/auth/session (rewritten via vercel.json -> ?action=session)
 // - POST /api/auth/change-pin (rewritten via vercel.json -> ?action=change-pin)
 
@@ -188,19 +188,7 @@ function resolveAction(req: any): string {
   return '';
 }
 
-function isValidVerifiedTurnstileHost(hostname: string | undefined): boolean {
-  if (!hostname) return false;
-  if (hostname === 'example.com') return true; // Cloudflare official test sitekey host
-  const cleanHost = hostname.toLowerCase();
-  if (cleanHost === 'localhost' || cleanHost === '127.0.0.1') return true;
-  if (cleanHost === 'smart-absensi-guru-eight.vercel.app') return true;
-  if (/^smart-absensi-guru[a-z0-9-]*\.vercel\.app$/.test(cleanHost)) return true;
-  if (process.env.VERCEL_URL && cleanHost === process.env.VERCEL_URL.toLowerCase()) return true;
-  if (process.env.VITE_APP_HOSTNAME && cleanHost === process.env.VITE_APP_HOSTNAME.toLowerCase()) return true;
-  return false;
-}
-
-function isStrictNativeAppRequest(req: any, turnstileToken: unknown, deviceUuid: unknown): boolean {
+function isStrictNativeAppRequest(req: any, deviceUuid: unknown): boolean {
   const origin = typeof req?.headers?.origin === 'string' ? req.headers.origin.trim().toLowerCase() : '';
   const platformHeader = typeof req?.headers?.['x-saga-platform'] === 'string'
     ? req.headers['x-saga-platform'].trim().toLowerCase()
@@ -219,13 +207,7 @@ function isStrictNativeAppRequest(req: any, turnstileToken: unknown, deviceUuid:
   if (!isNativeContainerOrigin) return false;
   if (typeof deviceUuid !== 'string' || deviceUuid.trim().length < 10) return false;
 
-  if (platformHeader === 'android-capacitor' && turnstileToken === 'native-android-verified-token') {
-    return true;
-  }
-  if (platformHeader === 'electron-desktop' && turnstileToken === 'native-windows-verified-token') {
-    return true;
-  }
-  return false;
+  return platformHeader === 'android-capacitor' || platformHeader === 'electron-desktop';
 }
 
 async function handleSessionAction(req: any, res: any) {
@@ -587,10 +569,8 @@ export default async function handler(req: any, res: any) {
     });
   }
 
-  const turnstileSecret = process.env.TURNSTILE_SECRET_KEY || process.env.TURNSTILE_SECRET;
-  const turnstileToken = req.body?.['cf-turnstile-response'] || req.body?.turnstile_token;
   const clientIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket?.remoteAddress || '';
-  const isNativeExempt = isStrictNativeAppRequest(req, turnstileToken, device_uuid);
+  const isNativeExempt = isStrictNativeAppRequest(req, device_uuid);
   const identityInfo = buildIdentityLookupInfo(cleanIdentity);
 
   // 1a. Proteksi Brute-Force & Password-Spraying yang Adil untuk Wi-Fi Sekolah
@@ -606,86 +586,6 @@ export default async function handler(req: any, res: any) {
           ? `Terlalu banyak percobaan login di Wi-Fi ini. Silakan tunggu ${waitMinutes} menit, atau matikan Wi-Fi sebentar dan pakai data seluler HP.`
           : `Terlalu banyak percobaan gagal untuk akun ini. Silakan tunggu ${waitMinutes} menit, atau hubungi Admin jika lupa PIN.`,
     });
-  }
-
-  // 1b. Canonical Cloudflare Turnstile Bot Verification (Fail-Closed di Produksi, Zero Web Bypass)
-  const isProductionRuntime =
-    process.env.VERCEL_ENV === 'production' ||
-    (process.env.VERCEL === '1' && process.env.NODE_ENV === 'production');
-
-  if (!turnstileSecret && isProductionRuntime) {
-    return res.status(503).json({
-      success: false,
-      errorCode: 'BOT_VERIFICATION_MISCONFIGURED',
-      errorMessage: 'Konfigurasi verifikasi keamanan server belum lengkap. Hubungi Administrator.',
-    });
-  }
-
-  if (turnstileSecret && !isNativeExempt) {
-    if (typeof turnstileToken !== 'string' || turnstileToken.length === 0 || turnstileToken.length > 2048) {
-      return res.status(403).json({
-        success: false,
-        errorCode: 'BOT_VERIFICATION_REQUIRED',
-        errorMessage: 'Verifikasi keamanan Cloudflare Turnstile wajib diselesaikan.',
-      });
-    }
-
-    // Explicitly reject client-minted fallback/timeout tokens and spoofed native tokens from browser origins
-    if (
-      turnstileToken.startsWith('cf-fallback-') ||
-      turnstileToken.startsWith('cf-timeout-') ||
-      turnstileToken.startsWith('native-')
-    ) {
-      return res.status(403).json({
-        success: false,
-        errorCode: 'BOT_VERIFICATION_FAILED',
-        errorMessage: 'Token verifikasi Cloudflare Turnstile tidak valid. Selesaikan tantangan verifikasi asli.',
-      });
-    }
-
-    try {
-      const verifyRes = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        signal: AbortSignal.timeout(10000),
-        body: new URLSearchParams({
-          secret: turnstileSecret,
-          response: turnstileToken,
-          remoteip: clientIp,
-        }),
-      });
-
-      if (!verifyRes.ok) {
-        throw new Error(`siteverify HTTP ${verifyRes.status}`);
-      }
-
-      const verifyJson = (await verifyRes.json()) as {
-        success: boolean;
-        action?: string;
-        hostname?: string;
-        'error-codes'?: string[];
-      };
-
-      const isTestVerify = verifyJson.hostname === 'example.com';
-      const actionValid = isTestVerify ? (!verifyJson.action || verifyJson.action === 'login') : verifyJson.action === 'login';
-      const hostValid = isTestVerify || isValidVerifiedTurnstileHost(verifyJson.hostname);
-
-      if (!verifyJson.success || !actionValid || !hostValid) {
-        console.warn('[api/auth/login] Turnstile rejected:', verifyJson['error-codes']);
-        return res.status(403).json({
-          success: false,
-          errorCode: 'BOT_VERIFICATION_FAILED',
-          errorMessage: 'Verifikasi keamanan Cloudflare Turnstile tidak valid atau telah kedaluwarsa.',
-        });
-      }
-    } catch (err: any) {
-      console.warn('[api/auth/login] Turnstile siteverify network error:', err);
-      return res.status(403).json({
-        success: false,
-        errorCode: 'BOT_VERIFICATION_ERROR',
-        errorMessage: 'Gagal memverifikasi keamanan Cloudflare. Silakan coba beberapa saat lagi.',
-      });
-    }
   }
 
   try {

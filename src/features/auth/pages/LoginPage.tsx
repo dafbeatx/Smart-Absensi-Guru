@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { AlertTriangle, Eye, EyeOff } from 'lucide-react';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { Button } from '../../../components/ui/Button';
@@ -9,7 +9,6 @@ import { validatePIN, validateIdentity } from '../../../utils/validation.utils';
 import { AuthRepository } from '../../../repositories/AuthRepository';
 import { logger } from '../../../utils/logger.utils';
 import { handleAppError, notifySuccess } from '../../../utils/error.utils';
-import { TurnstileWidget, type TurnstileWidgetHandle } from '../../../components/ui/TurnstileWidget';
 import { TelegramService } from '../../../services/telegram.service';
 import { getCurrentTimeInJakarta, getTodayDateInJakarta } from '../../../utils/time.utils';
 
@@ -21,14 +20,12 @@ export const LoginPage: React.FC = () => {
   const [identityError, setIdentityError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [isInAppBrowser] = useState(() => {
     if (typeof navigator === 'undefined') return false;
     const nativeInfo = detectNativeContainer();
     if (nativeInfo.isNative) return false;
     return /WhatsApp|FBAN|FBAV|Instagram|Line\/|TikTok/i.test(navigator.userAgent || '');
   });
-  const turnstileRef = useRef<TurnstileWidgetHandle>(null);
   const isSubmittingRef = useRef(false);
   const isMountedRef = useRef(true);
 
@@ -46,18 +43,6 @@ export const LoginPage: React.FC = () => {
 
   const deviceUUID = getOrCreateDeviceUUID();
   const deviceModel = getDeviceModelString();
-
-  const handleTurnstileVerify = useCallback((token: string) => {
-    setTurnstileToken(token);
-  }, []);
-
-  const handleTurnstileExpire = useCallback(() => {
-    setTurnstileToken(null);
-  }, []);
-
-  const handleTurnstileError = useCallback(() => {
-    setTurnstileToken(null);
-  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -83,13 +68,6 @@ export const LoginPage: React.FC = () => {
       return;
     }
 
-    if (!turnstileToken) {
-      setErrorMessage(
-        'Pengecekan keamanan otomatis belum selesai centang hijau. Tunggu 2 detik, atau klik tombol "Muat Ulang Pengecekan" di atas tombol Masuk.'
-      );
-      return;
-    }
-
     isSubmittingRef.current = true;
     setIsLoading(true);
     const maskedIdentity = identity.length > 4 ? `${identity.substring(0, 4)}***` : identity;
@@ -101,7 +79,6 @@ export const LoginPage: React.FC = () => {
         pin: pin.trim(),
         device_uuid: deviceUUID,
         device_model: deviceModel,
-        turnstile_token: turnstileToken,
       });
 
       logger.info('LoginPage', `Login successful for user: ${res.user.full_name} (${res.user.role})`);
@@ -118,10 +95,7 @@ export const LoginPage: React.FC = () => {
         dateStr: getTodayDateInJakarta(),
       }).catch((err) => console.warn('Telegram login notification error:', err));
     } catch (err: unknown) {
-      // Single-use Turnstile token lifecycle: always reset widget and clear token after failed/network-error login
-      turnstileRef.current?.reset();
       if (isMountedRef.current) {
-        setTurnstileToken(null);
         const cleanMsg = handleAppError(err, 'LoginPage', 'Kendala Login', false);
         setErrorMessage(cleanMsg);
       }
@@ -165,7 +139,8 @@ export const LoginPage: React.FC = () => {
           {errorMessage && (
             <div role="alert" className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold space-y-1">
               <div className="flex items-center gap-1.5 font-bold">
-                <span>⚠️</span> Kendala Login
+                <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Kendala Login</span>
               </div>
               <p>{errorMessage}</p>
             </div>
@@ -220,15 +195,7 @@ export const LoginPage: React.FC = () => {
               </p>
             </div>
 
-            <TurnstileWidget
-              ref={turnstileRef}
-              action="login"
-              onVerify={handleTurnstileVerify}
-              onExpire={handleTurnstileExpire}
-              onError={handleTurnstileError}
-            />
-
-            <div className="pt-1 space-y-2">
+            <div className="pt-1">
               <Button
                 type="submit"
                 variant="primary"
@@ -238,11 +205,6 @@ export const LoginPage: React.FC = () => {
               >
                 MASUK KE APLIKASI
               </Button>
-              {!turnstileToken && !isLoading && (
-                <p className="text-[11px] text-center text-slate-500 font-medium">
-                  Pastikan kotak keamanan di atas sudah bertanda centang hijau sebelum menekan Masuk.
-                </p>
-              )}
             </div>
           </form>
         </div>

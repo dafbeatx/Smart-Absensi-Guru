@@ -36,7 +36,6 @@ export interface NativeContainerInfo {
 
 /**
  * Detects whether the app is running inside Capacitor Android APK or Electron Desktop EXE.
- * Shared across TurnstileWidget and SupabaseProvider to eliminate duplicated platform checks.
  */
 export const detectNativeContainer = (): NativeContainerInfo => {
   if (typeof window === 'undefined') {
