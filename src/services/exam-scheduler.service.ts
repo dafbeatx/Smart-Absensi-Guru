@@ -97,8 +97,9 @@ export class ExamSchedulerService {
       ['informatika', 'tik', 'komputer'],
       ['hadits', 'hadis', "al-qur'an hadits", "qur'an hadits", 'qurdis'],
       ['btq', "baca tulis al-qur'an", 'baca tulis quran'],
-      ['akuntansi', 'accounting', 'keuangan'],
+      ['akuntansi', 'akutansi', 'accounting', 'keuangan'],
       ['ekonomi', 'economy', 'ekonomi bisnis'],
+      ['bk', 'bimbingan konseling', 'bimbingan dan konseling', 'bimbingan & konseling'],
     ];
 
     for (const group of aliasGroups) {

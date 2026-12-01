@@ -139,6 +139,7 @@ const CANONICAL_SCHOOL_SUBJECTS = [
   'BTQ',
   'PJOK',
   'Seni Budaya',
+  'BK',
 ];
 
 function normalizeSubjectToCanonical(name: string): string {
@@ -160,6 +161,7 @@ function normalizeSubjectToCanonical(name: string): string {
   if (lower === 'ekonomi') return 'Ekonomi';
   if (lower === 'akuntansi' || lower === 'akutansi') return 'Akuntansi';
   if (lower === 'pjok' || lower.includes('olahraga')) return 'PJOK';
+  if (lower === 'bk' || lower.includes('bimbingan konseling') || lower.includes('bimbingan dan konseling')) return 'BK';
   if (lower === 'fisika') return 'Fisika';
   if (lower === 'kimia') return 'Kimia';
   return clean;

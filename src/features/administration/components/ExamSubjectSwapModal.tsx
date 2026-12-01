@@ -35,6 +35,7 @@ const OFFICIAL_SCHOOL_SUBJECTS = [
   'Fisika',
   'Kimia',
   'Biologi',
+  'BK',
 ];
 
 interface SessionSlotGroup {

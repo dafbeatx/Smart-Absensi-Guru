@@ -1431,13 +1431,41 @@ export const runExamSchedulerTestSuite = async (): Promise<{
     // Check specific proctor allocations from JADWAL NGAWAS ASAS.xlsx
     // Senin S1: R1=Ridho (13), R2=Iqbal (7), R3=Fitri (4), R4=Widianingsih (10), R5=Septi (9), R6=Nurul (3), R7=Qodi (2)
     const seninS1 = asasSchedule?.proctorSchedules.filter((p) => p.date === '2026-12-07' && p.sessionNumber === 1);
+    const seninS2 = asasSchedule?.proctorSchedules.filter((p) => p.date === '2026-12-07' && p.sessionNumber === 2);
     const r1Senin = seninS1?.find((p) => p.roomName === 'Ruang 1');
     const r7Senin = seninS1?.find((p) => p.roomName === 'Ruang 7');
 
     const isSeninS1Exact = Boolean(
       r1Senin?.mainProctorName.includes('Ridho') &&
-      r7Senin?.mainProctorName.includes('Qodiatul Asrof')
+      r7Senin?.mainProctorName.includes('Qodiatul Asrof') &&
+      seninS1?.every((p) => p.subject === 'PAI & BP' && p.startTime === '08:00' && p.endTime === '09:30')
     );
+    const isSeninS2Exact = Boolean(
+      seninS2?.length === 7 &&
+      seninS2.every((p) => p.subject === 'IPA' && p.startTime === '10:00' && p.endTime === '11:30') &&
+      (asasSchedule?.subjectSchedules || [])
+        .filter((s) => s.date === '2026-12-07' && s.sessionNumber === 2)
+        .every((s) => s.subject === 'IPA' && s.startTime === '10:00' && s.endTime === '11:30')
+    );
+
+    const expectedAsasSubjects = [
+      'PAI & BP',
+      'IPA',
+      'Matematika',
+      'Pendidikan Pancasila',
+      'Bahasa Arab',
+      'Bahasa Indonesia',
+      'Akuntansi',
+      'Ekonomi',
+      'Bahasa Inggris',
+      'Informatika',
+      'Hadits',
+      'BK',
+    ];
+    const actualSelectedSubjects = asasSchedule?.config.selectedSubjects || [];
+    const hasAll12AsasSubjects =
+      actualSelectedSubjects.length === expectedAsasSubjects.length &&
+      expectedAsasSubjects.every((subj) => actualSelectedSubjects.includes(subj));
 
     // Jumat S2: R1=Septi (9), R6=Dafa (11), R7=Qodi (2)
     const jumatS2 = asasSchedule?.proctorSchedules.filter((p) => p.date === '2026-12-11' && p.sessionNumber === 2);
@@ -1446,7 +1474,8 @@ export const runExamSchedulerTestSuite = async (): Promise<{
 
     const isJumatS2Exact = Boolean(
       r1Jumat?.mainProctorName.includes('Septi') &&
-      r6Jumat?.mainProctorName.includes('Dafa')
+      r6Jumat?.mainProctorName.includes('Dafa') &&
+      jumatS2?.every((p) => p.subject === 'BK' && p.startTime === '10:00' && p.endTime === '11:00')
     );
 
     // Verify zero conflict across all 84 slots (no teacher in two rooms at the same session)
@@ -1464,18 +1493,20 @@ export const runExamSchedulerTestSuite = async (): Promise<{
     });
 
     assert(
-      'Exam Scheduler 34: Canonical ASAS schedule has 84 proctor slots across 7 rooms (Ruang 1-7), zero collisions, 100% SMP, and matches official Excel matrix',
+      'Exam Scheduler 34: Canonical ASAS schedule has 84 proctor slots across 7 rooms (Ruang 1-7), 12 official subjects, Senin Sesi 2 10:00-11:30, zero collisions, and 100% SMP',
       Boolean(
         asasSchedule &&
         totalSlots === 84 &&
         totalRooms === 7 &&
         !conflictFound &&
         isSeninS1Exact &&
+        isSeninS2Exact &&
+        hasAll12AsasSubjects &&
         isJumatS2Exact &&
         allSlotsSmp &&
         r7HasRuang7Class
       ),
-      `Total slots: ${totalSlots}/84, Total rooms: ${totalRooms}/7, Zero conflict: ${!conflictFound}, All SMP: ${allSlotsSmp}, R7 class: ${r7Senin?.className}`
+      `Total slots: ${totalSlots}/84, Total rooms: ${totalRooms}/7, SeninS2(11:30): ${isSeninS2Exact}, 12Subjects: ${hasAll12AsasSubjects}, Zero conflict: ${!conflictFound}, All SMP: ${allSlotsSmp}, R7 class: ${r7Senin?.className}`
     );
   } catch (err: any) {
     assert('Exam Scheduler 34: Error verifying canonical ASAS schedule', false, err?.message);
@@ -1497,8 +1528,18 @@ export const runExamSchedulerTestSuite = async (): Promise<{
       parsedCount = parsedData.proctorSchedules.length;
       parsedAllSmp = parsedData.proctorSchedules.every((p) => p.educationLevel === 'SMP');
       const r7Sample = parsedData.proctorSchedules.find((p) => p.roomName === 'Ruang 7');
+      const mondayS2Parsed = parsedData.proctorSchedules.filter((p) => p.date === '2026-12-07' && p.sessionNumber === 2);
+      const rabuS2Parsed = parsedData.proctorSchedules.find((p) => p.date === '2026-12-09' && p.sessionNumber === 2);
+      const jumatS2Parsed = parsedData.proctorSchedules.find((p) => p.date === '2026-12-11' && p.sessionNumber === 2);
       parsedR7ClassOk = r7Sample?.className === 'Ruang 7';
-      parseOk = parsedCount === 84 && parsedData.config.totalRooms === 7 && parsedAllSmp && parsedR7ClassOk;
+      parseOk =
+        parsedCount === 84 &&
+        parsedData.config.totalRooms === 7 &&
+        parsedAllSmp &&
+        parsedR7ClassOk &&
+        mondayS2Parsed.every((p) => p.subject === 'IPA' && p.endTime === '11:30') &&
+        rabuS2Parsed?.subject === 'Akuntansi' &&
+        jumatS2Parsed?.subject === 'BK';
     }
 
     assert(
@@ -1542,6 +1583,80 @@ export const runExamSchedulerTestSuite = async (): Promise<{
     );
   } catch (err: any) {
     assert('Exam Scheduler 37: Error verifying absence of SMA ASAS schedule', false, err?.message);
+  }
+
+  // Test 38: syncAsasSchedule & normalizeScheduleSessionTimes upgrade legacy ASAS subjects and preserve Senin S2 10:00-11:30
+  try {
+    const baseCanonical = ExamScheduleRepository.createCanonicalAsasSchedule(testAcademicYear);
+    const staleAsas = {
+      ...baseCanonical,
+      config: {
+        ...baseCanonical.config,
+        selectedSubjects: ['PAI', 'IPA', 'PJOK / Prakarya', 'IPS', 'Seni Budaya', 'BTQ / Informatika'],
+        dayOverrides: [
+          { date: '2026-12-07', dayName: 'Senin', sessionsCount: 2 },
+          { date: '2026-12-08', dayName: 'Selasa', sessionsCount: 3 },
+          { date: '2026-12-09', dayName: 'Rabu', sessionsCount: 3 },
+          { date: '2026-12-10', dayName: 'Kamis', sessionsCount: 2 },
+          { date: '2026-12-11', dayName: 'Jumat', sessionsCount: 2 },
+        ],
+      },
+      subjectSchedules: baseCanonical.subjectSchedules.map((s) => {
+        if (s.date === '2026-12-07' && s.sessionNumber === 2) return { ...s, endTime: '11:00' };
+        if (s.date === '2026-12-08' && s.sessionNumber === 3) return { ...s, subject: 'PJOK / Prakarya' };
+        if (s.date === '2026-12-09' && s.sessionNumber === 2) return { ...s, subject: 'IPS' };
+        if (s.date === '2026-12-10' && s.sessionNumber === 2) return { ...s, subject: 'Seni Budaya' };
+        if (s.date === '2026-12-11' && s.sessionNumber === 2) return { ...s, subject: 'BTQ / Informatika' };
+        return s;
+      }),
+      proctorSchedules: baseCanonical.proctorSchedules.map((p) => {
+        if (p.date === '2026-12-07' && p.sessionNumber === 2) return { ...p, endTime: '11:00' };
+        return p;
+      }),
+    };
+
+    const synced = ExamScheduleRepository.normalizeScheduleSessionTimes(
+      ExamScheduleRepository.syncAsasSchedule(staleAsas)
+    );
+
+    const mondayS2SubjOk = synced.subjectSchedules
+      .filter((s) => s.date === '2026-12-07' && s.sessionNumber === 2)
+      .every((s) => s.subject === 'IPA' && s.startTime === '10:00' && s.endTime === '11:30');
+    const selasaS3SubjOk = synced.subjectSchedules
+      .filter((s) => s.date === '2026-12-08' && s.sessionNumber === 3)
+      .every((s) => s.subject === 'Bahasa Arab');
+    const rabuS2SubjOk = synced.subjectSchedules
+      .filter((s) => s.date === '2026-12-09' && s.sessionNumber === 2)
+      .every((s) => s.subject === 'Akuntansi');
+    const rabuS3SubjOk = synced.subjectSchedules
+      .filter((s) => s.date === '2026-12-09' && s.sessionNumber === 3)
+      .every((s) => s.subject === 'Ekonomi');
+    const kamisS2SubjOk = synced.subjectSchedules
+      .filter((s) => s.date === '2026-12-10' && s.sessionNumber === 2)
+      .every((s) => s.subject === 'Informatika');
+    const jumatS2SubjOk = synced.subjectSchedules
+      .filter((s) => s.date === '2026-12-11' && s.sessionNumber === 2)
+      .every((s) => s.subject === 'BK');
+    const mondayOverrideS2 = synced.config.dayOverrides
+      ?.find((d) => d.date === '2026-12-07')
+      ?.sessionSlots?.find((s) => s.sessionNumber === 2);
+
+    assert(
+      'Exam Scheduler 38: syncAsasSchedule + normalizeScheduleSessionTimes upgrade legacy ASAS subjects and preserve Senin S2 10:00-11:30',
+      Boolean(
+        mondayS2SubjOk &&
+        selasaS3SubjOk &&
+        rabuS2SubjOk &&
+        rabuS3SubjOk &&
+        kamisS2SubjOk &&
+        jumatS2SubjOk &&
+        mondayOverrideS2?.endTime === '11:30' &&
+        synced.summary.totalSubjects === 12
+      ),
+      `MonS2: ${mondayS2SubjOk}, TueS3: ${selasaS3SubjOk}, WedS2: ${rabuS2SubjOk}, WedS3: ${rabuS3SubjOk}, ThuS2: ${kamisS2SubjOk}, FriS2: ${jumatS2SubjOk}, Override: ${mondayOverrideS2?.endTime}`
+    );
+  } catch (err: any) {
+    assert('Exam Scheduler 38: Error testing ASAS sync and time normalization', false, err?.message);
   }
 
   return { passed, failed, results };

@@ -215,23 +215,23 @@ export const CANONICAL_SMP_SLOTS: CanonicalSmpSlot[] = [
  */
 export const CANONICAL_ASAS_SLOTS: CanonicalSmpSlot[] = [
   // ── SENIN, 2026-12-07 ──
-  // Sesi 1 (08:00 - 09:30): PAI
-  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 1, subject: 'PAI', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 1', className: '7A', proctorId: 'usr_1786512137742', proctorName: 'Ridho Maulana Al Farizi', proctorCode: '13' },
-  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 1, subject: 'PAI', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 2', className: '7B', proctorId: 'usr_guru_002', proctorName: 'M. Iqbal Gustiawan, S.Pd., G.r.', proctorCode: '07' },
-  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 1, subject: 'PAI', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 3', className: '8A', proctorId: 'usr_guru_005', proctorName: 'Fitri Ani Rahayu, S.Mat', proctorCode: '04' },
-  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 1, subject: 'PAI', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 4', className: '8B', proctorId: 'usr_guru_009', proctorName: 'Widianingsih, S.Si., G.r', proctorCode: '10' },
-  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 1, subject: 'PAI', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 5', className: '9A', proctorId: 'usr_guru_007', proctorName: 'Septi Nur Aeni, S.E', proctorCode: '09' },
-  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 1, subject: 'PAI', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 6', className: '9B', proctorId: 'usr_guru_006', proctorName: 'Nurul Farhiya, S.Pd., G.r', proctorCode: '03' },
-  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 1, subject: 'PAI', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 7', className: 'Ruang 7', proctorId: 'usr_op_002', proctorName: 'Qodiatul Asrof Ramadhoni, S.E., G.r', proctorCode: '02' },
+  // Sesi 1 (08:00 - 09:30): PAI & BP
+  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 1, subject: 'PAI & BP', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 1', className: '7A', proctorId: 'usr_1786512137742', proctorName: 'Ridho Maulana Al Farizi', proctorCode: '13' },
+  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 1, subject: 'PAI & BP', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 2', className: '7B', proctorId: 'usr_guru_002', proctorName: 'M. Iqbal Gustiawan, S.Pd., G.r.', proctorCode: '07' },
+  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 1, subject: 'PAI & BP', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 3', className: '8A', proctorId: 'usr_guru_005', proctorName: 'Fitri Ani Rahayu, S.Mat', proctorCode: '04' },
+  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 1, subject: 'PAI & BP', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 4', className: '8B', proctorId: 'usr_guru_009', proctorName: 'Widianingsih, S.Si., G.r', proctorCode: '10' },
+  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 1, subject: 'PAI & BP', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 5', className: '9A', proctorId: 'usr_guru_007', proctorName: 'Septi Nur Aeni, S.E', proctorCode: '09' },
+  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 1, subject: 'PAI & BP', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 6', className: '9B', proctorId: 'usr_guru_006', proctorName: 'Nurul Farhiya, S.Pd., G.r', proctorCode: '03' },
+  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 1, subject: 'PAI & BP', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 7', className: 'Ruang 7', proctorId: 'usr_op_002', proctorName: 'Qodiatul Asrof Ramadhoni, S.E., G.r', proctorCode: '02' },
   // ── SENIN, 2026-12-07 ──
-  // Sesi 2 (10:00 - 11:00): IPA
-  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 2, subject: 'IPA', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 1', className: '7A', proctorId: 'usr_guru_010', proctorName: 'Mawar Andinia, S.Pd., G.r', proctorCode: '12' },
-  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 2, subject: 'IPA', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 2', className: '7B', proctorId: 'usr_guru_005', proctorName: 'Fitri Ani Rahayu, S.Mat', proctorCode: '04' },
-  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 2, subject: 'IPA', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 3', className: '8A', proctorId: 'usr_guru_002', proctorName: 'M. Iqbal Gustiawan, S.Pd., G.r.', proctorCode: '07' },
-  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 2, subject: 'IPA', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 4', className: '8B', proctorId: 'usr_op_002', proctorName: 'Qodiatul Asrof Ramadhoni, S.E., G.r', proctorCode: '02' },
-  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 2, subject: 'IPA', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 5', className: '9A', proctorId: 'usr_guru_006', proctorName: 'Nurul Farhiya, S.Pd., G.r', proctorCode: '03' },
-  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 2, subject: 'IPA', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 6', className: '9B', proctorId: 'usr_1786512137742', proctorName: 'Ridho Maulana Al Farizi', proctorCode: '13' },
-  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 2, subject: 'IPA', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 7', className: 'Ruang 7', proctorId: 'usr_guru_009', proctorName: 'Widianingsih, S.Si., G.r', proctorCode: '10' },
+  // Sesi 2 (10:00 - 11:30): IPA
+  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 2, subject: 'IPA', startTime: '10:00', endTime: '11:30', roomName: 'Ruang 1', className: '7A', proctorId: 'usr_guru_010', proctorName: 'Mawar Andinia, S.Pd., G.r', proctorCode: '12' },
+  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 2, subject: 'IPA', startTime: '10:00', endTime: '11:30', roomName: 'Ruang 2', className: '7B', proctorId: 'usr_guru_005', proctorName: 'Fitri Ani Rahayu, S.Mat', proctorCode: '04' },
+  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 2, subject: 'IPA', startTime: '10:00', endTime: '11:30', roomName: 'Ruang 3', className: '8A', proctorId: 'usr_guru_002', proctorName: 'M. Iqbal Gustiawan, S.Pd., G.r.', proctorCode: '07' },
+  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 2, subject: 'IPA', startTime: '10:00', endTime: '11:30', roomName: 'Ruang 4', className: '8B', proctorId: 'usr_op_002', proctorName: 'Qodiatul Asrof Ramadhoni, S.E., G.r', proctorCode: '02' },
+  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 2, subject: 'IPA', startTime: '10:00', endTime: '11:30', roomName: 'Ruang 5', className: '9A', proctorId: 'usr_guru_006', proctorName: 'Nurul Farhiya, S.Pd., G.r', proctorCode: '03' },
+  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 2, subject: 'IPA', startTime: '10:00', endTime: '11:30', roomName: 'Ruang 6', className: '9B', proctorId: 'usr_1786512137742', proctorName: 'Ridho Maulana Al Farizi', proctorCode: '13' },
+  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 2, subject: 'IPA', startTime: '10:00', endTime: '11:30', roomName: 'Ruang 7', className: 'Ruang 7', proctorId: 'usr_guru_009', proctorName: 'Widianingsih, S.Si., G.r', proctorCode: '10' },
   // ── SELASA, 2026-12-08 ──
   // Sesi 1 (08:00 - 09:30): Matematika
   { dayIndex: 1, date: '2026-12-08', dayName: 'Selasa', sessionNumber: 1, subject: 'Matematika', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 1', className: '7A', proctorId: 'usr_guru_004', proctorName: 'Mira Nurdianti, S.Pd', proctorCode: '06' },
@@ -251,59 +251,59 @@ export const CANONICAL_ASAS_SLOTS: CanonicalSmpSlot[] = [
   { dayIndex: 1, date: '2026-12-08', dayName: 'Selasa', sessionNumber: 2, subject: 'Pendidikan Pancasila', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 6', className: '9B', proctorId: 'usr_op_002', proctorName: 'Qodiatul Asrof Ramadhoni, S.E., G.r', proctorCode: '02' },
   { dayIndex: 1, date: '2026-12-08', dayName: 'Selasa', sessionNumber: 2, subject: 'Pendidikan Pancasila', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 7', className: 'Ruang 7', proctorId: 'usr_admin_001', proctorName: 'Dafa Maulana, S.Pd', proctorCode: '11' },
   // ── SELASA, 2026-12-08 ──
-  // Sesi 3 (11:00 - 12:00): PJOK / Prakarya
-  { dayIndex: 1, date: '2026-12-08', dayName: 'Selasa', sessionNumber: 3, subject: 'PJOK / Prakarya', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 1', className: '7A', proctorId: 'usr_guru_003', proctorName: 'Adi Prasetyo, S.Pd., G.r', proctorCode: '08' },
-  { dayIndex: 1, date: '2026-12-08', dayName: 'Selasa', sessionNumber: 3, subject: 'PJOK / Prakarya', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 2', className: '7B', proctorId: 'usr_guru_005', proctorName: 'Fitri Ani Rahayu, S.Mat', proctorCode: '04' },
-  { dayIndex: 1, date: '2026-12-08', dayName: 'Selasa', sessionNumber: 3, subject: 'PJOK / Prakarya', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 3', className: '8A', proctorId: 'usr_guru_009', proctorName: 'Widianingsih, S.Si., G.r', proctorCode: '10' },
-  { dayIndex: 1, date: '2026-12-08', dayName: 'Selasa', sessionNumber: 3, subject: 'PJOK / Prakarya', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 4', className: '8B', proctorId: 'usr_guru_007', proctorName: 'Septi Nur Aeni, S.E', proctorCode: '09' },
-  { dayIndex: 1, date: '2026-12-08', dayName: 'Selasa', sessionNumber: 3, subject: 'PJOK / Prakarya', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 5', className: '9A', proctorId: 'usr_guru_004', proctorName: 'Mira Nurdianti, S.Pd', proctorCode: '06' },
-  { dayIndex: 1, date: '2026-12-08', dayName: 'Selasa', sessionNumber: 3, subject: 'PJOK / Prakarya', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 6', className: '9B', proctorId: 'usr_op_002', proctorName: 'Qodiatul Asrof Ramadhoni, S.E., G.r', proctorCode: '02' },
-  { dayIndex: 1, date: '2026-12-08', dayName: 'Selasa', sessionNumber: 3, subject: 'PJOK / Prakarya', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 7', className: 'Ruang 7', proctorId: 'usr_admin_001', proctorName: 'Dafa Maulana, S.Pd', proctorCode: '11' },
+  // Sesi 3 (11:00 - 12:00): Bahasa Arab
+  { dayIndex: 1, date: '2026-12-08', dayName: 'Selasa', sessionNumber: 3, subject: 'Bahasa Arab', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 1', className: '7A', proctorId: 'usr_guru_003', proctorName: 'Adi Prasetyo, S.Pd., G.r', proctorCode: '08' },
+  { dayIndex: 1, date: '2026-12-08', dayName: 'Selasa', sessionNumber: 3, subject: 'Bahasa Arab', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 2', className: '7B', proctorId: 'usr_guru_005', proctorName: 'Fitri Ani Rahayu, S.Mat', proctorCode: '04' },
+  { dayIndex: 1, date: '2026-12-08', dayName: 'Selasa', sessionNumber: 3, subject: 'Bahasa Arab', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 3', className: '8A', proctorId: 'usr_guru_009', proctorName: 'Widianingsih, S.Si., G.r', proctorCode: '10' },
+  { dayIndex: 1, date: '2026-12-08', dayName: 'Selasa', sessionNumber: 3, subject: 'Bahasa Arab', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 4', className: '8B', proctorId: 'usr_guru_007', proctorName: 'Septi Nur Aeni, S.E', proctorCode: '09' },
+  { dayIndex: 1, date: '2026-12-08', dayName: 'Selasa', sessionNumber: 3, subject: 'Bahasa Arab', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 5', className: '9A', proctorId: 'usr_guru_004', proctorName: 'Mira Nurdianti, S.Pd', proctorCode: '06' },
+  { dayIndex: 1, date: '2026-12-08', dayName: 'Selasa', sessionNumber: 3, subject: 'Bahasa Arab', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 6', className: '9B', proctorId: 'usr_op_002', proctorName: 'Qodiatul Asrof Ramadhoni, S.E., G.r', proctorCode: '02' },
+  { dayIndex: 1, date: '2026-12-08', dayName: 'Selasa', sessionNumber: 3, subject: 'Bahasa Arab', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 7', className: 'Ruang 7', proctorId: 'usr_admin_001', proctorName: 'Dafa Maulana, S.Pd', proctorCode: '11' },
   // ── RABU, 2026-12-09 ──
-  // Sesi 1 (08:00 - 09:30): B. Indonesia
-  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 1, subject: 'B. Indonesia', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 1', className: '7A', proctorId: 'usr_admin_001', proctorName: 'Dafa Maulana, S.Pd', proctorCode: '11' },
-  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 1, subject: 'B. Indonesia', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 2', className: '7B', proctorId: 'usr_guru_003', proctorName: 'Adi Prasetyo, S.Pd., G.r', proctorCode: '08' },
-  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 1, subject: 'B. Indonesia', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 3', className: '8A', proctorId: 'usr_guru_005', proctorName: 'Fitri Ani Rahayu, S.Mat', proctorCode: '04' },
-  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 1, subject: 'B. Indonesia', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 4', className: '8B', proctorId: 'usr_1786512137742', proctorName: 'Ridho Maulana Al Farizi', proctorCode: '13' },
-  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 1, subject: 'B. Indonesia', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 5', className: '9A', proctorId: 'usr_guru_002', proctorName: 'M. Iqbal Gustiawan, S.Pd., G.r.', proctorCode: '07' },
-  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 1, subject: 'B. Indonesia', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 6', className: '9B', proctorId: 'usr_guru_010', proctorName: 'Mawar Andinia, S.Pd., G.r', proctorCode: '12' },
-  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 1, subject: 'B. Indonesia', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 7', className: 'Ruang 7', proctorId: 'usr_guru_009', proctorName: 'Widianingsih, S.Si., G.r', proctorCode: '10' },
+  // Sesi 1 (08:00 - 09:30): Bahasa Indonesia
+  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 1, subject: 'Bahasa Indonesia', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 1', className: '7A', proctorId: 'usr_admin_001', proctorName: 'Dafa Maulana, S.Pd', proctorCode: '11' },
+  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 1, subject: 'Bahasa Indonesia', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 2', className: '7B', proctorId: 'usr_guru_003', proctorName: 'Adi Prasetyo, S.Pd., G.r', proctorCode: '08' },
+  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 1, subject: 'Bahasa Indonesia', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 3', className: '8A', proctorId: 'usr_guru_005', proctorName: 'Fitri Ani Rahayu, S.Mat', proctorCode: '04' },
+  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 1, subject: 'Bahasa Indonesia', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 4', className: '8B', proctorId: 'usr_1786512137742', proctorName: 'Ridho Maulana Al Farizi', proctorCode: '13' },
+  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 1, subject: 'Bahasa Indonesia', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 5', className: '9A', proctorId: 'usr_guru_002', proctorName: 'M. Iqbal Gustiawan, S.Pd., G.r.', proctorCode: '07' },
+  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 1, subject: 'Bahasa Indonesia', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 6', className: '9B', proctorId: 'usr_guru_010', proctorName: 'Mawar Andinia, S.Pd., G.r', proctorCode: '12' },
+  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 1, subject: 'Bahasa Indonesia', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 7', className: 'Ruang 7', proctorId: 'usr_guru_009', proctorName: 'Widianingsih, S.Si., G.r', proctorCode: '10' },
   // ── RABU, 2026-12-09 ──
-  // Sesi 2 (10:00 - 11:00): IPS
-  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 2, subject: 'IPS', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 1', className: '7A', proctorId: 'usr_guru_009', proctorName: 'Widianingsih, S.Si., G.r', proctorCode: '10' },
-  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 2, subject: 'IPS', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 2', className: '7B', proctorId: 'usr_1786512137742', proctorName: 'Ridho Maulana Al Farizi', proctorCode: '13' },
-  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 2, subject: 'IPS', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 3', className: '8A', proctorId: 'usr_guru_002', proctorName: 'M. Iqbal Gustiawan, S.Pd., G.r.', proctorCode: '07' },
-  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 2, subject: 'IPS', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 4', className: '8B', proctorId: 'usr_guru_005', proctorName: 'Fitri Ani Rahayu, S.Mat', proctorCode: '04' },
-  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 2, subject: 'IPS', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 5', className: '9A', proctorId: 'usr_guru_010', proctorName: 'Mawar Andinia, S.Pd., G.r', proctorCode: '12' },
-  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 2, subject: 'IPS', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 6', className: '9B', proctorId: 'usr_guru_003', proctorName: 'Adi Prasetyo, S.Pd., G.r', proctorCode: '08' },
-  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 2, subject: 'IPS', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 7', className: 'Ruang 7', proctorId: 'usr_op_002', proctorName: 'Qodiatul Asrof Ramadhoni, S.E., G.r', proctorCode: '02' },
+  // Sesi 2 (10:00 - 11:00): Akuntansi
+  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 2, subject: 'Akuntansi', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 1', className: '7A', proctorId: 'usr_guru_009', proctorName: 'Widianingsih, S.Si., G.r', proctorCode: '10' },
+  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 2, subject: 'Akuntansi', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 2', className: '7B', proctorId: 'usr_1786512137742', proctorName: 'Ridho Maulana Al Farizi', proctorCode: '13' },
+  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 2, subject: 'Akuntansi', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 3', className: '8A', proctorId: 'usr_guru_002', proctorName: 'M. Iqbal Gustiawan, S.Pd., G.r.', proctorCode: '07' },
+  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 2, subject: 'Akuntansi', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 4', className: '8B', proctorId: 'usr_guru_005', proctorName: 'Fitri Ani Rahayu, S.Mat', proctorCode: '04' },
+  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 2, subject: 'Akuntansi', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 5', className: '9A', proctorId: 'usr_guru_010', proctorName: 'Mawar Andinia, S.Pd., G.r', proctorCode: '12' },
+  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 2, subject: 'Akuntansi', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 6', className: '9B', proctorId: 'usr_guru_003', proctorName: 'Adi Prasetyo, S.Pd., G.r', proctorCode: '08' },
+  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 2, subject: 'Akuntansi', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 7', className: 'Ruang 7', proctorId: 'usr_op_002', proctorName: 'Qodiatul Asrof Ramadhoni, S.E., G.r', proctorCode: '02' },
   // ── RABU, 2026-12-09 ──
-  // Sesi 3 (11:00 - 12:00): B. Arab
-  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 3, subject: 'B. Arab', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 1', className: '7A', proctorId: 'usr_guru_009', proctorName: 'Widianingsih, S.Si., G.r', proctorCode: '10' },
-  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 3, subject: 'B. Arab', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 2', className: '7B', proctorId: 'usr_1786512137742', proctorName: 'Ridho Maulana Al Farizi', proctorCode: '13' },
-  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 3, subject: 'B. Arab', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 3', className: '8A', proctorId: 'usr_guru_002', proctorName: 'M. Iqbal Gustiawan, S.Pd., G.r.', proctorCode: '07' },
-  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 3, subject: 'B. Arab', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 4', className: '8B', proctorId: 'usr_guru_005', proctorName: 'Fitri Ani Rahayu, S.Mat', proctorCode: '04' },
-  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 3, subject: 'B. Arab', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 5', className: '9A', proctorId: 'usr_guru_010', proctorName: 'Mawar Andinia, S.Pd., G.r', proctorCode: '12' },
-  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 3, subject: 'B. Arab', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 6', className: '9B', proctorId: 'usr_guru_003', proctorName: 'Adi Prasetyo, S.Pd., G.r', proctorCode: '08' },
-  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 3, subject: 'B. Arab', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 7', className: 'Ruang 7', proctorId: 'usr_guru_006', proctorName: 'Nurul Farhiya, S.Pd., G.r', proctorCode: '03' },
+  // Sesi 3 (11:00 - 12:00): Ekonomi
+  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 3, subject: 'Ekonomi', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 1', className: '7A', proctorId: 'usr_guru_009', proctorName: 'Widianingsih, S.Si., G.r', proctorCode: '10' },
+  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 3, subject: 'Ekonomi', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 2', className: '7B', proctorId: 'usr_1786512137742', proctorName: 'Ridho Maulana Al Farizi', proctorCode: '13' },
+  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 3, subject: 'Ekonomi', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 3', className: '8A', proctorId: 'usr_guru_002', proctorName: 'M. Iqbal Gustiawan, S.Pd., G.r.', proctorCode: '07' },
+  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 3, subject: 'Ekonomi', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 4', className: '8B', proctorId: 'usr_guru_005', proctorName: 'Fitri Ani Rahayu, S.Mat', proctorCode: '04' },
+  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 3, subject: 'Ekonomi', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 5', className: '9A', proctorId: 'usr_guru_010', proctorName: 'Mawar Andinia, S.Pd., G.r', proctorCode: '12' },
+  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 3, subject: 'Ekonomi', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 6', className: '9B', proctorId: 'usr_guru_003', proctorName: 'Adi Prasetyo, S.Pd., G.r', proctorCode: '08' },
+  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 3, subject: 'Ekonomi', startTime: '11:00', endTime: '12:00', roomName: 'Ruang 7', className: 'Ruang 7', proctorId: 'usr_guru_006', proctorName: 'Nurul Farhiya, S.Pd., G.r', proctorCode: '03' },
   // ── KAMIS, 2026-12-10 ──
-  // Sesi 1 (08:00 - 09:30): B. Inggris
-  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 1, subject: 'B. Inggris', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 1', className: '7A', proctorId: 'usr_guru_006', proctorName: 'Nurul Farhiya, S.Pd., G.r', proctorCode: '03' },
-  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 1, subject: 'B. Inggris', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 2', className: '7B', proctorId: 'usr_guru_010', proctorName: 'Mawar Andinia, S.Pd., G.r', proctorCode: '12' },
-  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 1, subject: 'B. Inggris', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 3', className: '8A', proctorId: 'usr_guru_004', proctorName: 'Mira Nurdianti, S.Pd', proctorCode: '06' },
-  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 1, subject: 'B. Inggris', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 4', className: '8B', proctorId: 'usr_guru_007', proctorName: 'Septi Nur Aeni, S.E', proctorCode: '09' },
-  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 1, subject: 'B. Inggris', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 5', className: '9A', proctorId: 'usr_guru_003', proctorName: 'Adi Prasetyo, S.Pd., G.r', proctorCode: '08' },
-  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 1, subject: 'B. Inggris', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 6', className: '9B', proctorId: 'usr_guru_002', proctorName: 'M. Iqbal Gustiawan, S.Pd., G.r.', proctorCode: '07' },
-  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 1, subject: 'B. Inggris', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 7', className: 'Ruang 7', proctorId: 'usr_1786512137742', proctorName: 'Ridho Maulana Al Farizi', proctorCode: '13' },
+  // Sesi 1 (08:00 - 09:30): Bahasa Inggris
+  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 1, subject: 'Bahasa Inggris', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 1', className: '7A', proctorId: 'usr_guru_006', proctorName: 'Nurul Farhiya, S.Pd., G.r', proctorCode: '03' },
+  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 1, subject: 'Bahasa Inggris', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 2', className: '7B', proctorId: 'usr_guru_010', proctorName: 'Mawar Andinia, S.Pd., G.r', proctorCode: '12' },
+  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 1, subject: 'Bahasa Inggris', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 3', className: '8A', proctorId: 'usr_guru_004', proctorName: 'Mira Nurdianti, S.Pd', proctorCode: '06' },
+  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 1, subject: 'Bahasa Inggris', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 4', className: '8B', proctorId: 'usr_guru_007', proctorName: 'Septi Nur Aeni, S.E', proctorCode: '09' },
+  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 1, subject: 'Bahasa Inggris', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 5', className: '9A', proctorId: 'usr_guru_003', proctorName: 'Adi Prasetyo, S.Pd., G.r', proctorCode: '08' },
+  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 1, subject: 'Bahasa Inggris', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 6', className: '9B', proctorId: 'usr_guru_002', proctorName: 'M. Iqbal Gustiawan, S.Pd., G.r.', proctorCode: '07' },
+  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 1, subject: 'Bahasa Inggris', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 7', className: 'Ruang 7', proctorId: 'usr_1786512137742', proctorName: 'Ridho Maulana Al Farizi', proctorCode: '13' },
   // ── KAMIS, 2026-12-10 ──
-  // Sesi 2 (10:00 - 11:00): Seni Budaya
-  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 2, subject: 'Seni Budaya', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 1', className: '7A', proctorId: 'usr_admin_001', proctorName: 'Dafa Maulana, S.Pd', proctorCode: '11' },
-  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 2, subject: 'Seni Budaya', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 2', className: '7B', proctorId: 'usr_guru_002', proctorName: 'M. Iqbal Gustiawan, S.Pd., G.r.', proctorCode: '07' },
-  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 2, subject: 'Seni Budaya', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 3', className: '8A', proctorId: 'usr_guru_003', proctorName: 'Adi Prasetyo, S.Pd., G.r', proctorCode: '08' },
-  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 2, subject: 'Seni Budaya', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 4', className: '8B', proctorId: 'usr_guru_006', proctorName: 'Nurul Farhiya, S.Pd., G.r', proctorCode: '03' },
-  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 2, subject: 'Seni Budaya', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 5', className: '9A', proctorId: 'usr_guru_009', proctorName: 'Widianingsih, S.Si., G.r', proctorCode: '10' },
-  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 2, subject: 'Seni Budaya', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 6', className: '9B', proctorId: 'usr_guru_004', proctorName: 'Mira Nurdianti, S.Pd', proctorCode: '06' },
-  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 2, subject: 'Seni Budaya', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 7', className: 'Ruang 7', proctorId: 'usr_op_002', proctorName: 'Qodiatul Asrof Ramadhoni, S.E., G.r', proctorCode: '02' },
+  // Sesi 2 (10:00 - 11:00): Informatika
+  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 2, subject: 'Informatika', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 1', className: '7A', proctorId: 'usr_admin_001', proctorName: 'Dafa Maulana, S.Pd', proctorCode: '11' },
+  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 2, subject: 'Informatika', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 2', className: '7B', proctorId: 'usr_guru_002', proctorName: 'M. Iqbal Gustiawan, S.Pd., G.r.', proctorCode: '07' },
+  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 2, subject: 'Informatika', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 3', className: '8A', proctorId: 'usr_guru_003', proctorName: 'Adi Prasetyo, S.Pd., G.r', proctorCode: '08' },
+  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 2, subject: 'Informatika', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 4', className: '8B', proctorId: 'usr_guru_006', proctorName: 'Nurul Farhiya, S.Pd., G.r', proctorCode: '03' },
+  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 2, subject: 'Informatika', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 5', className: '9A', proctorId: 'usr_guru_009', proctorName: 'Widianingsih, S.Si., G.r', proctorCode: '10' },
+  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 2, subject: 'Informatika', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 6', className: '9B', proctorId: 'usr_guru_004', proctorName: 'Mira Nurdianti, S.Pd', proctorCode: '06' },
+  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 2, subject: 'Informatika', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 7', className: 'Ruang 7', proctorId: 'usr_op_002', proctorName: 'Qodiatul Asrof Ramadhoni, S.E., G.r', proctorCode: '02' },
   // ── JUMAT, 2026-12-11 ──
   // Sesi 1 (08:00 - 09:30): Hadits
   { dayIndex: 4, date: '2026-12-11', dayName: 'Jumat', sessionNumber: 1, subject: 'Hadits', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 1', className: '7A', proctorId: 'usr_admin_001', proctorName: 'Dafa Maulana, S.Pd', proctorCode: '11' },
@@ -314,16 +314,46 @@ export const CANONICAL_ASAS_SLOTS: CanonicalSmpSlot[] = [
   { dayIndex: 4, date: '2026-12-11', dayName: 'Jumat', sessionNumber: 1, subject: 'Hadits', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 6', className: '9B', proctorId: 'usr_guru_005', proctorName: 'Fitri Ani Rahayu, S.Mat', proctorCode: '04' },
   { dayIndex: 4, date: '2026-12-11', dayName: 'Jumat', sessionNumber: 1, subject: 'Hadits', startTime: '08:00', endTime: '09:30', roomName: 'Ruang 7', className: 'Ruang 7', proctorId: 'usr_guru_006', proctorName: 'Nurul Farhiya, S.Pd., G.r', proctorCode: '03' },
   // ── JUMAT, 2026-12-11 ──
-  // Sesi 2 (10:00 - 11:00): BTQ / Informatika
-  { dayIndex: 4, date: '2026-12-11', dayName: 'Jumat', sessionNumber: 2, subject: 'BTQ / Informatika', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 1', className: '7A', proctorId: 'usr_guru_007', proctorName: 'Septi Nur Aeni, S.E', proctorCode: '09' },
-  { dayIndex: 4, date: '2026-12-11', dayName: 'Jumat', sessionNumber: 2, subject: 'BTQ / Informatika', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 2', className: '7B', proctorId: 'usr_guru_002', proctorName: 'M. Iqbal Gustiawan, S.Pd., G.r.', proctorCode: '07' },
-  { dayIndex: 4, date: '2026-12-11', dayName: 'Jumat', sessionNumber: 2, subject: 'BTQ / Informatika', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 3', className: '8A', proctorId: 'usr_guru_010', proctorName: 'Mawar Andinia, S.Pd., G.r', proctorCode: '12' },
-  { dayIndex: 4, date: '2026-12-11', dayName: 'Jumat', sessionNumber: 2, subject: 'BTQ / Informatika', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 4', className: '8B', proctorId: 'usr_1786512137742', proctorName: 'Ridho Maulana Al Farizi', proctorCode: '13' },
-  { dayIndex: 4, date: '2026-12-11', dayName: 'Jumat', sessionNumber: 2, subject: 'BTQ / Informatika', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 5', className: '9A', proctorId: 'usr_guru_006', proctorName: 'Nurul Farhiya, S.Pd., G.r', proctorCode: '03' },
-  { dayIndex: 4, date: '2026-12-11', dayName: 'Jumat', sessionNumber: 2, subject: 'BTQ / Informatika', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 6', className: '9B', proctorId: 'usr_admin_001', proctorName: 'Dafa Maulana, S.Pd', proctorCode: '11' },
-  { dayIndex: 4, date: '2026-12-11', dayName: 'Jumat', sessionNumber: 2, subject: 'BTQ / Informatika', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 7', className: 'Ruang 7', proctorId: 'usr_op_002', proctorName: 'Qodiatul Asrof Ramadhoni, S.E., G.r', proctorCode: '02' },
+  // Sesi 2 (10:00 - 11:00): BK
+  { dayIndex: 4, date: '2026-12-11', dayName: 'Jumat', sessionNumber: 2, subject: 'BK', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 1', className: '7A', proctorId: 'usr_guru_007', proctorName: 'Septi Nur Aeni, S.E', proctorCode: '09' },
+  { dayIndex: 4, date: '2026-12-11', dayName: 'Jumat', sessionNumber: 2, subject: 'BK', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 2', className: '7B', proctorId: 'usr_guru_002', proctorName: 'M. Iqbal Gustiawan, S.Pd., G.r.', proctorCode: '07' },
+  { dayIndex: 4, date: '2026-12-11', dayName: 'Jumat', sessionNumber: 2, subject: 'BK', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 3', className: '8A', proctorId: 'usr_guru_010', proctorName: 'Mawar Andinia, S.Pd., G.r', proctorCode: '12' },
+  { dayIndex: 4, date: '2026-12-11', dayName: 'Jumat', sessionNumber: 2, subject: 'BK', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 4', className: '8B', proctorId: 'usr_1786512137742', proctorName: 'Ridho Maulana Al Farizi', proctorCode: '13' },
+  { dayIndex: 4, date: '2026-12-11', dayName: 'Jumat', sessionNumber: 2, subject: 'BK', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 5', className: '9A', proctorId: 'usr_guru_006', proctorName: 'Nurul Farhiya, S.Pd., G.r', proctorCode: '03' },
+  { dayIndex: 4, date: '2026-12-11', dayName: 'Jumat', sessionNumber: 2, subject: 'BK', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 6', className: '9B', proctorId: 'usr_admin_001', proctorName: 'Dafa Maulana, S.Pd', proctorCode: '11' },
+  { dayIndex: 4, date: '2026-12-11', dayName: 'Jumat', sessionNumber: 2, subject: 'BK', startTime: '10:00', endTime: '11:00', roomName: 'Ruang 7', className: 'Ruang 7', proctorId: 'usr_op_002', proctorName: 'Qodiatul Asrof Ramadhoni, S.E., G.r', proctorCode: '02' },
 ];
 
+const CANONICAL_ASAS_SESSIONS = [
+  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 1, subject: 'PAI & BP', startTime: '08:00', endTime: '09:30' },
+  { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 2, subject: 'IPA', startTime: '10:00', endTime: '11:30' },
+  { dayIndex: 1, date: '2026-12-08', dayName: 'Selasa', sessionNumber: 1, subject: 'Matematika', startTime: '08:00', endTime: '09:30' },
+  { dayIndex: 1, date: '2026-12-08', dayName: 'Selasa', sessionNumber: 2, subject: 'Pendidikan Pancasila', startTime: '10:00', endTime: '11:00' },
+  { dayIndex: 1, date: '2026-12-08', dayName: 'Selasa', sessionNumber: 3, subject: 'Bahasa Arab', startTime: '11:00', endTime: '12:00' },
+  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 1, subject: 'Bahasa Indonesia', startTime: '08:00', endTime: '09:30' },
+  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 2, subject: 'Akuntansi', startTime: '10:00', endTime: '11:00' },
+  { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 3, subject: 'Ekonomi', startTime: '11:00', endTime: '12:00' },
+  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 1, subject: 'Bahasa Inggris', startTime: '08:00', endTime: '09:30' },
+  { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 2, subject: 'Informatika', startTime: '10:00', endTime: '11:00' },
+  { dayIndex: 4, date: '2026-12-11', dayName: 'Jumat', sessionNumber: 1, subject: 'Hadits', startTime: '08:00', endTime: '09:30' },
+  { dayIndex: 4, date: '2026-12-11', dayName: 'Jumat', sessionNumber: 2, subject: 'BK', startTime: '10:00', endTime: '11:00' },
+];
+
+const createCanonicalAsasDayOverrides = () => [
+  {
+    date: '2026-12-07',
+    dayName: 'Senin',
+    sessionsCount: 2,
+    sessionSlots: [
+      { sessionNumber: 1, sessionName: 'ASAS 1', startTime: '08:00', endTime: '09:30' },
+      { sessionNumber: 2, sessionName: 'ASAS 2', startTime: '10:00', endTime: '11:30' },
+    ],
+  },
+  { date: '2026-12-08', dayName: 'Selasa', sessionsCount: 3 },
+  { date: '2026-12-09', dayName: 'Rabu', sessionsCount: 3 },
+  { date: '2026-12-10', dayName: 'Kamis', sessionsCount: 2 },
+  { date: '2026-12-11', dayName: 'Jumat', sessionsCount: 2 },
+];
 
 const memoryScheduleStore = new Map<string, string>();
 
@@ -627,20 +657,7 @@ export class ExamScheduleRepository {
       'Ruang 7': 'Ruang 7',
     };
 
-    const uniqueSessions = [
-      { date: '2026-12-07', dayName: 'Senin', sessionNumber: 1, subject: 'PAI', startTime: '08:00', endTime: '09:30' },
-      { date: '2026-12-07', dayName: 'Senin', sessionNumber: 2, subject: 'IPA', startTime: '10:00', endTime: '11:00' },
-      { date: '2026-12-08', dayName: 'Selasa', sessionNumber: 1, subject: 'Matematika', startTime: '08:00', endTime: '09:30' },
-      { date: '2026-12-08', dayName: 'Selasa', sessionNumber: 2, subject: 'Pendidikan Pancasila', startTime: '10:00', endTime: '11:00' },
-      { date: '2026-12-08', dayName: 'Selasa', sessionNumber: 3, subject: 'PJOK / Prakarya', startTime: '11:00', endTime: '12:00' },
-      { date: '2026-12-09', dayName: 'Rabu', sessionNumber: 1, subject: 'B. Indonesia', startTime: '08:00', endTime: '09:30' },
-      { date: '2026-12-09', dayName: 'Rabu', sessionNumber: 2, subject: 'IPS', startTime: '10:00', endTime: '11:00' },
-      { date: '2026-12-09', dayName: 'Rabu', sessionNumber: 3, subject: 'B. Arab', startTime: '11:00', endTime: '12:00' },
-      { date: '2026-12-10', dayName: 'Kamis', sessionNumber: 1, subject: 'B. Inggris', startTime: '08:00', endTime: '09:30' },
-      { date: '2026-12-10', dayName: 'Kamis', sessionNumber: 2, subject: 'Seni Budaya', startTime: '10:00', endTime: '11:00' },
-      { date: '2026-12-11', dayName: 'Jumat', sessionNumber: 1, subject: 'Hadits', startTime: '08:00', endTime: '09:30' },
-      { date: '2026-12-11', dayName: 'Jumat', sessionNumber: 2, subject: 'BTQ / Informatika', startTime: '10:00', endTime: '11:00' },
-    ];
+    const uniqueSessions = CANONICAL_ASAS_SESSIONS;
 
     const subjectSchedules: ExamSubjectScheduleItem[] = [];
     classes.forEach((cls) => {
@@ -707,13 +724,7 @@ export class ExamScheduleRepository {
         roomFormat: 'NUMERIC',
         classRoomMapping: classToRoom,
         educationLevel: 'SMP',
-        dayOverrides: [
-          { date: '2026-12-07', dayName: 'Senin', sessionsCount: 2 },
-          { date: '2026-12-08', dayName: 'Selasa', sessionsCount: 3 },
-          { date: '2026-12-09', dayName: 'Rabu', sessionsCount: 3 },
-          { date: '2026-12-10', dayName: 'Kamis', sessionsCount: 2 },
-          { date: '2026-12-11', dayName: 'Jumat', sessionsCount: 2 },
-        ],
+        dayOverrides: createCanonicalAsasDayOverrides(),
       },
       subjectSchedules,
       proctorSchedules,
@@ -724,7 +735,7 @@ export class ExamScheduleRepository {
         totalSubjects: canonicalSubjectNames.length,
         totalProctorsAssigned: proctorSchedules.length,
         averageSessionsPerTeacher: Math.round(proctorSchedules.length / 11),
-        aiOptimizationNote: 'Matriks resmi jadwal mengawas ASAS 2026 (7-11 Desember 2026) Ruang 1 s.d. Ruang 7 bebas bentrok (100% konsisten file Excel).',
+        aiOptimizationNote: 'Matriks resmi jadwal ASAS Ganjil 2026/2027 (7-11 Desember 2026) Ruang 1 s.d. Ruang 7 bebas bentrok.',
       },
       createdAt: '2026-11-23T11:20:00.000Z',
       updatedAt: '2026-11-23T11:20:00.000Z',
@@ -732,8 +743,8 @@ export class ExamScheduleRepository {
   }
 
   /**
-   * Synchronizes an ASAS exam schedule so all 84 proctor assignments across Ruang 1 s.d. Ruang 7
-   * match the official schedule from JADWAL NGAWAS ASAS.xlsx.
+   * Synchronizes an ASAS exam schedule so all 84 proctor assignments and subjects across Ruang 1 s.d. Ruang 7
+   * match the official ASAS 2026/2027 schedule.
    */
   public static syncAsasSchedule(schedule: ExamScheduleData): ExamScheduleData {
     if (schedule.config?.examType !== 'ASAS') {
@@ -748,6 +759,53 @@ export class ExamScheduleRepository {
     ) {
       return schedule;
     }
+
+    const defaultClasses = ['7A', '7B', '8A', '8B', '9A', '9B', 'Ruang 7'];
+    const defaultClassToRoom: Record<string, string> = {
+      '7A': 'Ruang 1',
+      '7B': 'Ruang 2',
+      '8A': 'Ruang 3',
+      '8B': 'Ruang 4',
+      '9A': 'Ruang 5',
+      '9B': 'Ruang 6',
+      'Ruang 7': 'Ruang 7',
+    };
+    const rawClasses = schedule.config?.selectedClasses?.length
+      ? schedule.config.selectedClasses.map((c) => (c === 'SMA' ? 'Ruang 7' : c))
+      : defaultClasses;
+    const classes = Array.from(new Set(rawClasses));
+    const classToRoom: Record<string, string> = {
+      ...defaultClassToRoom,
+      ...(schedule.config?.classRoomMapping || {}),
+    };
+
+    const updatedSubjects: ExamSubjectScheduleItem[] = [];
+    classes.forEach((cls) => {
+      const room = classToRoom[cls] || 'Ruang 1';
+      CANONICAL_ASAS_SESSIONS.forEach((sess, idx) => {
+        const existing = (schedule.subjectSchedules || []).find(
+          (s) =>
+            s.date === sess.date &&
+            s.sessionNumber === sess.sessionNumber &&
+            ((s.className === 'SMA' ? 'Ruang 7' : s.className) === cls || s.roomName === room)
+        );
+        updatedSubjects.push({
+          ...(existing || {}),
+          id: existing?.id || `subj_asas_${cls}_${sess.date}_s${sess.sessionNumber}_${idx}`,
+          date: sess.date,
+          dayName: sess.dayName,
+          sessionNumber: sess.sessionNumber,
+          startTime: sess.startTime,
+          endTime: sess.endTime,
+          className: cls,
+          subject: sess.subject,
+          roomName: existing?.roomName || room,
+          isLabRequired: existing?.isLabRequired ?? false,
+        });
+      });
+    });
+
+    const canonicalSubjectNames = Array.from(new Set(CANONICAL_ASAS_SESSIONS.map((s) => s.subject)));
 
     const updatedProctors: ExamProctorItem[] = CANONICAL_ASAS_SLOTS.map((slot) => {
       const existing = (schedule.proctorSchedules || []).find(
@@ -786,15 +844,23 @@ export class ExamScheduleRepository {
 
     return {
       ...schedule,
+      subjectSchedules: updatedSubjects,
       proctorSchedules: updatedProctors,
       config: {
         ...schedule.config,
         totalRooms: 7,
         startDate: '2026-12-07',
         endDate: '2026-12-11',
+        selectedClasses: classes,
+        selectedSubjects: canonicalSubjectNames,
+        dayOverrides: createCanonicalAsasDayOverrides(),
       },
       summary: {
         ...schedule.summary,
+        totalDays: 5,
+        totalSessions: CANONICAL_ASAS_SESSIONS.length,
+        totalClasses: classes.length,
+        totalSubjects: canonicalSubjectNames.length,
         totalProctorsAssigned: updatedProctors.length,
       },
     };
@@ -853,20 +919,11 @@ export class ExamScheduleRepository {
       }
     }
 
-    const sessionDefs = [
-      { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 1, startTime: '08:00', endTime: '09:30', defaultSubject: 'PAI', row: 4 },
-      { dayIndex: 0, date: '2026-12-07', dayName: 'Senin', sessionNumber: 2, startTime: '10:00', endTime: '11:00', defaultSubject: 'IPA', row: 5 },
-      { dayIndex: 1, date: '2026-12-08', dayName: 'Selasa', sessionNumber: 1, startTime: '08:00', endTime: '09:30', defaultSubject: 'Matematika', row: 6 },
-      { dayIndex: 1, date: '2026-12-08', dayName: 'Selasa', sessionNumber: 2, startTime: '10:00', endTime: '11:00', defaultSubject: 'Pendidikan Pancasila', row: 7 },
-      { dayIndex: 1, date: '2026-12-08', dayName: 'Selasa', sessionNumber: 3, startTime: '11:00', endTime: '12:00', defaultSubject: 'PJOK / Prakarya', row: 8 },
-      { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 1, startTime: '08:00', endTime: '09:30', defaultSubject: 'B. Indonesia', row: 9 },
-      { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 2, startTime: '10:00', endTime: '11:00', defaultSubject: 'IPS', row: 10 },
-      { dayIndex: 2, date: '2026-12-09', dayName: 'Rabu', sessionNumber: 3, startTime: '11:00', endTime: '12:00', defaultSubject: 'B. Arab', row: 11 },
-      { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 1, startTime: '08:00', endTime: '09:30', defaultSubject: 'B. Inggris', row: 12 },
-      { dayIndex: 3, date: '2026-12-10', dayName: 'Kamis', sessionNumber: 2, startTime: '10:00', endTime: '11:00', defaultSubject: 'Seni Budaya', row: 13 },
-      { dayIndex: 4, date: '2026-12-11', dayName: 'Jumat', sessionNumber: 1, startTime: '08:00', endTime: '09:30', defaultSubject: 'Hadits', row: 14 },
-      { dayIndex: 4, date: '2026-12-11', dayName: 'Jumat', sessionNumber: 2, startTime: '10:00', endTime: '11:00', defaultSubject: 'BTQ / Informatika', row: 15 },
-    ];
+    const sessionDefs = CANONICAL_ASAS_SESSIONS.map((s, idx) => ({
+      ...s,
+      defaultSubject: s.subject,
+      row: 4 + idx,
+    }));
 
     const roomCols = [
       { name: 'Ruang 1', col: 'B', className: '7A' },
@@ -1193,9 +1250,17 @@ export class ExamScheduleRepository {
       return this.syncSmaScheduleSubjects(schedule);
     }
 
-    const getCanonicalTimes = (sNum: number) => {
+    const isAsasMonday = (dateStr?: string, dayName?: string) =>
+      schedule.config?.examType === 'ASAS' &&
+      (dateStr === '2026-12-07' || dayName?.trim().toLowerCase() === 'senin');
+
+    const getCanonicalTimes = (sNum: number, dateStr?: string, dayName?: string) => {
       if (sNum === 1) return { startTime: '08:00', endTime: '09:30' };
-      if (sNum === 2) return { startTime: '10:00', endTime: '11:00' };
+      if (sNum === 2) {
+        return isAsasMonday(dateStr, dayName)
+          ? { startTime: '10:00', endTime: '11:30' }
+          : { startTime: '10:00', endTime: '11:00' };
+      }
       if (sNum === 3) return { startTime: '11:00', endTime: '12:00' };
       return null;
     };
@@ -1217,16 +1282,25 @@ export class ExamScheduleRepository {
         return {
           ...ov,
           sessionSlots: ov.sessionSlots.map((s) => {
-            const canonical = getCanonicalTimes(s.sessionNumber);
+            const canonical = getCanonicalTimes(s.sessionNumber, ov.date, ov.dayName);
             return canonical ? { ...s, startTime: canonical.startTime, endTime: canonical.endTime } : s;
           }),
+        };
+      }
+      if (isAsasMonday(ov.date, ov.dayName)) {
+        return {
+          ...ov,
+          sessionSlots: [
+            { sessionNumber: 1, sessionName: 'ASAS 1', startTime: '08:00', endTime: '09:30' },
+            { sessionNumber: 2, sessionName: 'ASAS 2', startTime: '10:00', endTime: '11:30' },
+          ],
         };
       }
       return ov;
     });
 
     const updatedSubjects = (schedule.subjectSchedules || []).map((subj) => {
-      const canonical = getCanonicalTimes(subj.sessionNumber);
+      const canonical = getCanonicalTimes(subj.sessionNumber, subj.date, subj.dayName);
       if (canonical) {
         return {
           ...subj,
@@ -1238,7 +1312,7 @@ export class ExamScheduleRepository {
     });
 
     const updatedProctors = (schedule.proctorSchedules || []).map((p) => {
-      const canonical = getCanonicalTimes(p.sessionNumber);
+      const canonical = getCanonicalTimes(p.sessionNumber, p.date, p.dayName);
       if (canonical) {
         return {
           ...p,

@@ -1101,6 +1101,8 @@ export class ExamAdministrativeDocsService {
     if (/biologi/i.test(lower)) return 'Biologi';
     if (/sosiologi/i.test(lower)) return 'Sosiologi';
     if (/ekonomi/i.test(lower)) return 'Ekonomi';
+    if (/akuntan|akutan/i.test(lower)) return 'Akuntansi';
+    if (/^bk$|bimbingan\s*(?:&|dan)?\s*konseling/i.test(lower)) return 'BK';
     if (/geografi/i.test(lower)) return 'Geografi';
     if (/sejarah/i.test(lower)) return 'Sejarah';
     if (/pkwu|prakarya/i.test(lower)) return 'PKWU';
