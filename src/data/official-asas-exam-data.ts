@@ -20,8 +20,8 @@ export type AsasRoomVariant = 'SMP' | 'MIXED' | 'SMA';
 
 export const ASAS_SMP_INSTITUTION_NAME = 'SMP TERPADU AL-ITTIHADIYAH';
 export const ASAS_SMA_INSTITUTION_NAME = 'SMA TERPADU ASSALAM';
-export const ASAS_MIXED_INSTITUTION_NAME = 'SMP TERPADU AL-ITTIHADIYAH / SMA TERPADU ASSALAM';
-export const ASAS_UNIFIED_INSTITUTION_NAME = 'SMP TERPADU AL-ITTIHADIYAH & SMA TERPADU ASSALAM';
+export const ASAS_MIXED_INSTITUTION_NAME = ASAS_SMP_INSTITUTION_NAME;
+export const ASAS_UNIFIED_INSTITUTION_NAME = ASAS_SMP_INSTITUTION_NAME;
 
 export const OFFICIAL_ASAS_ROSTER_SUBJECTS_BY_VARIANT: Record<AsasRoomVariant, string[]> = {
   SMP: ['PAI & BP', 'IPA', 'MTK', 'Pancasila', 'B. Arab', 'B. Indo', 'IPS', 'SBPK', 'B. Ingg', 'Informatika', 'Hadits', 'BK'],
@@ -285,10 +285,11 @@ export function getAsasRoomInstitutionName(
   levelScope?: 'ALL' | 'SMP' | 'SMA',
   students?: Array<{ className?: string; fullName?: string }>
 ): string {
-  const variant = getAsasRoomVariant(roomName, levelScope, students);
-  if (variant === 'MIXED') return ASAS_MIXED_INSTITUTION_NAME;
-  if (variant === 'SMA') return ASAS_SMA_INSTITUTION_NAME;
-  return ASAS_SMP_INSTITUTION_NAME;
+  void levelScope;
+  void students;
+  return parseAsasRoomNumber(roomName) === 7
+    ? ASAS_SMA_INSTITUTION_NAME
+    : ASAS_SMP_INSTITUTION_NAME;
 }
 
 export function getAsasSubjectsForRoom(

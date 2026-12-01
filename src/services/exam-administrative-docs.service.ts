@@ -26,7 +26,6 @@ import { normalizeClassCode, resolveSchoolLevel } from '../utils/class.utils';
 import {
   escapeHtml,
   getLevelSchoolBranding,
-  getUnifiedSchoolBranding,
   openHtmlBlobPrintWindow,
   triggerBlobDownload,
 } from '../utils/html.utils';
@@ -34,7 +33,6 @@ import { getDeletedStudentKeys, getStudentNaturalKey } from '../utils/student-de
 import {
   ASAS_SMA_INSTITUTION_NAME,
   ASAS_SMP_INSTITUTION_NAME,
-  ASAS_UNIFIED_INSTITUTION_NAME,
   OFFICIAL_ASAS_ROOM_STUDENTS,
   filterAsasRoomStudentsByScope,
   getAsasHandoverSubjectOverride,
@@ -438,73 +436,59 @@ export class ExamAdministrativeDocsService {
     });
   }
 
+  private static isSpecificRoom07(roomName?: string): boolean {
+    if (!roomName) return false;
+    const trimmed = roomName.trim();
+    if (!trimmed || trimmed.toUpperCase() === 'ALL') return false;
+    return parseInt(trimmed.replace(/[^\d]/g, ''), 10) === 7;
+  }
+
   private static resolveSingleLevelBranding(level: 'SMP' | 'SMA', rawOverride?: string | null) {
     const clean = rawOverride?.trim() || '';
-    const isCombinedName =
-      Boolean(clean) &&
-      /smp|ittihadiyah/i.test(clean) &&
-      /sma|salaam|smatas/i.test(clean);
-    return getLevelSchoolBranding(level, isCombinedName ? undefined : clean);
+    const hasSmaText = Boolean(clean) && /sma|salaam|smatas/i.test(clean);
+    const shouldDropOverride = level === 'SMP' ? hasSmaText : Boolean(clean) && /smp|ittihadiyah/i.test(clean) && hasSmaText;
+    return getLevelSchoolBranding(level, shouldDropOverride ? undefined : clean);
+  }
+
+  private static resolveRoomInstitutionName(
+    roomName: string,
+    scheduleData: ExamScheduleData,
+    options?: AdminDocOptions,
+    students?: Array<{ className?: string; fullName?: string }>
+  ): string {
+    if (this.isSpecificRoom07(roomName)) {
+      return isAsasExamSchedule(scheduleData)
+        ? getAsasRoomInstitutionName(roomName, options?.levelScope, students)
+        : ASAS_SMA_INSTITUTION_NAME;
+    }
+    if (isAsasExamSchedule(scheduleData)) {
+      return ASAS_SMP_INSTITUTION_NAME;
+    }
+    const branding = getDynamicBranding();
+    return this.resolveSingleLevelBranding('SMP', branding.institutionName).institutionName;
   }
 
   private static resolveScheduleBranding(scheduleData: ExamScheduleData, options?: AdminDocOptions) {
     const branding = getDynamicBranding();
-    const summary = this.detectScheduleLevelSummary(scheduleData);
-    const scope = options?.levelScope;
+    const isAsas = isAsasExamSchedule(scheduleData);
 
-    if (isAsasExamSchedule(scheduleData)) {
-      if (scope === 'SMP') {
-        return {
-          isSma: false,
-          isUnified: false,
-          ...this.resolveSingleLevelBranding('SMP', branding.institutionName),
-          institutionName: ASAS_SMP_INSTITUTION_NAME,
-        };
-      }
-      if (scope === 'SMA') {
-        return {
-          isSma: true,
-          isUnified: false,
-          ...this.resolveSingleLevelBranding('SMA', branding.institutionName),
-          institutionName: ASAS_SMA_INSTITUTION_NAME,
-        };
-      }
-      return {
-        isSma: false,
-        isUnified: true,
-        ...getUnifiedSchoolBranding(branding.institutionName),
-        institutionName: ASAS_UNIFIED_INSTITUTION_NAME,
-      };
-    }
-
-    if (scope === 'SMP') {
-      return {
-        isSma: false,
-        isUnified: false,
-        ...this.resolveSingleLevelBranding('SMP', branding.institutionName),
-      };
-    }
-
-    if (scope === 'SMA') {
+    // Kop SMA hanya dipakai jika dokumen secara spesifik menargetkan Ruang 07
+    if (this.isSpecificRoom07(options?.roomFilter)) {
       return {
         isSma: true,
         isUnified: false,
-        ...this.resolveSingleLevelBranding('SMA', branding.institutionName),
-      };
-    }
-
-    if (scope === 'ALL' || summary.isCombined) {
-      return {
-        isSma: false,
-        isUnified: true,
-        ...getUnifiedSchoolBranding(branding.institutionName),
+        ...this.resolveSingleLevelBranding('SMA', undefined),
+        institutionName: ASAS_SMA_INSTITUTION_NAME,
       };
     }
 
     return {
-      isSma: summary.isSmaOnly,
+      isSma: false,
       isUnified: false,
-      ...this.resolveSingleLevelBranding(summary.isSmaOnly ? 'SMA' : 'SMP', branding.institutionName),
+      ...this.resolveSingleLevelBranding('SMP', isAsas ? undefined : branding.institutionName),
+      institutionName: isAsas
+        ? ASAS_SMP_INSTITUTION_NAME
+        : this.resolveSingleLevelBranding('SMP', branding.institutionName).institutionName,
     };
   }
 
@@ -756,10 +740,7 @@ export class ExamAdministrativeDocsService {
     const levelBranding = this.resolveScheduleBranding(scheduleData, options);
     const config = scheduleData.config;
     const scope = options?.levelScope;
-    const institutionName =
-      scope === 'ALL' || scope === 'SMP' || scope === 'SMA'
-        ? levelBranding.institutionName
-        : matrix?.institutionName || levelBranding.institutionName;
+    const institutionName = levelBranding.institutionName;
     const examTitle = matrix?.title || config.examTitle || 'ASESMEN SUMATIF TENGAH SEMESTER (ASTS)';
     const academicYear = config.academicYear || '2026/2027';
 
@@ -913,19 +894,14 @@ export class ExamAdministrativeDocsService {
     const roomStudents = isAsas && rawRoomStudents
       ? filterAsasRoomStudentsByScope(rawRoomStudents, options?.levelScope)
       : rawRoomStudents;
-    const levelBranding = this.resolveScheduleBranding(scheduleData, options);
     const roomLevel = this.resolveRoomEducationLevel(
       roomName,
       roomStudents,
       scheduleData,
       options
     );
-    const dynamicInst = getDynamicBranding().institutionName;
-    const roomBranding = this.resolveSingleLevelBranding(roomLevel, dynamicInst);
     const config = scheduleData.config;
-    const institutionName = isAsas
-      ? getAsasRoomInstitutionName(roomName, options?.levelScope, roomStudents)
-      : (levelBranding.isUnified ? roomBranding.institutionName : levelBranding.institutionName);
+    const institutionName = this.resolveRoomInstitutionName(roomName, scheduleData, options, roomStudents);
     const academicYear = config.academicYear || '2026/2027';
     const examTypeStr = config.examTitle || config.examType || 'ASESMEN SUMATIF TENGAH SEMESTER (ASTS)';
 
@@ -1911,10 +1887,7 @@ export class ExamAdministrativeDocsService {
     const isAsas = isAsasExamSchedule(scheduleData);
     const roomLevel = this.resolveRoomEducationLevel(roomName, students, scheduleData, options);
     const isSma = roomLevel === 'SMA';
-    const dynamicInst = getDynamicBranding().institutionName;
-    const institutionName = isAsas
-      ? getAsasRoomInstitutionName(roomName, options?.levelScope, students)
-      : this.resolveSingleLevelBranding(roomLevel, dynamicInst).institutionName;
+    const institutionName = this.resolveRoomInstitutionName(roomName, scheduleData, options, students);
     const config = scheduleData.config;
     const academicYear = config.academicYear || '2025/2026';
     const rawSemester = (config.semester || '').trim().toUpperCase();
@@ -2755,13 +2728,10 @@ export class ExamAdministrativeDocsService {
     options?: AdminDocOptions
   ): any {
     const isAsas = isAsasExamSchedule(scheduleData);
-    const branding = getDynamicBranding();
     const config = scheduleData.config;
     const roomLevel = this.resolveRoomEducationLevel(roomName, students, scheduleData, options);
     const isSma = roomLevel === 'SMA';
-    const institutionName = isAsas
-      ? getAsasRoomInstitutionName(roomName, options?.levelScope, students)
-      : this.resolveSingleLevelBranding(roomLevel, branding.institutionName).institutionName;
+    const institutionName = this.resolveRoomInstitutionName(roomName, scheduleData, options, students);
     const academicYear = config.academicYear || '2025/2026';
     const rawSemester = (config.semester || '').trim().toUpperCase();
     const semesterStr =
@@ -3192,18 +3162,14 @@ export class ExamAdministrativeDocsService {
     const roomStudents = isAsas && rawRoomStudents
       ? filterAsasRoomStudentsByScope(rawRoomStudents, options?.levelScope)
       : rawRoomStudents;
-    const levelBranding = this.resolveScheduleBranding(scheduleData, options);
     const roomLevel = this.resolveRoomEducationLevel(
       roomName,
       roomStudents,
       scheduleData,
       options
     );
-    const roomBranding = this.resolveSingleLevelBranding(roomLevel, getDynamicBranding().institutionName);
     const config = scheduleData.config;
-    const institutionName = isAsas
-      ? getAsasRoomInstitutionName(roomName, options?.levelScope, roomStudents)
-      : (levelBranding.isUnified ? roomBranding.institutionName : levelBranding.institutionName);
+    const institutionName = this.resolveRoomInstitutionName(roomName, scheduleData, options, roomStudents);
     const academicYear = config.academicYear || '2026/2027';
     const examTypeStr = config.examTitle || config.examType || 'ASESMEN SUMATIF TENGAH SEMESTER (ASTS)';
     const examTypeShort = config.examType || 'ASTS';
@@ -3547,10 +3513,7 @@ export class ExamAdministrativeDocsService {
     const levelBranding = this.resolveScheduleBranding(scheduleData, options);
     const scope = options?.levelScope;
     const config = scheduleData.config;
-    const institutionName =
-      docType === 'PROCTOR_ATTENDANCE' && !scope
-        ? matrix?.institutionName || levelBranding.institutionName
-        : levelBranding.institutionName;
+    const institutionName = levelBranding.institutionName;
     const academicYear = config.academicYear || '2026/2027';
     const city = options?.city || 'Bogor';
     const signDate = this.resolveSignDate(scheduleData, options?.signDateMonthYear);

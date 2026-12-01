@@ -878,13 +878,20 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
 
   if (!isOpen || typeof document === 'undefined') return null;
 
-  const smaShortLabel = isAsasExamSchedule(scheduleData) ? 'SMA Assalam' : 'SMA As Salaam';
+  const isRoom07Selected =
+    (activeDocType === 'STUDENT_ATTENDANCE_ROSTER' ||
+      activeDocType === 'SEATING_LAYOUT' ||
+      activeDocType === 'HANDOVER_DOCS') &&
+    selectedRoom !== 'ALL' &&
+    parseInt(selectedRoom.replace(/[^\d]/g, ''), 10) === 7;
   const scopeSummaryLabel =
-    levelScope === 'ALL'
-      ? `Terpadu SMP & SMA (${availableRooms.length} Ruang • ${totalVisibleStudents} Siswa)`
+    isRoom07Selected
+      ? `Ruang 07 — SMA TERPADU ASSALAM (${totalVisibleStudents > 0 ? `${totalVisibleStudents} Siswa` : '1 Ruang'})`
+      : levelScope === 'ALL'
+      ? `Semua Ruangan (${availableRooms.length} Ruang • ${totalVisibleStudents} Siswa)`
       : levelScope === 'SMP'
       ? `SMP Al-Ittihadiyah (${availableRooms.length} Ruang • ${totalVisibleStudents} Siswa)`
-      : `${smaShortLabel} (${availableRooms.length} Ruang • ${totalVisibleStudents} Siswa)`;
+      : `Khusus Ruang 07 (${availableRooms.length} Ruang • ${totalVisibleStudents} Siswa)`;
 
   return createPortal(
     <div
@@ -1068,7 +1075,7 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
                   ? 'bg-sky-800 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
               }`}
-              title="Filter khusus dokumen SMA Terpadu As Salaam"
+              title="Filter khusus dokumen Ruang 07"
             >
               SMA
             </button>

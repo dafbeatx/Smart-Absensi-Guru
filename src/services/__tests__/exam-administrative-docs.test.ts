@@ -971,36 +971,28 @@ export const runExamAdministrativeDocsTestSuite = async (): Promise<{
     unifiedSchedule,
     { levelScope: 'SMA' }
   );
-  if (
-    unifiedProctorHtml.includes('SMP TERPADU AL-ITTIHADIYAH &amp; SMA TERPADU AS SALAAM') ||
-    unifiedProctorHtml.includes('SMP TERPADU AL-ITTIHADIYAH & SMA TERPADU AS SALAAM')
-  ) {
-    if (
-      smpScopedProctorHtml.includes('SMP TERPADU AL-ITTIHADIYAH') &&
-      !smpScopedProctorHtml.includes('SMA TERPADU AS SALAAM') &&
-      smaScopedProctorHtml.includes('SMA TERPADU AS SALAAM') &&
-      !smaScopedProctorHtml.includes('SMP TERPADU AL-ITTIHADIYAH')
-    ) {
-      passed++;
-      results.push({
-        testName: '14d. Kop Dokumen Administrasi adaptif (ALL gabungan & filter SMP/SMA spesifik)',
-        status: 'PASS',
-        details: 'Kop ALL menampilkan gabungan yayasan; filter SMP & SMA menampilkan kop masing-masing.',
-      });
-    } else {
-      failed++;
-      results.push({
-        testName: '14d. Kop Dokumen Administrasi adaptif (ALL gabungan & filter SMP/SMA spesifik)',
-        status: 'FAIL',
-        details: 'Filter SMP/SMA masih mencampur kop sekolah lain.',
-      });
-    }
+  const hasNoSmaBrandingInProctorDocs =
+    unifiedProctorHtml.includes('SMP TERPADU AL-ITTIHADIYAH') &&
+    !unifiedProctorHtml.includes('SMA TERPADU AS SALAAM') &&
+    !unifiedProctorHtml.includes('SMA TERPADU ASSALAM') &&
+    smpScopedProctorHtml.includes('SMP TERPADU AL-ITTIHADIYAH') &&
+    !smpScopedProctorHtml.includes('SMA TERPADU AS SALAAM') &&
+    smaScopedProctorHtml.includes('SMP TERPADU AL-ITTIHADIYAH') &&
+    !smaScopedProctorHtml.includes('SMA TERPADU AS SALAAM') &&
+    !smaScopedProctorHtml.includes('SMA TERPADU ASSALAM');
+  if (hasNoSmaBrandingInProctorDocs) {
+    passed++;
+    results.push({
+      testName: '14d. Kop Daftar Hadir Pengawas menggunakan SMP TERPADU AL-ITTIHADIYAH tanpa teks SMA TERPADU AS SALAAM di luar Ruang 07',
+      status: 'PASS',
+      details: 'Daftar Hadir Pengawas ALL/SMP/SMA tetap memakai kop SMP TERPADU AL-ITTIHADIYAH.',
+    });
   } else {
     failed++;
     results.push({
-      testName: '14d. Kop Dokumen Administrasi adaptif (ALL gabungan & filter SMP/SMA spesifik)',
+      testName: '14d. Kop Daftar Hadir Pengawas menggunakan SMP TERPADU AL-ITTIHADIYAH tanpa teks SMA TERPADU AS SALAAM di luar Ruang 07',
       status: 'FAIL',
-      details: 'Kop gabungan SMP & SMA tidak ditemukan pada output ALL.',
+      details: 'Masih ditemukan teks SMA pada Daftar Hadir Pengawas non-Ruang 07.',
     });
   }
 
@@ -1010,22 +1002,23 @@ export const runExamAdministrativeDocsTestSuite = async (): Promise<{
   });
   const hasUnifiedRosterPerRoomSubjects =
     unifiedRosterHtml.includes('SMP TERPADU AL-ITTIHADIYAH') &&
-    unifiedRosterHtml.includes('SMA TERPADU AS SALAAM') &&
+    !unifiedRosterHtml.includes('SMA TERPADU AS SALAAM') &&
+    !unifiedRosterHtml.includes('SMA TERPADU ASSALAM') &&
     unifiedRosterHtml.includes('IPA') &&
     unifiedRosterHtml.includes('Fisika');
   if (hasUnifiedRosterPerRoomSubjects) {
     passed++;
     results.push({
-      testName: '14e. Daftar Hadir Peserta ALL merender ruang SMP (IPA) & ruang SMA (Fisika) dengan identitas sekolah masing-masing',
+      testName: '14e. Daftar Hadir Peserta ALL merender ruang SMP (IPA) & ruang lain (Fisika) tanpa teks SMA TERPADU AS SALAAM di luar Ruang 07',
       status: 'PASS',
-      details: 'Ruang SMP dan Ruang SMA tampil bersama dalam satu dokumen dengan mapel dan kop sesuai jenjang ruang.',
+      details: 'Seluruh ruang selain Ruang 07 memakai kop SMP TERPADU AL-ITTIHADIYAH dengan mapel ruang masing-masing.',
     });
   } else {
     failed++;
     results.push({
-      testName: '14e. Daftar Hadir Peserta ALL merender ruang SMP (IPA) & ruang SMA (Fisika) dengan identitas sekolah masing-masing',
+      testName: '14e. Daftar Hadir Peserta ALL merender ruang SMP (IPA) & ruang lain (Fisika) tanpa teks SMA TERPADU AS SALAAM di luar Ruang 07',
       status: 'FAIL',
-      details: 'Roster ALL gagal mempertahankan identitas ruang SMP atau SMA.',
+      details: 'Roster ALL masih memunculkan teks SMA di luar Ruang 07 atau kehilangan mapel.',
     });
   }
 
@@ -1109,9 +1102,10 @@ export const runExamAdministrativeDocsTestSuite = async (): Promise<{
   );
 
   assert(
-    '15c. ASAS Daftar Hadir Peserta renders pure SMP (R01-R06: IPS/SBPK) and pure SMA (R07: Akuntansi/Ekonomi) branding & signatory',
+    '15c. ASAS Daftar Hadir Peserta renders pure SMP (R01-R06: IPS/SBPK) and pure SMA (R07: Akuntansi/Ekonomi) branding & signatory without AS SALAAM text',
     asasRosterHtmlAll.includes('SMP TERPADU AL-ITTIHADIYAH') &&
       asasRosterHtmlAll.includes('SMA TERPADU ASSALAM') &&
+      !asasRosterHtmlAll.includes('SMA TERPADU AS SALAAM') &&
       !asasRosterHtmlAll.includes('IPS /<br />Akuntansi') &&
       !asasRosterHtmlAll.includes('SBPK /<br />Ekonomi') &&
       asasRosterHtmlAll.includes('Bogor, 7 Desember 2026') &&
@@ -1127,6 +1121,44 @@ export const runExamAdministrativeDocsTestSuite = async (): Promise<{
       asasWsR7['K7']?.v === 'Akuntansi' &&
       asasWsR7['L7']?.v === 'Ekonomi',
     `R1 K7/L7=${asasWsR1['K7']?.v}/${asasWsR1['L7']?.v}, R6 A3=${asasWsR6['A3']?.v}, R7 A3=${asasWsR7['A3']?.v}`
+  );
+
+  const asasProctorAllHtml = ExamAdministrativeDocsService.generateProctorAttendanceHtml(
+    { ...sampleMatrix, institutionName: 'SMP TERPADU AL-ITTIHADIYAH & SMA TERPADU AS SALAAM' },
+    asasSchedule,
+    { levelScope: 'ALL' }
+  );
+  const asasCommitteeAllHtml = ExamAdministrativeDocsService.generateCommitteeAttendanceHtml(
+    sampleCommittees,
+    asasSchedule,
+    { levelScope: 'ALL' }
+  );
+  const asasSummaryAllHtml = ExamAdministrativeDocsService.generateStudentAttendanceSummaryHtml(asasSchedule, {
+    levelScope: 'ALL',
+  });
+  const asasRosterR6OnlyHtml = ExamAdministrativeDocsService.generateStudentAttendanceRosterHtml(asasSchedule, {
+    levelScope: 'ALL',
+    roomFilter: 'Ruang 06',
+  });
+  const asasRosterR7OnlyHtml = ExamAdministrativeDocsService.generateStudentAttendanceRosterHtml(asasSchedule, {
+    levelScope: 'ALL',
+    roomFilter: 'Ruang 07',
+  });
+
+  assert(
+    '15e. Non-Ruang 07 ASAS docs (Pengawas, Rekap, Panitia, Ruang 06) never contain SMA TERPADU AS SALAAM / ASSALAM while Ruang 07 specifically shows SMA TERPADU ASSALAM',
+    asasProctorAllHtml.includes('SMP TERPADU AL-ITTIHADIYAH') &&
+      !asasProctorAllHtml.includes('SMA TERPADU AS SALAAM') &&
+      !asasProctorAllHtml.includes('SMA TERPADU ASSALAM') &&
+      !asasCommitteeAllHtml.includes('SMA TERPADU AS SALAAM') &&
+      !asasCommitteeAllHtml.includes('SMA TERPADU ASSALAM') &&
+      !asasSummaryAllHtml.includes('SMA TERPADU AS SALAAM') &&
+      !asasSummaryAllHtml.includes('SMA TERPADU ASSALAM') &&
+      !asasRosterR6OnlyHtml.includes('SMA TERPADU AS SALAAM') &&
+      !asasRosterR6OnlyHtml.includes('SMA TERPADU ASSALAM') &&
+      asasRosterR7OnlyHtml.includes('SMA TERPADU ASSALAM') &&
+      !asasRosterR7OnlyHtml.includes('SMA TERPADU AS SALAAM'),
+    'Found disallowed SMA branding outside specific Ruang 07 document'
   );
 
   const asasHandoverR1Html = ExamAdministrativeDocsService.generateSingleRoomHandoverHtml('Ruang 01', asasSchedule, {
