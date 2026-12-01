@@ -1,9 +1,9 @@
 /**
  * SMART ABSENSI GURU — DATA RESMI DOKUMEN ADMINISTRASI UJIAN ASAS 2026/2027
- * Sumber kanonik: Daftar_Hadir_Peserta_ASAS_2026-2027_A4 & KARTU_ASAS_SINKRON.xlsx
+ * Sumber kanonik: Daftar_Hadir_Peserta_ASAS_2026-2027_A4.pdf
  * - Ruang 01–05: SMP Terpadu Al-Ittihadiyah (101 peserta, 13-0820-001 s.d. 13-0820-101)
- * - Ruang 06: Gabungan SMP (20 peserta, 13-0820-102 s.d. 13-0820-121) + SMA (3 peserta, 13-0820-021 s.d. 13-0820-023)
- * - Ruang 07: SMA Terpadu Assalam (20 peserta, 13-0820-001 s.d. 13-0820-020)
+ * - Ruang 06: SMP Terpadu Al-Ittihadiyah (20 peserta, 13-0820-102 s.d. 13-0820-121)
+ * - Ruang 07: SMA Terpadu Assalam (23 peserta, 13-0820-001 s.d. 13-0820-023)
  */
 
 import type { ExamScheduleData } from '../types/exam-schedule.types';
@@ -207,9 +207,6 @@ export const OFFICIAL_ASAS_ROOM_STUDENTS: Record<string, AsasRoomStudentEntry[]>
     { urut: 18, participantNumber: '13-0820-119', fullName: 'SITI NAJWA AL ZAJIRA', gender: 'P', className: 'SMP' },
     { urut: 19, participantNumber: '13-0820-120', fullName: 'SYARIFA LUTFIANA', gender: 'P', className: 'SMP' },
     { urut: 20, participantNumber: '13-0820-121', fullName: 'TIYA APRIYANI', gender: 'P', className: 'SMP' },
-    { urut: 21, participantNumber: '13-0820-021', fullName: 'QUENNESA SABANIAH HARYANI (SMA)', gender: 'P', className: 'SMA' },
-    { urut: 22, participantNumber: '13-0820-022', fullName: 'WINARSIH TRINIFISKA PUTRI (SMA)', gender: 'P', className: 'SMA' },
-    { urut: 23, participantNumber: '13-0820-023', fullName: 'ZAKI AHMAD ALFARIZKI (SMA)', gender: 'L', className: 'SMA' },
   ],
   'Ruang 07': [
     { urut: 1, participantNumber: '13-0820-001', fullName: 'ARNESTA HADIWINATA', gender: 'P', className: 'SMA' },
@@ -232,6 +229,9 @@ export const OFFICIAL_ASAS_ROOM_STUDENTS: Record<string, AsasRoomStudentEntry[]>
     { urut: 18, participantNumber: '13-0820-018', fullName: 'SANDRA PUTRI', gender: 'P', className: 'SMA' },
     { urut: 19, participantNumber: '13-0820-019', fullName: 'SILFIA RANI', gender: 'P', className: 'SMA' },
     { urut: 20, participantNumber: '13-0820-020', fullName: 'SITI NUR ASIAH', gender: 'P', className: 'SMA' },
+    { urut: 21, participantNumber: '13-0820-021', fullName: 'QUENNESA SABANIAH HARYANI', gender: 'P', className: 'SMA' },
+    { urut: 22, participantNumber: '13-0820-022', fullName: 'WINARSIH TRINIFISKA PUTRI', gender: 'P', className: 'SMA' },
+    { urut: 23, participantNumber: '13-0820-023', fullName: 'ZAKI AHMAD ALFARIZKI', gender: 'L', className: 'SMA' },
   ],
 };
 
@@ -255,9 +255,9 @@ export function isAsasSmaStudent(st: { className?: string; fullName?: string }):
 
 /**
  * Resolves room variant for ASAS documents:
- * - Ruang 01–05: 'SMP'
- * - Ruang 06: 'MIXED' when levelScope is 'ALL'/undefined, or 'SMP'/'SMA' when filtered
+ * - Ruang 01–06: 'SMP'
  * - Ruang 07: 'SMA'
+ * - Falls back to 'MIXED' only when custom student rows mix SMP & SMA inside the same room
  */
 export function getAsasRoomVariant(
   roomName: string,
@@ -277,7 +277,6 @@ export function getAsasRoomVariant(
   }
 
   if (roomNum === 7) return 'SMA';
-  if (roomNum === 6) return 'MIXED';
   return 'SMP';
 }
 

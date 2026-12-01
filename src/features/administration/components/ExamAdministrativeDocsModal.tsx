@@ -180,7 +180,7 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
 
   // Unified storage key across SMP & SMA per schedule so edits stay preserved when switching filter
   const storageKey = useMemo(() => {
-    const cacheVersion = isAsasExamSchedule(scheduleData) ? 'v5' : 'v4';
+    const cacheVersion = isAsasExamSchedule(scheduleData) ? 'v6' : 'v4';
     return `smart_absensi_exam_student_roster_${cacheVersion}_ALL_${scheduleData.id || 'default'}`;
   }, [scheduleData]);
 
@@ -579,20 +579,10 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
         let smpIdx = 1;
         let smaIdx = 1;
         const newMap: typeof prev = { ...prev };
-        // Assign SMA R7 numbers first (001..020) so R6 SMA students continue sequentially (021..023)
-        const r7List = prev['Ruang 07'] ? [...prev['Ruang 07']] : [];
-        if (r7List.length > 0) {
-          newMap['Ruang 07'] = r7List.map((s, idx) => ({
-            ...s,
-            urut: idx + 1,
-            participantNumber: `13-0820-${String(smaIdx++).padStart(3, '0')}`,
-          }));
-        }
         allUnifiedRooms.forEach((r) => {
-          if (r === 'Ruang 07') return;
           const list = prev[r] ? [...prev[r]] : [];
           newMap[r] = list.map((s, idx) => {
-            const isSma = isAsasSmaStudent(s);
+            const isSma = isAsasSmaStudent(s) || parseInt(r.replace(/[^\d]/g, ''), 10) === 7;
             const participantNumber = isSma
               ? `13-0820-${String(smaIdx++).padStart(3, '0')}`
               : `13-0820-${String(smpIdx++).padStart(3, '0')}`;

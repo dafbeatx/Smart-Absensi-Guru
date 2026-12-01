@@ -339,7 +339,7 @@ export class ExamAdministrativeDocsService {
         return ['Ruang 01', 'Ruang 02', 'Ruang 03', 'Ruang 04', 'Ruang 05', 'Ruang 06'];
       }
       if (scope === 'SMA') {
-        return ['Ruang 06', 'Ruang 07'];
+        return ['Ruang 07'];
       }
       return ['Ruang 01', 'Ruang 02', 'Ruang 03', 'Ruang 04', 'Ruang 05', 'Ruang 06', 'Ruang 07'];
     }
@@ -782,7 +782,7 @@ export class ExamAdministrativeDocsService {
         const roomLevel = this.resolveRoomEducationLevel(p.roomName || '', undefined, scheduleData);
         const slotLevel = p.educationLevel || (p.className && !summary.isRoom6OccupiedBySmp ? resolveSchoolLevel(p.className) : roomLevel);
         const matchesScope = isAsas
-          ? (scope === 'SMP' ? roomNum >= 1 && roomNum <= 6 : roomNum === 6 || roomNum === 7)
+          ? (scope === 'SMP' ? roomNum >= 1 && roomNum <= 6 : roomNum === 7)
           : slotLevel === scope;
         if (matchesScope) {
           if (p.mainProctorName) scopedNames.add(p.mainProctorName);
@@ -1962,12 +1962,18 @@ export class ExamAdministrativeDocsService {
     const nameColWidth = subjects.length <= 12 ? '218px' : '195px';
     const genderColWidth = subjects.length <= 12 ? '28px' : '30px';
 
+    const isCompactRoom = students.length > 21;
+    const rowHeightPx = isCompactRoom ? 19 : 24;
+    const rowPadY = isCompactRoom ? '1px' : '2px';
+    const sigMarginTop = isCompactRoom ? '8px' : '14px';
+    const sigSpaceHeight = isCompactRoom ? '36px' : '48px';
+
     const rowsHtml = students.map((s) => `
-      <tr style="height: 24px;">
-        <td style="border: 1pt solid #000000; text-align: center; padding: 2px 1px; font-size: 8.5pt;">${s.urut}</td>
-        <td style="border: 1pt solid #000000; text-align: center; padding: 2px 2px; font-size: 8.5pt; font-family: 'Times New Roman', serif;">${escapeHtml(s.participantNumber)}</td>
-        <td style="border: 1pt solid #000000; text-align: left; padding: 2px 4px; font-size: 8.5pt; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(s.fullName)}</td>
-        <td style="border: 1pt solid #000000; text-align: center; padding: 2px 1px; font-size: 8.5pt;">${escapeHtml(s.gender)}</td>
+      <tr style="height: ${rowHeightPx}px;">
+        <td style="border: 1pt solid #000000; text-align: center; padding: ${rowPadY} 1px; font-size: 8.5pt;">${s.urut}</td>
+        <td style="border: 1pt solid #000000; text-align: center; padding: ${rowPadY} 2px; font-size: 8.5pt; font-family: 'Times New Roman', serif;">${escapeHtml(s.participantNumber)}</td>
+        <td style="border: 1pt solid #000000; text-align: left; padding: ${rowPadY} 4px; font-size: 8.5pt; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(s.fullName)}</td>
+        <td style="border: 1pt solid #000000; text-align: center; padding: ${rowPadY} 1px; font-size: 8.5pt;">${escapeHtml(s.gender)}</td>
         ${subjects.map(() => `<td style="border: 1pt solid #000000; text-align: center; padding: 0; font-size: 8pt; background-color: #ffffff;">&nbsp;</td>`).join('')}
       </tr>
     `).join('');
@@ -2032,13 +2038,13 @@ export class ExamAdministrativeDocsService {
         </table>
 
         <!-- Signatory Block (Bottom Right) -->
-        <table style="width: 100%; border: none; border-collapse: collapse; margin-top: 14px; font-family: 'Times New Roman', serif; font-size: 10pt; page-break-inside: avoid;">
+        <table style="width: 100%; border: none; border-collapse: collapse; margin-top: ${sigMarginTop}; font-family: 'Times New Roman', serif; font-size: 10pt; page-break-inside: avoid;">
           <tr style="border: none;">
             <td style="border: none; width: 72%; padding: 0;"></td>
             <td style="border: none; width: 28%; text-align: left; vertical-align: top; padding: 0;">
               <div>${escapeHtml(city)}, ${escapeHtml(signDate)}</div>
               <div>Ketua Pelaksana</div>
-              <div style="height: 48px;"></div>
+              <div style="height: ${sigSpaceHeight};"></div>
               <div style="font-weight: bold; text-decoration: underline;">${escapeHtml(committeeHead)}</div>
             </td>
           </tr>
@@ -3669,7 +3675,7 @@ export class ExamAdministrativeDocsService {
           const roomLvl = this.resolveRoomEducationLevel(p.roomName || '', undefined, scheduleData);
           const slotLvl = p.educationLevel || (p.className && !summary.isRoom6OccupiedBySmp ? resolveSchoolLevel(p.className) : roomLvl);
           const matchesScope = isAsas
-            ? (scope === 'SMP' ? roomNum >= 1 && roomNum <= 6 : roomNum === 6 || roomNum === 7)
+            ? (scope === 'SMP' ? roomNum >= 1 && roomNum <= 6 : roomNum === 7)
             : slotLvl === scope;
           if (matchesScope) {
             if (p.mainProctorName) scopedNames.add(p.mainProctorName);

@@ -1031,7 +1031,7 @@ export const runExamAdministrativeDocsTestSuite = async (): Promise<{
 
   // -------------------------------------------------------------
   // TEST 15: Dokumen Administrasi Ujian Resmi ASAS 2026/2027
-  // Mengacu ke Daftar_Hadir_Peserta_ASAS_2026-2027_A4 (R01-R05 SMP, R06 Gabungan, R07 SMA)
+  // Mengacu ke Daftar_Hadir_Peserta_ASAS_2026-2027_A4.pdf (R01-R06 SMP 121 siswa, R07 SMA 23 siswa)
   // -------------------------------------------------------------
   const asasSchedule = ExamScheduleRepository.createCanonicalAsasSchedule('2026/2027');
   const asasLevelSummary = ExamAdministrativeDocsService.detectScheduleLevelSummary(asasSchedule);
@@ -1040,16 +1040,15 @@ export const runExamAdministrativeDocsTestSuite = async (): Promise<{
   const asasSmaRooms = ExamAdministrativeDocsService.extractAvailableRooms(asasSchedule, { levelScope: 'SMA' });
 
   assert(
-    '15a. ASAS admin docs detect combined SMP+SMA levels and extract 7 rooms (ALL), 6 rooms (SMP), 2 rooms (SMA)',
+    '15a. ASAS admin docs detect combined SMP+SMA levels and extract 7 rooms (ALL), 6 rooms (SMP R01-R06), 1 room (SMA R07)',
     asasLevelSummary.hasSmp &&
       asasLevelSummary.hasSma &&
       asasLevelSummary.isCombined &&
       asasAllRooms.length === 7 &&
       asasSmpRooms.length === 6 &&
       !asasSmpRooms.includes('Ruang 07') &&
-      asasSmaRooms.length === 2 &&
-      asasSmaRooms.includes('Ruang 06') &&
-      asasSmaRooms.includes('Ruang 07'),
+      asasSmaRooms.length === 1 &&
+      asasSmaRooms[0] === 'Ruang 07',
     `ALL=${asasAllRooms.length}, SMP=${asasSmpRooms.length}, SMA=${asasSmaRooms.length}`
   );
 
@@ -1061,7 +1060,7 @@ export const runExamAdministrativeDocsTestSuite = async (): Promise<{
   const asasSmaCount = Object.values(asasSmaStudents).reduce((sum, list) => sum + list.length, 0);
 
   assert(
-    '15b. ASAS resolveRoomStudents matches 144 canonical participants (R01-05 SMP 101, R06 Mixed 20+3, R07 SMA 20)',
+    '15b. ASAS resolveRoomStudents matches 144 canonical participants (R01-06 SMP 121, R07 SMA 23)',
     asasTotalCount === 144 &&
       asasSmpCount === 121 &&
       asasSmaCount === 23 &&
@@ -1071,15 +1070,17 @@ export const runExamAdministrativeDocsTestSuite = async (): Promise<{
       asasAllStudents['Ruang 01']?.[19]?.fullName === 'FATURRAHMAN RANGGA' &&
       asasAllStudents['Ruang 05']?.length === 21 &&
       asasAllStudents['Ruang 05']?.[20]?.participantNumber === '13-0820-101' &&
-      asasAllStudents['Ruang 06']?.length === 23 &&
+      asasAllStudents['Ruang 06']?.length === 20 &&
       asasAllStudents['Ruang 06']?.[0]?.participantNumber === '13-0820-102' &&
       asasAllStudents['Ruang 06']?.[19]?.participantNumber === '13-0820-121' &&
-      asasAllStudents['Ruang 06']?.[20]?.participantNumber === '13-0820-021' &&
-      asasAllStudents['Ruang 06']?.[20]?.fullName === 'QUENNESA SABANIAH HARYANI (SMA)' &&
-      asasAllStudents['Ruang 07']?.length === 20 &&
+      asasAllStudents['Ruang 07']?.length === 23 &&
       asasAllStudents['Ruang 07']?.[0]?.participantNumber === '13-0820-001' &&
       asasAllStudents['Ruang 07']?.[0]?.fullName === 'ARNESTA HADIWINATA' &&
-      asasAllStudents['Ruang 07']?.[19]?.participantNumber === '13-0820-020',
+      asasAllStudents['Ruang 07']?.[20]?.participantNumber === '13-0820-021' &&
+      asasAllStudents['Ruang 07']?.[20]?.fullName === 'QUENNESA SABANIAH HARYANI' &&
+      asasAllStudents['Ruang 07']?.[21]?.fullName === 'WINARSIH TRINIFISKA PUTRI' &&
+      asasAllStudents['Ruang 07']?.[22]?.participantNumber === '13-0820-023' &&
+      asasAllStudents['Ruang 07']?.[22]?.fullName === 'ZAKI AHMAD ALFARIZKI',
     `Total=${asasTotalCount}, SMP=${asasSmpCount}, SMA=${asasSmaCount}, R06=${asasAllStudents['Ruang 06']?.length}, R07=${asasAllStudents['Ruang 07']?.length}`
   );
 
@@ -1108,20 +1109,20 @@ export const runExamAdministrativeDocsTestSuite = async (): Promise<{
   );
 
   assert(
-    '15c. ASAS Daftar Hadir Peserta renders per-room branding, 12 subject columns (IPS/SBPK, Mixed, Akuntansi/Ekonomi), and Septi Nur Aeni signatory',
-    asasRosterHtmlAll.includes('SMP TERPADU AL-ITTIHADIYAH / SMA TERPADU ASSALAM') &&
+    '15c. ASAS Daftar Hadir Peserta renders pure SMP (R01-R06: IPS/SBPK) and pure SMA (R07: Akuntansi/Ekonomi) branding & signatory',
+    asasRosterHtmlAll.includes('SMP TERPADU AL-ITTIHADIYAH') &&
       asasRosterHtmlAll.includes('SMA TERPADU ASSALAM') &&
-      asasRosterHtmlAll.includes('IPS /<br />Akuntansi') &&
-      asasRosterHtmlAll.includes('SBPK /<br />Ekonomi') &&
+      !asasRosterHtmlAll.includes('IPS /<br />Akuntansi') &&
+      !asasRosterHtmlAll.includes('SBPK /<br />Ekonomi') &&
       asasRosterHtmlAll.includes('Bogor, 7 Desember 2026') &&
       asasRosterHtmlAll.includes('Septi Nur Aeni, S.E') &&
       asasWsR1['A3']?.v === 'SMP TERPADU AL-ITTIHADIYAH' &&
       asasWsR1['K7']?.v === 'IPS' &&
       asasWsR1['L7']?.v === 'SBPK' &&
       asasWsR1['P7']?.v === 'BK' &&
-      asasWsR6['A3']?.v === 'SMP TERPADU AL-ITTIHADIYAH / SMA TERPADU ASSALAM' &&
-      asasWsR6['K7']?.v === 'IPS /\r\nAkuntansi' &&
-      asasWsR6['L7']?.v === 'SBPK /\r\nEkonomi' &&
+      asasWsR6['A3']?.v === 'SMP TERPADU AL-ITTIHADIYAH' &&
+      asasWsR6['K7']?.v === 'IPS' &&
+      asasWsR6['L7']?.v === 'SBPK' &&
       asasWsR7['A3']?.v === 'SMA TERPADU ASSALAM' &&
       asasWsR7['K7']?.v === 'Akuntansi' &&
       asasWsR7['L7']?.v === 'Ekonomi',
@@ -1145,14 +1146,16 @@ export const runExamAdministrativeDocsTestSuite = async (): Promise<{
   });
 
   assert(
-    '15d. ASAS Handover Docs and Attendance Summary reflect per-room Wednesday subjects (IPS/SBPK vs IPS/Akuntansi vs Akuntansi/Ekonomi)',
+    '15d. ASAS Handover Docs and Attendance Summary reflect pure SMP (R01-R06: IPS/SBPK) and SMA (R07: Akuntansi/Ekonomi)',
     asasHandoverR1Html.includes('2. IPS') &&
       asasHandoverR1Html.includes('3. SBPK') &&
       !asasHandoverR1Html.includes('2. Akuntansi') &&
-      asasHandoverR6Html.includes('2. IPS / Akuntansi') &&
-      asasHandoverR6Html.includes('3. SBPK / Ekonomi') &&
+      asasHandoverR6Html.includes('2. IPS') &&
+      asasHandoverR6Html.includes('3. SBPK') &&
+      !asasHandoverR6Html.includes('2. Akuntansi') &&
       asasHandoverR7Html.includes('2. Akuntansi') &&
       asasHandoverR7Html.includes('3. Ekonomi') &&
+      !asasHandoverR7Html.includes('2. IPS') &&
       asasSummarySmpHtml.includes('SBPK') &&
       !asasSummarySmpHtml.includes('Ekonomi') &&
       asasSummarySmaHtml.includes('Akuntansi') &&
