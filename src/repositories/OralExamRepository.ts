@@ -402,6 +402,13 @@ export class OralExamRepository {
     createdCount: number;
     syncedCount: number;
   }> {
+    const eligibleAssignments = params.assignments.filter(
+      (a) =>
+        !Array.isArray(a.examTracks) ||
+        a.examTracks.length === 0 ||
+        a.examTracks.includes(params.track)
+    );
+
     const existingSessionsCache = await this.getAllSessions(params.academicYear, token);
     const existingKeys = new Set(
       existingSessionsCache
@@ -413,7 +420,7 @@ export class OralExamRepository {
     let createdCount = 0;
     let syncedCount = 0;
 
-    for (const assignment of params.assignments) {
+    for (const assignment of eligibleAssignments) {
       const hadExisting = existingKeys.has(assignment.id);
       const saved = await this.openOrSyncAssignedSession(
         {

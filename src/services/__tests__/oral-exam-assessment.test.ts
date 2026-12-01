@@ -319,18 +319,28 @@ export const runOralExamAssessmentTestSuite = async (): Promise<{
     );
 
     // =========================================================================
-    // Test 6: 12 Kelompok Penguji Resmi (145 Peserta) & Auto-Matching Penguji
+    // Test 6: 12 Kelompok Penguji Resmi (121 SMP + 23 SMA per Jalur) & Auto-Matching
     // =========================================================================
     const totalOfficialGroupStudents = ORAL_EXAM_OFFICIAL_GROUPS.reduce(
       (acc, grp) => acc + grp.students.length,
       0
     );
+    const uniqueOfficialStudentsCount = new Set(
+      ORAL_EXAM_OFFICIAL_GROUPS.flatMap((grp) =>
+        grp.students.map((st) => st.studentName.trim().toLowerCase())
+      )
+    ).size;
     const matchAdi = findMatchingOfficialOralGroup('Adi Prastyo, S.Pd');
     const matchAdiRealProfile = findMatchingOfficialOralGroup('Adi Prasetyo, S.Pd., G.r');
     const matchAsrof = findMatchingOfficialOralGroup('Qodiatul Asrof Ramadhoni, S.E., G.r');
     const matchFarhan = findMatchingOfficialOralGroup('Farhan Sopian Sahid, S.Pd.I');
 
-    const legacyAdiCloud = getDefaultOralExamAssignments('2026/2027').map((g) =>
+    const freshDefaultsForCheck = getDefaultOralExamAssignments('2026/2027');
+    const defaultAsrof = freshDefaultsForCheck.find((g) => g.id === 'oral_grp_11_asrof');
+    const defaultFarhan = freshDefaultsForCheck.find((g) => g.id === 'oral_grp_12_farhan');
+    const defaultAdi = freshDefaultsForCheck.find((g) => g.id === 'oral_grp_01_adi');
+
+    const legacyAdiCloud = freshDefaultsForCheck.map((g) =>
       g.id === 'oral_grp_01_adi'
         ? {
             ...g,
@@ -351,10 +361,19 @@ export const runOralExamAssessmentTestSuite = async (): Promise<{
       (g) => g.id === 'oral_grp_01_adi'
     );
 
+    const asrofNames = new Set((matchAsrof?.students || []).map((s) => s.studentName.trim().toLowerCase()));
+    const farhanNames = new Set((matchFarhan?.students || []).map((s) => s.studentName.trim().toLowerCase()));
+    const smaSetsIdentical =
+      asrofNames.size === 23 &&
+      farhanNames.size === 23 &&
+      Array.from(asrofNames).every((n) => farhanNames.has(n)) &&
+      !asrofNames.has('fadli adriansyah');
+
     assert(
-      'Official Groups: 12 kelompok penguji memuat total tepat 145 siswa (termasuk Gibran Syair Ramadhan di Ruang 01 Adi Prasetyo) & backfill aman untuk cloud lama',
+      'Official Groups: 12 kelompok penguji (121 SMP + 23 SMA Bahasa Qodiatul Asrof + 23 SMA BTQ Farhan) & backfill aman untuk cloud lama',
       ORAL_EXAM_OFFICIAL_GROUPS.length === 12 &&
-        totalOfficialGroupStudents === 145 &&
+        totalOfficialGroupStudents === 167 &&
+        uniqueOfficialStudentsCount === 144 &&
         Boolean(matchAdi && matchAdi.roomNumber === 'Ruang 01' && matchAdi.students.length === 12) &&
         Boolean(matchAdiRealProfile && matchAdiRealProfile.id === 'oral_grp_01_adi') &&
         Boolean(
@@ -364,9 +383,17 @@ export const runOralExamAssessmentTestSuite = async (): Promise<{
         ) &&
         Boolean(reconciledAdi && reconciledAdi.students.length === 12) &&
         Boolean(untouchedCustomAdi && untouchedCustomAdi.students.length === 11) &&
-        Boolean(matchAsrof && matchAsrof.className === 'SMA' && matchAsrof.students.length === 13) &&
-        Boolean(matchFarhan && matchFarhan.className === 'SMA' && matchFarhan.students.length === 11),
-      `Groups=${ORAL_EXAM_OFFICIAL_GROUPS.length}, Total=${totalOfficialGroupStudents}, Adi=${matchAdi?.students.length}, ReconciledAdi=${reconciledAdi?.students.length}`
+        Boolean(matchAsrof && matchAsrof.className === 'SMA' && matchAsrof.students.length === 23) &&
+        Boolean(matchFarhan && matchFarhan.className === 'SMA' && matchFarhan.students.length === 23) &&
+        smaSetsIdentical &&
+        defaultAsrof?.examTracks.length === 1 &&
+        defaultAsrof.examTracks[0] === 'BAHASA' &&
+        defaultAsrof.bahasaScope === 'ENGLISH_ONLY' &&
+        defaultFarhan?.examTracks.length === 1 &&
+        defaultFarhan.examTracks[0] === 'BTQ' &&
+        defaultFarhan.btqScope === 'BOTH' &&
+        defaultAdi?.examTracks.length === 2,
+      `Groups=${ORAL_EXAM_OFFICIAL_GROUPS.length}, TotalAssign=${totalOfficialGroupStudents}, Unique=${uniqueOfficialStudentsCount}, Asrof=${defaultAsrof?.examTracks.join('/')}:${matchAsrof?.students.length}, Farhan=${defaultFarhan?.examTracks.join('/')}:${matchFarhan?.students.length}`
     );
 
     // =========================================================================
@@ -1259,6 +1286,103 @@ export const runOralExamAssessmentTestSuite = async (): Promise<{
         !blankPdfHtml.includes('🇸🇦') &&
         !blankPdfHtml.includes('📖'),
       `DocxEntries=${Object.keys(unzippedSingle).length}, BatchLen=${packetSessions.length}, BlankPdfSheets=${sheetMatches.length}`
+    );
+
+    // =========================================================================
+    // Test 17: SMA Examiner Track Separation (Farhan = BTQ Only, Asrof = Bahasa Only, All 23 SMA)
+    // =========================================================================
+    const legacySmaCloudAssignments = freshDefaultsForCheck.map((g) => {
+      if (g.id === 'oral_grp_11_asrof') {
+        return {
+          ...g,
+          examTracks: ['BAHASA', 'BTQ'] as Array<'BAHASA' | 'BTQ'>,
+          updatedAt: '2026-11-30T10:00:00.000Z',
+          students: [
+            { studentId: 'oral_grp_11_asrof_s01', studentName: 'Arnesta Hadiwinata', className: 'SMA', nisn: '0099' },
+            { studentId: 'oral_grp_11_asrof_s10', studentName: 'Fadli Adriansyah', className: 'SMA' },
+          ],
+        };
+      }
+      if (g.id === 'oral_grp_12_farhan') {
+        return {
+          ...g,
+          examTracks: ['BAHASA', 'BTQ'] as Array<'BAHASA' | 'BTQ'>,
+          updatedAt: '2026-11-30T10:00:00.000Z',
+          students: [
+            { studentId: 'oral_grp_12_farhan_s01', studentName: 'M. Fazril Faturrahman', className: 'SMA' },
+          ],
+        };
+      }
+      return g;
+    });
+
+    const reconciledSmaAssignments = reconcileMissingOfficialOralExamStudents(legacySmaCloudAssignments);
+    const reconciledAsrof = reconciledSmaAssignments.find((g) => g.id === 'oral_grp_11_asrof');
+    const reconciledFarhan = reconciledSmaAssignments.find((g) => g.id === 'oral_grp_12_farhan');
+    const preservedArnestaNisn = reconciledAsrof?.students.find(
+      (s) => s.studentName === 'Arnesta Hadiwinata'
+    )?.nisn;
+
+    const postCutoffCustomSma = legacySmaCloudAssignments.map((g) =>
+      g.id === 'oral_grp_12_farhan'
+        ? { ...g, updatedAt: '2026-12-01T08:00:00.000Z' }
+        : g
+    );
+    const untouchedCustomFarhan = reconcileMissingOfficialOralExamStudents(postCutoffCustomSma).find(
+      (g) => g.id === 'oral_grp_12_farhan'
+    );
+
+    const smaPair = [defaultAsrof!, defaultFarhan!];
+    const smaDocxSessions = buildSessionsFromAssignments(smaPair, {
+      academicYear: '2026/2027',
+      semester: 'GANJIL',
+    });
+
+    // Batch session creation must filter by assignment.examTracks so Farhan never gets a Bahasa sheet and Asrof never gets BTQ
+    const mockProviderIsolation = new MockProvider();
+    ProviderFactory.setProvider(mockProviderIsolation);
+    const batchBahasaSma = await OralExamRepository.openOrSyncBatchSessions({
+      assignments: smaPair,
+      track: 'BAHASA',
+      academicYear: '2026/2027',
+      semester: 'GANJIL',
+    });
+    const batchBtqSma = await OralExamRepository.openOrSyncBatchSessions({
+      assignments: smaPair,
+      track: 'BTQ',
+      academicYear: '2026/2027',
+      semester: 'GANJIL',
+    });
+
+    assert(
+      'SMA Track Separation: Cloud lama Asrof (Bahasa) & Farhan (BTQ) tersinkron ke 23 siswa SMA (tanpa Fadli), menghormati edit pasca-cutoff, serta batch sync/cetak terfilter per jalur',
+      Boolean(
+        reconciledAsrof &&
+          reconciledAsrof.examTracks.length === 1 &&
+          reconciledAsrof.examTracks[0] === 'BAHASA' &&
+          reconciledAsrof.students.length === 23 &&
+          !reconciledAsrof.students.some((s) => s.studentName === 'Fadli Adriansyah') &&
+          preservedArnestaNisn === '0099'
+      ) &&
+        Boolean(
+          reconciledFarhan &&
+            reconciledFarhan.examTracks.length === 1 &&
+            reconciledFarhan.examTracks[0] === 'BTQ' &&
+            reconciledFarhan.students.length === 23
+        ) &&
+        Boolean(
+          untouchedCustomFarhan &&
+            untouchedCustomFarhan.examTracks.length === 2 &&
+            untouchedCustomFarhan.students.length === 1
+        ) &&
+        smaDocxSessions.length === 2 &&
+        batchBahasaSma.sessions.length === 1 &&
+        batchBahasaSma.sessions[0].groupId === 'oral_grp_11_asrof' &&
+        batchBahasaSma.sessions[0].students.length === 23 &&
+        batchBtqSma.sessions.length === 1 &&
+        batchBtqSma.sessions[0].groupId === 'oral_grp_12_farhan' &&
+        batchBtqSma.sessions[0].students.length === 23,
+      `ReconciledAsrof=${reconciledAsrof?.examTracks.join('/')}:${reconciledAsrof?.students.length}, ReconciledFarhan=${reconciledFarhan?.examTracks.join('/')}:${reconciledFarhan?.students.length}, BatchBahasa=${batchBahasaSma.sessions.length}, BatchBtq=${batchBtqSma.sessions.length}`
     );
   } finally {
     ProviderFactory.setProvider(prevProvider);

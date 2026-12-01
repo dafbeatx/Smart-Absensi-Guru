@@ -7,7 +7,8 @@ import {
 
 /**
  * SMART ABSENSI GURU - KELOMPOK PENGUJI & PESERTA UJIAN LISAN RESMI
- * Sumber pembagian resmi sekolah (12 Kelompok Penguji, 145 Peserta across Ruang 01–05 & SMA).
+ * Sumber pembagian resmi sekolah (12 Kelompok Penguji across Ruang 01–05 & Ruang SMA:
+ * 121 Peserta SMP Ruang 01–05 + 23 Peserta SMA masing-masing pada Qodiatul Asrof [Bahasa] & Ust. Farhan [BTQ]).
  */
 
 export interface OfficialOralExamGroup {
@@ -15,17 +16,46 @@ export interface OfficialOralExamGroup {
   examinerName: string;
   roomNumber: string;
   className: string;
+  examTracks?: OralExamAssignment['examTracks'];
+  bahasaScope?: OralExamAssignment['bahasaScope'];
+  btqScope?: OralExamAssignment['btqScope'];
   students: Array<{
     studentId: string;
     studentName: string;
   }>;
 }
 
-const buildGroupStudents = (groupId: string, names: string[]) =>
+const buildGroupStudents = (groupId: string, names: readonly string[]) =>
   names.map((fullName, idx) => ({
     studentId: `${groupId}_s${String(idx + 1).padStart(2, '0')}`,
     studentName: fullName,
   }));
+
+export const OFFICIAL_SMA_ORAL_STUDENT_NAMES: readonly string[] = [
+  'Arnesta Hadiwinata',
+  'Muhamad Tahfidz',
+  'Nazwatunnisa',
+  'Quennesa Sabaniah Haryani',
+  'Siti Nurasiah',
+  'Hayatussifa',
+  'Nur Azizah Sobihah',
+  'Nihawanda Nadzira',
+  'Eviana',
+  'Fahira Mutiara Asyfa',
+  'Zakii Ahmad Alfaridzi',
+  'Intan Cahyani Putri Azzahra',
+  'M. Fazril Faturrahman',
+  'M. Rizki Zaelani',
+  'M. Sayyid Agil',
+  'Mutiara',
+  'Putri Wieke Deprianti',
+  'Sandra Putri',
+  'Winarsih Trinafiska Putri',
+  'Awulia Solihatun Zahwa',
+  'Nyimas Rani Rahmawati',
+  'Kessya Syifaur Rohmah',
+  'Silfia Riani',
+];
 
 export const ORAL_EXAM_OFFICIAL_GROUPS: OfficialOralExamGroup[] = [
   {
@@ -234,40 +264,18 @@ export const ORAL_EXAM_OFFICIAL_GROUPS: OfficialOralExamGroup[] = [
     examinerName: 'Qodiatul Asrof Ramadoni, S.E',
     roomNumber: 'Ruang SMA',
     className: 'SMA',
-    students: buildGroupStudents('oral_grp_11_asrof', [
-      'Arnesta Hadiwinata',
-      'Muhamad Tahfidz',
-      'Nazwatunnisa',
-      'Quennesa Sabaniah Haryani',
-      'Siti Nurasiah',
-      'Hayatussifa',
-      'Nur Azizah Sobihah',
-      'Nihawanda Nadzira',
-      'Eviana',
-      'Fadli Adriansyah',
-      'Fahira Mutiara Asyfa',
-      'Zakii Ahmad Alfaridzi',
-      'Intan Cahyani Putri Azzahra',
-    ]),
+    examTracks: ['BAHASA'],
+    bahasaScope: 'ENGLISH_ONLY',
+    students: buildGroupStudents('oral_grp_11_asrof', OFFICIAL_SMA_ORAL_STUDENT_NAMES),
   },
   {
     id: 'oral_grp_12_farhan',
     examinerName: 'Ust. Farhan Sopian Sahid, S.Pd.I',
     roomNumber: 'Ruang SMA',
     className: 'SMA',
-    students: buildGroupStudents('oral_grp_12_farhan', [
-      'M. Fazril Faturrahman',
-      'M. Rizki Zaelani',
-      'M. Sayyid Agil',
-      'Mutiara',
-      'Putri Wieke Deprianti',
-      'Sandra Putri',
-      'Winarsih Trinafiska Putri',
-      'Awulia Solihatun Zahwa',
-      'Nyimas Rani Rahmawati',
-      'Kessya Syifaur Rohmah',
-      'Silfia Riani',
-    ]),
+    examTracks: ['BTQ'],
+    btqScope: 'BOTH',
+    students: buildGroupStudents('oral_grp_12_farhan', OFFICIAL_SMA_ORAL_STUDENT_NAMES),
   },
 ];
 
@@ -455,9 +463,9 @@ export function getDefaultOralExamAssignments(
     examinerNpp: null,
     roomNumber: grp.roomNumber,
     className: grp.className,
-    examTracks: ['BAHASA', 'BTQ'],
-    bahasaScope: 'ENGLISH_ONLY',
-    btqScope: 'BOTH',
+    examTracks: grp.examTracks ? [...grp.examTracks] : ['BAHASA', 'BTQ'],
+    bahasaScope: grp.bahasaScope ?? 'ENGLISH_ONLY',
+    btqScope: grp.btqScope ?? 'BOTH',
     bahasaCriteria: [...DEFAULT_BAHASA_CRITERIA],
     btqCriteria: [...DEFAULT_BTQ_CRITERIA],
     students: grp.students.map((st) => ({
@@ -518,9 +526,85 @@ const OFFICIAL_ROSTER_BACKFILLS: ReadonlyArray<{
   },
 ];
 
+const OFFICIAL_GROUP_SYNC_RULES: ReadonlyArray<{
+  groupId: string;
+  examTracks: OralExamAssignment['examTracks'];
+  studentNames: readonly string[];
+  className: string;
+  updatedCutoffIso: string;
+}> = [
+  {
+    groupId: 'oral_grp_11_asrof',
+    examTracks: ['BAHASA'],
+    studentNames: OFFICIAL_SMA_ORAL_STUDENT_NAMES,
+    className: 'SMA',
+    updatedCutoffIso: '2026-12-01T03:13:00.000Z',
+  },
+  {
+    groupId: 'oral_grp_12_farhan',
+    examTracks: ['BTQ'],
+    studentNames: OFFICIAL_SMA_ORAL_STUDENT_NAMES,
+    className: 'SMA',
+    updatedCutoffIso: '2026-12-01T03:13:00.000Z',
+  },
+];
+
+const syncGroupAssignmentWithOfficialRule = (
+  grp: OralExamAssignment,
+  rule: (typeof OFFICIAL_GROUP_SYNC_RULES)[number]
+): { updated: OralExamAssignment; changed: boolean } => {
+  if (grp.isActive === false) return { updated: grp, changed: false };
+  const updatedMs = grp.updatedAt ? Date.parse(grp.updatedAt) : NaN;
+  const cutoffMs = Date.parse(rule.updatedCutoffIso);
+  if (!Number.isNaN(updatedMs) && updatedMs >= cutoffMs) {
+    return { updated: grp, changed: false };
+  }
+
+  const existingByName = new Map(
+    (grp.students || []).map((st) => [st.studentName.trim().toLowerCase(), st])
+  );
+  const nextStudents = buildGroupStudents(grp.id, rule.studentNames).map((baseSt) => {
+    const prev = existingByName.get(baseSt.studentName.trim().toLowerCase());
+    return {
+      studentId: baseSt.studentId,
+      studentName: baseSt.studentName,
+      className: prev?.className || rule.className,
+      ...(prev?.nisn ? { nisn: prev.nisn } : {}),
+      ...(prev?.btqScope ? { btqScope: prev.btqScope } : {}),
+    };
+  });
+
+  const currentTracks = Array.isArray(grp.examTracks) ? grp.examTracks : [];
+  const tracksUnchanged =
+    currentTracks.length === rule.examTracks.length &&
+    currentTracks.every((t, idx) => t === rule.examTracks[idx]);
+  const studentsUnchanged =
+    (grp.students || []).length === nextStudents.length &&
+    (grp.students || []).every((st, idx) => {
+      const target = nextStudents[idx];
+      return (
+        st.studentId === target.studentId &&
+        st.studentName.trim().toLowerCase() === target.studentName.trim().toLowerCase()
+      );
+    });
+
+  if (tracksUnchanged && studentsUnchanged) {
+    return { updated: grp, changed: false };
+  }
+
+  return {
+    updated: {
+      ...grp,
+      examTracks: [...rule.examTracks],
+      students: nextStudents,
+    },
+    changed: true,
+  };
+};
+
 /**
- * Menyisipkan siswa resmi baru ke kelompok tujuan apabila data penugasan cloud tersimpan
- * sebelum pembaruan daftar resmi dan siswa tersebut belum ada di kelompok mana pun.
+ * Menyisipkan siswa resmi baru dan menyelaraskan pembaruan jalur/daftar peserta kelompok resmi
+ * apabila data penugasan cloud tersimpan sebelum pembaruan daftar resmi (tanpa menimpa edit Admin terbaru).
  */
 export function reconcileMissingOfficialOralExamStudents(
   assignments: OralExamAssignment[]
@@ -538,18 +622,29 @@ export function reconcileMissingOfficialOralExamStudents(
 
   let didChange = false;
   const next = assignments.map((grp) => {
+    let workingGrp = grp;
+
+    const matchingRule = OFFICIAL_GROUP_SYNC_RULES.find((r) => r.groupId === workingGrp.id);
+    if (matchingRule) {
+      const synced = syncGroupAssignmentWithOfficialRule(workingGrp, matchingRule);
+      if (synced.changed) {
+        didChange = true;
+        workingGrp = synced.updated;
+      }
+    }
+
     const matchingBackfills = OFFICIAL_ROSTER_BACKFILLS.filter((entry) => {
-      if (grp.id !== entry.groupId || grp.isActive === false) return false;
+      if (workingGrp.id !== entry.groupId || workingGrp.isActive === false) return false;
       const normName = entry.studentName.trim().toLowerCase();
       if (existingNamesAcrossGroups.has(normName) || existingIdsAcrossGroups.has(entry.studentId)) {
         return false;
       }
-      const updatedMs = grp.updatedAt ? Date.parse(grp.updatedAt) : NaN;
+      const updatedMs = workingGrp.updatedAt ? Date.parse(workingGrp.updatedAt) : NaN;
       const addedMs = Date.parse(entry.addedAtIso);
       return Number.isNaN(updatedMs) || updatedMs < addedMs;
     });
 
-    if (matchingBackfills.length === 0) return grp;
+    if (matchingBackfills.length === 0) return workingGrp;
     didChange = true;
     matchingBackfills.forEach((b) => {
       existingNamesAcrossGroups.add(b.studentName.trim().toLowerCase());
@@ -557,9 +652,9 @@ export function reconcileMissingOfficialOralExamStudents(
     });
 
     return {
-      ...grp,
+      ...workingGrp,
       students: [
-        ...(grp.students || []),
+        ...(workingGrp.students || []),
         ...matchingBackfills.map((b) => ({
           studentId: b.studentId,
           studentName: b.studentName,

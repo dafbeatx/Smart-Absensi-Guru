@@ -181,6 +181,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
   const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
   const [groupChecklistSearch, setGroupChecklistSearch] = useState<string>('');
   const hasSeededGroupChecklistRef = useRef<boolean>(false);
+  const lastSyncedTrackAssignmentKeyRef = useRef<string>('');
   const [selectedClass, setSelectedClass] = useState<string>('7');
   const [selectedExaminerUserId, setSelectedExaminerUserId] = useState<string>('');
   const [examinerName, setExaminerName] = useState<string>('');
@@ -317,6 +318,24 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
     (session: OralExamSession | null): boolean => {
       if (!session) return false;
       if (isAdminControl) return true;
+      const sessionTrack = getOralExamSessionTrack(session);
+      const matchingAssignment = session.groupId
+        ? guruAssignments.find((a) => a.id === session.groupId)
+        : guruAssignments.find(
+            (a) =>
+              (a.examinerUserId &&
+                session.examinerUserId &&
+                a.examinerUserId === session.examinerUserId) ||
+              isPersonNameMatch(a.examinerName, session.examinerName)
+          );
+      if (
+        matchingAssignment &&
+        Array.isArray(matchingAssignment.examTracks) &&
+        matchingAssignment.examTracks.length > 0 &&
+        !matchingAssignment.examTracks.includes(sessionTrack)
+      ) {
+        return false;
+      }
       const ownedGroupIds = new Set(guruAssignments.map((a) => a.id));
       if (session.groupId && ownedGroupIds.has(session.groupId)) return true;
       if (session.examinerUserId && user?.id && session.examinerUserId === user.id) return true;
@@ -330,7 +349,10 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
 
   // Determine active teacher assignment in GURU mode
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      lastSyncedTrackAssignmentKeyRef.current = '';
+      return;
+    }
     if (!isAdminControl && guruAssignments.length > 0) {
       const stillValid = guruAssignments.some((a) => a.id === selectedAssignmentId);
       const chosen = stillValid
@@ -339,11 +361,16 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
       if (chosen.id !== selectedAssignmentId) {
         setSelectedAssignmentId(chosen.id);
       }
-      if (!chosen.examTracks.includes(activeTrack) && chosen.examTracks.length > 0) {
-        setActiveTrack(chosen.examTracks[0]);
+      const tracks = Array.isArray(chosen.examTracks) ? chosen.examTracks : [];
+      const syncKey = `${chosen.id}:${tracks.join(',')}`;
+      if (lastSyncedTrackAssignmentKeyRef.current !== syncKey) {
+        lastSyncedTrackAssignmentKeyRef.current = syncKey;
+        if (tracks.length > 0) {
+          setActiveTrack((prev) => (tracks.includes(prev) ? prev : tracks[0]));
+        }
       }
     }
-  }, [isOpen, isAdminControl, guruAssignments, selectedAssignmentId, activeTrack]);
+  }, [isOpen, isAdminControl, guruAssignments, selectedAssignmentId]);
 
   const activeGuruAssignment = useMemo(
     () => guruAssignments.find((a) => a.id === selectedAssignmentId) || guruAssignments[0] || null,
@@ -356,6 +383,17 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
     return actives.length > 0 ? actives : allAssignments;
   }, [allAssignments]);
 
+  const trackSelectableAssignments = useMemo(
+    () =>
+      activeSelectableAssignments.filter(
+        (a) =>
+          !Array.isArray(a.examTracks) ||
+          a.examTracks.length === 0 ||
+          a.examTracks.includes(activeTrack)
+      ),
+    [activeSelectableAssignments, activeTrack]
+  );
+
   useEffect(() => {
     if (activeSelectableAssignments.length === 0) return;
     if (!selectedGroupId || !activeSelectableAssignments.some((a) => a.id === selectedGroupId)) {
@@ -367,9 +405,9 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
     }
     if (!hasSeededGroupChecklistRef.current) {
       hasSeededGroupChecklistRef.current = true;
-      setSelectedGroupIds(activeSelectableAssignments.map((a) => a.id));
+      setSelectedGroupIds(trackSelectableAssignments.map((a) => a.id));
     }
-  }, [activeSelectableAssignments, selectedGroupId, user?.full_name]);
+  }, [activeSelectableAssignments, trackSelectableAssignments, selectedGroupId, user?.full_name]);
 
   // Sessions filtered STRICTLY by active track (Bahasa vs BTQ separated)
   const trackSessions = useMemo(
@@ -383,20 +421,20 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
   );
 
   const selectedAssignments = useMemo(
-    () => activeSelectableAssignments.filter((a) => selectedGroupIds.includes(a.id)),
-    [activeSelectableAssignments, selectedGroupIds]
+    () => trackSelectableAssignments.filter((a) => selectedGroupIds.includes(a.id)),
+    [trackSelectableAssignments, selectedGroupIds]
   );
 
   const filteredChecklistAssignments = useMemo(() => {
     const q = groupChecklistSearch.trim().toLowerCase();
-    if (!q) return activeSelectableAssignments;
-    return activeSelectableAssignments.filter(
+    if (!q) return trackSelectableAssignments;
+    return trackSelectableAssignments.filter(
       (g) =>
         g.examinerName.toLowerCase().includes(q) ||
         g.roomNumber.toLowerCase().includes(q) ||
         g.className.toLowerCase().includes(q)
     );
-  }, [activeSelectableAssignments, groupChecklistSearch]);
+  }, [trackSelectableAssignments, groupChecklistSearch]);
 
   const totalSelectedStudentCount = useMemo(
     () => selectedAssignments.reduce((acc, grp) => acc + grp.students.length, 0),
@@ -470,9 +508,17 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
     setSessionTitle('');
     setSessionDate(resolveDefaultOralExamDate());
     setGroupChecklistSearch('');
-    const allIds = activeSelectableAssignments.map((g) => g.id);
+    const eligibleForTrack = activeSelectableAssignments.filter(
+      (g) => !Array.isArray(g.examTracks) || g.examTracks.length === 0 || g.examTracks.includes(track)
+    );
+    const allIds = eligibleForTrack.map((g) => g.id);
     setSelectedGroupIds(allIds);
-    const targetGrp = selectedAdminAssignment || activeSelectableAssignments[0] || null;
+    const targetGrp =
+      (selectedAdminAssignment && eligibleForTrack.some((g) => g.id === selectedAdminAssignment.id)
+        ? selectedAdminAssignment
+        : null) ||
+      eligibleForTrack[0] ||
+      null;
     const grpCriteria = targetGrp
       ? resolveCriteriaLabels(track === 'BAHASA' ? targetGrp.bahasaCriteria : targetGrp.btqCriteria, track)
       : getDefaultCriteriaLabels(track);
@@ -495,7 +541,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
       const exists = prev.includes(groupId);
       const next = exists ? prev.filter((id) => id !== groupId) : [...prev, groupId];
       if (next.length === 1) {
-        const loneGrp = activeSelectableAssignments.find((g) => g.id === next[0]);
+        const loneGrp = trackSelectableAssignments.find((g) => g.id === next[0]);
         if (loneGrp) applySingleGroupDraft(loneGrp);
       }
       return next;
@@ -503,7 +549,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
   };
 
   const handleSelectAllGroupChecklists = () => {
-    setSelectedGroupIds(activeSelectableAssignments.map((g) => g.id));
+    setSelectedGroupIds(trackSelectableAssignments.map((g) => g.id));
   };
 
   const handleClearAllGroupChecklists = () => {
@@ -2916,13 +2962,14 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                     )}
 
                     {/* Sesi tambahan milik penguji yang sama (jika ada >1 sesi tersimpan di jalur ini) */}
-                    {trackSessions
-                      .filter(
-                        (s) =>
-                          canEditSession(s) &&
-                          s.id !== existingSessionForActiveGuruTrack?.id
-                      )
-                      .map((ownSess) => {
+                    {activeGuruAssignment.examTracks.includes(activeTrack) &&
+                      trackSessions
+                        .filter(
+                          (s) =>
+                            canEditSession(s) &&
+                            s.id !== existingSessionForActiveGuruTrack?.id
+                        )
+                        .map((ownSess) => {
                         const ownScope = getEffectiveSubjectScope(ownSess);
                         const ownStats = calculateOralExamSummaryStats(
                           ownSess.students,
@@ -3208,8 +3255,8 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                       type="button"
                       onClick={() => {
                         setRosterSourceMode('OFFICIAL_GROUP');
-                        if (selectedGroupIds.length === 0 && activeSelectableAssignments.length > 0) {
-                          setSelectedGroupIds(activeSelectableAssignments.map((g) => g.id));
+                        if (selectedGroupIds.length === 0 && trackSelectableAssignments.length > 0) {
+                          setSelectedGroupIds(trackSelectableAssignments.map((g) => g.id));
                         }
                       }}
                       className={`min-h-11 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5 transition-colors ${
@@ -3240,7 +3287,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                     <div className="space-y-2.5">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <label className="text-xs font-bold text-slate-700">
-                          Ceklis Penguji &amp; Penempatan ({selectedAssignments.length}/{activeSelectableAssignments.length})
+                          Ceklis Penguji &amp; Penempatan ({selectedAssignments.length}/{trackSelectableAssignments.length})
                         </label>
                         <div className="flex items-center gap-1.5">
                           <button
@@ -3248,7 +3295,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                             onClick={handleSelectAllGroupChecklists}
                             className="min-h-9 px-3 rounded-lg saga-btn-primary text-[11px] font-bold cursor-pointer"
                           >
-                            Pilih Semua ({activeSelectableAssignments.length})
+                            Pilih Semua ({trackSelectableAssignments.length})
                           </button>
                           <button
                             type="button"
@@ -3260,7 +3307,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                         </div>
                       </div>
 
-                      {activeSelectableAssignments.length > 5 && (
+                      {trackSelectableAssignments.length > 5 && (
                         <div className="relative">
                           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                           <input
