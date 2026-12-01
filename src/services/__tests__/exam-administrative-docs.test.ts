@@ -1029,6 +1029,137 @@ export const runExamAdministrativeDocsTestSuite = async (): Promise<{
     });
   }
 
+  // -------------------------------------------------------------
+  // TEST 15: Dokumen Administrasi Ujian Resmi ASAS 2026/2027
+  // Mengacu ke Daftar_Hadir_Peserta_ASAS_2026-2027_A4 (R01-R05 SMP, R06 Gabungan, R07 SMA)
+  // -------------------------------------------------------------
+  const asasSchedule = ExamScheduleRepository.createCanonicalAsasSchedule('2026/2027');
+  const asasLevelSummary = ExamAdministrativeDocsService.detectScheduleLevelSummary(asasSchedule);
+  const asasAllRooms = ExamAdministrativeDocsService.extractAvailableRooms(asasSchedule, { levelScope: 'ALL' });
+  const asasSmpRooms = ExamAdministrativeDocsService.extractAvailableRooms(asasSchedule, { levelScope: 'SMP' });
+  const asasSmaRooms = ExamAdministrativeDocsService.extractAvailableRooms(asasSchedule, { levelScope: 'SMA' });
+
+  assert(
+    '15a. ASAS admin docs detect combined SMP+SMA levels and extract 7 rooms (ALL), 6 rooms (SMP), 2 rooms (SMA)',
+    asasLevelSummary.hasSmp &&
+      asasLevelSummary.hasSma &&
+      asasLevelSummary.isCombined &&
+      asasAllRooms.length === 7 &&
+      asasSmpRooms.length === 6 &&
+      !asasSmpRooms.includes('Ruang 07') &&
+      asasSmaRooms.length === 2 &&
+      asasSmaRooms.includes('Ruang 06') &&
+      asasSmaRooms.includes('Ruang 07'),
+    `ALL=${asasAllRooms.length}, SMP=${asasSmpRooms.length}, SMA=${asasSmaRooms.length}`
+  );
+
+  const asasAllStudents = ExamAdministrativeDocsService.resolveRoomStudents(asasSchedule, { levelScope: 'ALL' });
+  const asasSmpStudents = ExamAdministrativeDocsService.resolveRoomStudents(asasSchedule, { levelScope: 'SMP' });
+  const asasSmaStudents = ExamAdministrativeDocsService.resolveRoomStudents(asasSchedule, { levelScope: 'SMA' });
+  const asasTotalCount = Object.values(asasAllStudents).reduce((sum, list) => sum + list.length, 0);
+  const asasSmpCount = Object.values(asasSmpStudents).reduce((sum, list) => sum + list.length, 0);
+  const asasSmaCount = Object.values(asasSmaStudents).reduce((sum, list) => sum + list.length, 0);
+
+  assert(
+    '15b. ASAS resolveRoomStudents matches 144 canonical participants (R01-05 SMP 101, R06 Mixed 20+3, R07 SMA 20)',
+    asasTotalCount === 144 &&
+      asasSmpCount === 121 &&
+      asasSmaCount === 23 &&
+      asasAllStudents['Ruang 01']?.length === 20 &&
+      asasAllStudents['Ruang 01']?.[0]?.participantNumber === '13-0820-001' &&
+      asasAllStudents['Ruang 01']?.[0]?.fullName === 'ADIBA KHANZSA AZ-ZAHRA' &&
+      asasAllStudents['Ruang 01']?.[19]?.fullName === 'FATURRAHMAN RANGGA' &&
+      asasAllStudents['Ruang 05']?.length === 21 &&
+      asasAllStudents['Ruang 05']?.[20]?.participantNumber === '13-0820-101' &&
+      asasAllStudents['Ruang 06']?.length === 23 &&
+      asasAllStudents['Ruang 06']?.[0]?.participantNumber === '13-0820-102' &&
+      asasAllStudents['Ruang 06']?.[19]?.participantNumber === '13-0820-121' &&
+      asasAllStudents['Ruang 06']?.[20]?.participantNumber === '13-0820-021' &&
+      asasAllStudents['Ruang 06']?.[20]?.fullName === 'QUENNESA SABANIAH HARYANI (SMA)' &&
+      asasAllStudents['Ruang 07']?.length === 20 &&
+      asasAllStudents['Ruang 07']?.[0]?.participantNumber === '13-0820-001' &&
+      asasAllStudents['Ruang 07']?.[0]?.fullName === 'ARNESTA HADIWINATA' &&
+      asasAllStudents['Ruang 07']?.[19]?.participantNumber === '13-0820-020',
+    `Total=${asasTotalCount}, SMP=${asasSmpCount}, SMA=${asasSmaCount}, R06=${asasAllStudents['Ruang 06']?.length}, R07=${asasAllStudents['Ruang 07']?.length}`
+  );
+
+  const asasRosterHtmlAll = ExamAdministrativeDocsService.generateStudentAttendanceRosterHtml(asasSchedule, {
+    levelScope: 'ALL',
+    roomFilter: 'ALL',
+    committeeHeadName: 'Septi Nur Aeni, S.E',
+  });
+  const asasWsR1 = ExamAdministrativeDocsService.buildStudentAttendanceRosterWorksheet(
+    'Ruang 01',
+    asasAllStudents['Ruang 01'] || [],
+    asasSchedule,
+    { levelScope: 'ALL', committeeHeadName: 'Septi Nur Aeni, S.E' }
+  );
+  const asasWsR6 = ExamAdministrativeDocsService.buildStudentAttendanceRosterWorksheet(
+    'Ruang 06',
+    asasAllStudents['Ruang 06'] || [],
+    asasSchedule,
+    { levelScope: 'ALL', committeeHeadName: 'Septi Nur Aeni, S.E' }
+  );
+  const asasWsR7 = ExamAdministrativeDocsService.buildStudentAttendanceRosterWorksheet(
+    'Ruang 07',
+    asasAllStudents['Ruang 07'] || [],
+    asasSchedule,
+    { levelScope: 'ALL', committeeHeadName: 'Septi Nur Aeni, S.E' }
+  );
+
+  assert(
+    '15c. ASAS Daftar Hadir Peserta renders per-room branding, 12 subject columns (IPS/SBPK, Mixed, Akuntansi/Ekonomi), and Septi Nur Aeni signatory',
+    asasRosterHtmlAll.includes('SMP TERPADU AL-ITTIHADIYAH / SMA TERPADU ASSALAM') &&
+      asasRosterHtmlAll.includes('SMA TERPADU ASSALAM') &&
+      asasRosterHtmlAll.includes('IPS /<br />Akuntansi') &&
+      asasRosterHtmlAll.includes('SBPK /<br />Ekonomi') &&
+      asasRosterHtmlAll.includes('Bogor, 7 Desember 2026') &&
+      asasRosterHtmlAll.includes('Septi Nur Aeni, S.E') &&
+      asasWsR1['A3']?.v === 'SMP TERPADU AL-ITTIHADIYAH' &&
+      asasWsR1['K7']?.v === 'IPS' &&
+      asasWsR1['L7']?.v === 'SBPK' &&
+      asasWsR1['P7']?.v === 'BK' &&
+      asasWsR6['A3']?.v === 'SMP TERPADU AL-ITTIHADIYAH / SMA TERPADU ASSALAM' &&
+      asasWsR6['K7']?.v === 'IPS /\r\nAkuntansi' &&
+      asasWsR6['L7']?.v === 'SBPK /\r\nEkonomi' &&
+      asasWsR7['A3']?.v === 'SMA TERPADU ASSALAM' &&
+      asasWsR7['K7']?.v === 'Akuntansi' &&
+      asasWsR7['L7']?.v === 'Ekonomi',
+    `R1 K7/L7=${asasWsR1['K7']?.v}/${asasWsR1['L7']?.v}, R6 A3=${asasWsR6['A3']?.v}, R7 A3=${asasWsR7['A3']?.v}`
+  );
+
+  const asasHandoverR1Html = ExamAdministrativeDocsService.generateSingleRoomHandoverHtml('Ruang 01', asasSchedule, {
+    levelScope: 'ALL',
+  });
+  const asasHandoverR6Html = ExamAdministrativeDocsService.generateSingleRoomHandoverHtml('Ruang 06', asasSchedule, {
+    levelScope: 'ALL',
+  });
+  const asasHandoverR7Html = ExamAdministrativeDocsService.generateSingleRoomHandoverHtml('Ruang 07', asasSchedule, {
+    levelScope: 'ALL',
+  });
+  const asasSummarySmpHtml = ExamAdministrativeDocsService.generateStudentAttendanceSummaryHtml(asasSchedule, {
+    levelScope: 'SMP',
+  });
+  const asasSummarySmaHtml = ExamAdministrativeDocsService.generateStudentAttendanceSummaryHtml(asasSchedule, {
+    levelScope: 'SMA',
+  });
+
+  assert(
+    '15d. ASAS Handover Docs and Attendance Summary reflect per-room Wednesday subjects (IPS/SBPK vs IPS/Akuntansi vs Akuntansi/Ekonomi)',
+    asasHandoverR1Html.includes('2. IPS') &&
+      asasHandoverR1Html.includes('3. SBPK') &&
+      !asasHandoverR1Html.includes('2. Akuntansi') &&
+      asasHandoverR6Html.includes('2. IPS / Akuntansi') &&
+      asasHandoverR6Html.includes('3. SBPK / Ekonomi') &&
+      asasHandoverR7Html.includes('2. Akuntansi') &&
+      asasHandoverR7Html.includes('3. Ekonomi') &&
+      asasSummarySmpHtml.includes('SBPK') &&
+      !asasSummarySmpHtml.includes('Ekonomi') &&
+      asasSummarySmaHtml.includes('Akuntansi') &&
+      asasSummarySmaHtml.includes('Ekonomi'),
+    'ASAS Handover or Attendance Summary per-room subject differentiation failed'
+  );
+
   // Clean up any test files written by XLSX.writeFile during node execution if created
   try {
     const fs = await import('fs');

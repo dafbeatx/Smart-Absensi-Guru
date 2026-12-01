@@ -31,6 +31,18 @@ import {
   triggerBlobDownload,
 } from '../utils/html.utils';
 import { getDeletedStudentKeys, getStudentNaturalKey } from '../utils/student-dedup.utils';
+import {
+  ASAS_SMA_INSTITUTION_NAME,
+  ASAS_SMP_INSTITUTION_NAME,
+  ASAS_UNIFIED_INSTITUTION_NAME,
+  OFFICIAL_ASAS_ROOM_STUDENTS,
+  filterAsasRoomStudentsByScope,
+  getAsasHandoverSubjectOverride,
+  getAsasRoomInstitutionName,
+  getAsasSubjectsForRoom,
+  getAsasSummarySubjects,
+  isAsasExamSchedule,
+} from '../data/official-asas-exam-data';
 
 export type AdminDocLevelScope = 'ALL' | 'SMP' | 'SMA';
 
@@ -138,14 +150,15 @@ export class ExamAdministrativeDocsService {
    */
   public static resolveCommitteeHead(
     committeeMembers?: ExamCommitteeMember[],
-    fallbackName?: string
+    fallbackName?: string,
+    defaultFallback: string = 'Adi Prasetyo, S.Pd'
   ): string {
     if (fallbackName && fallbackName.trim()) return fallbackName.trim();
     if (committeeMembers && committeeMembers.length > 0) {
       const ketua = committeeMembers.find((m) => m.role === 'KETUA' && m.isActive !== false);
       if (ketua && ketua.fullName) return ketua.fullName;
     }
-    return 'Adi Prasetyo, S.Pd';
+    return defaultFallback;
   }
 
   /**
@@ -177,6 +190,17 @@ export class ExamAdministrativeDocsService {
     isSmpOnly: boolean;
     isRoom6OccupiedBySmp: boolean;
   } {
+    if (isAsasExamSchedule(scheduleData)) {
+      return {
+        hasSmp: true,
+        hasSma: true,
+        isCombined: true,
+        isSmaOnly: false,
+        isSmpOnly: false,
+        isRoom6OccupiedBySmp: true,
+      };
+    }
+
     let hasSmp = false;
     let hasSma = false;
 
@@ -243,6 +267,17 @@ export class ExamAdministrativeDocsService {
       return options.levelScope;
     }
 
+    if (isAsasExamSchedule(scheduleData)) {
+      const asasRoomNum = parseInt(roomName.replace(/[^\d]/g, ''), 10);
+      if (asasRoomNum === 7) return 'SMA';
+      if (asasRoomNum >= 1 && asasRoomNum <= 6) {
+        if (students && students.length > 0 && students.every((st) => st.className === 'SMA' || /\(SMA\)/i.test((st as any).fullName || ''))) {
+          return 'SMA';
+        }
+        return 'SMP';
+      }
+    }
+
     if (students && students.length > 0) {
       let roomSmp = 0;
       let roomSma = 0;
@@ -298,6 +333,17 @@ export class ExamAdministrativeDocsService {
     scheduleData: ExamScheduleData,
     options?: AdminDocOptions
   ): string[] {
+    if (isAsasExamSchedule(scheduleData)) {
+      const scope = options?.levelScope;
+      if (scope === 'SMP') {
+        return ['Ruang 01', 'Ruang 02', 'Ruang 03', 'Ruang 04', 'Ruang 05', 'Ruang 06'];
+      }
+      if (scope === 'SMA') {
+        return ['Ruang 06', 'Ruang 07'];
+      }
+      return ['Ruang 01', 'Ruang 02', 'Ruang 03', 'Ruang 04', 'Ruang 05', 'Ruang 06', 'Ruang 07'];
+    }
+
     const summary = this.detectScheduleLevelSummary(scheduleData);
     const scope = options?.levelScope;
     const isUnifiedMode = scope === 'ALL' || (!scope && summary.isCombined);
@@ -405,6 +451,31 @@ export class ExamAdministrativeDocsService {
     const branding = getDynamicBranding();
     const summary = this.detectScheduleLevelSummary(scheduleData);
     const scope = options?.levelScope;
+
+    if (isAsasExamSchedule(scheduleData)) {
+      if (scope === 'SMP') {
+        return {
+          isSma: false,
+          isUnified: false,
+          ...this.resolveSingleLevelBranding('SMP', branding.institutionName),
+          institutionName: ASAS_SMP_INSTITUTION_NAME,
+        };
+      }
+      if (scope === 'SMA') {
+        return {
+          isSma: true,
+          isUnified: false,
+          ...this.resolveSingleLevelBranding('SMA', branding.institutionName),
+          institutionName: ASAS_SMA_INSTITUTION_NAME,
+        };
+      }
+      return {
+        isSma: false,
+        isUnified: true,
+        ...getUnifiedSchoolBranding(branding.institutionName),
+        institutionName: ASAS_UNIFIED_INSTITUTION_NAME,
+      };
+    }
 
     if (scope === 'SMP') {
       return {
@@ -704,11 +775,16 @@ export class ExamAdministrativeDocsService {
     let proctors: string[] = [];
     if ((scope === 'SMP' || scope === 'SMA') && scheduleData.proctorSchedules?.length) {
       const summary = this.detectScheduleLevelSummary(scheduleData);
+      const isAsas = isAsasExamSchedule(scheduleData);
       const scopedNames = new Set<string>();
       scheduleData.proctorSchedules.forEach((p) => {
+        const roomNum = parseInt((p.roomName || '').replace(/[^\d]/g, ''), 10);
         const roomLevel = this.resolveRoomEducationLevel(p.roomName || '', undefined, scheduleData);
         const slotLevel = p.educationLevel || (p.className && !summary.isRoom6OccupiedBySmp ? resolveSchoolLevel(p.className) : roomLevel);
-        if (slotLevel === scope) {
+        const matchesScope = isAsas
+          ? (scope === 'SMP' ? roomNum >= 1 && roomNum <= 6 : roomNum === 6 || roomNum === 7)
+          : slotLevel === scope;
+        if (matchesScope) {
           if (p.mainProctorName) scopedNames.add(p.mainProctorName);
           if (p.backupProctorName) scopedNames.add(p.backupProctorName);
         }
@@ -748,7 +824,11 @@ export class ExamAdministrativeDocsService {
 
     const city = options?.city || 'Bogor';
     const signDate = this.resolveSignDate(scheduleData, options?.signDateMonthYear);
-    const committeeHead = this.resolveCommitteeHead(undefined, options?.committeeHeadName);
+    const committeeHead = this.resolveCommitteeHead(
+      undefined,
+      options?.committeeHeadName,
+      isAsasExamSchedule(scheduleData) ? 'Septi Nur Aeni, S.E' : undefined
+    );
 
     const dayHeaderCols = daysToShow
       .map(
@@ -826,23 +906,36 @@ export class ExamAdministrativeDocsService {
     scheduleData: ExamScheduleData,
     options?: AdminDocOptions
   ): string {
+    const isAsas = isAsasExamSchedule(scheduleData);
+    const rawRoomStudents =
+      options?.customRoomStudentsMap?.[this.canonicalRoomName(roomName)] ||
+      options?.customRoomStudentsMap?.[roomName];
+    const roomStudents = isAsas && rawRoomStudents
+      ? filterAsasRoomStudentsByScope(rawRoomStudents, options?.levelScope)
+      : rawRoomStudents;
     const levelBranding = this.resolveScheduleBranding(scheduleData, options);
     const roomLevel = this.resolveRoomEducationLevel(
       roomName,
-      options?.customRoomStudentsMap?.[this.canonicalRoomName(roomName)] || options?.customRoomStudentsMap?.[roomName],
+      roomStudents,
       scheduleData,
       options
     );
     const dynamicInst = getDynamicBranding().institutionName;
     const roomBranding = this.resolveSingleLevelBranding(roomLevel, dynamicInst);
     const config = scheduleData.config;
-    const institutionName = levelBranding.isUnified ? roomBranding.institutionName : levelBranding.institutionName;
+    const institutionName = isAsas
+      ? getAsasRoomInstitutionName(roomName, options?.levelScope, roomStudents)
+      : (levelBranding.isUnified ? roomBranding.institutionName : levelBranding.institutionName);
     const academicYear = config.academicYear || '2026/2027';
     const examTypeStr = config.examTitle || config.examType || 'ASESMEN SUMATIF TENGAH SEMESTER (ASTS)';
 
     const city = options?.city || 'Bogor';
     const signDate = this.resolveSignDate(scheduleData, options?.signDateMonthYear);
-    const committeeHead = this.resolveCommitteeHead(undefined, options?.committeeHeadName);
+    const committeeHead = this.resolveCommitteeHead(
+      undefined,
+      options?.committeeHeadName,
+      isAsas ? 'Septi Nur Aeni, S.E' : undefined
+    );
 
     const proctorSchedules = scheduleData.proctorSchedules || [];
     const normalizedTargetRoom = roomName.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -881,13 +974,38 @@ export class ExamAdministrativeDocsService {
       if (dutiesThisDay.length > 0) {
         dutiesThisDay.forEach((duty, idx) => {
           const numPrefix = showNumbers ? `${idx + 1}.` : '&nbsp;';
-          subjectDivs.push(`<div style="${rowItemStyle}">${idx + 1}. ${escapeHtml(duty.subject)}</div>`);
+          const subjectLabel = isAsas
+            ? getAsasHandoverSubjectOverride(
+                roomName,
+                day.date,
+                duty.sessionNumber,
+                duty.subject,
+                options?.levelScope,
+                roomStudents
+              )
+            : duty.subject;
+          subjectDivs.push(`<div style="${rowItemStyle}">${idx + 1}. ${escapeHtml(subjectLabel)}</div>`);
           codeDivs.push(`<div style="${rowItemStyle}" class="text-center">${numPrefix}</div>`);
           proctorDivs.push(`<div style="${rowItemStyle}">${numPrefix}</div>`);
           sigDivs.push(`<div style="${rowItemStyle}">${numPrefix}</div>`);
         });
       } else if (subjectsThisDay.length > 0) {
-        const distinctSubj = Array.from(new Set(subjectsThisDay.map((s) => s.subject)));
+        const distinctSubj = Array.from(
+          new Set(
+            subjectsThisDay.map((s) =>
+              isAsas
+                ? getAsasHandoverSubjectOverride(
+                    roomName,
+                    day.date,
+                    s.sessionNumber,
+                    s.subject,
+                    options?.levelScope,
+                    roomStudents
+                  )
+                : s.subject
+            )
+          )
+        );
         distinctSubj.forEach((subj, idx) => {
           const numPrefix = showNumbers ? `${idx + 1}.` : '&nbsp;';
           subjectDivs.push(`<div style="${rowItemStyle}">${idx + 1}. ${escapeHtml(subj)}</div>`);
@@ -1113,8 +1231,18 @@ export class ExamAdministrativeDocsService {
   public static extractRosterSubjects(
     scheduleData: ExamScheduleData,
     isSma: boolean,
-    roomName?: string
+    roomName?: string,
+    options?: AdminDocOptions,
+    students?: Array<{ className?: string; fullName?: string }>
   ): string[] {
+    if (isAsasExamSchedule(scheduleData)) {
+      return getAsasSubjectsForRoom(
+        roomName || (isSma ? 'Ruang 07' : 'Ruang 01'),
+        options?.levelScope,
+        students
+      );
+    }
+
     const extracted: string[] = [];
     const targetRoomCanon = roomName ? this.canonicalRoomName(roomName).toLowerCase() : null;
     const targetLevel = isSma ? 'SMA' : 'SMP';
@@ -1392,6 +1520,54 @@ export class ExamAdministrativeDocsService {
 
     // 1. Ekstraksi daftar ruangan terpadu sesuai cakupan jenjang (SMP 01-05 & SMA 06 tanpa pemisahan)
     const rooms = this.extractAvailableRooms(scheduleData, options);
+
+    if (isAsasExamSchedule(scheduleData)) {
+      const deletedKeys = getDeletedStudentKeys();
+      const customMap = options?.customRoomStudentsMap;
+      const asasMap: Record<string, Array<{
+        urut: number;
+        participantNumber: string;
+        fullName: string;
+        gender: string;
+        className: string;
+      }>> = {};
+
+      rooms.forEach((rName) => {
+        const canonRoom = this.canonicalRoomName(rName);
+        const roomNum = parseInt(canonRoom.replace(/[^\d]/g, ''), 10);
+        const matchingCustom = customMap
+          ? (customMap[rName] || customMap[canonRoom] || customMap[`Ruang ${roomNum}`])
+          : undefined;
+
+        const baseList =
+          matchingCustom && matchingCustom.length > 0
+            ? matchingCustom
+            : OFFICIAL_ASAS_ROOM_STUDENTS[canonRoom] || [];
+
+        const scopedList = filterAsasRoomStudentsByScope(baseList, scope).filter((st) => {
+          const key = getStudentNaturalKey(st.className, st.fullName);
+          return !deletedKeys.has(key);
+        });
+
+        asasMap[rName] = scopedList.map((st, idx) => {
+          const fallbackNum = `${prefix}${String(idx + 1).padStart(3, '0')}`;
+          const rawNum = (st.participantNumber || '').trim();
+          const normalizedNum =
+            rawNum && prefix !== '13-0820-' && rawNum.startsWith('13-0820-')
+              ? `${prefix}${rawNum.slice('13-0820-'.length)}`
+              : rawNum || fallbackNum;
+          return {
+            urut: idx + 1,
+            participantNumber: normalizedNum,
+            fullName: (st.fullName || '').toUpperCase(),
+            gender: st.gender || 'L',
+            className: st.className || (roomNum === 7 ? 'SMA' : 'SMP'),
+          };
+        });
+      });
+
+      return asasMap;
+    }
 
     // Helper pengurutan khusus Kelas 7 Ruang 01 SMP (Laki-laki dahulu A-Z, lalu Perempuan A-Z)
     const sortClass7RoomStudents = <T extends { fullName: string; gender: string; className: string }>(
@@ -1732,13 +1908,18 @@ export class ExamAdministrativeDocsService {
     scheduleData: ExamScheduleData,
     options?: AdminDocOptions
   ): string {
+    const isAsas = isAsasExamSchedule(scheduleData);
     const roomLevel = this.resolveRoomEducationLevel(roomName, students, scheduleData, options);
     const isSma = roomLevel === 'SMA';
     const dynamicInst = getDynamicBranding().institutionName;
-    const institutionName = this.resolveSingleLevelBranding(roomLevel, dynamicInst).institutionName;
+    const institutionName = isAsas
+      ? getAsasRoomInstitutionName(roomName, options?.levelScope, students)
+      : this.resolveSingleLevelBranding(roomLevel, dynamicInst).institutionName;
     const config = scheduleData.config;
     const academicYear = config.academicYear || '2025/2026';
-    const semesterStr = config.semester ? config.semester.toUpperCase() : 'GENAP';
+    const rawSemester = (config.semester || '').trim().toUpperCase();
+    const semesterStr =
+      rawSemester === '1' ? 'GANJIL' : rawSemester === '2' ? 'GENAP' : rawSemester || 'GENAP';
 
     let examTitle = config.examTitle || 'ASESMEN SUMATIF TENGAH SEMESTER';
     if (!examTitle.toUpperCase().includes('GENAP') && !examTitle.toUpperCase().includes('GANJIL')) {
@@ -1754,17 +1935,32 @@ export class ExamAdministrativeDocsService {
     const roomNumStr = roomNumMatch ? String(parseInt(roomNumMatch[0], 10)).padStart(2, '0') : '';
     const roomBadge = roomNumStr ? `Ruang ${roomNumStr}` : roomName;
 
-    const subjects = this.extractRosterSubjects(scheduleData, isSma, roomName);
+    const subjects = this.extractRosterSubjects(scheduleData, isSma, roomName, options, students);
 
     const city = options?.city || 'Bogor';
     const signDate = this.resolveFullSignDate(scheduleData, options?.signDateMonthYear);
-    const committeeHead = this.resolveCommitteeHead(undefined, options?.committeeHeadName);
+    const committeeHead = this.resolveCommitteeHead(
+      undefined,
+      options?.committeeHeadName,
+      isAsas ? 'Septi Nur Aeni, S.E' : undefined
+    );
 
-    const subjectHeadersHtml = subjects.map((s) => `
+    const subjectHeadersHtml = subjects.map((s) => {
+      const formattedLabel = s.includes(' / ')
+        ? s.split(' / ').map((part) => escapeHtml(part)).join(' /<br />')
+        : escapeHtml(s);
+      return `
       <th style="border: 1pt solid #000000; padding: 3px 1px; text-align: center; font-weight: bold; font-size: 8pt; line-height: 1.15; word-break: break-word; background-color: #ffffff; color: #000000;">
-        ${escapeHtml(s)}
+        ${formattedLabel}
       </th>
-    `).join('');
+    `;
+    }).join('');
+
+    const urutColWidth = subjects.length <= 12 ? '30px' : '32px';
+    const pesertaColWidth = subjects.length <= 12 ? '82px' : '88px';
+    const noGroupColWidth = subjects.length <= 12 ? '112px' : '120px';
+    const nameColWidth = subjects.length <= 12 ? '218px' : '195px';
+    const genderColWidth = subjects.length <= 12 ? '28px' : '30px';
 
     const rowsHtml = students.map((s) => `
       <tr style="height: 24px;">
@@ -1803,17 +1999,17 @@ export class ExamAdministrativeDocsService {
           </tr>
         </table>
 
-        <!-- Main Table with 13 Subjects -->
+        <!-- Main Table with Subject Columns -->
         <table class="doc-table" style="width: 100%; border-collapse: collapse; font-family: 'Times New Roman', serif; border: 1pt solid #000000;">
           <thead>
             <tr style="background-color: transparent;">
-              <th colspan="2" style="border: 1pt solid #000000; padding: 4px 2px; text-align: center; font-weight: bold; font-size: 9.5pt; width: 120px; background-color: #ffffff; color: #000000;">
+              <th colspan="2" style="border: 1pt solid #000000; padding: 4px 2px; text-align: center; font-weight: bold; font-size: 9.5pt; width: ${noGroupColWidth}; background-color: #ffffff; color: #000000;">
                 NO
               </th>
-              <th rowspan="2" style="border: 1pt solid #000000; padding: 4px 6px; text-align: center; font-weight: bold; font-size: 9.5pt; width: 195px; background-color: #ffffff; color: #000000;">
+              <th rowspan="2" style="border: 1pt solid #000000; padding: 4px 6px; text-align: center; font-weight: bold; font-size: 9.5pt; width: ${nameColWidth}; background-color: #ffffff; color: #000000;">
                 NAMA PESERTA
               </th>
-              <th rowspan="2" style="border: 1pt solid #000000; padding: 4px 2px; text-align: center; font-weight: bold; font-size: 9.5pt; width: 30px; background-color: #ffffff; color: #000000;">
+              <th rowspan="2" style="border: 1pt solid #000000; padding: 4px 2px; text-align: center; font-weight: bold; font-size: 9.5pt; width: ${genderColWidth}; background-color: #ffffff; color: #000000;">
                 L/P
               </th>
               <th colspan="${subjects.length}" style="border: 1pt solid #000000; padding: 4px 2px; text-align: center; font-weight: bold; font-size: 9.5pt; background-color: #ffffff; color: #000000;">
@@ -1821,10 +2017,10 @@ export class ExamAdministrativeDocsService {
               </th>
             </tr>
             <tr style="background-color: transparent;">
-              <th style="border: 1pt solid #000000; padding: 3px 2px; text-align: center; font-weight: bold; font-size: 9pt; width: 32px; background-color: #ffffff; color: #000000;">
+              <th style="border: 1pt solid #000000; padding: 3px 2px; text-align: center; font-weight: bold; font-size: 9pt; width: ${urutColWidth}; background-color: #ffffff; color: #000000;">
                 URUT
               </th>
-              <th style="border: 1pt solid #000000; padding: 3px 4px; text-align: center; font-weight: bold; font-size: 9pt; width: 88px; background-color: #ffffff; color: #000000;">
+              <th style="border: 1pt solid #000000; padding: 3px 4px; text-align: center; font-weight: bold; font-size: 9pt; width: ${pesertaColWidth}; background-color: #ffffff; color: #000000;">
                 PESERTA
               </th>
               ${subjectHeadersHtml}
@@ -2101,6 +2297,7 @@ export class ExamAdministrativeDocsService {
     scheduleData: ExamScheduleData,
     options?: AdminDocOptions
   ): string {
+    const isAsas = isAsasExamSchedule(scheduleData);
     const { institutionName } = this.resolveScheduleBranding(scheduleData, options);
     const scope = options?.levelScope;
     const config = scheduleData.config;
@@ -2109,10 +2306,14 @@ export class ExamAdministrativeDocsService {
 
     const city = options?.city || 'Bogor';
     const signDate = this.resolveSignDate(scheduleData, options?.signDateMonthYear);
-    const committeeHead = this.resolveCommitteeHead(undefined, options?.committeeHeadName);
+    const committeeHead = this.resolveCommitteeHead(
+      undefined,
+      options?.committeeHeadName,
+      isAsas ? 'Septi Nur Aeni, S.E' : undefined
+    );
 
-    const subjectList: string[] = [];
-    if (scheduleData.subjectSchedules && scheduleData.subjectSchedules.length > 0) {
+    const subjectList: string[] = isAsas ? getAsasSummarySubjects(scope) : [];
+    if (!isAsas && scheduleData.subjectSchedules && scheduleData.subjectSchedules.length > 0) {
       const relevant = (scope === 'SMP' || scope === 'SMA')
         ? scheduleData.subjectSchedules.filter((s) =>
             s.className && !/^ruang\s*\d+$/i.test(s.className.trim())
@@ -2226,7 +2427,11 @@ export class ExamAdministrativeDocsService {
 
     const city = options?.city || 'Bogor';
     const signDate = this.resolveSignDate(scheduleData, options?.signDateMonthYear);
-    const committeeHead = this.resolveCommitteeHead(committeeMembers, options?.committeeHeadName);
+    const committeeHead = this.resolveCommitteeHead(
+      committeeMembers,
+      options?.committeeHeadName,
+      isAsasExamSchedule(scheduleData) ? 'Septi Nur Aeni, S.E' : undefined
+    );
 
     const examDays = this.extractExamDays(scheduleData);
     const daysToShow = examDays.length > 0 ? examDays : [
@@ -2543,13 +2748,18 @@ export class ExamAdministrativeDocsService {
     scheduleData: ExamScheduleData,
     options?: AdminDocOptions
   ): any {
+    const isAsas = isAsasExamSchedule(scheduleData);
     const branding = getDynamicBranding();
     const config = scheduleData.config;
     const roomLevel = this.resolveRoomEducationLevel(roomName, students, scheduleData, options);
     const isSma = roomLevel === 'SMA';
-    const institutionName = this.resolveSingleLevelBranding(roomLevel, branding.institutionName).institutionName;
+    const institutionName = isAsas
+      ? getAsasRoomInstitutionName(roomName, options?.levelScope, students)
+      : this.resolveSingleLevelBranding(roomLevel, branding.institutionName).institutionName;
     const academicYear = config.academicYear || '2025/2026';
-    const semesterStr = config.semester ? config.semester.toUpperCase() : 'GENAP';
+    const rawSemester = (config.semester || '').trim().toUpperCase();
+    const semesterStr =
+      rawSemester === '1' ? 'GANJIL' : rawSemester === '2' ? 'GENAP' : rawSemester || 'GENAP';
 
     let examTitle = config.examTitle || 'ASESMEN SUMATIF TENGAH SEMESTER';
     if (!examTitle.toUpperCase().includes('GENAP') && !examTitle.toUpperCase().includes('GANJIL')) {
@@ -2565,13 +2775,17 @@ export class ExamAdministrativeDocsService {
     const roomNumStr = roomNumMatch ? String(parseInt(roomNumMatch[0], 10)).padStart(2, '0') : '';
     const roomBadge = roomNumStr ? `Ruang ${roomNumStr}` : roomName;
 
-    const subjects = this.extractRosterSubjects(scheduleData, isSma, roomName);
+    const subjects = this.extractRosterSubjects(scheduleData, isSma, roomName, options, students);
     const totalCols = 4 + subjects.length; // 4 identity columns + subjects
     const lastColIdx = totalCols - 1;
 
     const city = options?.city || 'Bogor';
     const signDate = this.resolveFullSignDate(scheduleData, options?.signDateMonthYear);
-    const committeeHead = this.resolveCommitteeHead(undefined, options?.committeeHeadName);
+    const committeeHead = this.resolveCommitteeHead(
+      undefined,
+      options?.committeeHeadName,
+      isAsas ? 'Septi Nur Aeni, S.E' : undefined
+    );
 
     const ws: any = {};
     const merges: any[] = [];
@@ -2679,10 +2893,13 @@ export class ExamAdministrativeDocsService {
     // Row 6: URUT (col 0), PESERTA (col 1), Subjects (cols 4..lastColIdx)
     setCell(0, 6, 'URUT', STYLE_TH);
     setCell(1, 6, 'PESERTA', STYLE_TH);
+    let hasWrappedSubject = false;
     subjects.forEach((sub, sIdx) => {
-      setCell(4 + sIdx, 6, sub, STYLE_TH_SUB);
+      const formattedSub = sub.includes(' / ') ? sub.replace(' / ', ' /\r\n') : sub;
+      if (formattedSub.includes('\n')) hasWrappedSubject = true;
+      setCell(4 + sIdx, 6, formattedSub, STYLE_TH_SUB);
     });
-    rowHeights[6] = { hpt: 20 };
+    rowHeights[6] = { hpt: hasWrappedSubject ? 26 : 20 };
 
     // Data rows (Row 7+)
     let currRow = 7;
@@ -2714,9 +2931,9 @@ export class ExamAdministrativeDocsService {
     ws['!cols'] = [
       { wch: 6 },  // URUT
       { wch: 15 }, // PESERTA
-      { wch: 30 }, // NAMA PESERTA
+      { wch: 36 }, // NAMA PESERTA
       { wch: 6 },  // L/P
-      ...subjects.map(() => ({ wch: 10 })), // Subjects
+      ...subjects.map(() => ({ wch: 9.5 })), // Subjects
     ];
     ws['!rows'] = rowHeights;
     ws['!merges'] = merges;
@@ -2962,23 +3179,36 @@ export class ExamAdministrativeDocsService {
     scheduleData: ExamScheduleData,
     options?: AdminDocOptions
   ): any {
+    const isAsas = isAsasExamSchedule(scheduleData);
+    const rawRoomStudents =
+      options?.customRoomStudentsMap?.[this.canonicalRoomName(roomName)] ||
+      options?.customRoomStudentsMap?.[roomName];
+    const roomStudents = isAsas && rawRoomStudents
+      ? filterAsasRoomStudentsByScope(rawRoomStudents, options?.levelScope)
+      : rawRoomStudents;
     const levelBranding = this.resolveScheduleBranding(scheduleData, options);
     const roomLevel = this.resolveRoomEducationLevel(
       roomName,
-      options?.customRoomStudentsMap?.[this.canonicalRoomName(roomName)] || options?.customRoomStudentsMap?.[roomName],
+      roomStudents,
       scheduleData,
       options
     );
     const roomBranding = this.resolveSingleLevelBranding(roomLevel, getDynamicBranding().institutionName);
     const config = scheduleData.config;
-    const institutionName = levelBranding.isUnified ? roomBranding.institutionName : levelBranding.institutionName;
+    const institutionName = isAsas
+      ? getAsasRoomInstitutionName(roomName, options?.levelScope, roomStudents)
+      : (levelBranding.isUnified ? roomBranding.institutionName : levelBranding.institutionName);
     const academicYear = config.academicYear || '2026/2027';
     const examTypeStr = config.examTitle || config.examType || 'ASESMEN SUMATIF TENGAH SEMESTER (ASTS)';
     const examTypeShort = config.examType || 'ASTS';
 
     const city = options?.city || 'Bogor';
     const signDate = this.resolveSignDate(scheduleData, options?.signDateMonthYear);
-    const committeeHead = this.resolveCommitteeHead(undefined, options?.committeeHeadName);
+    const committeeHead = this.resolveCommitteeHead(
+      undefined,
+      options?.committeeHeadName,
+      isAsas ? 'Septi Nur Aeni, S.E' : undefined
+    );
     const showNumbers = options?.includeNumberPrefix !== false;
 
     const examDays = this.extractExamDays(scheduleData);
@@ -3138,15 +3368,48 @@ export class ExamAdministrativeDocsService {
       let r = startRow;
       examDays.forEach((day, dIdx) => {
         const dutiesThisDay = roomDuties.filter((d) => d.date === day.date);
-        const subjectsThisDay = scheduleData.subjectSchedules
+        const daySubjects = scheduleData.subjectSchedules
           ? scheduleData.subjectSchedules.filter((s) => s.date === day.date)
           : [];
+        const canonTargetRoom = this.canonicalRoomName(roomName).toLowerCase();
+        const levelMatchedSubjects = daySubjects.filter(
+          (s) =>
+            (s.roomName && this.canonicalRoomName(s.roomName).toLowerCase() === canonTargetRoom) ||
+            (s.className && !/^ruang\s*\d+$/i.test(s.className.trim()) && resolveSchoolLevel(s.className) === roomLevel)
+        );
+        const subjectsThisDay = levelMatchedSubjects.length > 0 ? levelMatchedSubjects : daySubjects;
 
         let subjectNames: string[] = [];
         if (dutiesThisDay.length > 0) {
-          subjectNames = dutiesThisDay.map((d) => d.subject);
+          subjectNames = dutiesThisDay.map((d) =>
+            isAsas
+              ? getAsasHandoverSubjectOverride(
+                  roomName,
+                  day.date,
+                  d.sessionNumber,
+                  d.subject,
+                  options?.levelScope,
+                  roomStudents
+                )
+              : d.subject
+          );
         } else if (subjectsThisDay.length > 0) {
-          subjectNames = Array.from(new Set(subjectsThisDay.map((s) => s.subject)));
+          subjectNames = Array.from(
+            new Set(
+              subjectsThisDay.map((s) =>
+                isAsas
+                  ? getAsasHandoverSubjectOverride(
+                      roomName,
+                      day.date,
+                      s.sessionNumber,
+                      s.subject,
+                      options?.levelScope,
+                      roomStudents
+                    )
+                  : s.subject
+              )
+            )
+          );
         } else {
           subjectNames = [''];
         }
@@ -3285,7 +3548,11 @@ export class ExamAdministrativeDocsService {
     const academicYear = config.academicYear || '2026/2027';
     const city = options?.city || 'Bogor';
     const signDate = this.resolveSignDate(scheduleData, options?.signDateMonthYear);
-    const committeeHead = this.resolveCommitteeHead(committeeMembers, options?.committeeHeadName);
+    const committeeHead = this.resolveCommitteeHead(
+      committeeMembers,
+      options?.committeeHeadName,
+      isAsasExamSchedule(scheduleData) ? 'Septi Nur Aeni, S.E' : undefined
+    );
     const examDays = this.extractExamDays(scheduleData);
 
     const wb = XLSX.utils.book_new();
@@ -3395,11 +3662,16 @@ export class ExamAdministrativeDocsService {
       let proctors: string[] = [];
       if ((scope === 'SMP' || scope === 'SMA') && scheduleData.proctorSchedules?.length) {
         const summary = this.detectScheduleLevelSummary(scheduleData);
+        const isAsas = isAsasExamSchedule(scheduleData);
         const scopedNames = new Set<string>();
         scheduleData.proctorSchedules.forEach((p) => {
+          const roomNum = parseInt((p.roomName || '').replace(/[^\d]/g, ''), 10);
           const roomLvl = this.resolveRoomEducationLevel(p.roomName || '', undefined, scheduleData);
           const slotLvl = p.educationLevel || (p.className && !summary.isRoom6OccupiedBySmp ? resolveSchoolLevel(p.className) : roomLvl);
-          if (slotLvl === scope) {
+          const matchesScope = isAsas
+            ? (scope === 'SMP' ? roomNum >= 1 && roomNum <= 6 : roomNum === 6 || roomNum === 7)
+            : slotLvl === scope;
+          if (matchesScope) {
             if (p.mainProctorName) scopedNames.add(p.mainProctorName);
             if (p.backupProctorName) scopedNames.add(p.backupProctorName);
           }
@@ -3572,8 +3844,9 @@ export class ExamAdministrativeDocsService {
       setCell(5, 4, 'Keterangan', STYLE_TH);
       rowHeights[4] = { hpt: 24 };
 
-      const subjectList: string[] = [];
-      if (scheduleData.subjectSchedules) {
+      const isAsasSummary = isAsasExamSchedule(scheduleData);
+      const subjectList: string[] = isAsasSummary ? getAsasSummarySubjects(scope) : [];
+      if (!isAsasSummary && scheduleData.subjectSchedules) {
         const relevant = (scope === 'SMP' || scope === 'SMA')
           ? scheduleData.subjectSchedules.filter((s) =>
               s.className && !/^ruang\s*\d+$/i.test(s.className.trim())

@@ -60,6 +60,11 @@ import {
 import { StudentRepository, STUDENTS_UPDATED_EVENT } from '../../../repositories/StudentRepository';
 import { resolveSchoolLevel } from '../../../utils/class.utils';
 import { openHtmlBlobPrintWindow } from '../../../utils/html.utils';
+import {
+  filterAsasRoomStudentsByScope,
+  isAsasExamSchedule,
+  isAsasSmaStudent,
+} from '../../../data/official-asas-exam-data';
 
 interface ExamAdministrativeDocsModalProps {
   isOpen: boolean;
@@ -175,8 +180,9 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
 
   // Unified storage key across SMP & SMA per schedule so edits stay preserved when switching filter
   const storageKey = useMemo(() => {
-    return `smart_absensi_exam_student_roster_v4_ALL_${scheduleData.id || 'default'}`;
-  }, [scheduleData.id]);
+    const cacheVersion = isAsasExamSchedule(scheduleData) ? 'v5' : 'v4';
+    return `smart_absensi_exam_student_roster_${cacheVersion}_ALL_${scheduleData.id || 'default'}`;
+  }, [scheduleData]);
 
   const customEditedKey = `${storageKey}_custom_edited`;
   const prevStorageKeyRef = useRef<string>(storageKey);
@@ -198,12 +204,14 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
               return parsed;
             }
 
-            // Ensure Ruang 03 SMP order & Class 7 Ruang 01 gender ordering + full room coverage match directory
-            const isStaleSmpOrder = (parsed['Ruang 03'] || parsed['Ruang 3'] || []).some(
+            const isAsas = isAsasExamSchedule(targetSchedule);
+
+            // Ensure Ruang 03 SMP order & Class 7 Ruang 01 gender ordering (non-ASAS) + full room coverage
+            const isStaleSmpOrder = !isAsas && (parsed['Ruang 03'] || parsed['Ruang 3'] || []).some(
               (s: any) => s.className === '8B'
             );
             const r1List = parsed['Ruang 01'] || parsed['Ruang 1'] || [];
-            const isStaleClass7Gender = r1List.length > 0 && (
+            const isStaleClass7Gender = !isAsas && r1List.length > 0 && (
               !r1List.some((s: any) => s.gender === 'L') ||
               r1List[0].gender === 'P'
             );
@@ -217,8 +225,13 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
                 break;
               }
               const savedNames = new Set(savedList.map((s: any) => (s.fullName || '').toUpperCase()));
-              for (const st of freshList) {
+              for (let idx = 0; idx < freshList.length; idx++) {
+                const st = freshList[idx];
                 if (!savedNames.has((st.fullName || '').toUpperCase())) {
+                  isRosterStale = true;
+                  break;
+                }
+                if (isAsas && savedList[idx]?.participantNumber !== st.participantNumber) {
                   isRosterStale = true;
                   break;
                 }
@@ -364,8 +377,15 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
 
   // Options payload for generator and exports
   const docOptions: AdminDocOptions = useMemo(() => {
+    const resolvedCommitteeHead =
+      officialSignatoryOptions?.committeeHeadName ||
+      ExamAdministrativeDocsService.resolveCommitteeHead(
+        committeeMembers,
+        undefined,
+        isAsasExamSchedule(scheduleData) ? 'Septi Nur Aeni, S.E' : undefined
+      );
     return {
-      committeeHeadName: officialSignatoryOptions?.committeeHeadName,
+      committeeHeadName: resolvedCommitteeHead,
       kepsekName: officialSignatoryOptions?.kepsekName,
       roomFilter: selectedRoom,
       levelScope,
@@ -373,7 +393,7 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
       includeNumberPrefix,
       customRoomStudentsMap: customRosterMap,
     };
-  }, [officialSignatoryOptions, selectedRoom, levelScope, pageOrientation, includeNumberPrefix, customRosterMap]);
+  }, [officialSignatoryOptions, committeeMembers, scheduleData, selectedRoom, levelScope, pageOrientation, includeNumberPrefix, customRosterMap]);
 
   // Generate live HTML string for the current active doc
   const currentHtml = useMemo(() => {
@@ -420,6 +440,14 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
   // Smart room class summary label derived from roster or schedule
   const getRoomClassSummary = useCallback((roomName: string): string => {
     const students = customRosterMap[roomName] || [];
+    if (isAsasExamSchedule(scheduleData)) {
+      const scopedStudents = filterAsasRoomStudentsByScope(students, levelScope);
+      const hasSma = scopedStudents.some(isAsasSmaStudent);
+      const hasSmp = scopedStudents.some((s) => !isAsasSmaStudent(s));
+      if (hasSma && hasSmp) return 'SMP + SMA';
+      if (hasSma || parseInt(roomName.replace(/[^\d]/g, ''), 10) === 7) return 'SMA';
+      return 'SMP';
+    }
     if (students.length > 0) {
       const classes = Array.from(new Set(students.map((s) => s.className).filter(Boolean)));
       if (classes.length === 1) return `Kelas ${classes[0]}`;
@@ -444,7 +472,7 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
     if (roomNum === 4) return 'Kelas 9B';
     if (roomNum === 5) return 'Kelas 8B';
     return '';
-  }, [customRosterMap, scheduleData.proctorSchedules, scheduleSummary.isRoom6OccupiedBySmp]);
+  }, [customRosterMap, levelScope, scheduleData, scheduleSummary.isRoom6OccupiedBySmp]);
 
   const showToast = (msg: string, type: 'info' | 'error' = 'info') => {
     setToastState({ msg, type });
@@ -545,7 +573,39 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
 
   const handleRenumberAllSequentially = () => {
     markCustomEdited();
+    const isAsas = isAsasExamSchedule(scheduleData);
     setCustomRosterMap((prev) => {
+      if (isAsas) {
+        let smpIdx = 1;
+        let smaIdx = 1;
+        const newMap: typeof prev = { ...prev };
+        // Assign SMA R7 numbers first (001..020) so R6 SMA students continue sequentially (021..023)
+        const r7List = prev['Ruang 07'] ? [...prev['Ruang 07']] : [];
+        if (r7List.length > 0) {
+          newMap['Ruang 07'] = r7List.map((s, idx) => ({
+            ...s,
+            urut: idx + 1,
+            participantNumber: `13-0820-${String(smaIdx++).padStart(3, '0')}`,
+          }));
+        }
+        allUnifiedRooms.forEach((r) => {
+          if (r === 'Ruang 07') return;
+          const list = prev[r] ? [...prev[r]] : [];
+          newMap[r] = list.map((s, idx) => {
+            const isSma = isAsasSmaStudent(s);
+            const participantNumber = isSma
+              ? `13-0820-${String(smaIdx++).padStart(3, '0')}`
+              : `13-0820-${String(smpIdx++).padStart(3, '0')}`;
+            return {
+              ...s,
+              urut: idx + 1,
+              participantNumber,
+            };
+          });
+        });
+        return newMap;
+      }
+
       let globalIdx = 1;
       const newMap: typeof prev = { ...prev };
       allUnifiedRooms.forEach((r) => {
@@ -577,7 +637,7 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
       });
       return newMap;
     });
-    showToast('Nomor peserta diurutkan berurutan dari Ruang 01 hingga ruangan terakhir!');
+    showToast('Nomor peserta diurutkan berurutan sesuai ruangan SMP & SMA!');
   };
 
   const handleSortClass7Gender = () => {
@@ -629,6 +689,8 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
         if (typeof localStorage !== 'undefined') {
           localStorage.removeItem(storageKey);
           localStorage.removeItem(customEditedKey);
+          localStorage.removeItem(`smart_absensi_exam_student_roster_v4_ALL_${scheduleData.id || 'default'}`);
+          localStorage.removeItem(`smart_absensi_exam_student_roster_v4_ALL_${scheduleData.id || 'default'}_custom_edited`);
           localStorage.removeItem(`smart_absensi_exam_student_roster_v3_SMP_${scheduleData.id || 'default'}`);
           localStorage.removeItem(`smart_absensi_exam_student_roster_v3_SMA_${scheduleData.id || 'default'}`);
           localStorage.removeItem(`smart_absensi_exam_student_roster_SMP_${scheduleData.id || 'default'}`);
@@ -785,11 +847,19 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
   }, [isOpen, onClose]);
 
   const totalVisibleStudents = useMemo(
-    () => availableRooms.reduce((sum, r) => sum + (customRosterMap[r]?.length || 0), 0),
-    [availableRooms, customRosterMap]
+    () =>
+      availableRooms.reduce((sum, r) => {
+        const list = customRosterMap[r] || [];
+        const visibleList = isAsasExamSchedule(scheduleData)
+          ? filterAsasRoomStudentsByScope(list, levelScope)
+          : list;
+        return sum + visibleList.length;
+      }, 0),
+    [availableRooms, customRosterMap, levelScope, scheduleData]
   );
 
   const isActiveEditRoomClass7Smp = useMemo(() => {
+    if (isAsasExamSchedule(scheduleData)) return false;
     const roomNum = parseInt(activeEditRoom.replace(/[^\d]/g, ''), 10);
     return (
       roomNum === 1 &&
@@ -818,12 +888,13 @@ export const ExamAdministrativeDocsModal: React.FC<ExamAdministrativeDocsModalPr
 
   if (!isOpen || typeof document === 'undefined') return null;
 
+  const smaShortLabel = isAsasExamSchedule(scheduleData) ? 'SMA Assalam' : 'SMA As Salaam';
   const scopeSummaryLabel =
     levelScope === 'ALL'
       ? `Terpadu SMP & SMA (${availableRooms.length} Ruang • ${totalVisibleStudents} Siswa)`
       : levelScope === 'SMP'
       ? `SMP Al-Ittihadiyah (${availableRooms.length} Ruang • ${totalVisibleStudents} Siswa)`
-      : `SMA As Salaam (${availableRooms.length} Ruang • ${totalVisibleStudents} Siswa)`;
+      : `${smaShortLabel} (${availableRooms.length} Ruang • ${totalVisibleStudents} Siswa)`;
 
   return createPortal(
     <div
