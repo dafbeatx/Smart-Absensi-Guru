@@ -282,12 +282,18 @@ export class OralExamRepository {
         existingByName.get(as.studentName.trim().toLowerCase());
 
       if (matched) {
+        const assignedStudentBtqScope = normalizeBtqScope(as.btqScope);
         const syncedBtqScope =
           templateType === 'BTQ_HAFALAN'
-            ? (normalizeBtqScope(as.btqScope) ?? normalizeBtqScope(matched.btqScope))
+            ? (assignedStudentBtqScope ??
+              (subjectScope === 'BOTH' ? normalizeBtqScope(matched.btqScope) : undefined))
             : undefined;
+        const nextMatched = { ...matched };
+        if (templateType !== 'BTQ_HAFALAN' || !syncedBtqScope) {
+          delete nextMatched.btqScope;
+        }
         return {
-          ...matched,
+          ...nextMatched,
           studentId: as.studentId,
           studentName: as.studentName,
           nisn: as.nisn ?? matched.nisn,

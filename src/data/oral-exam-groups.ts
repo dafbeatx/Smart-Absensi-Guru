@@ -274,7 +274,7 @@ export const ORAL_EXAM_OFFICIAL_GROUPS: OfficialOralExamGroup[] = [
     roomNumber: 'Ruang SMA',
     className: 'SMA',
     examTracks: ['BTQ'],
-    btqScope: 'BOTH',
+    btqScope: 'BTQ_ONLY',
     students: buildGroupStudents('oral_grp_12_farhan', OFFICIAL_SMA_ORAL_STUDENT_NAMES),
   },
 ];
@@ -529,6 +529,7 @@ const OFFICIAL_ROSTER_BACKFILLS: ReadonlyArray<{
 const OFFICIAL_GROUP_SYNC_RULES: ReadonlyArray<{
   groupId: string;
   examTracks: OralExamAssignment['examTracks'];
+  btqScope?: OralExamAssignment['btqScope'];
   studentNames: readonly string[];
   className: string;
   updatedCutoffIso: string;
@@ -543,9 +544,10 @@ const OFFICIAL_GROUP_SYNC_RULES: ReadonlyArray<{
   {
     groupId: 'oral_grp_12_farhan',
     examTracks: ['BTQ'],
+    btqScope: 'BTQ_ONLY',
     studentNames: OFFICIAL_SMA_ORAL_STUDENT_NAMES,
     className: 'SMA',
-    updatedCutoffIso: '2026-12-01T03:13:00.000Z',
+    updatedCutoffIso: '2026-12-02T01:15:00.000Z',
   },
 ];
 
@@ -560,6 +562,7 @@ const syncGroupAssignmentWithOfficialRule = (
     return { updated: grp, changed: false };
   }
 
+  const clearPerStudentBtqOverrides = rule.btqScope === 'BTQ_ONLY';
   const existingByName = new Map(
     (grp.students || []).map((st) => [st.studentName.trim().toLowerCase(), st])
   );
@@ -570,7 +573,7 @@ const syncGroupAssignmentWithOfficialRule = (
       studentName: baseSt.studentName,
       className: prev?.className || rule.className,
       ...(prev?.nisn ? { nisn: prev.nisn } : {}),
-      ...(prev?.btqScope ? { btqScope: prev.btqScope } : {}),
+      ...(!clearPerStudentBtqOverrides && prev?.btqScope ? { btqScope: prev.btqScope } : {}),
     };
   });
 
@@ -578,17 +581,19 @@ const syncGroupAssignmentWithOfficialRule = (
   const tracksUnchanged =
     currentTracks.length === rule.examTracks.length &&
     currentTracks.every((t, idx) => t === rule.examTracks[idx]);
+  const btqScopeUnchanged = !rule.btqScope || grp.btqScope === rule.btqScope;
   const studentsUnchanged =
     (grp.students || []).length === nextStudents.length &&
     (grp.students || []).every((st, idx) => {
       const target = nextStudents[idx];
       return (
         st.studentId === target.studentId &&
-        st.studentName.trim().toLowerCase() === target.studentName.trim().toLowerCase()
+        st.studentName.trim().toLowerCase() === target.studentName.trim().toLowerCase() &&
+        (!clearPerStudentBtqOverrides || !st.btqScope)
       );
     });
 
-  if (tracksUnchanged && studentsUnchanged) {
+  if (tracksUnchanged && btqScopeUnchanged && studentsUnchanged) {
     return { updated: grp, changed: false };
   }
 
@@ -596,6 +601,7 @@ const syncGroupAssignmentWithOfficialRule = (
     updated: {
       ...grp,
       examTracks: [...rule.examTracks],
+      ...(rule.btqScope ? { btqScope: rule.btqScope } : {}),
       students: nextStudents,
     },
     changed: true,
