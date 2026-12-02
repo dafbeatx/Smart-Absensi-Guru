@@ -55,6 +55,7 @@ import {
   findMatchingOfficialOralGroup,
   hydrateOralExamAssignmentsWithTeachers,
   isPersonNameMatch,
+  reconcileOfficialOralExamSessions,
   resolveAssignmentDisplayForUser,
 } from '../../../data/oral-exam-groups';
 import {
@@ -409,10 +410,16 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
     }
   }, [activeSelectableAssignments, trackSelectableAssignments, selectedGroupId, user?.full_name]);
 
+  // Reconcile any pre-update SMA sessions in memory against full SMA assignments
+  const syncedSessions = useMemo(
+    () => reconcileOfficialOralExamSessions(sessions, allAssignments),
+    [sessions, allAssignments]
+  );
+
   // Sessions filtered STRICTLY by active track (Bahasa vs BTQ separated)
   const trackSessions = useMemo(
-    () => sessions.filter((s) => getOralExamSessionTrack(s) === activeTrack),
-    [sessions, activeTrack]
+    () => syncedSessions.filter((s) => getOralExamSessionTrack(s) === activeTrack),
+    [syncedSessions, activeTrack]
   );
 
   const existingTrackGroupIds = useMemo(
@@ -442,20 +449,20 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
   );
 
   const bahasaCount = useMemo(
-    () => sessions.filter((s) => getOralExamSessionTrack(s) === 'BAHASA').length,
-    [sessions]
+    () => syncedSessions.filter((s) => getOralExamSessionTrack(s) === 'BAHASA').length,
+    [syncedSessions]
   );
   const btqCount = useMemo(
-    () => sessions.filter((s) => getOralExamSessionTrack(s) === 'BTQ').length,
-    [sessions]
+    () => syncedSessions.filter((s) => getOralExamSessionTrack(s) === 'BTQ').length,
+    [syncedSessions]
   );
   const personalBahasaCount = useMemo(
-    () => sessions.filter((s) => getOralExamSessionTrack(s) === 'BAHASA' && canEditSession(s)).length,
-    [sessions, canEditSession]
+    () => syncedSessions.filter((s) => getOralExamSessionTrack(s) === 'BAHASA' && canEditSession(s)).length,
+    [syncedSessions, canEditSession]
   );
   const personalBtqCount = useMemo(
-    () => sessions.filter((s) => getOralExamSessionTrack(s) === 'BTQ' && canEditSession(s)).length,
-    [sessions, canEditSession]
+    () => syncedSessions.filter((s) => getOralExamSessionTrack(s) === 'BTQ' && canEditSession(s)).length,
+    [syncedSessions, canEditSession]
   );
 
   const selectedAdminAssignment = useMemo(
@@ -469,7 +476,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
 
   const existingSessionForActiveGuruTrack = useMemo(() => {
     if (!activeGuruAssignment) return null;
-    const sameTrack = sessions.filter((s) => getOralExamSessionTrack(s) === activeTrack);
+    const sameTrack = syncedSessions.filter((s) => getOralExamSessionTrack(s) === activeTrack);
     return (
       sameTrack.find((s) => s.groupId && s.groupId === activeGuruAssignment.id) ||
       sameTrack.find(
@@ -486,7 +493,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
       ) ||
       null
     );
-  }, [sessions, activeGuruAssignment, activeTrack]);
+  }, [syncedSessions, activeGuruAssignment, activeTrack]);
 
   const applySingleGroupDraft = (grp: OralExamAssignment, track: OralExamTrack = activeTrack) => {
     setSelectedGroupId(grp.id);
@@ -2109,7 +2116,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                     try {
                       const { OralExamExportService } = await import('../../../lib/oral-exam-export.lib');
                       OralExamExportService.exportAllTrackSessionsToExcel(
-                        sessions,
+                        syncedSessions,
                         activeTrack,
                         activeAcademicYear
                       );
@@ -3019,7 +3026,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                             Lihat Semua Nilai
                           </span>
                           <span className="text-[11px] text-slate-600 block truncate">
-                            Pantau hasil penguji &amp; ruang lainnya ({sessions.length} sesi tersimpan)
+                            Pantau hasil penguji &amp; ruang lainnya ({syncedSessions.length} sesi tersimpan)
                           </span>
                         </div>
                       </div>
@@ -3086,7 +3093,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                         {allAssignments.filter((a) => a.isActive).length} Penguji Aktif
                       </h3>
                       <p className="text-xs text-emerald-100 mt-0.5 tabular-nums">
-                        {sessions.length} sesi penilaian tersimpan • TA {activeAcademicYear}
+                        {syncedSessions.length} sesi penilaian tersimpan • TA {activeAcademicYear}
                       </p>
                     </div>
                   </div>

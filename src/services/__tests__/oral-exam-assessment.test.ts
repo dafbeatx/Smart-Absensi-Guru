@@ -29,6 +29,7 @@ import {
   findAssignmentsForTeacher,
   hydrateOralExamAssignmentsWithTeachers,
   reconcileMissingOfficialOralExamStudents,
+  reconcileOfficialOralExamSessions,
   resolveAssignmentDisplayForUser,
 } from '../../data/oral-exam-groups';
 import { ProviderFactory } from '../../providers/provider-factory';
@@ -1374,8 +1375,35 @@ export const runOralExamAssessmentTestSuite = async (): Promise<{
       'MOCK_TOKEN'
     );
 
+    // Simulate pre-cutoff partial cloud sessions saved with only 12/13 students under custom IDs
+    const stalePartialSessions: OralExamSession[] = [
+      {
+        ...batchBahasaSma.sessions[0],
+        id: 'stale_asrof_sess',
+        groupId: 'oral_grp_custom_asrof',
+        examinerName: 'Qodiatul Asrof Ramadhoni, S.E., G.r',
+        subjectScope: 'BOTH',
+        updatedAt: '2026-12-01T15:00:00.000Z',
+        students: batchBahasaSma.sessions[0].students.slice(0, 12).map((s, idx) =>
+          idx === 0 ? { ...s, englishScore: 88, englishCriteria: [88, 88, 88], englishPredicate: 'B', englishAssessed: true } : s
+        ),
+      },
+      {
+        ...batchBtqSma.sessions[0],
+        id: 'stale_farhan_sess',
+        groupId: 'oral_grp_custom_farhan',
+        examinerName: 'Farhan Sopian Sahid, S.Pd.I',
+        subjectScope: 'BOTH',
+        updatedAt: '2026-12-01T15:00:00.000Z',
+        students: batchBtqSma.sessions[0].students.slice(0, 12).map((s, idx) =>
+          idx === 0 ? { ...s, btqScope: 'BOTH', btqScore: 91, btqCriteria: [91, 91, 91], btqPredicate: 'A' } : s
+        ),
+      },
+    ];
+    const reconciledSessions = reconcileOfficialOralExamSessions(stalePartialSessions, smaPair);
+
     assert(
-      'SMA Track Separation: Cloud lama Asrof (Bahasa) & Farhan (BTQ Saja) tersinkron ke 23 siswa SMA (tanpa Fadli), menghormati edit pasca-cutoff, serta batch sync/cetak terfilter per jalur',
+      'SMA Track Separation: Cloud lama Asrof (Bahasa) & Farhan (BTQ Saja) termasuk sesi lama 12 siswa tersinkron penuh ke 23 siswa SMA sambil menjaga nilai',
       Boolean(
         reconciledAsrof &&
           reconciledAsrof.examTracks.length === 1 &&
@@ -1407,8 +1435,15 @@ export const runOralExamAssessmentTestSuite = async (): Promise<{
         batchBtqSma.sessions[0].students.length === 23 &&
         syncedFarhanSession.subjectScope === 'BTQ_ONLY' &&
         syncedFarhanSession.students[0].btqScore === 90 &&
-        !syncedFarhanSession.students[0].btqScope,
-      `ReconciledAsrof=${reconciledAsrof?.examTracks.join('/')}:${reconciledAsrof?.students.length}, ReconciledFarhan=${reconciledFarhan?.examTracks.join('/')}/${reconciledFarhan?.btqScope}:${reconciledFarhan?.students.length}, SyncedFarhan=${syncedFarhanSession.subjectScope}/${syncedFarhanSession.students[0].btqScore}`
+        !syncedFarhanSession.students[0].btqScope &&
+        reconciledSessions[0]?.students.length === 23 &&
+        reconciledSessions[0]?.subjectScope === 'ENGLISH_ONLY' &&
+        reconciledSessions[0]?.students[0]?.englishScore === 88 &&
+        reconciledSessions[1]?.students.length === 23 &&
+        reconciledSessions[1]?.subjectScope === 'BTQ_ONLY' &&
+        reconciledSessions[1]?.students[0]?.btqScore === 91 &&
+        !reconciledSessions[1]?.students[0]?.btqScope,
+      `ReconciledAsrof=${reconciledAsrof?.examTracks.join('/')}:${reconciledAsrof?.students.length}, ReconciledFarhan=${reconciledFarhan?.examTracks.join('/')}/${reconciledFarhan?.btqScope}:${reconciledFarhan?.students.length}, Sessions=${reconciledSessions[0]?.students.length}/${reconciledSessions[1]?.students.length}`
     );
   } finally {
     ProviderFactory.setProvider(prevProvider);

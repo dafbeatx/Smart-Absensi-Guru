@@ -2,7 +2,12 @@ import type { UserProfile } from '../types/database.types';
 import {
   DEFAULT_BAHASA_CRITERIA,
   DEFAULT_BTQ_CRITERIA,
+  getOralExamSessionTrack,
+  normalizeBtqScope,
   type OralExamAssignment,
+  type OralExamAssignmentStudent,
+  type OralExamSession,
+  type OralExamStudentRecord,
 } from '../types/oral-exam.types';
 
 /**
@@ -528,7 +533,9 @@ const OFFICIAL_ROSTER_BACKFILLS: ReadonlyArray<{
 
 const OFFICIAL_GROUP_SYNC_RULES: ReadonlyArray<{
   groupId: string;
+  examinerName: string;
   examTracks: OralExamAssignment['examTracks'];
+  bahasaScope?: OralExamAssignment['bahasaScope'];
   btqScope?: OralExamAssignment['btqScope'];
   studentNames: readonly string[];
   className: string;
@@ -536,20 +543,33 @@ const OFFICIAL_GROUP_SYNC_RULES: ReadonlyArray<{
 }> = [
   {
     groupId: 'oral_grp_11_asrof',
+    examinerName: 'Qodiatul Asrof Ramadoni, S.E',
     examTracks: ['BAHASA'],
+    bahasaScope: 'ENGLISH_ONLY',
     studentNames: OFFICIAL_SMA_ORAL_STUDENT_NAMES,
     className: 'SMA',
-    updatedCutoffIso: '2026-12-01T03:13:00.000Z',
+    updatedCutoffIso: '2026-12-02T01:28:00.000Z',
   },
   {
     groupId: 'oral_grp_12_farhan',
+    examinerName: 'Ust. Farhan Sopian Sahid, S.Pd.I',
     examTracks: ['BTQ'],
     btqScope: 'BTQ_ONLY',
     studentNames: OFFICIAL_SMA_ORAL_STUDENT_NAMES,
     className: 'SMA',
-    updatedCutoffIso: '2026-12-02T01:15:00.000Z',
+    updatedCutoffIso: '2026-12-02T01:28:00.000Z',
   },
 ];
+
+const matchesOfficialGroupRule = (
+  target: { id?: string | null; groupId?: string | null; className?: string; examinerName?: string },
+  rule: (typeof OFFICIAL_GROUP_SYNC_RULES)[number]
+): boolean => {
+  if (target.groupId && target.groupId === rule.groupId) return true;
+  if (target.id && target.id === rule.groupId) return true;
+  const isSmaGroup = (target.className || '').trim().toUpperCase() === 'SMA';
+  return isSmaGroup && isPersonNameMatch(target.examinerName || '', rule.examinerName);
+};
 
 const syncGroupAssignmentWithOfficialRule = (
   grp: OralExamAssignment,
@@ -563,10 +583,11 @@ const syncGroupAssignmentWithOfficialRule = (
   }
 
   const clearPerStudentBtqOverrides = rule.btqScope === 'BTQ_ONLY';
+  const studentIdPrefix = grp.id || rule.groupId;
   const existingByName = new Map(
     (grp.students || []).map((st) => [st.studentName.trim().toLowerCase(), st])
   );
-  const nextStudents = buildGroupStudents(grp.id, rule.studentNames).map((baseSt) => {
+  const nextStudents = buildGroupStudents(studentIdPrefix, rule.studentNames).map((baseSt) => {
     const prev = existingByName.get(baseSt.studentName.trim().toLowerCase());
     return {
       studentId: baseSt.studentId,
@@ -581,6 +602,7 @@ const syncGroupAssignmentWithOfficialRule = (
   const tracksUnchanged =
     currentTracks.length === rule.examTracks.length &&
     currentTracks.every((t, idx) => t === rule.examTracks[idx]);
+  const bahasaScopeUnchanged = !rule.bahasaScope || grp.bahasaScope === rule.bahasaScope;
   const btqScopeUnchanged = !rule.btqScope || grp.btqScope === rule.btqScope;
   const studentsUnchanged =
     (grp.students || []).length === nextStudents.length &&
@@ -593,7 +615,7 @@ const syncGroupAssignmentWithOfficialRule = (
       );
     });
 
-  if (tracksUnchanged && btqScopeUnchanged && studentsUnchanged) {
+  if (tracksUnchanged && bahasaScopeUnchanged && btqScopeUnchanged && studentsUnchanged) {
     return { updated: grp, changed: false };
   }
 
@@ -601,6 +623,7 @@ const syncGroupAssignmentWithOfficialRule = (
     updated: {
       ...grp,
       examTracks: [...rule.examTracks],
+      ...(rule.bahasaScope ? { bahasaScope: rule.bahasaScope } : {}),
       ...(rule.btqScope ? { btqScope: rule.btqScope } : {}),
       students: nextStudents,
     },
@@ -630,7 +653,7 @@ export function reconcileMissingOfficialOralExamStudents(
   const next = assignments.map((grp) => {
     let workingGrp = grp;
 
-    const matchingRule = OFFICIAL_GROUP_SYNC_RULES.find((r) => r.groupId === workingGrp.id);
+    const matchingRule = OFFICIAL_GROUP_SYNC_RULES.find((r) => matchesOfficialGroupRule(workingGrp, r));
     if (matchingRule) {
       const synced = syncGroupAssignmentWithOfficialRule(workingGrp, matchingRule);
       if (synced.changed) {
@@ -671,4 +694,137 @@ export function reconcileMissingOfficialOralExamStudents(
   });
 
   return didChange ? next : assignments;
+}
+
+/**
+ * Menyelaraskan sesi cloud lama (yang sempat tersimpan sebelum pembaruan daftar SMA penuh
+ * atau penguncian BTQ_ONLY/ENGLISH_ONLY) agar UI, cetak, dan penilaian selalu memuat daftar utuh
+ * sambil tetap mempertahankan seluruh nilai yang sudah diinput.
+ */
+export function reconcileOfficialOralExamSessions(
+  sessions: OralExamSession[],
+  assignments: OralExamAssignment[] = []
+): OralExamSession[] {
+  if (!Array.isArray(sessions) || sessions.length === 0) return sessions;
+
+  let didChange = false;
+  const next = sessions.map((sess) => {
+    const sessTrack = getOralExamSessionTrack(sess);
+    const matchingRule = OFFICIAL_GROUP_SYNC_RULES.find(
+      (r) =>
+        matchesOfficialGroupRule(
+          { groupId: sess.groupId, className: sess.className, examinerName: sess.examinerName },
+          r
+        ) && r.examTracks.includes(sessTrack)
+    );
+    if (!matchingRule) return sess;
+
+    const updatedMs = sess.updatedAt ? Date.parse(sess.updatedAt) : NaN;
+    const cutoffMs = Date.parse(matchingRule.updatedCutoffIso);
+    if (!Number.isNaN(updatedMs) && updatedMs >= cutoffMs) {
+      return sess;
+    }
+
+    const matchedAssignment = assignments.find((a) => matchesOfficialGroupRule(a, matchingRule));
+    const targetRoster: OralExamAssignmentStudent[] =
+      matchedAssignment && matchedAssignment.students.length > 0
+        ? matchedAssignment.students
+        : buildGroupStudents(sess.groupId || matchingRule.groupId, matchingRule.studentNames).map(
+            (st) => ({
+              studentId: st.studentId,
+              studentName: st.studentName,
+              className: matchingRule.className,
+            })
+          );
+
+    const existingById = new Map((sess.students || []).map((st) => [st.studentId, st]));
+    const existingByName = new Map(
+      (sess.students || []).map((st) => [st.studentName.trim().toLowerCase(), st])
+    );
+
+    const targetScope =
+      sessTrack === 'BTQ'
+        ? (matchedAssignment?.btqScope ?? matchingRule.btqScope ?? sess.subjectScope)
+        : (matchedAssignment?.bahasaScope ?? matchingRule.bahasaScope ?? sess.subjectScope);
+    const clearStudentBtqOverrides = sessTrack === 'BTQ' && targetScope === 'BTQ_ONLY';
+
+    const syncedStudents: OralExamStudentRecord[] = targetRoster.map((as) => {
+      const prev =
+        existingById.get(as.studentId) || existingByName.get(as.studentName.trim().toLowerCase());
+      if (prev) {
+        const nextStudent: OralExamStudentRecord = {
+          ...prev,
+          studentId: as.studentId,
+          studentName: as.studentName,
+          nisn: as.nisn ?? prev.nisn,
+          className: as.className || sess.className || matchingRule.className,
+        };
+        if (clearStudentBtqOverrides) {
+          delete nextStudent.btqScope;
+        } else {
+          const normalized = normalizeBtqScope(as.btqScope) ?? normalizeBtqScope(prev.btqScope);
+          if (normalized) nextStudent.btqScope = normalized;
+        }
+        return nextStudent;
+      }
+
+      if (sess.templateType === 'BAHASA_INGGRIS_ARAB') {
+        return {
+          studentId: as.studentId,
+          studentName: as.studentName,
+          nisn: as.nisn,
+          className: as.className || sess.className || matchingRule.className,
+          englishCriteria: [null, null, null],
+          englishScore: null,
+          englishPredicate: null,
+          englishAssessed: false,
+          arabicCriteria: [null, null, null],
+          arabicScore: null,
+          arabicPredicate: null,
+          arabicAssessed: false,
+        };
+      }
+
+      const assignedScope = clearStudentBtqOverrides ? undefined : normalizeBtqScope(as.btqScope);
+      return {
+        studentId: as.studentId,
+        studentName: as.studentName,
+        nisn: as.nisn,
+        className: as.className || sess.className || matchingRule.className,
+        ...(assignedScope ? { btqScope: assignedScope } : {}),
+        btqCriteria: [null, null, null],
+        btqScore: null,
+        btqPredicate: null,
+        hafalanCriteria: [null, null, null],
+        hafalanScore: null,
+        hafalanPredicate: null,
+      };
+    });
+
+    const scopeUnchanged = !targetScope || sess.subjectScope === targetScope;
+    const studentsUnchanged =
+      (sess.students || []).length === syncedStudents.length &&
+      (sess.students || []).every((st, idx) => {
+        const target = syncedStudents[idx];
+        return (
+          st.studentId === target.studentId &&
+          st.studentName.trim().toLowerCase() === target.studentName.trim().toLowerCase() &&
+          (st.btqScope || undefined) === (target.btqScope || undefined)
+        );
+      });
+
+    if (scopeUnchanged && studentsUnchanged) {
+      return sess;
+    }
+
+    didChange = true;
+    return {
+      ...sess,
+      groupId: sess.groupId || matchedAssignment?.id || matchingRule.groupId,
+      ...(targetScope ? { subjectScope: targetScope } : {}),
+      students: syncedStudents,
+    };
+  });
+
+  return didChange ? next : sessions;
 }
