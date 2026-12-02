@@ -112,14 +112,6 @@ export default async function handler(req: any, res: any) {
 
   // 4. Handle POST Mutations
   if (req.method === 'POST') {
-    if (callerRole === 'KEPSEK') {
-      return res.status(403).json({
-        success: false,
-        code: 'READ_ONLY_ACCESS',
-        message: 'Akun Kepala Sekolah hanya memiliki hak akses peninjauan (read-only).',
-      });
-    }
-
     const { action, session_id, data, items, change_reason, source, student_id } = req.body || {};
 
     if (action === 'save_oral_session') {

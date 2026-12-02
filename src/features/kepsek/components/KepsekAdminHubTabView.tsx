@@ -8,6 +8,7 @@ import {
   SagaCounselingIcon,
   SagaDeviceShieldIcon,
   SagaGamePidIcon,
+  SagaGradingIcon,
   SagaHistoryIcon,
   SagaLeavePermitIcon,
   SagaMapPinIcon,
@@ -47,6 +48,7 @@ export interface KepsekAdminHubTabViewProps {
   onOpenBroadcast: () => void;
   onOpenSurveyAnalytics: () => void;
   onOpenOralExam: () => void;
+  onOpenQuestionCorrection: () => void;
   onOpenTeachers: () => void;
   onOpenSarpras: () => void;
   onOpenBimtek: () => void;
@@ -79,6 +81,7 @@ export const KepsekAdminHubTabView: React.FC<KepsekAdminHubTabViewProps> = ({
   onOpenBroadcast,
   onOpenSurveyAnalytics,
   onOpenOralExam,
+  onOpenQuestionCorrection,
   onOpenTeachers,
   onOpenSarpras,
   onOpenBimtek,
@@ -156,6 +159,14 @@ export const KepsekAdminHubTabView: React.FC<KepsekAdminHubTabViewProps> = ({
       tileClass: 'bg-teal-50 border-teal-200 text-[#0F766E]',
       icon: <SagaOralExamIcon className="w-6 h-6" />,
       onClick: onOpenOralExam,
+    },
+    {
+      id: 'question_correction',
+      title: 'Koreksi Soal & Input Nilai',
+      subtitle: 'Input nilai PG/Essay, pemeriksaan lembar ujian & GradeMaster',
+      tileClass: 'bg-amber-50 border-amber-200 text-[#B45309]',
+      icon: <SagaGradingIcon className="w-6 h-6" />,
+      onClick: onOpenQuestionCorrection,
     },
     {
       id: 'teachers',

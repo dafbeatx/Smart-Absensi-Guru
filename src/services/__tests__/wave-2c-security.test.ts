@@ -77,9 +77,17 @@ function createFakeSupabaseClient(config: {
       const filters: Record<string, any> = {};
       const inFilters: Record<string, any[]> = {};
 
+      let singleInsertId: string | null = null;
       const chain: any = {
         select: () => chain,
-        insert: async () => ({ data: null, error: null }),
+        insert: (payload: any) => {
+          singleInsertId = payload?.id || 'ins_mock_1';
+          const insChain: any = {
+            select: () => chain,
+            then: (resolve: any) => resolve({ data: { id: singleInsertId }, error: null }),
+          };
+          return insChain;
+        },
         update: () => chain,
         upsert: async (payload: any) => {
           if (table === 'system_settings') {
@@ -103,11 +111,15 @@ function createFakeSupabaseClient(config: {
           inFilters[col] = vals;
           return chain;
         },
+        like: () => chain,
         order: () => chain,
         limit: () => chain,
         single: async () => {
           if (table === 'teaching_schedules') {
             return { data: { id: 'sched_1' }, error: null };
+          }
+          if (table === 'gm_students' && singleInsertId) {
+            return { data: { id: singleInsertId }, error: null };
           }
           return { data: null, error: null };
         },
@@ -219,6 +231,7 @@ export async function runWave2CSecurityTestSuite(): Promise<TestSuiteResult> {
     const adminToken = signHmacSessionToken('usr_admin_1', 'ADMIN')!;
     const guruAToken = signHmacSessionToken('usr_guru_a', 'GURU')!;
     const guruBToken = signHmacSessionToken('usr_guru_b', 'GURU')!;
+    const kepsekToken = signHmacSessionToken('usr_kepsek_1', 'KEPSEK')!;
 
     setServerSupabaseClient(
       createFakeSupabaseClient({
@@ -363,6 +376,71 @@ export async function runWave2CSecurityTestSuite(): Promise<TestSuiteResult> {
     assert(
       'Wave 2C-05b: GET /api/exam-correction allows session owner GURU A',
       ownerReadCall.getStatus() === 200 && ownerReadCall.getJson()?.success === true
+    );
+
+    const kepsekGradeSaveCall = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${kepsekToken}` },
+      body: {
+        action: 'save_grade',
+        session_id: 'sess_guru_a',
+        source: 'MANUAL_ENTRY',
+        data: {
+          student_user_id: 'std_kepsek_test_1',
+          name: 'Ahmad Siswa',
+          mcq_answers: {},
+          essay_scores: [],
+          final_score: 92,
+          mcq_score: 92,
+          essay_score: 0,
+        },
+      },
+    });
+    await examCorrectionHandler(kepsekGradeSaveCall.req, kepsekGradeSaveCall.res);
+    assert(
+      'Wave 2C-05c: POST /api/exam-correction permits KEPSEK to input student grades (not read-only)',
+      kepsekGradeSaveCall.getStatus() === 200 &&
+        kepsekGradeSaveCall.getJson()?.success === true &&
+        kepsekGradeSaveCall.getJson()?.result?.final_score === 92,
+      `Status=${kepsekGradeSaveCall.getStatus()}, msg=${kepsekGradeSaveCall.getJson()?.message}`
+    );
+
+    const kepsekOralSaveCall = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${kepsekToken}` },
+      body: {
+        action: 'save_oral_session',
+        session: {
+          id: 'oral_kepsek_btq_1',
+          templateType: 'BTQ_HAFALAN',
+          subjectScope: 'BTQ_ONLY',
+          groupId: 'oral_grp_12_farhan',
+          title: 'Ujian Lisan BTQ - SMA Terpadu As Salaam',
+          academicYear: '2026/2027',
+          semester: 'GANJIL',
+          examinerUserId: 'usr_kepsek_1',
+          examinerName: 'Farhan Sopian Sahid, S.Pd.I',
+          roomNumber: 'Ruang 07',
+          className: 'SMA',
+          date: '2026-12-02',
+          totalQuestions: 3,
+          students: [
+            {
+              studentId: 'oral_grp_12_farhan_s01',
+              studentName: 'Arnesta Hadiwinata',
+              btqCriteria: [90, 92, 91],
+              btqScore: 91,
+              btqPredicate: 'A',
+            },
+          ],
+        },
+      },
+    });
+    await examCorrectionHandler(kepsekOralSaveCall.req, kepsekOralSaveCall.res);
+    assert(
+      'Wave 2C-05d: POST /api/exam-correction permits KEPSEK to save oral exam scores',
+      kepsekOralSaveCall.getStatus() === 200 && kepsekOralSaveCall.getJson()?.success === true,
+      `Status=${kepsekOralSaveCall.getStatus()}, msg=${kepsekOralSaveCall.getJson()?.errorMessage || kepsekOralSaveCall.getJson()?.message}`
     );
 
     // 6. Server-controlled exam settings mutations & committee authorization

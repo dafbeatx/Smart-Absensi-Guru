@@ -109,7 +109,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
 }) => {
   const userRole = (currentUser?.role || 'GURU').toUpperCase();
   const isAuthorizedRole = ['GURU', 'ADMIN', 'OPERATOR', 'KEPSEK'].includes(userRole);
-  const isReadOnly = userRole === 'KEPSEK';
+  const isReadOnly = !isAuthorizedRole;
 
   // Navigation active tab: 'sessions' | 'grading' | 'recap' | 'grademaster_web'
   const [activeTab, setActiveTab] = useState<'sessions' | 'grading' | 'recap' | 'grademaster_web'>('sessions');
@@ -3399,7 +3399,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                 <div className="pt-2">
                   {isReadOnly ? (
                     <div className="w-full py-3 px-3 bg-amber-50 border border-amber-200 rounded-xl text-center text-xs text-amber-800 font-semibold min-h-12 flex items-center justify-center">
-                      Mode Peninjauan: Kepala Sekolah tidak dapat mengubah nilai siswa secara langsung.
+                      Mode Peninjauan: Akun Anda tidak memiliki izin untuk mengubah nilai siswa secara langsung.
                     </div>
                   ) : (
                     <button

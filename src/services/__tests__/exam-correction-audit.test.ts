@@ -68,22 +68,21 @@ export const runExamCorrectionAuditTestSuite = async (): Promise<{
 
   try {
     // ── Test 1: RLS / Authorization per Role (GURU, ADMIN, OPERATOR, KEPSEK)
-    const canGuruModify = (role: string) => ['GURU', 'ADMIN', 'OPERATOR'].includes(role.toUpperCase());
-    const isKepsekReadOnly = (role: string) => role.toUpperCase() === 'KEPSEK';
+    const canModifyGrades = (role: string) => ['GURU', 'ADMIN', 'OPERATOR', 'KEPSEK'].includes(role.toUpperCase());
 
     assert(
       'Test 1: Role Authorization Matrix',
-      canGuruModify('GURU') &&
-      canGuruModify('ADMIN') &&
-      canGuruModify('OPERATOR') &&
-      isKepsekReadOnly('KEPSEK') &&
-      !canGuruModify('KEPSEK'),
-      'Guru, Admin, dan Operator memiliki akses input nilai; Kepsek dibatasi peninjauan (read-only).'
+      canModifyGrades('GURU') &&
+      canModifyGrades('ADMIN') &&
+      canModifyGrades('OPERATOR') &&
+      canModifyGrades('KEPSEK') &&
+      !canModifyGrades('SISWA'),
+      'Guru, Admin, Operator, dan Kepsek memiliki akses penuh input & edit nilai; peran non-staf diblokir.'
     );
 
     // ── Test 2: Teacher Ownership Isolation
     const verifyTeacherAccess = (sessionOwnerId: string, callerUserId: string, role: string): boolean => {
-      if (['ADMIN', 'OPERATOR'].includes(role)) return true;
+      if (['ADMIN', 'OPERATOR', 'KEPSEK'].includes(role)) return true;
       if (role === 'GURU') return sessionOwnerId === callerUserId;
       return false;
     };
@@ -91,11 +90,12 @@ export const runExamCorrectionAuditTestSuite = async (): Promise<{
     const guruA_OwnSession = verifyTeacherAccess('usr_guru_abdullah', 'usr_guru_abdullah', 'GURU');
     const guruB_OtherSession = verifyTeacherAccess('usr_guru_abdullah', 'usr_guru_budi', 'GURU');
     const adminAccess = verifyTeacherAccess('usr_guru_abdullah', 'usr_admin', 'ADMIN');
+    const kepsekAccess = verifyTeacherAccess('usr_guru_abdullah', 'usr_kepsek', 'KEPSEK');
 
     assert(
       'Test 2: Isolasi Sesi Antar-Guru',
-      guruA_OwnSession === true && guruB_OtherSession === false && adminAccess === true,
-      'Guru B ditolak mengakses sesi Guru Abdullah; Admin memiliki akses supervisi.'
+      guruA_OwnSession === true && guruB_OtherSession === false && adminAccess === true && kepsekAccess === true,
+      'Guru B ditolak mengakses sesi Guru Abdullah; Admin dan Kepsek memiliki akses input & supervisi.'
     );
 
     // ── Test 3: Dua Siswa dengan Nama Sama Tidak Saling Menimpa

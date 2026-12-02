@@ -340,8 +340,9 @@ export const runQuestionCorrectionTestSuite = async (): Promise<{
     // ── Test 18: Role Guard & Permission Verification
     // Helper to evaluate access rules used in QuestionCorrectionModal
     const evaluateRoleAccess = (userRole?: string) => {
-      const isAllowedRole = ['GURU', 'ADMIN', 'OPERATOR', 'KEPSEK'].includes(userRole || '');
-      const isReadOnly = userRole === 'KEPSEK';
+      const normalized = (userRole || '').toUpperCase();
+      const isAllowedRole = ['GURU', 'ADMIN', 'OPERATOR', 'KEPSEK'].includes(normalized);
+      const isReadOnly = !isAllowedRole;
       const canEdit = isAllowedRole && !isReadOnly;
       return { isAllowedRole, isReadOnly, canEdit };
     };
@@ -354,14 +355,14 @@ export const runQuestionCorrectionTestSuite = async (): Promise<{
     const guestAccess = evaluateRoleAccess(undefined);
 
     assert(
-      'Role Guard Logic: Guru, Admin, Operator memiliki full edit; Kepsek read-only; Siswa & Guest terblokir',
+      'Role Guard Logic: Guru, Admin, Operator, dan Kepsek memiliki full edit; Siswa & Guest terblokir',
       guruAccess.isAllowedRole && guruAccess.canEdit && !guruAccess.isReadOnly &&
       adminAccess.isAllowedRole && adminAccess.canEdit && !adminAccess.isReadOnly &&
       operatorAccess.isAllowedRole && operatorAccess.canEdit && !operatorAccess.isReadOnly &&
-      kepsekAccess.isAllowedRole && !kepsekAccess.canEdit && kepsekAccess.isReadOnly &&
+      kepsekAccess.isAllowedRole && kepsekAccess.canEdit && !kepsekAccess.isReadOnly &&
       !siswaAccess.isAllowedRole && !siswaAccess.canEdit &&
       !guestAccess.isAllowedRole && !guestAccess.canEdit,
-      `Guru: ${guruAccess.canEdit}, Kepsek ReadOnly: ${kepsekAccess.isReadOnly}, Siswa Allowed: ${siswaAccess.isAllowedRole}`
+      `Guru: ${guruAccess.canEdit}, Kepsek CanEdit: ${kepsekAccess.canEdit} (ReadOnly: ${kepsekAccess.isReadOnly}), Siswa Allowed: ${siswaAccess.isAllowedRole}`
     );
 
     // ── Test 19: Kalkulasi Ujian Pilihan Ganda Murni (essayCount = 0 / 100% PG)

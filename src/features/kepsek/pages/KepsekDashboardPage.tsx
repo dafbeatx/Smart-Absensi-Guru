@@ -71,6 +71,7 @@ import {
   SagaEmptyListIllustration,
   SagaFingerprintIcon,
   SagaGamePidIcon,
+  SagaGradingIcon,
   SagaHistoryIcon,
   SagaInfoCircleIcon,
   SagaKeyPinIcon,
@@ -137,6 +138,12 @@ const OralExamAssessmentModal = React.lazy(() =>
 const TeacherDailyBoardModal = React.lazy(() =>
   import('../../guru/components/TeacherDailyBoardModal').then((m) => ({
     default: m.TeacherDailyBoardModal,
+  }))
+);
+
+const QuestionCorrectionModal = React.lazy(() =>
+  import('../../guru/components/QuestionCorrectionModal').then((m) => ({
+    default: m.QuestionCorrectionModal,
   }))
 );
 
@@ -217,6 +224,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
   const [isRewardModalOpen, setIsRewardModalOpen] = useState(false);
   const [isCertificateModalOpen, setIsCertificateModalOpen] = useState(false);
   const [isChangePinOpen, setIsChangePinOpen] = useState(false);
+  const [isQuestionCorrectionOpen, setIsQuestionCorrectionOpen] = useState(false);
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [isChangingPin, setIsChangingPin] = useState(false);
@@ -375,6 +383,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
     { id: 'kepsek_reward', isOpen: isRewardModalOpen, onClose: () => setIsRewardModalOpen(false), title: 'Apresiasi Reward Guru' },
     { id: 'kepsek_certificate', isOpen: isCertificateModalOpen, onClose: () => setIsCertificateModalOpen(false), title: 'Sertifikat Penghargaan' },
     { id: 'kepsek_change_pin', isOpen: isChangePinOpen, onClose: () => setIsChangePinOpen(false), title: 'Ubah PIN' },
+    { id: 'kepsek_question_correction', isOpen: isQuestionCorrectionOpen, onClose: () => setIsQuestionCorrectionOpen(false), title: 'Koreksi Soal & Input Nilai' },
     { id: 'kepsek_sub_layer', isOpen: activeTab === 'BERANDA' && berandaLayer !== 'HOME', onClose: handleCloseSubLayer, title: 'Sub Halaman Kepsek' },
   ]);
 
@@ -1048,6 +1057,10 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
       case 'oral_exam':
         openBerandaLayer('ORAL_EXAM', returnTarget);
         break;
+      case 'question_correction':
+      case 'koreksi_soal':
+        setIsQuestionCorrectionOpen(true);
+        break;
       case 'complaints':
         openBerandaLayer('COMPLAINTS', returnTarget);
         break;
@@ -1487,6 +1500,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
                 <div className="grid grid-cols-4 gap-y-4 gap-x-2">
                   {[
                     { id: 'oral_exam', label: 'Ujian Lisan', icon: <SagaOralExamIcon className="w-8 h-8" /> },
+                    { id: 'question_correction', label: 'Koreksi Nilai', icon: <SagaGradingIcon className="w-8 h-8" /> },
                     { id: 'sarpras', label: 'Sarpras', icon: <SagaSarprasIcon className="w-8 h-8" /> },
                     { id: 'bimtek', label: 'Bimtek', icon: <SagaBimtekIcon className="w-8 h-8" /> },
                     { id: 'counseling_bk', label: 'Catatan BK', icon: <SagaCounselingIcon className="w-8 h-8" /> },
@@ -1761,6 +1775,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
             onOpenBroadcast={() => openBerandaLayer('ANNOUNCEMENT', 'ADMIN')}
             onOpenSurveyAnalytics={() => openBerandaLayer('SURVEY_RESEARCH', 'ADMIN')}
             onOpenOralExam={() => openBerandaLayer('ORAL_EXAM', 'ADMIN')}
+            onOpenQuestionCorrection={() => setIsQuestionCorrectionOpen(true)}
             onOpenTeachers={() => openBerandaLayer('TEACHERS', 'ADMIN')}
             onOpenSarpras={() => openBerandaLayer('SARPRAS', 'ADMIN')}
             onOpenBimtek={() => openBerandaLayer('BIMTEK', 'ADMIN')}
@@ -2264,6 +2279,16 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
         allRegisteredTeachers={teachers}
         allPointLogs={allTeacherPointLogs}
       />
+
+      {isQuestionCorrectionOpen && user && (
+        <React.Suspense fallback={null}>
+          <QuestionCorrectionModal
+            isOpen={isQuestionCorrectionOpen}
+            onClose={() => setIsQuestionCorrectionOpen(false)}
+            currentUser={user}
+          />
+        </React.Suspense>
+      )}
     </div>
   );
 };
