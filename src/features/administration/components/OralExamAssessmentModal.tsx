@@ -17,6 +17,7 @@ import {
   ChevronRight,
   ChevronDown,
   ChevronUp,
+  ClipboardList,
   Eye,
   FileSpreadsheet,
   FileText,
@@ -1243,6 +1244,91 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
       showToast('error', 'Gagal Ekspor Excel', 'Terjadi kesalahan saat membuat file Excel.');
     }
   };
+
+  const handleExportAttendanceSheet = async () => {
+    if (!currentSession) return;
+    try {
+      setIsExporting(true);
+      const sessTrack = getOralExamSessionTrack(currentSession);
+      const sessScope = getEffectiveSubjectScope(currentSession);
+      const linked = allAssignments.find((a) => a.id === currentSession.groupId);
+      const snapshot: OralExamAssignment = {
+        id: linked?.id || currentSession.groupId || currentSession.id,
+        examinerUserId: currentSession.examinerUserId ?? linked?.examinerUserId ?? null,
+        examinerName: currentSession.examinerName || linked?.examinerName || 'Guru Penguji',
+        examinerNpp: currentSession.examinerNpp ?? linked?.examinerNpp ?? null,
+        roomNumber: currentSession.roomNumber || linked?.roomNumber || '',
+        className: currentSession.className || linked?.className || '',
+        examTracks: linked?.examTracks?.length ? linked.examTracks : [sessTrack],
+        bahasaScope:
+          sessTrack === 'BAHASA' && (sessScope === 'ENGLISH_ONLY' || sessScope === 'ARABIC_ONLY' || sessScope === 'BOTH')
+            ? sessScope
+            : (linked?.bahasaScope ?? 'ENGLISH_ONLY'),
+        btqScope:
+          sessTrack === 'BTQ' && (sessScope === 'BTQ_ONLY' || sessScope === 'HAFALAN_ONLY' || sessScope === 'BOTH')
+            ? sessScope
+            : (linked?.btqScope ?? 'BOTH'),
+        students: currentSession.students.map((st) => ({
+          studentId: st.studentId,
+          studentName: st.studentName,
+          nisn: st.nisn,
+          className: st.className,
+          btqScope: st.btqScope,
+        })),
+        academicYear: currentSession.academicYear,
+        isActive: true,
+        updatedAt: currentSession.updatedAt,
+      };
+      const { OralExamExportService } = await import('../../../lib/oral-exam-export.lib');
+      await OralExamExportService.exportAttendanceBatchToPdf([snapshot]);
+      showToast('success', 'Daftar Hadir PDF Diunduh!', 'Lembar Daftar Hadir Peserta Ujian Lisan siap dicetak A4.');
+    } catch (err) {
+      console.error('Failed to export oral exam attendance PDF:', err);
+      showToast('error', 'Gagal Cetak Daftar Hadir', 'Terjadi kesalahan saat memproses Daftar Hadir.');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const renderSessionExportActions = () => (
+    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      <button
+        type="button"
+        onClick={handleExportDocx}
+        disabled={isExporting}
+        className="h-11 px-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+      >
+        <FileText className="w-4 h-4 text-[#0D5C46] shrink-0" />
+        <span>Word</span>
+      </button>
+      <button
+        type="button"
+        onClick={handleExportPdf}
+        disabled={isExporting}
+        className="h-11 px-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+      >
+        <SagaPrinterIcon className="w-4 h-4 shrink-0" />
+        <span>{isExporting ? 'Proses...' : 'PDF'}</span>
+      </button>
+      <button
+        type="button"
+        onClick={handleExportExcel}
+        className="h-11 px-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+      >
+        <FileSpreadsheet className="w-4 h-4 text-[#0D5C46] shrink-0" />
+        <span>Excel</span>
+      </button>
+      <button
+        type="button"
+        onClick={handleExportAttendanceSheet}
+        disabled={isExporting}
+        className="h-11 px-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+      >
+        <ClipboardList className="w-4 h-4 text-[#0D5C46] shrink-0" />
+        <span>Daftar Hadir</span>
+      </button>
+    </div>
+  );
 
   const navigateWithDirtyGuard = useCallback((action: () => void) => {
     if (isDirty && screen === 'ASSESS' && canEditSession(currentSession)) {
@@ -3686,34 +3772,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                         </div>
 
                         {/* Export Row */}
-                        <div className="grid grid-cols-3 gap-2">
-                          <button
-                            type="button"
-                            onClick={handleExportDocx}
-                            disabled={isExporting}
-                            className="h-11 px-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
-                          >
-                            <FileText className="w-4 h-4 text-[#0D5C46] shrink-0" />
-                            <span>Word</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleExportPdf}
-                            disabled={isExporting}
-                            className="h-11 px-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
-                          >
-                            <SagaPrinterIcon className="w-4 h-4 shrink-0" />
-                            <span>{isExporting ? 'Proses...' : 'PDF'}</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleExportExcel}
-                            className="h-11 px-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                          >
-                            <FileSpreadsheet className="w-4 h-4 text-[#0D5C46] shrink-0" />
-                            <span>Excel</span>
-                          </button>
-                        </div>
+                        {renderSessionExportActions()}
                       </div>
                     ) : null}
                   </>
@@ -3722,34 +3781,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                 {/* Mode 2: Daftar Semua Siswa */}
                 {assessViewMode === 'ALL' && (
                   <div className="space-y-3">
-                    <div className="grid grid-cols-3 gap-2">
-                      <button
-                        type="button"
-                        onClick={handleExportDocx}
-                        disabled={isExporting}
-                        className="h-11 px-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
-                      >
-                        <FileText className="w-4 h-4 text-[#0D5C46] shrink-0" />
-                        <span>Word</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleExportPdf}
-                        disabled={isExporting}
-                        className="h-11 px-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
-                      >
-                        <SagaPrinterIcon className="w-4 h-4 shrink-0" />
-                        <span>{isExporting ? 'Proses...' : 'PDF'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleExportExcel}
-                        className="h-11 px-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                      >
-                        <FileSpreadsheet className="w-4 h-4 text-[#0D5C46] shrink-0" />
-                        <span>Excel</span>
-                      </button>
-                    </div>
+                    {renderSessionExportActions()}
                     <div className="flex items-center gap-2 min-w-0">
                       <div className="relative flex-1 min-w-0">
                         <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />

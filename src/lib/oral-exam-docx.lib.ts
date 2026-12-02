@@ -966,6 +966,363 @@ function buildSubjectDocxSectionXml(ctx: OralExamExportContext): {
   };
 }
 
+export interface OralExamAttendanceDescriptor {
+  assignmentId: string;
+  examinerDisplay: string;
+  roomDisplay: string;
+  subtitleUppercase: string;
+  footerSubjectTitle: string;
+  studentNames: string[];
+}
+
+const ATTENDANCE_SUBTITLE_MAP: Array<{
+  matches: (tracks: Array<'BAHASA' | 'BTQ'>, bahasaScope: string, btqScope: string) => boolean;
+  upper: string;
+  titleCase: string;
+}> = [
+  {
+    matches: (tracks, bahasaScope) =>
+      tracks.length === 1 && tracks[0] === 'BAHASA' && bahasaScope === 'ENGLISH_ONLY',
+    upper: 'UJIAN LISAN BAHASA INGGRIS',
+    titleCase: 'Ujian Lisan Bahasa Inggris',
+  },
+  {
+    matches: (tracks, bahasaScope) =>
+      tracks.length === 1 && tracks[0] === 'BAHASA' && bahasaScope === 'ARABIC_ONLY',
+    upper: 'UJIAN LISAN BAHASA ARAB',
+    titleCase: 'Ujian Lisan Bahasa Arab',
+  },
+  {
+    matches: (tracks) => tracks.length === 1 && tracks[0] === 'BAHASA',
+    upper: 'UJIAN LISAN BAHASA INGGRIS & BAHASA ARAB',
+    titleCase: 'Ujian Lisan Bahasa Inggris & Bahasa Arab',
+  },
+  {
+    matches: (tracks, _b, btqScope) =>
+      tracks.length === 1 && tracks[0] === 'BTQ' && btqScope === 'BTQ_ONLY',
+    upper: 'UJIAN LISAN BTQ',
+    titleCase: 'Ujian Lisan BTQ',
+  },
+  {
+    matches: (tracks, _b, btqScope) =>
+      tracks.length === 1 && tracks[0] === 'BTQ' && btqScope === 'HAFALAN_ONLY',
+    upper: 'UJIAN LISAN HAFALAN',
+    titleCase: 'Ujian Lisan Hafalan',
+  },
+  {
+    matches: (tracks) => tracks.length === 1 && tracks[0] === 'BTQ',
+    upper: 'UJIAN LISAN BTQ & HAFALAN',
+    titleCase: 'Ujian Lisan BTQ & Hafalan',
+  },
+  {
+    matches: (_tracks, bahasaScope) => bahasaScope === 'ENGLISH_ONLY',
+    upper: 'UJIAN LISAN BAHASA INGGRIS & BTQ',
+    titleCase: 'Ujian Lisan Bahasa Inggris & BTQ',
+  },
+];
+
+export function formatAttendanceExaminerDisplay(rawName?: string | null): string {
+  const clean = (rawName || '').trim() || 'Guru Penguji';
+  const commaIdx = clean.indexOf(',');
+  const head = commaIdx >= 0 ? clean.slice(0, commaIdx) : clean;
+  const tail = commaIdx >= 0 ? clean.slice(commaIdx) : '';
+  const formattedHead = head.replace(/\bUst\.\s*/gi, '@@UST@@').toUpperCase().replace('@@UST@@', 'Ust. ');
+  return `${formattedHead}${tail}`;
+}
+
+export function resolveOralExamAttendanceDescriptor(
+  assignment: OralExamAssignment
+): OralExamAttendanceDescriptor {
+  const tracks: Array<'BAHASA' | 'BTQ'> =
+    Array.isArray(assignment.examTracks) && assignment.examTracks.length > 0
+      ? assignment.examTracks
+      : ['BAHASA', 'BTQ'];
+  const bahasaScope = assignment.bahasaScope || 'ENGLISH_ONLY';
+  const btqScope = assignment.btqScope || 'BOTH';
+
+  const matched = ATTENDANCE_SUBTITLE_MAP.find((entry) =>
+    entry.matches(tracks, bahasaScope, btqScope)
+  );
+  const subtitleUppercase = matched?.upper || 'UJIAN LISAN BAHASA & BTQ';
+  const footerSubjectTitle = matched?.titleCase || 'Ujian Lisan Bahasa & BTQ';
+
+  const rawRoom = (assignment.roomNumber || '').trim();
+  const roomDisplay = rawRoom
+    ? rawRoom.toUpperCase()
+    : assignment.className === 'SMA'
+      ? 'RUANG SMA'
+      : `KELAS ${String(assignment.className || '').toUpperCase()}`;
+
+  return {
+    assignmentId: assignment.id,
+    examinerDisplay: formatAttendanceExaminerDisplay(assignment.examinerName),
+    roomDisplay,
+    subtitleUppercase,
+    footerSubjectTitle,
+    studentNames: (assignment.students || [])
+      .map((st) => (st?.studentName || '').trim())
+      .filter(Boolean),
+  };
+}
+
+function buildAttendanceRosterDocxSectionXml(
+  assignment: OralExamAssignment,
+  sheetIndex: number,
+  totalSheets: number
+): {
+  bodyXml: string;
+  sectPrXml: string;
+} {
+  const desc = resolveOralExamAttendanceDescriptor(assignment);
+  const usableWidth = 10318;
+  const isCompactList = desc.studentNames.length > 18;
+  const rowHeightDxa = isCompactList ? 305 : desc.studentNames.length > 13 ? 345 : 390;
+
+  const titleXml = [
+    buildTextParagraphXml('DAFTAR HADIR PESERTA UJIAN', {
+      align: 'center',
+      sizePt: 15,
+      bold: true,
+      color: '0D5C46',
+      spaceAfter: 35,
+    }),
+    buildParagraphXml(buildRunXml(desc.subtitleUppercase, { sizePt: 10.5, bold: true, color: '1E293B' }), {
+      align: 'center',
+      spaceAfter: 120,
+      doubleBottomBorder: true,
+    }),
+  ].join('');
+
+  const metaLeftW = 6300;
+  const metaRightW = usableWidth - metaLeftW;
+  const metaRow = (lLabel: string, lVal: string, lBold: boolean, rLabel: string, rVal: string, rBold: boolean) =>
+    buildRowXml(
+      buildCellXml(
+        buildParagraphXml(
+          `${buildRunXml(lLabel, { sizePt: 9.5, color: '334155' })}${buildRunXml(lVal, {
+            sizePt: 9.5,
+            bold: lBold,
+            color: '0F172A',
+          })}`,
+          { spaceAfter: 30 }
+        ),
+        { widthDxa: metaLeftW, noBorders: true, marginTop: 20, marginBottom: 20, marginLeft: 0, marginRight: 60 }
+      ) +
+        buildCellXml(
+          buildParagraphXml(
+            `${buildRunXml(rLabel, { sizePt: 9.5, color: '334155' })}${buildRunXml(rVal, {
+              sizePt: 9.5,
+              bold: rBold,
+              color: '0F172A',
+            })}`,
+            { spaceAfter: 30 }
+          ),
+          { widthDxa: metaRightW, noBorders: true, marginTop: 20, marginBottom: 20, marginLeft: 0, marginRight: 0 }
+        ),
+      { heightDxa: 240 }
+    );
+
+  const metaTableXml = `<w:tbl><w:tblPr><w:tblW w:w="${usableWidth}" w:type="dxa"/><w:tblBorders><w:top w:val="none"/><w:left w:val="none"/><w:bottom w:val="none"/><w:right w:val="none"/><w:insideH w:val="none"/><w:insideV w:val="none"/></w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="${metaLeftW}"/><w:gridCol w:w="${metaRightW}"/></w:tblGrid>${metaRow(
+    'Penguji          : ',
+    desc.examinerDisplay,
+    true,
+    'Ruang             : ',
+    desc.roomDisplay,
+    true
+  )}${metaRow(
+    'Hari / Tanggal  : ',
+    '...................................................................',
+    false,
+    'Jumlah Peserta : ',
+    `${desc.studentNames.length} Siswa`,
+    false
+  )}</w:tbl>`;
+
+  const colNo = 620;
+  const colName = 4398;
+  const colSigHalf = 1550;
+  const colKet = usableWidth - colNo - colName - colSigHalf * 2;
+  const gridColsXml = [colNo, colName, colSigHalf, colSigHalf, colKet]
+    .map((w) => `<w:gridCol w:w="${w}"/>`)
+    .join('');
+
+  const headerRowXml = buildRowXml(
+    [
+      buildCellXml(
+        buildTextParagraphXml('NO', { align: 'center', sizePt: 9.5, bold: true, color: 'FFFFFF' }),
+        { widthDxa: colNo, shading: '0D5C46', marginTop: 70, marginBottom: 70 }
+      ),
+      buildCellXml(
+        buildTextParagraphXml('NAMA PESERTA', { align: 'center', sizePt: 9.5, bold: true, color: 'FFFFFF' }),
+        { widthDxa: colName, shading: '0D5C46', marginTop: 70, marginBottom: 70 }
+      ),
+      buildCellXml(
+        buildTextParagraphXml('TANDA TANGAN', { align: 'center', sizePt: 9.5, bold: true, color: 'FFFFFF' }),
+        { widthDxa: colSigHalf * 2, gridSpan: 2, shading: '0D5C46', marginTop: 70, marginBottom: 70 }
+      ),
+      buildCellXml(
+        buildTextParagraphXml('KETERANGAN', { align: 'center', sizePt: 9.5, bold: true, color: 'FFFFFF' }),
+        { widthDxa: colKet, shading: '0D5C46', marginTop: 70, marginBottom: 70 }
+      ),
+    ].join(''),
+    { isHeader: true, heightDxa: 360 }
+  );
+
+  const cellMarginY = isCompactList ? 32 : 48;
+  const bodyRowsXml =
+    desc.studentNames.length > 0
+      ? desc.studentNames
+          .map((studentName, idx) => {
+            const num = idx + 1;
+            const isOdd = idx % 2 === 0;
+            return buildRowXml(
+              [
+                buildCellXml(
+                  buildTextParagraphXml(String(num), { align: 'center', sizePt: 9.5, bold: true }),
+                  { widthDxa: colNo, marginTop: cellMarginY, marginBottom: cellMarginY }
+                ),
+                buildCellXml(
+                  buildTextParagraphXml(studentName, { align: 'left', sizePt: 9.5 }),
+                  { widthDxa: colName, marginTop: cellMarginY, marginBottom: cellMarginY }
+                ),
+                buildCellXml(
+                  buildTextParagraphXml(isOdd ? `${num}.` : '', {
+                    align: 'left',
+                    sizePt: 8.5,
+                    color: '475569',
+                  }),
+                  { widthDxa: colSigHalf, marginTop: cellMarginY, marginBottom: cellMarginY }
+                ),
+                buildCellXml(
+                  buildTextParagraphXml(isOdd ? '' : `${num}.`, {
+                    align: 'left',
+                    sizePt: 8.5,
+                    color: '475569',
+                  }),
+                  { widthDxa: colSigHalf, marginTop: cellMarginY, marginBottom: cellMarginY }
+                ),
+                buildCellXml(buildTextParagraphXml('', { sizePt: 9 }), {
+                  widthDxa: colKet,
+                  marginTop: cellMarginY,
+                  marginBottom: cellMarginY,
+                }),
+              ].join(''),
+              { heightDxa: rowHeightDxa }
+            );
+          })
+          .join('')
+      : buildRowXml(
+          buildCellXml(
+            buildTextParagraphXml('Belum ada peserta terdaftar pada kelompok ini.', {
+              align: 'center',
+              sizePt: 9.5,
+              italic: true,
+              color: '64748B',
+            }),
+            { widthDxa: usableWidth, gridSpan: 5 }
+          ),
+          { heightDxa: 400 }
+        );
+
+  const mainTableXml = `<w:tbl><w:tblPr><w:tblW w:w="${usableWidth}" w:type="dxa"/><w:tblBorders><w:top w:val="single" w:sz="8" w:space="0" w:color="334155"/><w:left w:val="single" w:sz="8" w:space="0" w:color="334155"/><w:bottom w:val="single" w:sz="8" w:space="0" w:color="334155"/><w:right w:val="single" w:sz="8" w:space="0" w:color="334155"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="64748B"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="64748B"/></w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${gridColsXml}</w:tblGrid>${headerRowXml}${bodyRowsXml}</w:tbl>`;
+
+  const recapLeftW = 4600;
+  const recapSpacerW = usableWidth - recapLeftW - 3900;
+  const signRightW = 3900;
+
+  const recapInnerRow = (label: string, val: string, boldVal = false) =>
+    buildRowXml(
+      buildCellXml(buildTextParagraphXml(label, { sizePt: 8.5, color: '1E293B' }), {
+        widthDxa: 2900,
+        marginTop: 40,
+        marginBottom: 40,
+      }) +
+        buildCellXml(
+          buildTextParagraphXml(val, { align: 'right', sizePt: 8.5, bold: boldVal, color: '0F172A' }),
+          { widthDxa: recapLeftW - 2900, marginTop: 40, marginBottom: 40 }
+        ),
+      { heightDxa: 250 }
+    );
+
+  const recapTableXml = `<w:tbl><w:tblPr><w:tblW w:w="${recapLeftW}" w:type="dxa"/><w:tblBorders><w:top w:val="single" w:sz="6" w:space="0" w:color="64748B"/><w:left w:val="single" w:sz="6" w:space="0" w:color="64748B"/><w:bottom w:val="single" w:sz="6" w:space="0" w:color="64748B"/><w:right w:val="single" w:sz="6" w:space="0" w:color="64748B"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/></w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="2900"/><w:gridCol w:w="${recapLeftW - 2900}"/></w:tblGrid>${buildRowXml(
+    buildCellXml(
+      buildTextParagraphXml('REKAPITULASI KEHADIRAN', { sizePt: 8.5, bold: true, color: '0D5C46' }),
+      { widthDxa: recapLeftW, gridSpan: 2, shading: 'E2E8F0', marginTop: 45, marginBottom: 45 }
+    ),
+    { heightDxa: 260 }
+  )}${recapInnerRow('Jumlah Peserta Terdaftar', `${desc.studentNames.length} siswa`, true)}${recapInnerRow(
+    'Hadir',
+    '......... siswa'
+  )}${recapInnerRow('Tidak Hadir (S / I / A)', '......... siswa')}</w:tbl>`;
+
+  const sigBlockXml =
+    buildTextParagraphXml('..........................., ......................... 20....', {
+      align: 'center',
+      sizePt: 9,
+      spaceAfter: 25,
+    }) +
+    buildTextParagraphXml('Penguji,', { align: 'center', sizePt: 9.5, bold: true, spaceAfter: 520 }) +
+    buildTextParagraphXml(desc.examinerDisplay, {
+      align: 'center',
+      sizePt: 9.5,
+      bold: true,
+      underline: true,
+    });
+
+  const bottomGridXml = `<w:tbl><w:tblPr><w:tblW w:w="${usableWidth}" w:type="dxa"/><w:tblBorders><w:top w:val="none"/><w:left w:val="none"/><w:bottom w:val="none"/><w:right w:val="none"/><w:insideH w:val="none"/><w:insideV w:val="none"/></w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="${recapLeftW}"/><w:gridCol w:w="${recapSpacerW}"/><w:gridCol w:w="${signRightW}"/></w:tblGrid>${buildRowXml(
+    buildCellXml(recapTableXml, { widthDxa: recapLeftW, noBorders: true, vAlign: 'top', marginLeft: 0, marginRight: 0 }) +
+      buildCellXml(buildTextParagraphXml('', { sizePt: 8 }), { widthDxa: recapSpacerW, noBorders: true }) +
+      buildCellXml(sigBlockXml, { widthDxa: signRightW, noBorders: true, vAlign: 'top', marginLeft: 0, marginRight: 0 })
+  )}</w:tbl>`;
+
+  const footerNoteXml = buildParagraphXml(
+    `${buildRunXml(`Daftar Hadir — ${desc.footerSubjectTitle} (${desc.roomDisplay})`, {
+      sizePt: 8,
+      color: '64748B',
+    })}${buildRunXml(`          Lembar ${sheetIndex + 1} dari ${totalSheets}`, {
+      sizePt: 8,
+      color: '64748B',
+    })}`,
+    { spaceBefore: 110, align: 'left' }
+  );
+
+  const spacer = (afterTwips = 80) => buildParagraphXml('', { spaceAfter: afterTwips });
+
+  return {
+    bodyXml: [titleXml, metaTableXml, spacer(70), mainTableXml, spacer(110), bottomGridXml, footerNoteXml].join(''),
+    sectPrXml: buildSectionPrXml(false),
+  };
+}
+
+function packageDocxSectionsToBytes(
+  sections: Array<{ bodyXml: string; sectPrXml: string }>
+): Uint8Array {
+  const bodyChildrenXml = sections
+    .map((sec, idx) => {
+      if (idx < sections.length - 1) {
+        return `${sec.bodyXml}<w:p><w:pPr>${sec.sectPrXml}</w:pPr></w:p>`;
+      }
+      return `${sec.bodyXml}${sec.sectPrXml}`;
+    })
+    .join('');
+
+  const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>${bodyChildrenXml}</w:body>
+</w:document>`;
+
+  return zipSync(
+    {
+      '[Content_Types].xml': strToU8(CONTENT_TYPES_XML),
+      '_rels/.rels': strToU8(ROOT_RELS_XML),
+      'word/_rels/document.xml.rels': strToU8(DOCUMENT_RELS_XML),
+      'word/styles.xml': strToU8(STYLES_XML),
+      'word/document.xml': strToU8(documentXml),
+    },
+    { level: 6 }
+  );
+}
+
 export function buildOralExamExportFilename(
   baseName: string,
   extension?: string
@@ -974,6 +1331,15 @@ export function buildOralExamExportFilename(
   if (!extension) return stem;
   const normalizedExt = extension.startsWith('.') ? extension : `.${extension}`;
   return `${stem}${normalizedExt}`;
+}
+
+function downloadDocxBytes(bytes: Uint8Array, safeName: string): void {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  const blob = new Blob([copy], {
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  });
+  triggerBlobDownload(blob, safeName);
 }
 
 export class OralExamDocxService {
@@ -992,31 +1358,38 @@ export class OralExamDocxService {
       return buildSubjectDocxSectionXml(ctx);
     });
 
-    const bodyChildrenXml = sections
-      .map((sec, idx) => {
-        if (idx < sections.length - 1) {
-          // Put per-section page setup inside trailing paragraph so next section starts cleanly on a new page
-          return `${sec.bodyXml}<w:p><w:pPr>${sec.sectPrXml}</w:pPr></w:p>`;
-        }
-        return `${sec.bodyXml}${sec.sectPrXml}`;
-      })
-      .join('');
+    return packageDocxSectionsToBytes(sections);
+  }
 
-    const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  <w:body>${bodyChildrenXml}</w:body>
-</w:document>`;
-
-    return zipSync(
-      {
-        '[Content_Types].xml': strToU8(CONTENT_TYPES_XML),
-        '_rels/.rels': strToU8(ROOT_RELS_XML),
-        'word/_rels/document.xml.rels': strToU8(DOCUMENT_RELS_XML),
-        'word/styles.xml': strToU8(STYLES_XML),
-        'word/document.xml': strToU8(documentXml),
-      },
-      { level: 6 }
+  /**
+   * Membangun byte array OOXML (.docx) Daftar Hadir Peserta Ujian Lisan sesuai format revisi resmi (1 penguji per halaman).
+   */
+  public static buildAttendanceDocxBytes(
+    assignmentsInput: OralExamAssignment | OralExamAssignment[]
+  ): Uint8Array {
+    const list = Array.isArray(assignmentsInput) ? assignmentsInput : [assignmentsInput];
+    const sections = list.map((grp, idx) =>
+      buildAttendanceRosterDocxSectionXml(grp, idx, list.length)
     );
+    return packageDocxSectionsToBytes(sections);
+  }
+
+  /**
+   * Mengunduh Daftar Hadir Peserta Ujian Lisan (.docx) untuk 1 atau semua kelompok penguji.
+   */
+  public static exportAttendanceBatchToDocx(
+    assignments: OralExamAssignment[],
+    options?: { filename?: string; label?: string }
+  ): void {
+    if (assignments.length === 0) return;
+    const bytes = this.buildAttendanceDocxBytes(assignments);
+    const year = (assignments[0].academicYear || '2026/2027').replace('/', '-');
+    const rawName =
+      options?.filename ||
+      (assignments.length === 1
+        ? `Daftar_Hadir_Ujian_Lisan_${assignments[0].roomNumber || assignments[0].className}_${assignments[0].examinerName}_${year}`
+        : `Daftar_Hadir_Peserta_Ujian_Lisan_${options?.label || 'Semua_Penguji'}_${year}`);
+    downloadDocxBytes(bytes, buildOralExamExportFilename(rawName, 'docx'));
   }
 
   /**
@@ -1032,14 +1405,7 @@ export class OralExamDocxService {
     const rawName =
       options?.filename ||
       `${prefix}_${session.roomNumber || session.className}_${session.examinerName}_${ctx.scope}_${session.academicYear.replace('/', '-')}`;
-    const safeName = buildOralExamExportFilename(rawName, 'docx');
-
-    const copy = new Uint8Array(bytes.byteLength);
-    copy.set(bytes);
-    const blob = new Blob([copy], {
-      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    });
-    triggerBlobDownload(blob, safeName);
+    downloadDocxBytes(bytes, buildOralExamExportFilename(rawName, 'docx'));
   }
 
   /**
@@ -1058,13 +1424,6 @@ export class OralExamDocxService {
     const bytes = this.buildDocxBytes(sessions, { mode: options?.mode ?? 'AUTO' });
     const year = (sessions[0].academicYear || '2026/2027').replace('/', '-');
     const rawName = options?.filename || `Format_Penilaian_Semua_Penguji_${options?.label || 'Ujian_Lisan'}_${year}`;
-    const safeName = buildOralExamExportFilename(rawName, 'docx');
-
-    const copy = new Uint8Array(bytes.byteLength);
-    copy.set(bytes);
-    const blob = new Blob([copy], {
-      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    });
-    triggerBlobDownload(blob, safeName);
+    downloadDocxBytes(bytes, buildOralExamExportFilename(rawName, 'docx'));
   }
 }

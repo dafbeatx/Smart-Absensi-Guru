@@ -21,6 +21,7 @@ import {
   OralExamDocxService,
   buildOralExamSessionFromAssignment,
   buildSessionsFromAssignments,
+  resolveOralExamAttendanceDescriptor,
 } from '../../lib/oral-exam-docx.lib';
 import {
   ORAL_EXAM_OFFICIAL_GROUPS,
@@ -320,7 +321,7 @@ export const runOralExamAssessmentTestSuite = async (): Promise<{
     );
 
     // =========================================================================
-    // Test 6: 12 Kelompok Penguji Resmi (121 SMP + 23 SMA per Jalur) & Auto-Matching
+    // Test 6: 12 Kelompok Penguji Resmi (121 SMP + 24 SMA per Jalur) & Auto-Matching
     // =========================================================================
     const totalOfficialGroupStudents = ORAL_EXAM_OFFICIAL_GROUPS.reduce(
       (acc, grp) => acc + grp.students.length,
@@ -345,6 +346,7 @@ export const runOralExamAssessmentTestSuite = async (): Promise<{
       g.id === 'oral_grp_01_adi'
         ? {
             ...g,
+            examinerName: 'Adi Prastyo, S.Pd',
             updatedAt: '2026-11-29T10:00:00.000Z',
             students: g.students.filter((st) => st.studentName !== 'Gibran Syair Ramadhan'),
           }
@@ -355,7 +357,7 @@ export const runOralExamAssessmentTestSuite = async (): Promise<{
 
     const postCutoffCustomAdi = legacyAdiCloud.map((g) =>
       g.id === 'oral_grp_01_adi'
-        ? { ...g, updatedAt: '2026-12-01T08:00:00.000Z' }
+        ? { ...g, examinerName: 'Adi Prasetyo, S.Pd', updatedAt: '2026-12-01T08:00:00.000Z' }
         : g
     );
     const untouchedCustomAdi = reconcileMissingOfficialOralExamStudents(postCutoffCustomAdi).find(
@@ -365,16 +367,18 @@ export const runOralExamAssessmentTestSuite = async (): Promise<{
     const asrofNames = new Set((matchAsrof?.students || []).map((s) => s.studentName.trim().toLowerCase()));
     const farhanNames = new Set((matchFarhan?.students || []).map((s) => s.studentName.trim().toLowerCase()));
     const smaSetsIdentical =
-      asrofNames.size === 23 &&
-      farhanNames.size === 23 &&
+      asrofNames.size === 24 &&
+      farhanNames.size === 24 &&
       Array.from(asrofNames).every((n) => farhanNames.has(n)) &&
-      !asrofNames.has('fadli adriansyah');
+      asrofNames.has('fadli adriansyah') &&
+      matchAsrof?.students[3]?.studentName === 'Fadli Adriansyah' &&
+      matchFarhan?.students[3]?.studentName === 'Fadli Adriansyah';
 
     assert(
-      'Official Groups: 12 kelompok penguji (121 SMP + 23 SMA Bahasa Qodiatul Asrof + 23 SMA BTQ Farhan) & backfill aman untuk cloud lama',
+      'Official Groups: 12 kelompok penguji (121 SMP + 24 SMA Bahasa Qodiatul Asrof + 24 SMA BTQ Farhan) & backfill aman untuk cloud lama',
       ORAL_EXAM_OFFICIAL_GROUPS.length === 12 &&
-        totalOfficialGroupStudents === 167 &&
-        uniqueOfficialStudentsCount === 144 &&
+        totalOfficialGroupStudents === 169 &&
+        uniqueOfficialStudentsCount === 145 &&
         Boolean(matchAdi && matchAdi.roomNumber === 'Ruang 01' && matchAdi.students.length === 12) &&
         Boolean(matchAdiRealProfile && matchAdiRealProfile.id === 'oral_grp_01_adi') &&
         Boolean(
@@ -382,10 +386,19 @@ export const runOralExamAssessmentTestSuite = async (): Promise<{
             (s) => s.studentId === 'oral_grp_01_adi_s12' && s.studentName === 'Gibran Syair Ramadhan'
           )
         ) &&
-        Boolean(reconciledAdi && reconciledAdi.students.length === 12) &&
+        Boolean(
+          reconciledAdi &&
+            reconciledAdi.students.length === 12 &&
+            reconciledAdi.examinerName === 'Adi Prasetyo, S.Pd'
+        ) &&
         Boolean(untouchedCustomAdi && untouchedCustomAdi.students.length === 11) &&
-        Boolean(matchAsrof && matchAsrof.className === 'SMA' && matchAsrof.students.length === 23) &&
-        Boolean(matchFarhan && matchFarhan.className === 'SMA' && matchFarhan.students.length === 23) &&
+        Boolean(
+          matchAsrof &&
+            matchAsrof.className === 'SMA' &&
+            matchAsrof.examinerName === 'Qodiatul Asrof Ramadhoni, S.E' &&
+            matchAsrof.students.length === 24
+        ) &&
+        Boolean(matchFarhan && matchFarhan.className === 'SMA' && matchFarhan.students.length === 24) &&
         smaSetsIdentical &&
         defaultAsrof?.examTracks.length === 1 &&
         defaultAsrof.examTracks[0] === 'BAHASA' &&
@@ -1290,17 +1303,18 @@ export const runOralExamAssessmentTestSuite = async (): Promise<{
     );
 
     // =========================================================================
-    // Test 17: SMA Examiner Track Separation (Farhan = BTQ Only, Asrof = Bahasa Only, All 23 SMA)
+    // Test 17: SMA Examiner Track Separation (Farhan = BTQ Only, Asrof = Bahasa Only, All 24 SMA)
     // =========================================================================
     const legacySmaCloudAssignments = freshDefaultsForCheck.map((g) => {
       if (g.id === 'oral_grp_11_asrof') {
         return {
           ...g,
+          examinerName: 'Qodiatul Asrof Ramadoni, S.E',
           examTracks: ['BAHASA', 'BTQ'] as Array<'BAHASA' | 'BTQ'>,
           updatedAt: '2026-11-30T10:00:00.000Z',
           students: [
             { studentId: 'oral_grp_11_asrof_s01', studentName: 'Arnesta Hadiwinata', className: 'SMA', nisn: '0099' },
-            { studentId: 'oral_grp_11_asrof_s10', studentName: 'Fadli Adriansyah', className: 'SMA' },
+            { studentId: 'oral_grp_11_asrof_s02', studentName: 'Muhamad Tahfidz', className: 'SMA' },
           ],
         };
       }
@@ -1311,6 +1325,7 @@ export const runOralExamAssessmentTestSuite = async (): Promise<{
           btqScope: 'BOTH' as const,
           updatedAt: '2026-12-01T10:00:00.000Z',
           students: [
+            { studentId: 'oral_grp_12_farhan_s04', studentName: 'Quennesa Sabaniah Haryani', className: 'SMA', btqScope: 'BOTH' as const },
             { studentId: 'oral_grp_12_farhan_s01', studentName: 'M. Fazril Faturrahman', className: 'SMA', btqScope: 'BOTH' as const },
           ],
         };
@@ -1375,7 +1390,7 @@ export const runOralExamAssessmentTestSuite = async (): Promise<{
       'MOCK_TOKEN'
     );
 
-    // Simulate pre-cutoff partial cloud sessions saved with only 12/13 students under custom IDs
+    // Simulate pre-cutoff partial/reordered cloud sessions (Quennesa was at _s04 before Fadli Adriansyah was inserted at #4)
     const stalePartialSessions: OralExamSession[] = [
       {
         ...batchBahasaSma.sessions[0],
@@ -1384,9 +1399,24 @@ export const runOralExamAssessmentTestSuite = async (): Promise<{
         examinerName: 'Qodiatul Asrof Ramadhoni, S.E., G.r',
         subjectScope: 'BOTH',
         updatedAt: '2026-12-01T15:00:00.000Z',
-        students: batchBahasaSma.sessions[0].students.slice(0, 12).map((s, idx) =>
-          idx === 0 ? { ...s, englishScore: 88, englishCriteria: [88, 88, 88], englishPredicate: 'B', englishAssessed: true } : s
-        ),
+        students: [
+          {
+            ...batchBahasaSma.sessions[0].students[0],
+            englishScore: 88,
+            englishCriteria: [88, 88, 88],
+            englishPredicate: 'B',
+            englishAssessed: true,
+          },
+          {
+            ...batchBahasaSma.sessions[0].students[11],
+            studentId: 'oral_grp_11_asrof_s02',
+            studentName: 'Muhamad Tahfidz',
+            englishScore: 93,
+            englishCriteria: [93, 93, 93],
+            englishPredicate: 'A',
+            englishAssessed: true,
+          },
+        ],
       },
       {
         ...batchBtqSma.sessions[0],
@@ -1395,21 +1425,48 @@ export const runOralExamAssessmentTestSuite = async (): Promise<{
         examinerName: 'Farhan Sopian Sahid, S.Pd.I',
         subjectScope: 'BOTH',
         updatedAt: '2026-12-01T15:00:00.000Z',
-        students: batchBtqSma.sessions[0].students.slice(0, 12).map((s, idx) =>
-          idx === 0 ? { ...s, btqScope: 'BOTH', btqScore: 91, btqCriteria: [91, 91, 91], btqPredicate: 'A' } : s
-        ),
+        students: [
+          {
+            ...batchBtqSma.sessions[0].students[8],
+            studentId: 'oral_grp_12_farhan_s01',
+            studentName: 'M. Fazril Faturrahman',
+            btqScope: 'BOTH',
+            btqScore: 91,
+            btqCriteria: [91, 91, 91],
+            btqPredicate: 'A',
+          },
+          {
+            ...batchBtqSma.sessions[0].students[18],
+            studentId: 'oral_grp_12_farhan_s04',
+            studentName: 'Quennesa Sabaniah Haryani',
+            btqScope: 'BOTH',
+            btqScore: 95,
+            btqCriteria: [95, 95, 95],
+            btqPredicate: 'A',
+          },
+        ],
       },
     ];
     const reconciledSessions = reconcileOfficialOralExamSessions(stalePartialSessions, smaPair);
+    const syncedAsrofFadli = reconciledSessions[0]?.students[3];
+    const syncedAsrofTahfidz = reconciledSessions[0]?.students[11];
+    const syncedFarhanFadli = reconciledSessions[1]?.students[3];
+    const syncedFarhanFazril = reconciledSessions[1]?.students.find(
+      (s) => s.studentName === 'M. Fazril Faturrahman'
+    );
+    const syncedFarhanQuennesa = reconciledSessions[1]?.students.find(
+      (s) => s.studentName === 'Quennesa Sabaniah Haryani'
+    );
 
     assert(
-      'SMA Track Separation: Cloud lama Asrof (Bahasa) & Farhan (BTQ Saja) termasuk sesi lama 12 siswa tersinkron penuh ke 23 siswa SMA sambil menjaga nilai',
+      'SMA Track Separation: Cloud lama Asrof (Bahasa Inggris) & Farhan (BTQ Saja) tersinkron ke 24 siswa abjad A-Z (+Fadli) tanpa membocorkan nilai antar indeks',
       Boolean(
         reconciledAsrof &&
+          reconciledAsrof.examinerName === 'Qodiatul Asrof Ramadhoni, S.E' &&
           reconciledAsrof.examTracks.length === 1 &&
           reconciledAsrof.examTracks[0] === 'BAHASA' &&
-          reconciledAsrof.students.length === 23 &&
-          !reconciledAsrof.students.some((s) => s.studentName === 'Fadli Adriansyah') &&
+          reconciledAsrof.students.length === 24 &&
+          reconciledAsrof.students[3]?.studentName === 'Fadli Adriansyah' &&
           preservedArnestaNisn === '0099'
       ) &&
         Boolean(
@@ -1417,33 +1474,84 @@ export const runOralExamAssessmentTestSuite = async (): Promise<{
             reconciledFarhan.examTracks.length === 1 &&
             reconciledFarhan.examTracks[0] === 'BTQ' &&
             reconciledFarhan.btqScope === 'BTQ_ONLY' &&
-            reconciledFarhan.students.length === 23 &&
+            reconciledFarhan.students.length === 24 &&
+            reconciledFarhan.students[3]?.studentName === 'Fadli Adriansyah' &&
             reconciledFarhan.students.every((s) => !s.btqScope)
         ) &&
         Boolean(
           untouchedCustomFarhan &&
             untouchedCustomFarhan.examTracks.length === 2 &&
-            untouchedCustomFarhan.students.length === 1
+            untouchedCustomFarhan.students.length === 2
         ) &&
         smaDocxSessions.length === 2 &&
         batchBahasaSma.sessions.length === 1 &&
         batchBahasaSma.sessions[0].groupId === 'oral_grp_11_asrof' &&
-        batchBahasaSma.sessions[0].students.length === 23 &&
+        batchBahasaSma.sessions[0].students.length === 24 &&
         batchBtqSma.sessions.length === 1 &&
         batchBtqSma.sessions[0].groupId === 'oral_grp_12_farhan' &&
         batchBtqSma.sessions[0].subjectScope === 'BTQ_ONLY' &&
-        batchBtqSma.sessions[0].students.length === 23 &&
+        batchBtqSma.sessions[0].students.length === 24 &&
         syncedFarhanSession.subjectScope === 'BTQ_ONLY' &&
         syncedFarhanSession.students[0].btqScore === 90 &&
         !syncedFarhanSession.students[0].btqScope &&
-        reconciledSessions[0]?.students.length === 23 &&
+        reconciledSessions[0]?.students.length === 24 &&
         reconciledSessions[0]?.subjectScope === 'ENGLISH_ONLY' &&
         reconciledSessions[0]?.students[0]?.englishScore === 88 &&
-        reconciledSessions[1]?.students.length === 23 &&
+        syncedAsrofFadli?.studentName === 'Fadli Adriansyah' &&
+        syncedAsrofFadli?.englishScore === null &&
+        syncedAsrofTahfidz?.studentName === 'Muhamad Tahfidz' &&
+        syncedAsrofTahfidz?.englishScore === 93 &&
+        reconciledSessions[1]?.students.length === 24 &&
         reconciledSessions[1]?.subjectScope === 'BTQ_ONLY' &&
-        reconciledSessions[1]?.students[0]?.btqScore === 91 &&
-        !reconciledSessions[1]?.students[0]?.btqScope,
-      `ReconciledAsrof=${reconciledAsrof?.examTracks.join('/')}:${reconciledAsrof?.students.length}, ReconciledFarhan=${reconciledFarhan?.examTracks.join('/')}/${reconciledFarhan?.btqScope}:${reconciledFarhan?.students.length}, Sessions=${reconciledSessions[0]?.students.length}/${reconciledSessions[1]?.students.length}`
+        syncedFarhanFadli?.studentName === 'Fadli Adriansyah' &&
+        syncedFarhanFadli?.btqScore === null &&
+        syncedFarhanFazril?.btqScore === 91 &&
+        syncedFarhanQuennesa?.btqScore === 95 &&
+        !syncedFarhanQuennesa?.btqScope,
+      `ReconciledAsrof=${reconciledAsrof?.examTracks.join('/')}:${reconciledAsrof?.students.length}, ReconciledFarhan=${reconciledFarhan?.examTracks.join('/')}/${reconciledFarhan?.btqScope}:${reconciledFarhan?.students.length}, FadliBtq=${syncedFarhanFadli?.btqScore}, QuennesaBtq=${syncedFarhanQuennesa?.btqScore}`
+    );
+
+    // =========================================================================
+    // Test 18: Daftar Hadir Peserta Ujian Lisan Exporter (PDF HTML & DOCX OOXML)
+    // =========================================================================
+    const descAdi = resolveOralExamAttendanceDescriptor(defaultAdi!);
+    const descAsrof = resolveOralExamAttendanceDescriptor(defaultAsrof!);
+    const descFarhan = resolveOralExamAttendanceDescriptor(defaultFarhan!);
+    const attendanceHtml = OralExamExportService.generateAttendancePrintHtml(freshDefaultsForCheck);
+    const attendanceDocxBytes = OralExamDocxService.buildAttendanceDocxBytes(freshDefaultsForCheck);
+    const attendanceUnzipped = unzipSync(attendanceDocxBytes);
+    const attendanceXml = attendanceUnzipped['word/document.xml']
+      ? strFromU8(attendanceUnzipped['word/document.xml'])
+      : '';
+
+    assert(
+      'Daftar Hadir Export: PDF & DOCX memuat 12 lembar penguji sesuai revisi (24 SMA Asrof B.Inggris, 24 SMA Farhan BTQ, Fadli + Gibran utuh)',
+      descAdi.subtitleUppercase === 'UJIAN LISAN BAHASA INGGRIS & BTQ' &&
+        descAdi.roomDisplay === 'RUANG 01' &&
+        descAdi.examinerDisplay === 'ADI PRASETYO, S.Pd' &&
+        descAdi.studentNames.length === 12 &&
+        descAsrof.subtitleUppercase === 'UJIAN LISAN BAHASA INGGRIS' &&
+        descAsrof.roomDisplay === 'RUANG SMA' &&
+        descAsrof.examinerDisplay === 'QODIATUL ASROF RAMADHONI, S.E' &&
+        descAsrof.studentNames.length === 24 &&
+        descFarhan.subtitleUppercase === 'UJIAN LISAN BTQ' &&
+        descFarhan.examinerDisplay === 'Ust. FARHAN SOPIAN SAHID, S.Pd.I' &&
+        descFarhan.studentNames.length === 24 &&
+        attendanceHtml.includes('DAFTAR HADIR PESERTA UJIAN') &&
+        attendanceHtml.includes('UJIAN LISAN BAHASA INGGRIS') &&
+        attendanceHtml.includes('UJIAN LISAN BTQ') &&
+        attendanceHtml.includes('Fadli Adriansyah') &&
+        attendanceHtml.includes('Gibran Syair Ramadhan') &&
+        attendanceHtml.includes('Lembar 11 dari 12') &&
+        attendanceHtml.includes('Lembar 12 dari 12') &&
+        !attendanceHtml.includes('SMA TERPADU ASSALAM') &&
+        attendanceXml.includes('DAFTAR HADIR PESERTA UJIAN') &&
+        attendanceXml.includes('UJIAN LISAN BAHASA INGGRIS') &&
+        attendanceXml.includes('UJIAN LISAN BTQ') &&
+        attendanceXml.includes('Fadli Adriansyah') &&
+        attendanceXml.includes('QODIATUL ASROF RAMADHONI, S.E') &&
+        attendanceXml.includes('Ust. FARHAN SOPIAN SAHID, S.Pd.I'),
+      `Adi=${descAdi.studentNames.length}, Asrof=${descAsrof.subtitleUppercase}:${descAsrof.studentNames.length}, Farhan=${descFarhan.subtitleUppercase}:${descFarhan.studentNames.length}, XmlLen=${attendanceXml.length}`
     );
   } finally {
     ProviderFactory.setProvider(prevProvider);

@@ -10,6 +10,7 @@ import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   Check,
+  ClipboardList,
   FileText,
   Loader2,
   Plus,
@@ -339,6 +340,54 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
     } catch (err) {
       console.error('Failed to export all oral exam formats:', err);
       showToast('error', 'Gagal Mengunduh Bundel', 'Terjadi kesalahan saat memproses file.');
+    } finally {
+      setIsExportingDocs(false);
+    }
+  };
+
+  const handleExportAttendance = async (
+    targetAssignments: OralExamAssignment[],
+    format: 'DOCX' | 'PDF',
+    singleLabel?: string
+  ) => {
+    if (targetAssignments.length === 0) {
+      showToast('info', 'Belum Ada Kelompok Penguji', 'Tambahkan atau aktifkan kelompok penguji terlebih dahulu.');
+      return;
+    }
+    try {
+      setIsExportingDocs(true);
+      const safeTarget = targetAssignments.map((grp) => ({
+        ...grp,
+        academicYear: grp.academicYear || activeAcademicYear,
+      }));
+      if (format === 'DOCX') {
+        const { OralExamDocxService } = await import('../../../lib/oral-exam-docx.lib');
+        OralExamDocxService.exportAttendanceBatchToDocx(safeTarget, {
+          label: 'Lengkap_Semua_Penguji',
+        });
+        showToast(
+          'success',
+          'Daftar Hadir Word (.docx) Diunduh',
+          singleLabel
+            ? `${singleLabel} siap dicetak.`
+            : `${safeTarget.length} lembar daftar hadir penguji siap dicetak.`
+        );
+      } else {
+        const { OralExamExportService } = await import('../../../lib/oral-exam-export.lib');
+        await OralExamExportService.exportAttendanceBatchToPdf(safeTarget, {
+          label: 'Lengkap_Semua_Penguji',
+        });
+        showToast(
+          'success',
+          'Daftar Hadir PDF Resmi Diunduh',
+          singleLabel
+            ? `${singleLabel} siap dicetak A4.`
+            : `${safeTarget.length} lembar daftar hadir A4 siap dicetak.`
+        );
+      }
+    } catch (err) {
+      console.error('Failed to export oral exam attendance sheet:', err);
+      showToast('error', 'Gagal Mengunduh Daftar Hadir', 'Terjadi kesalahan saat menyiapkan Daftar Hadir Ujian Lisan.');
     } finally {
       setIsExportingDocs(false);
     }
@@ -1109,6 +1158,26 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                       <SagaPrinterIcon tone="dark" className="w-3.5 h-3.5" />
                       <span>Blangko .pdf</span>
                     </button>
+                    <button
+                      type="button"
+                      disabled={isExportingDocs || assignments.length === 0}
+                      onClick={() => void handleExportAttendance(assignments, 'DOCX')}
+                      title="Unduh Daftar Hadir Peserta Ujian Lisan Word (.docx) semua penguji"
+                      className="min-h-11 px-3 rounded-xl border border-white/15 saga-btn-hero-action text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <ClipboardList className="w-3.5 h-3.5 text-emerald-200" />
+                      <span>Daftar Hadir .docx</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isExportingDocs || assignments.length === 0}
+                      onClick={() => void handleExportAttendance(assignments, 'PDF')}
+                      title="Unduh Daftar Hadir Peserta Ujian Lisan PDF A4 siap cetak untuk semua penguji"
+                      className="min-h-11 px-3 rounded-xl border border-white/15 saga-btn-hero-action text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <ClipboardList className="w-3.5 h-3.5 text-emerald-200" />
+                      <span>Daftar Hadir .pdf</span>
+                    </button>
                   </div>
                 </div>
 
@@ -1189,6 +1258,23 @@ export const OralExamAdminSetupModal: React.FC<OralExamAdminSetupModalProps> = (
                             className="w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0D5C46] flex items-center justify-center cursor-pointer disabled:opacity-40"
                           >
                             <SagaPrinterIcon className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isExportingDocs || grp.students.length === 0}
+                            onClick={() =>
+                              void handleExportAttendance(
+                                [grp],
+                                'PDF',
+                                `Daftar Hadir ${grp.examinerName || grp.roomNumber}`
+                              )
+                            }
+                            aria-label={`Unduh Daftar Hadir PDF ${grp.examinerName}`}
+                            title="Unduh Daftar Hadir Peserta Ujian Lisan (.pdf)"
+                            className="h-10 px-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0D5C46] text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40"
+                          >
+                            <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+                            <span>Hadir</span>
                           </button>
                           <button
                             type="button"

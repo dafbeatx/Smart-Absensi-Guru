@@ -9,6 +9,7 @@ const XLSX: any = (XLSXModule as any).default || XLSXModule;
 import { exportHtmlToPdf } from './pdf-export.lib';
 import {
   buildOralExamExportFilename,
+  resolveOralExamAttendanceDescriptor,
   resolveOralExamExportContext,
   type OralExamExportContext,
   type OralExamPrintMode,
@@ -23,6 +24,7 @@ import {
   getOralExamSessionTrack,
   ORAL_EXAM_SCHEDULE_LABEL,
   resolveCriteriaLabels,
+  type OralExamAssignment,
   type OralExamSession,
   type OralExamTrack,
 } from '../types/oral-exam.types';
@@ -254,7 +256,171 @@ function buildPaginatedSheetsForContext(
   });
 }
 
+function buildAttendanceSheetHtml(
+  assignment: OralExamAssignment,
+  sheetIndex: number,
+  totalSheets: number
+): string {
+  const desc = resolveOralExamAttendanceDescriptor(assignment);
+  const pageCap = 26;
+  const studentRows = desc.studentNames.map((name, idx) => ({ number: idx + 1, name }));
+  const chunks: Array<Array<{ number: number; name: string }>> = [];
+  if (studentRows.length === 0) {
+    chunks.push([]);
+  } else {
+    for (let cursor = 0; cursor < studentRows.length; cursor += pageCap) {
+      chunks.push(studentRows.slice(cursor, cursor + pageCap));
+    }
+  }
+
+  const rowHeight = studentRows.length > 18 ? 25 : studentRows.length > 13 ? 28 : 31;
+
+  return chunks
+    .map((chunk, chunkIdx) => {
+      const isLastChunk = chunkIdx === chunks.length - 1;
+      const rowsHtml =
+        chunk.length > 0
+          ? chunk
+              .map((row) => {
+                const isOdd = row.number % 2 === 1;
+                return `
+                  <tr style="height: ${rowHeight}px;">
+                    <td style="border: 1px solid #64748B; text-align: center; font-size: 10.5px; font-weight: 700; color: #0F172A;">${row.number}</td>
+                    <td style="border: 1px solid #64748B; padding: 3px 10px; font-size: 10.5px; color: #0F172A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 280px;">${escapeHtml(row.name)}</td>
+                    <td style="border-top: 1px solid #64748B; border-bottom: 1px solid #64748B; border-left: 1px solid #64748B; border-right: 1px dashed #CBD5E1; padding: 3px 6px; width: 105px; font-size: 9px; color: #64748B; vertical-align: top;">${isOdd ? `${row.number}.` : ''}</td>
+                    <td style="border-top: 1px solid #64748B; border-bottom: 1px solid #64748B; border-right: 1px solid #64748B; border-left: none; padding: 3px 6px; width: 105px; font-size: 9px; color: #64748B; vertical-align: top;">${isOdd ? '' : `${row.number}.`}</td>
+                    <td style="border: 1px solid #64748B; width: 118px;"></td>
+                  </tr>
+                `;
+              })
+              .join('')
+          : `<tr style="height: 36px;"><td colspan="5" style="border: 1px solid #64748B; text-align: center; font-size: 10.5px; color: #64748B;">Belum ada peserta terdaftar.</td></tr>`;
+
+      const pageLabel =
+        chunks.length > 1
+          ? `Lembar ${sheetIndex + 1} dari ${totalSheets} (Hal. ${chunkIdx + 1}/${chunks.length})`
+          : `Lembar ${sheetIndex + 1} dari ${totalSheets}`;
+
+      return `
+        <div class="a4-sheet" style="width: 794px; min-height: 1122px; padding: 26px 42px 24px 42px; box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; color: #0F172A; background: #FFFFFF; display: flex; flex-direction: column; justify-content: space-between;">
+          <div>
+            <div style="text-align: center; padding-bottom: 10px; border-bottom: 2.5px solid #0D5C46; margin-bottom: 12px;">
+              <h1 style="margin: 0; font-size: 20px; font-weight: 800; letter-spacing: 0.4px; color: #0D5C46; text-transform: uppercase;">DAFTAR HADIR PESERTA UJIAN</h1>
+              <div style="margin-top: 3px; font-size: 12px; font-weight: 800; color: #1E293B; text-transform: uppercase;">${escapeHtml(desc.subtitleUppercase)}</div>
+            </div>
+
+            <table style="width: 100%; border-collapse: collapse; font-size: 10.5px; margin-bottom: 10px;">
+              <tbody>
+                <tr>
+                  <td style="width: 14%; padding: 2px 0; color: #334155;">Penguji</td>
+                  <td style="width: 47%; padding: 2px 8px; font-weight: 800; color: #0F172A;">: &nbsp; ${escapeHtml(desc.examinerDisplay)}</td>
+                  <td style="width: 16%; padding: 2px 0; color: #334155;">Ruang</td>
+                  <td style="width: 23%; padding: 2px 0; font-weight: 800; color: #0F172A;">: &nbsp; ${escapeHtml(desc.roomDisplay)}</td>
+                </tr>
+                <tr>
+                  <td style="padding: 2px 0; color: #334155;">Hari / Tanggal</td>
+                  <td style="padding: 2px 8px; color: #334155;">: &nbsp; ...........................................................</td>
+                  <td style="padding: 2px 0; color: #334155;">Jumlah Peserta</td>
+                  <td style="padding: 2px 0; color: #0F172A;">: &nbsp; ${studentRows.length} Siswa</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <table style="width: 100%; border-collapse: collapse; border: 1.5px solid #334155;">
+              <thead>
+                <tr style="background-color: #0D5C46; color: #FFFFFF; text-align: center; height: 32px;">
+                  <th style="border: 1px solid #334155; width: 42px; font-size: 10px; font-weight: 800;">NO</th>
+                  <th style="border: 1px solid #334155; font-size: 10px; font-weight: 800;">NAMA PESERTA</th>
+                  <th colspan="2" style="border: 1px solid #334155; width: 210px; font-size: 10px; font-weight: 800;">TANDA TANGAN</th>
+                  <th style="border: 1px solid #334155; width: 118px; font-size: 10px; font-weight: 800;">KETERANGAN</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rowsHtml}
+              </tbody>
+            </table>
+
+            ${
+              isLastChunk
+                ? `
+              <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-top: 16px; page-break-inside: avoid;">
+                <table style="border-collapse: collapse; width: 285px; font-size: 10px; border: 1px solid #64748B;">
+                  <thead>
+                    <tr style="background: #E2E8F0;">
+                      <th colspan="2" style="border: 1px solid #64748B; padding: 6px 10px; text-align: left; font-weight: 800; color: #0D5C46;">REKAPITULASI KEHADIRAN</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td style="border: 1px solid #64748B; padding: 5px 10px; color: #1E293B;">Jumlah Peserta Terdaftar</td>
+                      <td style="border: 1px solid #64748B; padding: 5px 10px; text-align: right; font-weight: 800; color: #0F172A;">${studentRows.length} siswa</td>
+                    </tr>
+                    <tr>
+                      <td style="border: 1px solid #64748B; padding: 5px 10px; color: #1E293B;">Hadir</td>
+                      <td style="border: 1px solid #64748B; padding: 5px 10px; text-align: right; color: #334155;">......... siswa</td>
+                    </tr>
+                    <tr>
+                      <td style="border: 1px solid #64748B; padding: 5px 10px; color: #1E293B;">Tidak Hadir (S / I / A)</td>
+                      <td style="border: 1px solid #64748B; padding: 5px 10px; text-align: right; color: #334155;">......... siswa</td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                <div style="text-align: center; width: 245px; font-size: 10.5px; color: #0F172A;">
+                  <p style="margin: 0 0 2px 0;">..........................., ......................... 20....</p>
+                  <p style="margin: 0 0 48px 0; font-weight: 700;">Penguji,</p>
+                  <p style="margin: 0; font-weight: 800; text-decoration: underline;">${escapeHtml(desc.examinerDisplay)}</p>
+                </div>
+              </div>
+            `
+                : `<div style="text-align: right; font-size: 9.5px; color: #64748B; margin-top: 10px;">Bersambung ke halaman berikutnya...</div>`
+            }
+          </div>
+
+          <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #CBD5E1; padding-top: 6px; margin-top: 12px; font-size: 9px; color: #64748B;">
+            <span>Daftar Hadir — ${escapeHtml(desc.footerSubjectTitle)} (${escapeHtml(desc.roomDisplay)})</span>
+            <span>${escapeHtml(pageLabel)}</span>
+          </div>
+        </div>
+      `;
+    })
+    .join('\n');
+}
+
 export class OralExamExportService {
+  /**
+   * Menghasilkan HTML A4 siap cetak untuk Daftar Hadir Peserta Ujian Lisan (sesuai format revisi resmi).
+   */
+  public static generateAttendancePrintHtml(assignments: OralExamAssignment[]): string {
+    return assignments
+      .map((grp, idx) => buildAttendanceSheetHtml(grp, idx, assignments.length))
+      .join('\n');
+  }
+
+  /**
+   * Mengunduh Daftar Hadir Peserta Ujian Lisan (.pdf A4) untuk 1 atau semua kelompok penguji.
+   */
+  public static async exportAttendanceBatchToPdf(
+    assignments: OralExamAssignment[],
+    options?: { filename?: string; label?: string }
+  ): Promise<void> {
+    if (assignments.length === 0) return;
+    const html = this.generateAttendancePrintHtml(assignments);
+    const year = (assignments[0].academicYear || '2026/2027').replace('/', '-');
+    const rawName =
+      options?.filename ||
+      (assignments.length === 1
+        ? `Daftar_Hadir_Ujian_Lisan_${assignments[0].roomNumber || assignments[0].className}_${assignments[0].examinerName}_${year}`
+        : `Daftar_Hadir_Peserta_Ujian_Lisan_${options?.label || 'Semua_Penguji'}_${year}`);
+    const cleanFilename = buildOralExamExportFilename(rawName);
+
+    await exportHtmlToPdf(html, {
+      filename: cleanFilename,
+      orientation: 'portrait',
+      format: 'a4',
+      scale: 2,
+    });
+  }
   /**
    * Menghasilkan string HTML dokumen cetak A4 resmi untuk ujian lisan berbasis 3 kriteria.
    */

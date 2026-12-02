@@ -38,34 +38,35 @@ const buildGroupStudents = (groupId: string, names: readonly string[]) =>
 
 export const OFFICIAL_SMA_ORAL_STUDENT_NAMES: readonly string[] = [
   'Arnesta Hadiwinata',
-  'Muhamad Tahfidz',
-  'Nazwatunnisa',
-  'Quennesa Sabaniah Haryani',
-  'Siti Nurasiah',
-  'Hayatussifa',
-  'Nur Azizah Sobihah',
-  'Nihawanda Nadzira',
+  'Awulia Solihatun Zahwa',
   'Eviana',
+  'Fadli Adriansyah',
   'Fahira Mutiara Asyfa',
-  'Zakii Ahmad Alfaridzi',
+  'Hayatussifa',
   'Intan Cahyani Putri Azzahra',
+  'Kessya Syifaur Rohmah',
   'M. Fazril Faturrahman',
   'M. Rizki Zaelani',
   'M. Sayyid Agil',
+  'Muhamad Tahfidz',
   'Mutiara',
-  'Putri Wieke Deprianti',
-  'Sandra Putri',
-  'Winarsih Trinafiska Putri',
-  'Awulia Solihatun Zahwa',
+  'Nazwatunnisa',
+  'Nihawanda Nadzira',
+  'Nur Azizah Sobihah',
   'Nyimas Rani Rahmawati',
-  'Kessya Syifaur Rohmah',
+  'Putri Wieke Deprianti',
+  'Quennesa Sabaniah Haryani',
+  'Sandra Putri',
   'Silfia Riani',
+  'Siti Nurasiah',
+  'Winarsih Trinafiska Putri',
+  'Zakii Ahmad Alfaridzi',
 ];
 
 export const ORAL_EXAM_OFFICIAL_GROUPS: OfficialOralExamGroup[] = [
   {
     id: 'oral_grp_01_adi',
-    examinerName: 'Adi Prastyo, S.Pd',
+    examinerName: 'Adi Prasetyo, S.Pd',
     roomNumber: 'Ruang 01',
     className: '7',
     students: buildGroupStudents('oral_grp_01_adi', [
@@ -144,7 +145,7 @@ export const ORAL_EXAM_OFFICIAL_GROUPS: OfficialOralExamGroup[] = [
   },
   {
     id: 'oral_grp_05_iqbal',
-    examinerName: 'Muhamad Iqbal Gutiawan, S.Pd',
+    examinerName: 'Muhamad Iqbal Gustiawan, S.Pd',
     roomNumber: 'Ruang 04',
     className: '8B',
     students: buildGroupStudents('oral_grp_05_iqbal', [
@@ -226,7 +227,7 @@ export const ORAL_EXAM_OFFICIAL_GROUPS: OfficialOralExamGroup[] = [
   },
   {
     id: 'oral_grp_09_ridho',
-    examinerName: 'Ridho Maulana Alfarizi',
+    examinerName: 'Ridho Maulana Al Farizi',
     roomNumber: 'Ruang 05',
     className: '9B',
     students: buildGroupStudents('oral_grp_09_ridho', [
@@ -266,7 +267,7 @@ export const ORAL_EXAM_OFFICIAL_GROUPS: OfficialOralExamGroup[] = [
   },
   {
     id: 'oral_grp_11_asrof',
-    examinerName: 'Qodiatul Asrof Ramadoni, S.E',
+    examinerName: 'Qodiatul Asrof Ramadhoni, S.E',
     roomNumber: 'Ruang SMA',
     className: 'SMA',
     examTracks: ['BAHASA'],
@@ -531,6 +532,19 @@ const OFFICIAL_ROSTER_BACKFILLS: ReadonlyArray<{
   },
 ];
 
+const LEGACY_EXAMINER_SPELLING_MAP: Record<string, string> = {
+  'adi prastyo, s.pd': 'Adi Prasetyo, S.Pd',
+  'muhamad iqbal gutiawan, s.pd': 'Muhamad Iqbal Gustiawan, S.Pd',
+  'ridho maulana alfarizi': 'Ridho Maulana Al Farizi',
+  'qodiatul asrof ramadoni, s.e': 'Qodiatul Asrof Ramadhoni, S.E',
+};
+
+const normalizeLegacyExaminerSpelling = (name?: string | null): string | undefined => {
+  const trimmed = (name || '').trim();
+  if (!trimmed) return undefined;
+  return LEGACY_EXAMINER_SPELLING_MAP[trimmed.toLowerCase()];
+};
+
 const OFFICIAL_GROUP_SYNC_RULES: ReadonlyArray<{
   groupId: string;
   examinerName: string;
@@ -543,12 +557,12 @@ const OFFICIAL_GROUP_SYNC_RULES: ReadonlyArray<{
 }> = [
   {
     groupId: 'oral_grp_11_asrof',
-    examinerName: 'Qodiatul Asrof Ramadoni, S.E',
+    examinerName: 'Qodiatul Asrof Ramadhoni, S.E',
     examTracks: ['BAHASA'],
     bahasaScope: 'ENGLISH_ONLY',
     studentNames: OFFICIAL_SMA_ORAL_STUDENT_NAMES,
     className: 'SMA',
-    updatedCutoffIso: '2026-12-02T01:28:00.000Z',
+    updatedCutoffIso: '2026-12-02T01:40:00.000Z',
   },
   {
     groupId: 'oral_grp_12_farhan',
@@ -557,7 +571,7 @@ const OFFICIAL_GROUP_SYNC_RULES: ReadonlyArray<{
     btqScope: 'BTQ_ONLY',
     studentNames: OFFICIAL_SMA_ORAL_STUDENT_NAMES,
     className: 'SMA',
-    updatedCutoffIso: '2026-12-02T01:28:00.000Z',
+    updatedCutoffIso: '2026-12-02T01:40:00.000Z',
   },
 ];
 
@@ -653,6 +667,15 @@ export function reconcileMissingOfficialOralExamStudents(
   const next = assignments.map((grp) => {
     let workingGrp = grp;
 
+    const fixedSpelling = normalizeLegacyExaminerSpelling(workingGrp.examinerName);
+    if (fixedSpelling && fixedSpelling !== workingGrp.examinerName) {
+      didChange = true;
+      workingGrp = {
+        ...workingGrp,
+        examinerName: fixedSpelling,
+      };
+    }
+
     const matchingRule = OFFICIAL_GROUP_SYNC_RULES.find((r) => matchesOfficialGroupRule(workingGrp, r));
     if (matchingRule) {
       const synced = syncGroupAssignmentWithOfficialRule(workingGrp, matchingRule);
@@ -709,55 +732,81 @@ export function reconcileOfficialOralExamSessions(
 
   let didChange = false;
   const next = sessions.map((sess) => {
-    const sessTrack = getOralExamSessionTrack(sess);
+    let workingSess = sess;
+    const fixedSessSpelling = normalizeLegacyExaminerSpelling(workingSess.examinerName);
+    if (fixedSessSpelling && fixedSessSpelling !== workingSess.examinerName) {
+      didChange = true;
+      workingSess = {
+        ...workingSess,
+        examinerName: fixedSessSpelling,
+      };
+    }
+
+    const sessTrack = getOralExamSessionTrack(workingSess);
     const matchingRule = OFFICIAL_GROUP_SYNC_RULES.find(
       (r) =>
         matchesOfficialGroupRule(
-          { groupId: sess.groupId, className: sess.className, examinerName: sess.examinerName },
+          {
+            groupId: workingSess.groupId,
+            className: workingSess.className,
+            examinerName: workingSess.examinerName,
+          },
           r
         ) && r.examTracks.includes(sessTrack)
     );
-    if (!matchingRule) return sess;
+    if (!matchingRule) return workingSess;
 
-    const updatedMs = sess.updatedAt ? Date.parse(sess.updatedAt) : NaN;
+    const updatedMs = workingSess.updatedAt ? Date.parse(workingSess.updatedAt) : NaN;
     const cutoffMs = Date.parse(matchingRule.updatedCutoffIso);
     if (!Number.isNaN(updatedMs) && updatedMs >= cutoffMs) {
-      return sess;
+      return workingSess;
     }
 
     const matchedAssignment = assignments.find((a) => matchesOfficialGroupRule(a, matchingRule));
     const targetRoster: OralExamAssignmentStudent[] =
       matchedAssignment && matchedAssignment.students.length > 0
         ? matchedAssignment.students
-        : buildGroupStudents(sess.groupId || matchingRule.groupId, matchingRule.studentNames).map(
-            (st) => ({
-              studentId: st.studentId,
-              studentName: st.studentName,
-              className: matchingRule.className,
-            })
-          );
+        : buildGroupStudents(
+            workingSess.groupId || matchingRule.groupId,
+            matchingRule.studentNames
+          ).map((st) => ({
+            studentId: st.studentId,
+            studentName: st.studentName,
+            className: matchingRule.className,
+          }));
 
-    const existingById = new Map((sess.students || []).map((st) => [st.studentId, st]));
+    const existingById = new Map((workingSess.students || []).map((st) => [st.studentId, st]));
     const existingByName = new Map(
-      (sess.students || []).map((st) => [st.studentName.trim().toLowerCase(), st])
+      (workingSess.students || []).map((st) => [st.studentName.trim().toLowerCase(), st])
+    );
+    const targetNamesSet = new Set(
+      targetRoster.map((as) => as.studentName.trim().toLowerCase()).filter(Boolean)
     );
 
     const targetScope =
       sessTrack === 'BTQ'
-        ? (matchedAssignment?.btqScope ?? matchingRule.btqScope ?? sess.subjectScope)
-        : (matchedAssignment?.bahasaScope ?? matchingRule.bahasaScope ?? sess.subjectScope);
+        ? (matchedAssignment?.btqScope ?? matchingRule.btqScope ?? workingSess.subjectScope)
+        : (matchedAssignment?.bahasaScope ??
+          matchingRule.bahasaScope ??
+          workingSess.subjectScope);
     const clearStudentBtqOverrides = sessTrack === 'BTQ' && targetScope === 'BTQ_ONLY';
 
     const syncedStudents: OralExamStudentRecord[] = targetRoster.map((as) => {
+      const prevByName = existingByName.get(as.studentName.trim().toLowerCase());
+      const prevById = existingById.get(as.studentId);
+      // Utamakan pencocokan nama agar perubahan urutan abjad tidak memindah/menduplikasi nilai antar siswa
       const prev =
-        existingById.get(as.studentId) || existingByName.get(as.studentName.trim().toLowerCase());
+        prevByName ||
+        (prevById && !targetNamesSet.has(prevById.studentName.trim().toLowerCase())
+          ? prevById
+          : undefined);
       if (prev) {
         const nextStudent: OralExamStudentRecord = {
           ...prev,
           studentId: as.studentId,
           studentName: as.studentName,
           nisn: as.nisn ?? prev.nisn,
-          className: as.className || sess.className || matchingRule.className,
+          className: as.className || workingSess.className || matchingRule.className,
         };
         if (clearStudentBtqOverrides) {
           delete nextStudent.btqScope;
@@ -768,12 +817,12 @@ export function reconcileOfficialOralExamSessions(
         return nextStudent;
       }
 
-      if (sess.templateType === 'BAHASA_INGGRIS_ARAB') {
+      if (workingSess.templateType === 'BAHASA_INGGRIS_ARAB') {
         return {
           studentId: as.studentId,
           studentName: as.studentName,
           nisn: as.nisn,
-          className: as.className || sess.className || matchingRule.className,
+          className: as.className || workingSess.className || matchingRule.className,
           englishCriteria: [null, null, null],
           englishScore: null,
           englishPredicate: null,
@@ -790,7 +839,7 @@ export function reconcileOfficialOralExamSessions(
         studentId: as.studentId,
         studentName: as.studentName,
         nisn: as.nisn,
-        className: as.className || sess.className || matchingRule.className,
+        className: as.className || workingSess.className || matchingRule.className,
         ...(assignedScope ? { btqScope: assignedScope } : {}),
         btqCriteria: [null, null, null],
         btqScore: null,
@@ -801,10 +850,10 @@ export function reconcileOfficialOralExamSessions(
       };
     });
 
-    const scopeUnchanged = !targetScope || sess.subjectScope === targetScope;
+    const scopeUnchanged = !targetScope || workingSess.subjectScope === targetScope;
     const studentsUnchanged =
-      (sess.students || []).length === syncedStudents.length &&
-      (sess.students || []).every((st, idx) => {
+      (workingSess.students || []).length === syncedStudents.length &&
+      (workingSess.students || []).every((st, idx) => {
         const target = syncedStudents[idx];
         return (
           st.studentId === target.studentId &&
@@ -814,13 +863,13 @@ export function reconcileOfficialOralExamSessions(
       });
 
     if (scopeUnchanged && studentsUnchanged) {
-      return sess;
+      return workingSess;
     }
 
     didChange = true;
     return {
-      ...sess,
-      groupId: sess.groupId || matchedAssignment?.id || matchingRule.groupId,
+      ...workingSess,
+      groupId: workingSess.groupId || matchedAssignment?.id || matchingRule.groupId,
       ...(targetScope ? { subjectScope: targetScope } : {}),
       students: syncedStudents,
     };
