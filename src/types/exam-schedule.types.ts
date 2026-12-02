@@ -143,12 +143,19 @@ export interface ExamProctorSwapHistoryItem {
   };
 }
 
+export interface ExamOfficeSupervisorItem {
+  dayName: string; // e.g., 'Senin'
+  date?: string; // YYYY-MM-DD opsional agar cocok dengan tanggal pelaksanaan
+  supervisorName: string; // e.g., 'Bu Mira' atau 'Bu Mira dan Bu Septi'
+}
+
 export interface ExamScheduleData {
   id: string;
   educationLevel?: EducationLevel; // 'SMP' | 'SMA'
   config: ExamScheduleFormConfig;
   subjectSchedules: ExamSubjectScheduleItem[];
   proctorSchedules: ExamProctorItem[];
+  officeSupervisors?: ExamOfficeSupervisorItem[]; // Jadwal Ngawas di Kantor (opsional)
   summary: ExamScheduleSummary;
   swapHistory?: ExamProctorSwapHistoryItem[];
   isCustomSchedule?: boolean;

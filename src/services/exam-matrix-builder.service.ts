@@ -4,12 +4,18 @@
  * invigilation matrix format (Matriks Jadwal Pengawas & Legenda Kode Pengawas).
  */
 
-import type { ExamScheduleData, ExamProctorItem, ExamSubjectScheduleItem } from '../types/exam-schedule.types';
+import type {
+  ExamScheduleData,
+  ExamProctorItem,
+  ExamSubjectScheduleItem,
+  ExamOfficeSupervisorItem,
+} from '../types/exam-schedule.types';
 import type { UserProfile } from '../types/database.types';
 import { ExamSchedulerService } from './exam-scheduler.service';
 import { normalizeSubjectName } from '../config/school-subjects.config';
 import { resolveSchoolLevel } from '../utils/class.utils';
 import {
+  CANONICAL_ASAS_OFFICE_SUPERVISORS_FALLBACK,
   CANONICAL_PROCTOR_CODES,
   findCanonicalProctorEntry,
   getMandatoryLegendProctors,
@@ -47,6 +53,7 @@ export interface ExamInvigilationMatrix {
   rooms: Array<{ key: string; label: string }>; // e.g. [{ key: 'Ruang 1', label: 'R 01' }, ...]
   days: MatrixDayGroup[];
   teacherLegend: TeacherLegendItem[];
+  officeSupervisors?: ExamOfficeSupervisorItem[];
 }
 
 export class ExamMatrixBuilderService {
@@ -628,6 +635,13 @@ export class ExamMatrixBuilderService {
     });
   }
 
+    const officeSupervisors =
+      Array.isArray(scheduleData.officeSupervisors)
+        ? scheduleData.officeSupervisors.map((item) => ({ ...item }))
+        : config.examType === 'ASAS' && !config.isCustomSchedule && !scheduleData.isCustomSchedule
+          ? CANONICAL_ASAS_OFFICE_SUPERVISORS_FALLBACK.map((item) => ({ ...item }))
+          : undefined;
+
     return {
       title: 'JADWAL PENGAWAS',
       subTitle,
@@ -635,6 +649,7 @@ export class ExamMatrixBuilderService {
       rooms,
       days,
       teacherLegend,
+      ...(officeSupervisors && officeSupervisors.length > 0 ? { officeSupervisors } : {}),
     };
   }
 }

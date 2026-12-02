@@ -11,10 +11,48 @@ import { escapeHtml, openHtmlBlobPrintWindow, sanitizeNpp, triggerBlobDownload }
 
 export class ExamWordExporterService {
   /**
+   * Renders optional "JADWAL NGAWAS DI KANTOR" section cleanly in a compact 5-day horizontal table
+   * so the entire invigilation sheet remains readable on a single A4 portrait page.
+   */
+  private static buildOfficeSupervisorsSectionHtml(
+    officeSupervisors?: ExamInvigilationMatrix['officeSupervisors'],
+    marginTopPx = 10
+  ): string {
+    if (!officeSupervisors || officeSupervisors.length === 0) return '';
+
+    const dayHeaders = officeSupervisors
+      .map(
+        (item) =>
+          `<th style="text-align: center; padding: 3px 5px; font-size: 9pt; white-space: nowrap;">${escapeHtml(item.dayName)}</th>`
+      )
+      .join('');
+    const supervisorCells = officeSupervisors
+      .map(
+        (item) =>
+          `<td style="text-align: center; font-weight: bold; padding: 4px 5px; font-size: 9pt;">${escapeHtml(item.supervisorName)}</td>`
+      )
+      .join('');
+
+    return `
+      <div class="legend-section" style="margin-top: ${marginTopPx}px;">
+        <div class="legend-title" style="font-size: 10pt; font-weight: bold; margin: 0 0 4px 0; text-transform: uppercase;">JADWAL NGAWAS DI KANTOR:</div>
+        <table class="legend-table" style="margin-top: 2px; margin-bottom: 6px; width: 100%;">
+          <thead>
+            <tr>${dayHeaders}</tr>
+          </thead>
+          <tbody>
+            <tr>${supervisorCells}</tr>
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  /**
    * Generates Microsoft Word document (.doc) HTML string.
    */
   public static generateWordHtml(matrix: ExamInvigilationMatrix): string {
-    const { title, subTitle, institutionName, rooms, days, teacherLegend } = matrix;
+    const { title, subTitle, institutionName, rooms, days, teacherLegend, officeSupervisors } = matrix;
 
     // Build Table 1 (Matrix) Header
     // Header Row 1: No, Hari/Tanggal, Waktu, Mata Pelajaran, Kode Pengawas (colspan = rooms.length)
@@ -196,6 +234,8 @@ export class ExamWordExporterService {
               ${legendBodyRows}
             </tbody>
           </table>
+
+          ${this.buildOfficeSupervisorsSectionHtml(officeSupervisors, 12)}
         </div>
       </body>
       </html>
@@ -234,7 +274,7 @@ export class ExamWordExporterService {
       committeeHeadNpp?: string;
     }
   ): string {
-    const { title, subTitle, institutionName, rooms, days, teacherLegend } = matrix;
+    const { title, subTitle, institutionName, rooms, days, teacherLegend, officeSupervisors } = matrix;
     void options; // Signatures are omitted from official invigilation matrix per requirements
 
     const roomSubHeaders = rooms
@@ -529,7 +569,7 @@ export class ExamWordExporterService {
     <!-- Tabel 2: Daftar Kode Pengawas Ruang -->
     <div class="legend-section">
       <div class="legend-title">Daftar Kode Pengawas Ruang:</div>
-      <table class="legend-table">
+      <table class="legend-table" style="margin-bottom: 10px;">
         <thead>
           <tr>
             <th style="width: 32px; white-space: nowrap;">No</th>
@@ -543,6 +583,8 @@ export class ExamWordExporterService {
         </tbody>
       </table>
     </div>
+
+    ${this.buildOfficeSupervisorsSectionHtml(officeSupervisors, 8)}
   </div>
 
   <script>

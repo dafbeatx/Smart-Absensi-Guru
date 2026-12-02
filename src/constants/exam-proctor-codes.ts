@@ -217,3 +217,18 @@ export function resolveCanonicalProctorCodeStr(
   const code = resolveCanonicalProctorCode(fullName, userId);
   return code !== null ? String(code).padStart(2, '0') : null;
 }
+
+/**
+ * Daftar kanonik Jadwal Ngawas di Kantor resmi untuk ASAS Ganjil 2026/2027.
+ */
+export const CANONICAL_ASAS_OFFICE_SUPERVISORS_FALLBACK: ReadonlyArray<{
+  dayName: string;
+  date: string;
+  supervisorName: string;
+}> = [
+  { dayName: 'Senin', date: '2026-12-07', supervisorName: 'Bu Mira' },
+  { dayName: 'Selasa', date: '2026-12-08', supervisorName: 'Bu Dini' },
+  { dayName: 'Rabu', date: '2026-12-09', supervisorName: 'Bu Septi' },
+  { dayName: 'Kamis', date: '2026-12-10', supervisorName: 'Pa Dafa' },
+  { dayName: 'Jumat', date: '2026-12-11', supervisorName: 'Bu Mira dan Bu Septi' },
+];

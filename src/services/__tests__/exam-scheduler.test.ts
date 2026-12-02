@@ -7,6 +7,8 @@ import * as path from 'path';
  */
 
 import { ExamSchedulerService } from '../exam-scheduler.service';
+import { ExamMatrixBuilderService } from '../exam-matrix-builder.service';
+import { ExamWordExporterService } from '../exam-word-exporter.service';
 import { ExamCommitteeRepository } from '../../repositories/ExamCommitteeRepository';
 import { ExamScheduleRepository } from '../../repositories/ExamScheduleRepository';
 import { StudentRepository } from '../../repositories/StudentRepository';
@@ -1440,8 +1442,11 @@ export const runExamSchedulerTestSuite = async (): Promise<{
       r7Senin?.mainProctorName.includes('Qodiatul Asrof') &&
       seninS1?.every((p) => p.subject === 'PAI & BP' && p.startTime === '08:00' && p.endTime === '09:30')
     );
+    // Senin S2 R3=Septi (9); Jumat S2: R1=Widianingsih (10), R6=Windiani (5), R7=Fitri (4)
+    const r3SeninS2 = seninS2?.find((p) => p.roomName === 'Ruang 3');
     const isSeninS2Exact = Boolean(
       seninS2?.length === 7 &&
+      r3SeninS2?.mainProctorName.includes('Septi') &&
       seninS2.every((p) => p.subject === 'IPA' && p.startTime === '10:00' && p.endTime === '11:30') &&
       (asasSchedule?.subjectSchedules || [])
         .filter((s) => s.date === '2026-12-07' && s.sessionNumber === 2)
@@ -1467,16 +1472,32 @@ export const runExamSchedulerTestSuite = async (): Promise<{
       actualSelectedSubjects.length === expectedAsasSubjects.length &&
       expectedAsasSubjects.every((subj) => actualSelectedSubjects.includes(subj));
 
-    // Jumat S2: R1=Septi (9), R6=Dafa (11), R7=Qodi (2)
+    // Jumat S2: R1=Widianingsih (10), R6=Windiani (5), R7=Fitri (4)
     const jumatS2 = asasSchedule?.proctorSchedules.filter((p) => p.date === '2026-12-11' && p.sessionNumber === 2);
     const r1Jumat = jumatS2?.find((p) => p.roomName === 'Ruang 1');
     const r6Jumat = jumatS2?.find((p) => p.roomName === 'Ruang 6');
+    const r7Jumat = jumatS2?.find((p) => p.roomName === 'Ruang 7');
 
     const isJumatS2Exact = Boolean(
-      r1Jumat?.mainProctorName.includes('Septi') &&
-      r6Jumat?.mainProctorName.includes('Dafa') &&
+      r1Jumat?.mainProctorName.includes('Widianingsih') &&
+      r6Jumat?.mainProctorName.includes('Windiani') &&
+      r7Jumat?.mainProctorName.includes('Fitri') &&
       jumatS2?.every((p) => p.subject === 'BK' && p.startTime === '10:00' && p.endTime === '11:00')
     );
+
+    const officeList = asasSchedule?.officeSupervisors || [];
+    const hasOfficeSupervisors =
+      officeList.length === 5 &&
+      officeList[0]?.dayName === 'Senin' &&
+      officeList[0]?.supervisorName === 'Bu Mira' &&
+      officeList[1]?.dayName === 'Selasa' &&
+      officeList[1]?.supervisorName === 'Bu Dini' &&
+      officeList[2]?.dayName === 'Rabu' &&
+      officeList[2]?.supervisorName === 'Bu Septi' &&
+      officeList[3]?.dayName === 'Kamis' &&
+      officeList[3]?.supervisorName === 'Pa Dafa' &&
+      officeList[4]?.dayName === 'Jumat' &&
+      officeList[4]?.supervisorName === 'Bu Mira dan Bu Septi';
 
     // Verify zero conflict across all 84 slots (no teacher in two rooms at the same session)
     let conflictFound = false;
@@ -1493,7 +1514,7 @@ export const runExamSchedulerTestSuite = async (): Promise<{
     });
 
     assert(
-      'Exam Scheduler 34: Canonical ASAS schedule has 84 proctor slots across 7 rooms (Ruang 1-7), 12 official subjects, Senin Sesi 2 10:00-11:30, zero collisions, and 100% SMP',
+      'Exam Scheduler 34: Canonical ASAS schedule has 84 proctor slots across 7 rooms (Ruang 1-7), 12 official subjects, Senin Sesi 2 10:00-11:30, office standby schedule, zero collisions, and 100% SMP',
       Boolean(
         asasSchedule &&
         totalSlots === 84 &&
@@ -1503,16 +1524,17 @@ export const runExamSchedulerTestSuite = async (): Promise<{
         isSeninS2Exact &&
         hasAll12AsasSubjects &&
         isJumatS2Exact &&
+        hasOfficeSupervisors &&
         allSlotsSmp &&
         r7HasRuang7Class
       ),
-      `Total slots: ${totalSlots}/84, Total rooms: ${totalRooms}/7, SeninS2(11:30): ${isSeninS2Exact}, 12Subjects: ${hasAll12AsasSubjects}, Zero conflict: ${!conflictFound}, All SMP: ${allSlotsSmp}, R7 class: ${r7Senin?.className}`
+      `Total slots: ${totalSlots}/84, Total rooms: ${totalRooms}/7, SeninS2(11:30): ${isSeninS2Exact}, 12Subjects: ${hasAll12AsasSubjects}, Office: ${hasOfficeSupervisors}, Zero conflict: ${!conflictFound}, All SMP: ${allSlotsSmp}, R7 class: ${r7Senin?.className}`
     );
   } catch (err: any) {
     assert('Exam Scheduler 34: Error verifying canonical ASAS schedule', false, err?.message);
   }
 
-  // Test 35: Dynamic Excel ASAS Workbook Parser (parseAsasExcelWorkbook)
+  // Test 35: Dynamic Excel ASAS Workbook Parser (parseAsasExcelWorkbook) + Matrix/Export Office Duty Sync
   try {
     const templatePath = path.resolve('public/templates/JADWAL_NGAWAS_ASAS.xlsx');
     const exists = fs.existsSync(templatePath);
@@ -1520,11 +1542,14 @@ export const runExamSchedulerTestSuite = async (): Promise<{
     let parsedCount = 0;
     let parsedAllSmp = false;
     let parsedR7ClassOk = false;
+    let matchesCanonicalExactly = false;
+    let matrixAndExportOk = false;
 
     if (exists) {
       const fileBuffer = fs.readFileSync(templatePath);
       const wb = XLSX.read(fileBuffer, { type: 'buffer' });
       const parsedData = ExamScheduleRepository.parseAsasExcelWorkbook(wb, testAcademicYear);
+      const canonicalCheck = ExamScheduleRepository.createCanonicalAsasSchedule(testAcademicYear);
       parsedCount = parsedData.proctorSchedules.length;
       parsedAllSmp = parsedData.proctorSchedules.every((p) => p.educationLevel === 'SMP');
       const r7Sample = parsedData.proctorSchedules.find((p) => p.roomName === 'Ruang 7');
@@ -1532,20 +1557,52 @@ export const runExamSchedulerTestSuite = async (): Promise<{
       const rabuS2Parsed = parsedData.proctorSchedules.find((p) => p.date === '2026-12-09' && p.sessionNumber === 2);
       const jumatS2Parsed = parsedData.proctorSchedules.find((p) => p.date === '2026-12-11' && p.sessionNumber === 2);
       parsedR7ClassOk = r7Sample?.className === 'Ruang 7';
+      matchesCanonicalExactly =
+        parsedCount === canonicalCheck.proctorSchedules.length &&
+        parsedData.proctorSchedules.every((p, idx) => {
+          const canon = canonicalCheck.proctorSchedules[idx];
+          return (
+            Boolean(canon) &&
+            p.date === canon.date &&
+            p.sessionNumber === canon.sessionNumber &&
+            p.roomName === canon.roomName &&
+            p.mainProctorId === canon.mainProctorId
+          );
+        });
+
+      const parsedOfficeOk =
+        (parsedData.officeSupervisors?.length || 0) === 5 &&
+        parsedData.officeSupervisors?.[1]?.supervisorName === 'Bu Dini' &&
+        parsedData.officeSupervisors?.[4]?.supervisorName === 'Bu Mira dan Bu Septi';
+
+      const builtMatrix = ExamMatrixBuilderService.buildMatrix(parsedData, []);
+      const a4Html = ExamWordExporterService.generateOfficialA4PrintHtml(builtMatrix);
+      const wordHtml = ExamWordExporterService.generateWordHtml(builtMatrix);
+      matrixAndExportOk =
+        (builtMatrix.officeSupervisors?.length || 0) === 5 &&
+        a4Html.includes('JADWAL NGAWAS DI KANTOR') &&
+        a4Html.includes('Bu Mira dan Bu Septi') &&
+        a4Html.includes('Bu Dini') &&
+        wordHtml.includes('JADWAL NGAWAS DI KANTOR') &&
+        wordHtml.includes('Pa Dafa');
+
       parseOk =
         parsedCount === 84 &&
         parsedData.config.totalRooms === 7 &&
         parsedAllSmp &&
         parsedR7ClassOk &&
+        matchesCanonicalExactly &&
+        parsedOfficeOk &&
+        matrixAndExportOk &&
         mondayS2Parsed.every((p) => p.subject === 'IPA' && p.endTime === '11:30') &&
         rabuS2Parsed?.subject === 'Akuntansi' &&
         jumatS2Parsed?.subject === 'BK';
     }
 
     assert(
-      'Exam Scheduler 35: parseAsasExcelWorkbook successfully parses official JADWAL NGAWAS ASAS.xlsx into 84 valid proctor slots (Ruang 1-7 SMP only)',
+      'Exam Scheduler 35: parseAsasExcelWorkbook parses updated JADWAL_NGAWAS_ASAS.xlsx 1:1 with canonical slots and exports office standby schedule',
       exists && parseOk,
-      `Template exists: ${exists}, Parsed count: ${parsedCount}/84, All SMP: ${parsedAllSmp}, R7 class: ${parsedR7ClassOk}`
+      `Template exists: ${exists}, Parsed count: ${parsedCount}/84, Canonical1to1: ${matchesCanonicalExactly}, ExportOffice: ${matrixAndExportOk}, All SMP: ${parsedAllSmp}, R7 class: ${parsedR7ClassOk}`
     );
   } catch (err: any) {
     assert('Exam Scheduler 35: Error parsing ASAS Excel file', false, err?.message);
@@ -1553,21 +1610,42 @@ export const runExamSchedulerTestSuite = async (): Promise<{
 
   // Test 36: Teacher Personal Duties Retrieval for ASAS (getTeacherExamDuties)
   try {
-    const dutiesResult = await ExamScheduleRepository.getTeacherExamDuties(
-      'usr_admin_001',
-      testAcademicYear,
-      'SMP',
-      'Dafa Maulana, S.Pd'
+    const [dafaResult, windianiResult] = await Promise.all([
+      ExamScheduleRepository.getTeacherExamDuties(
+        'usr_admin_001',
+        testAcademicYear,
+        'SMP',
+        'Dafa Maulana, S.Pd'
+      ),
+      ExamScheduleRepository.getTeacherExamDuties(
+        'usr_guru_008',
+        testAcademicYear,
+        'SMP',
+        'Windiani, S.E., G.r'
+      ),
+    ]);
+
+    const dafaDutyCount = dafaResult?.duties.length || 0;
+    const windianiDutyCount = windianiResult?.duties.length || 0;
+    const isAsas = dafaResult?.schedule.config.examType === 'ASAS';
+    const allDafaDutiesSmp = (dafaResult?.duties || []).every((d) => d.educationLevel === 'SMP');
+    const hasDafaOfficeSchedule = Boolean(
+      dafaResult?.schedule.officeSupervisors?.some(
+        (o) => o.dayName === 'Kamis' && o.supervisorName === 'Pa Dafa'
+      )
     );
 
-    const dafaDutyCount = dutiesResult?.duties.length || 0;
-    const isAsas = dutiesResult?.schedule.config.examType === 'ASAS';
-    const allDafaDutiesSmp = (dutiesResult?.duties || []).every((d) => d.educationLevel === 'SMP');
-
     assert(
-      'Exam Scheduler 36: getTeacherExamDuties accurately retrieves personal ASAS proctor duties (7 sessions for Dafa Maulana, all SMP)',
-      Boolean(dutiesResult && isAsas && dafaDutyCount === 7 && allDafaDutiesSmp),
-      `ExamType: ${dutiesResult?.schedule.config.examType}, Duties count: ${dafaDutyCount}/7, All SMP: ${allDafaDutiesSmp}`
+      'Exam Scheduler 36: getTeacherExamDuties retrieves updated ASAS duties (6 room sessions + Kamis office duty for Dafa Maulana, 7 room sessions for Windiani)',
+      Boolean(
+        dafaResult &&
+        isAsas &&
+        dafaDutyCount === 6 &&
+        windianiDutyCount === 7 &&
+        allDafaDutiesSmp &&
+        hasDafaOfficeSchedule
+      ),
+      `ExamType: ${dafaResult?.schedule.config.examType}, Dafa: ${dafaDutyCount}/6, Windiani: ${windianiDutyCount}/7, OfficeKamis: ${hasDafaOfficeSchedule}, All SMP: ${allDafaDutiesSmp}`
     );
   } catch (err: any) {
     assert('Exam Scheduler 36: Error verifying teacher ASAS duties', false, err?.message);

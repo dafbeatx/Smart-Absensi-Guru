@@ -4520,6 +4520,48 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
                         </div>
                       </div>
 
+                      {/* Tabel 3: Jadwal Ngawas di Kantor (jika ada) */}
+                      {invigilationMatrix.officeSupervisors && invigilationMatrix.officeSupervisors.length > 0 && (
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between flex-wrap gap-2">
+                            <h3 className="text-xs font-black uppercase text-slate-900 tracking-wider">
+                              Jadwal Ngawas di Kantor
+                            </h3>
+                            <span className="text-[11px] font-medium text-slate-500">
+                              Standby Sekretariat / Kantor ({invigilationMatrix.officeSupervisors.length} Hari)
+                            </span>
+                          </div>
+                          <div className="overflow-x-auto">
+                            <table className="w-full border-collapse border border-slate-400 text-xs">
+                              <thead>
+                                <tr className="bg-slate-50 text-slate-900 font-bold">
+                                  <th className="border border-slate-400 py-1.5 px-2.5 text-center w-10">No</th>
+                                  <th className="border border-slate-400 py-1.5 px-3 text-left">Hari / Tanggal</th>
+                                  <th className="border border-slate-400 py-1.5 px-3 text-left">Pengawas di Kantor</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {invigilationMatrix.officeSupervisors.map((item, idx) => (
+                                  <tr key={`${item.dayName}_${idx}`} className="hover:bg-slate-50/90 transition-colors">
+                                    <td className="border border-slate-400 py-1.5 px-2.5 text-center text-slate-700 font-bold">
+                                      {idx + 1}
+                                    </td>
+                                    <td className="border border-slate-400 py-1.5 px-3 font-semibold text-slate-800 whitespace-nowrap">
+                                      {item.date
+                                        ? ExamMatrixBuilderService.formatIndonesianDate(item.date)
+                                        : item.dayName}
+                                    </td>
+                                    <td className="border border-slate-400 py-1.5 px-3 font-bold text-slate-900">
+                                      {item.supervisorName}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      )}
+
                       {/* Official Footer Note */}
                       <div className="pt-3 border-t border-slate-200 text-[11px] text-slate-500 space-y-1">
                         <p className="font-bold text-slate-700">Catatan Pengawas:</p>
@@ -4786,6 +4828,54 @@ export const ExamScheduleAndProctorModal: React.FC<ExamScheduleAndProctorModalPr
                 })}
               </div>
             )}
+
+            {(invigilationMatrix?.officeSupervisors || scheduleData?.officeSupervisors)?.length ? (
+              <div className="bg-white rounded-2xl p-4 border border-slate-200 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                    Jadwal Ngawas di Kantor
+                  </h4>
+                  <span className="text-[11px] text-slate-500 font-medium">
+                    Piket Standby Sekretariat
+                  </span>
+                </div>
+                <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                  {(invigilationMatrix?.officeSupervisors || scheduleData?.officeSupervisors || []).map((item, idx) => {
+                    const userNameTokens = (currentUser?.full_name || '')
+                      .toLowerCase()
+                      .replace(/[^a-z\s]/g, ' ')
+                      .split(/\s+/)
+                      .filter((w) => w.length >= 4);
+                    const supLower = item.supervisorName.toLowerCase();
+                    const isMine = userNameTokens.some((tok) =>
+                      new RegExp(`\\b${tok}\\b`, 'i').test(supLower)
+                    );
+
+                    return (
+                      <div
+                        key={`${item.dayName}_${idx}`}
+                        className={`flex items-center justify-between gap-3 px-3 py-2 text-xs ${
+                          isMine ? 'bg-emerald-50/80' : 'bg-white'
+                        }`}
+                      >
+                        <span className="font-semibold text-slate-700">
+                          {item.date
+                            ? ExamMatrixBuilderService.formatIndonesianDate(item.date)
+                            : item.dayName}
+                        </span>
+                        <span
+                          className={`font-bold text-right ${
+                            isMine ? 'text-[#0D5C46]' : 'text-slate-900'
+                          }`}
+                        >
+                          {item.supervisorName}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
           </div>
         )}
 
