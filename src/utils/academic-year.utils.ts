@@ -269,3 +269,51 @@ export function isSessionSearchMatch(session: ExamSessionRecord, query: string):
 
   return haystacks.some((h) => h.includes(q));
 }
+
+/**
+ * Normalizes and infers exam type category (ASAS, ASTS, ASAJ, PTS / UTS, PAS / UAS, Harian, Simulasi).
+ */
+export function resolveSessionExamType(
+  rawExamType?: string | null,
+  sessionName?: string | null
+): string {
+  const classify = (text: string): string => {
+    if (/\bASAS\b/i.test(text)) return 'ASAS';
+    if (/\bASTS\b/i.test(text)) return 'ASTS';
+    if (/\bASAJ\b/i.test(text)) return 'ASAJ';
+    if (/\b(?:PTS|UTS)\b/i.test(text)) return 'PTS / UTS';
+    if (/\b(?:PAS|UAS)\b/i.test(text)) return 'PAS / UAS';
+    if (/\b(?:PAT|UKK)\b/i.test(text)) return 'PAT / UKK';
+    if (/simulasi|try\s*out/i.test(text)) return 'Simulasi';
+    if (/harian|\bph\b|\buh\b/i.test(text)) return 'Harian';
+    return '';
+  };
+
+  const explicit = (rawExamType || '').trim();
+  if (explicit) {
+    const fromExplicit = classify(explicit);
+    if (fromExplicit) return fromExplicit;
+  }
+
+  const fromName = classify(sessionName || '');
+  if (fromName) return fromName;
+
+  return explicit || 'Harian';
+}
+
+/**
+ * Checks whether an exam session matches an exam type filter (e.g. ALL, ASAS, ASTS, PTS / UTS).
+ */
+export function isExamTypeMatch(
+  session: { exam_type?: string | null; session_name?: string | null },
+  filterExamType?: string | null
+): boolean {
+  if (!filterExamType || filterExamType === 'ALL' || filterExamType === 'SEMUA') return true;
+  const resolved = resolveSessionExamType(session.exam_type, session.session_name);
+  const targetNorm = resolveSessionExamType(filterExamType, '');
+  if (resolved.toLowerCase() === targetNorm.toLowerCase()) return true;
+
+  const rawLower = (session.exam_type || '').toLowerCase();
+  const targetLower = filterExamType.toLowerCase().trim();
+  return rawLower === targetLower || rawLower.includes(targetLower);
+}

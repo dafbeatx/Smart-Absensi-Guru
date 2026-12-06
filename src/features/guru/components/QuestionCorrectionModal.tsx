@@ -76,6 +76,7 @@ import {
   isAcademicYearMatch,
   isClassMatch,
   isSessionSearchMatch,
+  isExamTypeMatch,
 } from '../../../utils/academic-year.utils';
 import { isSemesterMatch } from '../../../services/grademaster-sync.service';
 import { SemesterGradingExcelService } from '../../../services/semester-grading-excel.service';
@@ -202,6 +203,18 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
   const [isExamAiCreatorOpen, setIsExamAiCreatorOpen] = useState(false);
   const [sessionYearFilter, setSessionYearFilter] = useState<string>('ALL');
   const [sessionSubjectFilter, setSessionSubjectFilter] = useState<string>('ALL');
+  const [sessionSemesterFilter, setSessionSemesterFilter] = useState<'ALL' | 'Ganjil' | 'Genap'>('ALL');
+  const [sessionExamTypeFilter, setSessionExamTypeFilter] = useState<string>('ALL');
+
+  const handleResetAllSessionFilters = useCallback(() => {
+    setSessionSearchQuery('');
+    setSessionClassFilter('ALL');
+    setSessionStatusFilter('ALL');
+    setSessionYearFilter('ALL');
+    setSessionSubjectFilter('ALL');
+    setSessionSemesterFilter('ALL');
+    setSessionExamTypeFilter('ALL');
+  }, []);
 
   // Key Editor Modal State
   const [isKeyEditorModalOpen, setIsKeyEditorModalOpen] = useState(false);
@@ -981,6 +994,12 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
     return counts;
   }, [sessions]);
 
+  const availableAcademicYears = useMemo(() => {
+    return Object.keys(sessionYearCounts)
+      .filter((yr) => yr === '2026/2027' || yr === '2025/2026' || sessionYearCounts[yr] > 0)
+      .sort((a, b) => b.localeCompare(a));
+  }, [sessionYearCounts]);
+
   // Unique subjects extracted from loaded sessions for subject filtering
   const { availableSessionSubjects, sessionSubjectCounts } = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -1013,8 +1032,8 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
     return { availableSessionSubjects: uniqueSubjects, sessionSubjectCounts: finalCounts };
   }, [sessions]);
 
-  // Filtered sessions for Tab 1 with smart search, year detection, and class aliasing
-  const filteredSessions = useMemo(() => {
+  // Filtered sessions before subject narrowing (drives Mobile Subject Icon Grid live counts)
+  const filteredSessionsBeforeSubject = useMemo(() => {
     return sessions.filter((s) => {
       const matchesSearch = isSessionSearchMatch(s, sessionSearchQuery);
       const matchesClass = isClassMatch(s.class_code || s.class_name, sessionClassFilter);
@@ -1026,16 +1045,24 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
         (sessionStatusFilter === 'WITHOUT_KEY' && !hasKey);
 
       const matchesYear = isAcademicYearMatch(s, sessionYearFilter);
+      const matchesSemester = isSemesterMatch(s, sessionSemesterFilter);
+      const matchesExamType = isExamTypeMatch(s, sessionExamTypeFilter);
 
-      const matchesSubject =
-        sessionSubjectFilter === 'ALL' ||
+      return matchesSearch && matchesClass && matchesStatus && matchesYear && matchesSemester && matchesExamType;
+    });
+  }, [sessions, sessionSearchQuery, sessionClassFilter, sessionStatusFilter, sessionYearFilter, sessionSemesterFilter, sessionExamTypeFilter]);
+
+  // Filtered sessions for Tab 1 with smart search, year, semester, examType, subject, and class aliasing
+  const filteredSessions = useMemo(() => {
+    if (sessionSubjectFilter === 'ALL') return filteredSessionsBeforeSubject;
+    return filteredSessionsBeforeSubject.filter((s) => {
+      return (
         isSameSubject(s.subject, sessionSubjectFilter) ||
         normalizeSubjectName(s.subject).toLowerCase() === normalizeSubjectName(sessionSubjectFilter).toLowerCase() ||
-        s.subject.toLowerCase().trim() === sessionSubjectFilter.toLowerCase().trim();
-
-      return matchesSearch && matchesClass && matchesStatus && matchesYear && matchesSubject;
+        s.subject.toLowerCase().trim() === sessionSubjectFilter.toLowerCase().trim()
+      );
     });
-  }, [sessions, sessionSearchQuery, sessionClassFilter, sessionStatusFilter, sessionYearFilter, sessionSubjectFilter]);
+  }, [filteredSessionsBeforeSubject, sessionSubjectFilter]);
 
   const sessionsWithKeyCount = useMemo(
     () => sessions.filter((s) => isSessionReadyForGrading(s)).length,
@@ -3568,6 +3595,8 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
           activeTab={activeTab}
           setActiveTab={setActiveTab}
           sessions={filteredSessions}
+          sessionsForSubjectGrid={filteredSessionsBeforeSubject}
+          allSessionsCount={sessions.length}
           activeSession={activeSession}
           onSelectSession={handleSelectSession}
           onClose={onClose}
@@ -3577,6 +3606,22 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
           setSessionSearchQuery={setSessionSearchQuery}
           sessionClassFilter={sessionClassFilter}
           setSessionClassFilter={setSessionClassFilter}
+          sessionYearFilter={sessionYearFilter}
+          setSessionYearFilter={setSessionYearFilter}
+          availableAcademicYears={availableAcademicYears}
+          sessionSemesterFilter={sessionSemesterFilter}
+          setSessionSemesterFilter={setSessionSemesterFilter}
+          sessionExamTypeFilter={sessionExamTypeFilter}
+          setSessionExamTypeFilter={setSessionExamTypeFilter}
+          availableExamTypes={PREDEFINED_EXAM_TYPES}
+          sessionSubjectFilter={sessionSubjectFilter}
+          setSessionSubjectFilter={setSessionSubjectFilter}
+          onResetAllFilters={handleResetAllSessionFilters}
+          userTeachingSubject={
+            Array.isArray(currentUser?.teaching_assignment)
+              ? currentUser.teaching_assignment[0] || ''
+              : currentUser?.teaching_assignment || ''
+          }
           availableClasses={availableClasses}
           classStudents={classStudents}
           allClassStudents={allClassStudents}
@@ -4028,11 +4073,38 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                       ))}
                   </div>
 
-                  {sessionYearFilter !== 'ALL' && (
-                    <span className="text-[11px] font-medium text-slate-500 hidden md:inline-block">
-                      Menampilkan filter tahun: <strong className="text-slate-800">{sessionYearFilter}</strong>
-                    </span>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <select
+                      value={sessionSemesterFilter}
+                      onChange={(e) => setSessionSemesterFilter(e.target.value as 'ALL' | 'Ganjil' | 'Genap')}
+                      aria-label="Filter Semester"
+                      className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/30 cursor-pointer"
+                    >
+                      <option value="ALL">Semua Semester</option>
+                      <option value="Ganjil">Semester Ganjil</option>
+                      <option value="Genap">Semester Genap</option>
+                    </select>
+
+                    <select
+                      value={sessionExamTypeFilter}
+                      onChange={(e) => setSessionExamTypeFilter(e.target.value)}
+                      aria-label="Filter Jenis Ujian"
+                      className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/30 cursor-pointer"
+                    >
+                      <option value="ALL">Semua Jenis (ASTS/ASAS)</option>
+                      {PREDEFINED_EXAM_TYPES.map((et) => (
+                        <option key={et} value={et}>
+                          {et}
+                        </option>
+                      ))}
+                    </select>
+
+                    {sessionYearFilter !== 'ALL' && (
+                      <span className="text-[11px] font-medium text-slate-500 hidden md:inline-block">
+                        TA: <strong className="text-slate-800">{sessionYearFilter}</strong>
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {/* Filter Mata Pelajaran Tab Bar */}
@@ -4306,13 +4378,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                       )}
                       <button
                         type="button"
-                        onClick={() => {
-                          setSessionSearchQuery('');
-                          setSessionClassFilter('ALL');
-                          setSessionStatusFilter('ALL');
-                          setSessionYearFilter('ALL');
-                          setSessionSubjectFilter('ALL');
-                        }}
+                        onClick={handleResetAllSessionFilters}
                         className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
                       >
                         Reset Semua Filter

@@ -37,6 +37,8 @@ import {
   isAcademicYearMatch,
   isClassMatch,
   isSessionSearchMatch,
+  resolveSessionExamType,
+  isExamTypeMatch,
 } from '../../utils/academic-year.utils';
 
 export const runQuestionCorrectionTestSuite = async (): Promise<{
@@ -910,6 +912,43 @@ export const runQuestionCorrectionTestSuite = async (): Promise<{
         ALL_EXAM_SUBJECTS.some((s) => s.code === 'Akuntansi') &&
         ALL_EXAM_SUBJECTS.some((s) => s.code === 'PJOK'),
       `core=${OFFICIAL_SCHOOL_SUBJECTS.length}, all=${ALL_EXAM_SUBJECTS.length}`
+    );
+
+    // ── Test 46: Filter Multi-Kriteria Mobile/Desktop (Jenis Ujian ASTS/ASAS + Semester Ganjil/Genap + Kelas + Tahun Ajaran)
+    const sampleAsas8a = {
+      session_name: 'ASAS - MTK - Matematika - 8A (2026/2027)',
+      exam_type: 'ASAS',
+      semester: 'Ganjil',
+      academic_year: '2026/2027',
+      class_name: '8A',
+    };
+    const sampleAsts8a = {
+      session_name: 'ASTS - MTK - Matematika - 8A (2026/2027)',
+      exam_type: 'ASTS',
+      semester: 'Ganjil',
+      academic_year: '2026/2027',
+      class_name: '8A',
+    };
+    const samplePatOld = {
+      session_name: 'PAT ASAS B.ARAB Kelas 7',
+      exam_type: 'PAS / UAS',
+      semester: 'Genap',
+      academic_year: '2025/2026',
+      class_name: '7',
+    };
+    assert(
+      'Filter Multi-Kriteria 15: resolveSessionExamType & isExamTypeMatch memisahkan ASAS vs ASTS vs PAS/UAS lintas semester & tahun ajaran',
+      resolveSessionExamType(sampleAsas8a.exam_type, sampleAsas8a.session_name) === 'ASAS' &&
+        resolveSessionExamType(samplePatOld.exam_type, samplePatOld.session_name) === 'PAS / UAS' &&
+        isExamTypeMatch(sampleAsas8a, 'ASAS') &&
+        !isExamTypeMatch(sampleAsas8a, 'ASTS') &&
+        isExamTypeMatch(sampleAsts8a, 'ASTS') &&
+        isSemesterMatch(sampleAsas8a, 'Ganjil') &&
+        !isSemesterMatch(sampleAsas8a, 'Genap') &&
+        isAcademicYearMatch(sampleAsas8a, '2026/2027') &&
+        !isAcademicYearMatch(samplePatOld, '2026/2027') &&
+        isClassMatch(sampleAsas8a.class_name, '8A'),
+      `patType=${resolveSessionExamType(samplePatOld.exam_type, samplePatOld.session_name)}`
     );
   } catch (err: any) {
     assert('Fatal Execution: Question Correction Test Suite threw an uncaught error', false, err?.message);
