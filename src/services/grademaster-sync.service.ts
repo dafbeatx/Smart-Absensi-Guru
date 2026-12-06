@@ -49,13 +49,16 @@ export function isSemesterMatch(
 
   if (isTargetGenap) {
     if (sessionSemester.includes('genap') || sessionSemester === '2') return true;
-    if (sessionName.includes('genap') || sessionName.includes('asas') || sessionName.includes('pat')) return true;
+    if (sessionSemester.includes('ganjil') || sessionSemester === '1') return false;
+    if (sessionName.includes('genap') || sessionName.includes('pat')) return true;
+    if (sessionName.includes('asas') && !sessionName.includes('ganjil')) return true;
     return false;
   }
 
   if (isTargetGanjil) {
     if (sessionSemester.includes('ganjil') || sessionSemester === '1') return true;
-    if (sessionName.includes('ganjil') || sessionName.includes('asts') || sessionName.includes('pts') || sessionName.includes('pas')) return true;
+    if (sessionSemester.includes('genap') || sessionSemester === '2') return false;
+    if (sessionName.includes('ganjil') || sessionName.includes('asts') || sessionName.includes('pts') || sessionName.includes('pas') || sessionName.includes('asas')) return true;
     // Default fallback to Ganjil if semester is not marked as Genap
     if (!sessionSemester && !sessionName.includes('genap')) return true;
     return false;

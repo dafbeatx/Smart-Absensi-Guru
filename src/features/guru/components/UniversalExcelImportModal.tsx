@@ -22,7 +22,7 @@ import {
 } from '../../../services/universal-excel-grading.service';
 import { AdministrationRepository } from '../../../repositories/AdministrationRepository';
 import { ProviderFactory } from '../../../providers/provider-factory';
-import { OFFICIAL_SCHOOL_SUBJECTS } from '../../../config/school-subjects.config';
+import { ALL_EXAM_SUBJECTS } from '../../../config/school-subjects.config';
 import { areClassCodesEqual } from '../../../utils/class.utils';
 
 interface UniversalExcelImportModalProps {
@@ -745,10 +745,10 @@ export const UniversalExcelImportModal: React.FC<UniversalExcelImportModalProps>
                         }}
                         className="w-full text-xs font-bold bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       >
-                        {currentConfig.subject && !OFFICIAL_SCHOOL_SUBJECTS.some((s) => s.label === currentConfig.subject) && (
+                        {currentConfig.subject && !ALL_EXAM_SUBJECTS.some((s) => s.label === currentConfig.subject) && (
                           <option value={currentConfig.subject}>{currentConfig.subject} (Dari Excel)</option>
                         )}
-                        {OFFICIAL_SCHOOL_SUBJECTS.map((s) => (
+                        {ALL_EXAM_SUBJECTS.map((s) => (
                           <option key={s.label} value={s.label}>{s.label}</option>
                         ))}
                       </select>
@@ -814,11 +814,13 @@ export const UniversalExcelImportModal: React.FC<UniversalExcelImportModalProps>
                         }}
                         className="w-full text-xs font-bold bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       >
+                        <option value="ASAS">ASAS</option>
+                        <option value="ASTS">ASTS</option>
+                        <option value="ASAJ">ASAJ</option>
                         <option value="PTS / UTS">PTS / UTS</option>
                         <option value="PAS / UAS">PAS / UAS</option>
                         <option value="Harian">Harian</option>
-                        <option value="ASTS">ASTS</option>
-                        <option value="ASAS">ASAS</option>
+                        <option value="Simulasi">Simulasi</option>
                       </select>
                     </div>
 

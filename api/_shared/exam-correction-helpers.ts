@@ -236,12 +236,20 @@ export async function saveSingleGradeServerFallback(
   // Upsert gm_answers using serverSupabase
   const answerKey = Array.isArray(data?.answer_key) ? data.answer_key : sessionRow?.answer_key;
   if (savedId && Array.isArray(answerKey) && data?.mcq_answers) {
-    const normalize = (v?: string) => (v ? String(v).trim().toUpperCase() : '');
+    const matchesAnswer = (keySpec?: string, selectedVal?: string): boolean => {
+      const k = String(keySpec || '').trim().toUpperCase();
+      if (!k) return false;
+      if (k === '*' || k === 'BONUS') return true;
+      const sel = String(selectedVal || '').trim().toUpperCase();
+      if (!sel) return false;
+      const parts = k.replace(/\*/g, '').split(/[/|+]+/).map((p) => p.trim()).filter(Boolean);
+      return parts.includes(sel);
+    };
     const answerRows = Object.entries(data.mcq_answers).map(([qNum, selected]) => ({
       student_id: savedId,
       question_number: parseInt(qNum, 10),
       selected_answer: String(selected || ''),
-      is_correct: normalize(answerKey[parseInt(qNum, 10) - 1]) === normalize(String(selected || '')),
+      is_correct: matchesAnswer(answerKey[parseInt(qNum, 10) - 1], String(selected || '')),
       updated_at: nowIso,
     }));
     if (answerRows.length > 0) {

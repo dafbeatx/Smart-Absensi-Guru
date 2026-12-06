@@ -46,15 +46,27 @@ import type {
   UserProfile,
   StudentItem,
   BulkSyncSessionsResult,
+  EssayRubricItem,
+  ExamSessionFormat,
 } from '../../../types/database.types';
 import { ExamCorrectionRepository } from '../../../repositories/ExamCorrectionRepository';
 import { StudentRepository } from '../../../repositories/StudentRepository';
 import { AdministrationRepository, AVAILABLE_ACADEMIC_YEARS } from '../../../repositories/AdministrationRepository';
-import { parseAnswerKey, calculateStudentResult, getScoreLabel, getCsiLabel, generateAutoPgAnswers, generateAutoEssayScores } from '../../../utils/scoring.utils';
+import {
+  parseAnswerKey,
+  calculateStudentResult,
+  getScoreLabel,
+  getCsiLabel,
+  generateAutoPgAnswers,
+  generateAutoEssayScores,
+  isAnswerKeyMatch,
+  resolveSessionExamFormat,
+  isSessionReadyForGrading,
+} from '../../../utils/scoring.utils';
 import { normalizeClassCode, resolveSchoolLevel } from '../../../utils/class.utils';
 import { logger } from '../../../utils/logger.utils';
 import {
-  OFFICIAL_SCHOOL_SUBJECTS,
+  ALL_EXAM_SUBJECTS,
   normalizeSubjectName,
   isSameSubject,
 } from '../../../config/school-subjects.config';
@@ -70,6 +82,8 @@ import { SemesterGradingExcelService } from '../../../services/semester-grading-
 import { DownloadOfficialGradingModal } from './DownloadOfficialGradingModal';
 import { UniversalExcelImportModal } from './UniversalExcelImportModal';
 import { QuestionCorrectionMobileView } from './QuestionCorrectionMobileView';
+import { ExamDocumentUploadBox } from './ExamDocumentUploadBox';
+import type { ParsedExamDocumentResult } from '../../../services/exam-document-parser.service';
 
 const ExamQuestionCreatorModal = React.lazy(() =>
   import('./ExamQuestionCreatorModal').then((m) => ({
@@ -95,12 +109,8 @@ interface QuestionCorrectionModalProps {
 }
 
 const PREDEFINED_CLASSES = ['7', '8A', '8B', '9A', '9B', 'SMA'];
-const PREDEFINED_SUBJECTS = [
-  ...OFFICIAL_SCHOOL_SUBJECTS.map((s) => s.label),
-  'Bahasa Arab',
-  'PJOK',
-];
-const PREDEFINED_EXAM_TYPES = ['Harian', 'PTS / UTS', 'PAS / UAS', 'ASTS', 'ASAJ', 'Simulasi'];
+const PREDEFINED_SUBJECTS = ALL_EXAM_SUBJECTS.map((s) => s.label);
+const PREDEFINED_EXAM_TYPES = ['ASAS', 'ASTS', 'ASAJ', 'PTS / UTS', 'PAS / UAS', 'Harian', 'Simulasi'];
 
 export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = ({
   isOpen,
@@ -154,8 +164,15 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
   const [customClass, setCustomClass] = useState('');
   const [availableClasses, setAvailableClasses] = useState<string[]>(PREDEFINED_CLASSES);
   const [allDirectoryStudents, setAllDirectoryStudents] = useState<StudentItem[]>([]);
-  const [examType, setExamType] = useState('PTS / UTS');
-  const [examFormat, setExamFormat] = useState<'PG_ONLY' | 'PG_AND_ESSAY'>('PG_ONLY');
+  const [examType, setExamType] = useState('ASAS');
+  const [examFormat, setExamFormat] = useState<ExamSessionFormat>('PG_ONLY');
+  const [createPgWeight, setCreatePgWeight] = useState(70);
+  const [createEssayWeight, setCreateEssayWeight] = useState(30);
+  const [createEssayCount, setCreateEssayCount] = useState(5);
+  const [createEssayMaxScore, setCreateEssayMaxScore] = useState(20);
+  const [createEssayRubrics, setCreateEssayRubrics] = useState<EssayRubricItem[]>([]);
+  const [createSourceFileName, setCreateSourceFileName] = useState('');
+  const [createKeyWarnings, setCreateKeyWarnings] = useState<string[]>([]);
   const [academicYear, setAcademicYear] = useState(() => AdministrationRepository.getActiveAcademicYear());
   const [semester, setSemester] = useState(() => {
     const s = AdministrationRepository.getActiveSemester();
@@ -190,7 +207,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
   const [isKeyEditorModalOpen, setIsKeyEditorModalOpen] = useState(false);
   const [editingSessionTarget, setEditingSessionTarget] = useState<ExamSessionRecord | null>(null);
   const [quickKeyInput, setQuickKeyInput] = useState('');
-  const [editingSessionFormat, setEditingSessionFormat] = useState<'PG_ONLY' | 'PG_AND_ESSAY'>('PG_AND_ESSAY');
+  const [editingSessionFormat, setEditingSessionFormat] = useState<ExamSessionFormat>('PG_AND_ESSAY');
 
   // Edit Session Configuration Modal State
   const [isEditSessionModalOpen, setIsEditSessionModalOpen] = useState(false);
@@ -201,12 +218,13 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
   const [editCustomSubject, setEditCustomSubject] = useState('');
   const [editClass, setEditClass] = useState('8A');
   const [editCustomClass, setEditCustomClass] = useState('');
-  const [editExamType, setEditExamType] = useState('PTS / UTS');
-  const [editExamFormat, setEditExamFormat] = useState<'PG_ONLY' | 'PG_AND_ESSAY'>('PG_AND_ESSAY');
+  const [editExamType, setEditExamType] = useState('ASAS');
+  const [editExamFormat, setEditExamFormat] = useState<ExamSessionFormat>('PG_AND_ESSAY');
   const [editEssayCount, setEditEssayCount] = useState(5);
   const [editEssayMaxScore, setEditEssayMaxScore] = useState(20);
   const [editPgWeight, setEditPgWeight] = useState(70);
   const [editEssayWeight, setEditEssayWeight] = useState(30);
+  const [editEssayRubrics, setEditEssayRubrics] = useState<EssayRubricItem[]>([]);
   const [editKkm, setEditKkm] = useState(75);
   const [editAcademicYear, setEditAcademicYear] = useState('2026/2027');
   const [editSemester, setEditSemester] = useState('Ganjil');
@@ -371,6 +389,14 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
   }, [isOpen, isKeyEditorModalOpen, isEditSessionModalOpen, isCreatingSession, onClose]);
 
   const handleOpenCreateSession = () => {
+    setCreatePgWeight(70);
+    setCreateEssayWeight(30);
+    setCreateEssayCount(5);
+    setCreateEssayMaxScore(20);
+    setCreateEssayRubrics([]);
+    setCreateSourceFileName('');
+    setCreateKeyWarnings([]);
+
     if (currentUser?.teaching_assignment) {
       const rawMapel = Array.isArray(currentUser.teaching_assignment)
         ? currentUser.teaching_assignment[0]
@@ -380,10 +406,9 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
         const normalized = normalizeSubjectName(rawMapel);
         const matched = PREDEFINED_SUBJECTS.find(
           (sub) =>
+            isSameSubject(sub, rawMapel) ||
             sub.toLowerCase() === rawMapel.toLowerCase() ||
-            sub.toLowerCase() === normalized.toLowerCase() ||
-            sub.toLowerCase().includes(rawMapel.toLowerCase()) ||
-            rawMapel.toLowerCase().includes(sub.toLowerCase())
+            sub.toLowerCase() === normalized.toLowerCase()
         );
         if (matched) {
           setSelectedSubject(matched);
@@ -395,6 +420,107 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
       }
     }
     setIsCreatingSession(true);
+  };
+
+  const handleApplyParsedDocumentToCreate = (
+    result: ParsedExamDocumentResult,
+    overrideKeyString?: string
+  ) => {
+    setCreateSourceFileName(result.fileName);
+    setCreateKeyWarnings(result.warnings || []);
+
+    if (result.suggestedSubject) {
+      const matched = PREDEFINED_SUBJECTS.find(
+        (sub) => isSameSubject(sub, result.suggestedSubject) || sub.toLowerCase() === result.suggestedSubject.toLowerCase()
+      );
+      if (matched) {
+        setSelectedSubject(matched);
+        setCustomSubject('');
+      } else {
+        setSelectedSubject('CUSTOM');
+        setCustomSubject(result.suggestedSubject);
+      }
+    }
+
+    if (result.suggestedClass) {
+      const matchedCls = availableClasses.find(
+        (c) => c.toUpperCase() === result.suggestedClass.toUpperCase()
+      );
+      if (matchedCls) {
+        setSelectedClass(matchedCls);
+        setCustomClass('');
+      } else {
+        setSelectedClass('CUSTOM');
+        setCustomClass(result.suggestedClass);
+      }
+    }
+
+    if (result.suggestedExamType && PREDEFINED_EXAM_TYPES.includes(result.suggestedExamType)) {
+      setExamType(result.suggestedExamType);
+    }
+    if (result.suggestedAcademicYear) {
+      setAcademicYear(result.suggestedAcademicYear);
+    }
+    if (result.suggestedSemester) {
+      setSemester(result.suggestedSemester);
+    }
+
+    setExamFormat(result.suggestedFormat);
+    setCreatePgWeight(result.pgWeightPercent);
+    setCreateEssayWeight(result.essayWeightPercent);
+    setCreateEssayCount(result.detectedEssayCount > 0 ? result.detectedEssayCount : (result.suggestedFormat === 'ESSAY_ONLY' ? 5 : 0));
+    setCreateEssayMaxScore(result.essayMaxScore > 0 ? result.essayMaxScore : (result.suggestedFormat === 'ESSAY_ONLY' ? 100 : 20));
+    setCreateEssayRubrics(result.essayRubrics || []);
+
+    const finalKeyStr = overrideKeyString !== undefined ? overrideKeyString : result.formattedKeyString;
+    if (result.suggestedFormat === 'ESSAY_ONLY') {
+      setKeyInput('');
+      setToastMessage({
+        text: `File "${result.fileName}" terdeteksi sebagai ujian 100% Essay (${result.detectedEssayCount || 5} soal).`,
+        type: 'success',
+      });
+    } else if (finalKeyStr) {
+      setKeyInput(finalKeyStr);
+      const count = parseAnswerKey(finalKeyStr).length;
+      setToastMessage({
+        text: `Kunci jawaban berhasil dibaca dari "${result.fileName}": ${count} butir PG${result.detectedEssayCount > 0 ? ` + ${result.detectedEssayCount} Essay` : ''}.`,
+        type: 'success',
+      });
+    } else {
+      setKeyInput('');
+      setToastMessage({
+        text: `Naskah "${result.fileName}" terbaca (${result.mcqQuestions.length} soal PG), namun kunci jawaban belum tertulis. Anda bisa pakai tombol AI atau ketik manual.`,
+        type: 'error',
+      });
+    }
+  };
+
+  const handleApplyParsedDocumentToKeyEditor = (
+    result: ParsedExamDocumentResult,
+    overrideKeyString?: string
+  ) => {
+    setEditingSessionFormat(result.suggestedFormat);
+    const finalKeyStr = overrideKeyString !== undefined ? overrideKeyString : result.formattedKeyString;
+    if (result.suggestedFormat === 'ESSAY_ONLY') {
+      setQuickKeyInput('');
+      setToastMessage({
+        text: `File "${result.fileName}" terdeteksi 100% Essay (${result.detectedEssayCount || 5} soal).`,
+        type: 'success',
+      });
+      return;
+    }
+    if (finalKeyStr) {
+      setQuickKeyInput(finalKeyStr);
+      setToastMessage({
+        text: `Kunci jawaban diekstrak dari "${result.fileName}": ${parseAnswerKey(finalKeyStr).length} butir PG.`,
+        type: 'success',
+      });
+    } else {
+      setToastMessage({
+        text: `Belum ditemukan daftar KJ tertulis di "${result.fileName}". Gunakan "Lengkapi KJ Pakai AI" atau input manual.`,
+        type: 'error',
+      });
+    }
   };
 
   // Load students of class when active session is chosen
@@ -432,7 +558,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
       await loadSessionData(fullSession);
       setActiveSession(fullSession);
       setActiveTab('grading');
-      resetGradingForm();
+      resetGradingForm(fullSession);
     } catch (loadErr: any) {
       logger.error('QuestionCorrectionModal', 'Failed to load session details/students:', loadErr);
       setToastMessage({
@@ -479,11 +605,11 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
   const handleOpenKeyEditor = async (session: ExamSessionRecord, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     setEditingSessionTarget(session);
-    const isPgOnly = (session.scoring_config?.essayCount ?? 0) === 0 || (session.scoring_config?.essayWeight ?? 0) === 0;
-    setEditingSessionFormat(isPgOnly ? 'PG_ONLY' : 'PG_AND_ESSAY');
+    const detectedFormat = resolveSessionExamFormat(session.scoring_config, session.answer_key?.length || 0);
+    setEditingSessionFormat(detectedFormat);
 
     let keys = Array.isArray(session.answer_key) ? session.answer_key : [];
-    if (keys.length === 0 && session.id) {
+    if (keys.length === 0 && session.id && detectedFormat !== 'ESSAY_ONLY') {
       try {
         const detailed = await ExamCorrectionRepository.getSessionById(session.id);
         if (detailed && Array.isArray(detailed.answer_key) && detailed.answer_key.length > 0) {
@@ -497,7 +623,9 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
         logger.warn('QuestionCorrectionModal', 'Failed to fetch detailed session for key editor', err);
       }
     }
-    if (keys.length > 0) {
+    if (detectedFormat === 'ESSAY_ONLY') {
+      setQuickKeyInput('');
+    } else if (keys.length > 0) {
       setQuickKeyInput(keys.map((k, i) => `${i + 1}.${k}`).join(' '));
     } else {
       setQuickKeyInput('1.A 2.B 3.C 4.D 5.A 6.B 7.C 8.D 9.A 10.B');
@@ -511,25 +639,43 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
     if (!sessionToUpdate) return;
 
     const rawStr = customKeyStr !== undefined ? customKeyStr : quickKeyInput;
-    const parsedKeys = parseAnswerKey(rawStr);
-    if (parsedKeys.length === 0) {
+    const isEssayOnly = editingSessionFormat === 'ESSAY_ONLY' && customKeyStr === undefined;
+    const parsedKeys = isEssayOnly ? [] : parseAnswerKey(rawStr);
+    if (!isEssayOnly && parsedKeys.length === 0) {
       setToastMessage({ text: 'Kunci jawaban belum valid! Masukkan minimal 1 butir soal.', type: 'error' });
       return;
     }
 
-    const parsedScoringConfig = editingSessionFormat === 'PG_ONLY'
-      ? {
-          pgWeight: 1.0,
-          essayWeight: 0,
-          essayMaxScore: 0,
-          essayCount: 0,
-        }
-      : {
-          pgWeight: 0.7,
-          essayWeight: 0.3,
-          essayMaxScore: 20,
-          essayCount: 5,
-        };
+    const prevCfg = sessionToUpdate.scoring_config;
+    const parsedScoringConfig =
+      editingSessionFormat === 'ESSAY_ONLY' && customKeyStr === undefined
+        ? {
+            format: 'ESSAY_ONLY' as ExamSessionFormat,
+            pgWeight: 0,
+            essayWeight: 1.0,
+            essayMaxScore: prevCfg?.essayMaxScore && prevCfg.essayMaxScore > 0 ? prevCfg.essayMaxScore : 100,
+            essayCount: prevCfg?.essayCount && prevCfg.essayCount > 0 ? prevCfg.essayCount : 5,
+            essayRubrics: prevCfg?.essayRubrics,
+            sourceFileName: prevCfg?.sourceFileName,
+          }
+        : editingSessionFormat === 'PG_ONLY'
+        ? {
+            format: 'PG_ONLY' as ExamSessionFormat,
+            pgWeight: 1.0,
+            essayWeight: 0,
+            essayMaxScore: 0,
+            essayCount: 0,
+            sourceFileName: prevCfg?.sourceFileName,
+          }
+        : {
+            format: 'PG_AND_ESSAY' as ExamSessionFormat,
+            pgWeight: prevCfg?.pgWeight && prevCfg.pgWeight > 0 && prevCfg.pgWeight < 1 ? prevCfg.pgWeight : 0.7,
+            essayWeight: prevCfg?.essayWeight && prevCfg.essayWeight > 0 && prevCfg.essayWeight < 1 ? prevCfg.essayWeight : 0.3,
+            essayMaxScore: prevCfg?.essayMaxScore && prevCfg.essayMaxScore > 0 ? prevCfg.essayMaxScore : 20,
+            essayCount: prevCfg?.essayCount && prevCfg.essayCount > 0 ? prevCfg.essayCount : 5,
+            essayRubrics: prevCfg?.essayRubrics,
+            sourceFileName: prevCfg?.sourceFileName,
+          };
 
     try {
       const updated = await ExamCorrectionRepository.saveSession({
@@ -561,7 +707,9 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
       setIsKeyEditorModalOpen(false);
       setEditingSessionTarget(null);
       setToastMessage({
-        text: `Kunci jawaban berhasil disimpan (${parsedKeys.length} Soal PG)!`,
+        text: isEssayOnly
+          ? `Sesi diperbarui ke mode 100% Essay (${parsedScoringConfig.essayCount} soal)!`
+          : `Kunci jawaban berhasil disimpan (${parsedKeys.length} Soal PG)!`,
         type: 'success',
       });
     } catch (err) {
@@ -575,16 +723,17 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
     if (e) e.stopPropagation();
     setEditingSession(session);
 
-    const isPgOnly =
-      (session.scoring_config?.essayCount ?? 0) === 0 ||
-      (session.scoring_config?.essayWeight ?? 0) === 0;
+    const detectedFormat = resolveSessionExamFormat(
+      session.scoring_config,
+      session.answer_key?.length || 0
+    );
 
     setEditSessionName(session.session_name || '');
     setEditTeacherName(session.teacher || currentUser?.full_name || '');
 
     // Match subject
     const officialSub = PREDEFINED_SUBJECTS.find(
-      (s) => s.toLowerCase() === (session.subject || '').toLowerCase()
+      (s) => isSameSubject(s, session.subject) || s.toLowerCase() === (session.subject || '').toLowerCase()
     );
     if (officialSub) {
       setEditSubject(officialSub);
@@ -606,19 +755,34 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
       setEditCustomClass(session.class_name || '');
     }
 
-    setEditExamType(session.exam_type || 'PTS / UTS');
-    setEditExamFormat(isPgOnly ? 'PG_ONLY' : 'PG_AND_ESSAY');
+    setEditExamType(session.exam_type || 'ASAS');
+    setEditExamFormat(detectedFormat);
     setEditEssayCount(session.scoring_config?.essayCount || 5);
-    setEditEssayMaxScore(session.scoring_config?.essayMaxScore || 20);
-    setEditPgWeight(Math.round((session.scoring_config?.pgWeight ?? 0.7) * 100));
-    setEditEssayWeight(Math.round((session.scoring_config?.essayWeight ?? 0.3) * 100));
+    setEditEssayMaxScore(
+      session.scoring_config?.essayMaxScore || (detectedFormat === 'ESSAY_ONLY' ? 100 : 20)
+    );
+    setEditPgWeight(
+      detectedFormat === 'ESSAY_ONLY'
+        ? 0
+        : detectedFormat === 'PG_ONLY'
+        ? 100
+        : Math.round((session.scoring_config?.pgWeight ?? 0.7) * 100)
+    );
+    setEditEssayWeight(
+      detectedFormat === 'ESSAY_ONLY'
+        ? 100
+        : detectedFormat === 'PG_ONLY'
+        ? 0
+        : Math.round((session.scoring_config?.essayWeight ?? 0.3) * 100)
+    );
+    setEditEssayRubrics(session.scoring_config?.essayRubrics || []);
     setEditKkm(Number(session.kkm) || 75);
     setEditAcademicYear(session.academic_year || '2026/2027');
     setEditSemester(session.semester || 'Ganjil');
 
     // Answer keys
     let keys = Array.isArray(session.answer_key) ? session.answer_key : [];
-    if (keys.length === 0 && session.id) {
+    if (keys.length === 0 && session.id && detectedFormat !== 'ESSAY_ONLY') {
       try {
         const detailed = await ExamCorrectionRepository.getSessionById(session.id);
         if (detailed && Array.isArray(detailed.answer_key) && detailed.answer_key.length > 0) {
@@ -626,7 +790,9 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
         }
       } catch {}
     }
-    if (keys.length > 0) {
+    if (detectedFormat === 'ESSAY_ONLY') {
+      setEditKeyInput('');
+    } else if (keys.length > 0) {
       setEditKeyInput(keys.map((k, i) => `${i + 1}.${k}`).join(' '));
     } else {
       setEditKeyInput('1.A 2.B 3.C 4.D 5.A 6.B 7.C 8.D 9.A 10.B');
@@ -652,25 +818,52 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
       return;
     }
 
-    const parsedKeys = parseAnswerKey(editKeyInput);
-    if (parsedKeys.length === 0) {
+    const isPgOnly = editExamFormat === 'PG_ONLY';
+    const isEssayOnly = editExamFormat === 'ESSAY_ONLY';
+    const parsedKeys = isEssayOnly ? [] : parseAnswerKey(editKeyInput);
+    if (!isEssayOnly && parsedKeys.length === 0) {
       setToastMessage({ text: 'Kunci jawaban belum valid! Masukkan minimal 1 butir soal.', type: 'error' });
       return;
     }
 
-    const isPgOnly = editExamFormat === 'PG_ONLY';
+    const normalizedPgW = isEssayOnly
+      ? 0
+      : isPgOnly
+      ? 1.0
+      : Math.max(0.01, Math.min(0.99, (Number(editPgWeight) || 70) / 100));
+    const normalizedEssayW = isEssayOnly
+      ? 1.0
+      : isPgOnly
+      ? 0
+      : Math.max(0.01, Math.min(0.99, Number((1 - normalizedPgW).toFixed(2))));
+
     const newScoringConfig = isPgOnly
       ? {
+          format: 'PG_ONLY' as ExamSessionFormat,
           pgWeight: 1.0,
           essayWeight: 0,
           essayMaxScore: 0,
           essayCount: 0,
+          sourceFileName: editingSession.scoring_config?.sourceFileName,
+        }
+      : isEssayOnly
+      ? {
+          format: 'ESSAY_ONLY' as ExamSessionFormat,
+          pgWeight: 0,
+          essayWeight: 1.0,
+          essayMaxScore: Number(editEssayMaxScore) || 100,
+          essayCount: Number(editEssayCount) || 5,
+          essayRubrics: editEssayRubrics.length > 0 ? editEssayRubrics : undefined,
+          sourceFileName: editingSession.scoring_config?.sourceFileName,
         }
       : {
-          pgWeight: Number(editPgWeight) / 100 || 0.7,
-          essayWeight: Number(editEssayWeight) / 100 || 0.3,
+          format: 'PG_AND_ESSAY' as ExamSessionFormat,
+          pgWeight: normalizedPgW,
+          essayWeight: normalizedEssayW,
           essayMaxScore: Number(editEssayMaxScore) || 20,
           essayCount: Number(editEssayCount) || 5,
+          essayRubrics: editEssayRubrics.length > 0 ? editEssayRubrics : undefined,
+          sourceFileName: editingSession.scoring_config?.sourceFileName,
         };
 
     const finalYear = normalizeAcademicYearString(editAcademicYear) || '2026/2027';
@@ -709,14 +902,21 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
           const hasEssay = (newScoringConfig.essayCount > 0) && (newScoringConfig.essayMaxScore > 0);
 
           const updatedGraded = gradedStudents.map((st) => {
-            const mcq = Number(st.mcq_score) || 0;
+            const mcq = isEssayOnly ? 0 : Number(st.mcq_score) || 0;
             const essay = Number(st.essay_score) || 0;
-            const newFinal = hasEssay
+            const newFinal = isEssayOnly
+              ? Math.round(essay)
+              : hasEssay
               ? Math.round(mcq * pgW + essay * essayW)
               : Math.round(mcq);
-            const newLps = Math.round(mcq * 0.6 + essay * 0.4);
+            const newLps = isEssayOnly
+              ? Math.round(essay)
+              : hasEssay
+              ? Math.round(mcq * 0.6 + essay * 0.4)
+              : Math.round(mcq);
             return {
               ...st,
+              mcq_score: mcq,
               final_score: newFinal,
               original_score: newFinal,
               lps: newLps,
@@ -753,7 +953,9 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
       setIsEditSessionModalOpen(false);
       setEditingSession(null);
       setToastMessage({
-        text: isPgOnly
+        text: isEssayOnly
+          ? `Sesi diperbarui ke mode 100% Essay (${newScoringConfig.essayCount} soal)!`
+          : isPgOnly
           ? 'Sesi berhasil diperbarui (Format: Pilihan Ganda Saja).'
           : `Sesi berhasil diperbarui! Format kini mendukung Essay (${newScoringConfig.essayCount} soal, bobot ${Math.round(newScoringConfig.essayWeight * 100)}%).`,
         type: 'success',
@@ -788,7 +990,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
       const raw = (s.subject || '').trim();
       if (!raw) return;
 
-      const official = OFFICIAL_SCHOOL_SUBJECTS.find((sub) => isSameSubject(sub.name, raw));
+      const official = ALL_EXAM_SUBJECTS.find((sub) => isSameSubject(sub.name, raw));
       const canonicalKey = official ? official.name.toLowerCase() : raw.toLowerCase();
       const displayName = official ? official.name : raw;
 
@@ -817,7 +1019,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
       const matchesSearch = isSessionSearchMatch(s, sessionSearchQuery);
       const matchesClass = isClassMatch(s.class_code || s.class_name, sessionClassFilter);
 
-      const hasKey = Array.isArray(s.answer_key) && s.answer_key.length > 0;
+      const hasKey = isSessionReadyForGrading(s);
       const matchesStatus =
         sessionStatusFilter === 'ALL' ||
         (sessionStatusFilter === 'WITH_KEY' && hasKey) ||
@@ -836,7 +1038,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
   }, [sessions, sessionSearchQuery, sessionClassFilter, sessionStatusFilter, sessionYearFilter, sessionSubjectFilter]);
 
   const sessionsWithKeyCount = useMemo(
-    () => sessions.filter((s) => Array.isArray(s.answer_key) && s.answer_key.length > 0).length,
+    () => sessions.filter((s) => isSessionReadyForGrading(s)).length,
     [sessions]
   );
   const sessionsWithoutKeyCount = sessions.length - sessionsWithKeyCount;
@@ -970,11 +1172,13 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
     });
   };
 
-  const resetGradingForm = () => {
+  const resetGradingForm = (sessionOverride?: ExamSessionRecord | null) => {
+    const targetSession = sessionOverride || activeSession;
+    const count = targetSession?.scoring_config?.essayCount ?? 5;
     setUserAnswers({});
     originalStudentAnswersRef.current = {};
     originalStudentEssayScoresRef.current = [];
-    setEssayScores([0, 0, 0, 0, 0]);
+    setEssayScores(Array.from({ length: Math.max(1, count) }, () => 0));
     setManualScore(null);
     undoStack.current = [];
   };
@@ -1088,6 +1292,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
     const hasEssay =
       (activeSession.scoring_config?.essayCount ?? 0) > 0 &&
       (activeSession.scoring_config?.essayMaxScore ?? 0) > 0;
+    const hasPg = Array.isArray(activeSession.answer_key) && activeSession.answer_key.length > 0;
 
     const studentUserId = selectedStudentUserId || matchedStudent?.id || existingGraded?.student_user_id || `std_${Date.now()}`;
 
@@ -1099,7 +1304,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
         student_user_id: studentUserId,
         mcq_answers: userAnswers,
         essay_scores: essayScores,
-        mcq_score: (hasEssay && calculation.score > 0) ? Math.round(calculation.score) : effectiveFinalScore,
+        mcq_score: !hasPg ? 0 : (hasEssay && calculation.score > 0) ? Math.round(calculation.score) : effectiveFinalScore,
         essay_score: Math.round(calculation.essayScore),
         final_score: effectiveFinalScore,
         original_score: effectiveFinalScore,
@@ -1197,10 +1402,20 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
       remaining -= itm;
     }
 
-    const pgWeight = activeSession.scoring_config?.pgWeight ?? 0.7;
-    const essayWeight = activeSession.scoring_config?.essayWeight ?? 0.3;
-    const newFinalScore = Math.round(Number(student.mcq_score) * pgWeight + newScore * essayWeight);
-    const newLps = Math.round(Number(student.mcq_score) * 0.6 + newScore * 0.4);
+    const sessionFormat = resolveSessionExamFormat(
+      activeSession.scoring_config,
+      activeSession.answer_key?.length || 0
+    );
+    const pgWeight = sessionFormat === 'ESSAY_ONLY' ? 0 : (activeSession.scoring_config?.pgWeight ?? 0.7);
+    const essayWeight = sessionFormat === 'ESSAY_ONLY' ? 1 : (activeSession.scoring_config?.essayWeight ?? 0.3);
+    const newFinalScore =
+      sessionFormat === 'ESSAY_ONLY'
+        ? newScore
+        : Math.round(Number(student.mcq_score) * pgWeight + newScore * essayWeight);
+    const newLps =
+      sessionFormat === 'ESSAY_ONLY'
+        ? newScore
+        : Math.round(Number(student.mcq_score) * 0.6 + newScore * 0.4);
 
     // Optimistic UI update
     setGradedStudents((prev) =>
@@ -1367,8 +1582,12 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
       const count = activeSession.scoring_config?.essayCount || 5;
       const maxScore = activeSession.scoring_config?.essayMaxScore || 20;
       const maxPerItem = Math.max(1, Math.round(maxScore / count));
-      const pgWeight = activeSession.scoring_config?.pgWeight ?? 0.7;
-      const essayWeight = activeSession.scoring_config?.essayWeight ?? 0.3;
+      const sessionFormat = resolveSessionExamFormat(
+        activeSession.scoring_config,
+        activeSession.answer_key?.length || 0
+      );
+      const pgWeight = sessionFormat === 'ESSAY_ONLY' ? 0 : (activeSession.scoring_config?.pgWeight ?? 0.7);
+      const essayWeight = sessionFormat === 'ESSAY_ONLY' ? 1 : (activeSession.scoring_config?.essayWeight ?? 0.3);
 
       const batchItems: SaveGradedStudentDTO[] = [];
       for (const st of gradedStudents) {
@@ -1384,8 +1603,14 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
           remaining -= itm;
         }
 
-        const newFinalScore = Math.round(Number(st.mcq_score) * pgWeight + newScore * essayWeight);
-        const newLps = Math.round(Number(st.mcq_score) * 0.6 + newScore * 0.4);
+        const newFinalScore =
+          sessionFormat === 'ESSAY_ONLY'
+            ? newScore
+            : Math.round(Number(st.mcq_score) * pgWeight + newScore * essayWeight);
+        const newLps =
+          sessionFormat === 'ESSAY_ONLY'
+            ? newScore
+            : Math.round(Number(st.mcq_score) * 0.6 + newScore * 0.4);
 
         batchItems.push({
           id: st.id,
@@ -1594,16 +1819,29 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
       return;
     }
 
-    if (previewNewKeys.length === 0) {
-      setToastMessage({ text: 'Kunci jawaban belum valid! Masukkan minimal 1 butir soal.', type: 'error' });
+    const isPgOnly = examFormat === 'PG_ONLY';
+    const isEssayOnly = examFormat === 'ESSAY_ONLY';
+    const keysToSave = isEssayOnly ? [] : previewNewKeys;
+
+    if (!isEssayOnly && keysToSave.length === 0) {
+      setToastMessage({ text: 'Kunci jawaban belum valid! Masukkan minimal 1 butir soal atau pilih Mode 100% Essay.', type: 'error' });
       return;
     }
 
     const defaultSessionName = sessionName.trim()
       ? sessionName.trim()
-      : `${examType} - ${finalSubject} - ${finalClass} (${normalizeAcademicYearString(academicYear) || academicYear || '2025/2026'})`;
+      : `${examType} - ${finalSubject} - ${finalClass} (${normalizeAcademicYearString(academicYear) || academicYear || '2026/2027'})`;
 
-    const isPgOnly = examFormat === 'PG_ONLY';
+    const normalizedPgW = isEssayOnly
+      ? 0
+      : isPgOnly
+      ? 1.0
+      : Math.max(0.01, Math.min(0.99, (Number(createPgWeight) || 70) / 100));
+    const normalizedEssayW = isEssayOnly
+      ? 1.0
+      : isPgOnly
+      ? 0
+      : Math.max(0.01, Math.min(0.99, Number((1 - normalizedPgW).toFixed(2))));
 
     try {
       const created = await ExamCorrectionRepository.saveSession({
@@ -1614,24 +1852,42 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
         class_code: normalizeClassCode(finalClass),
         owner_user_id: currentUser?.id,
         school_level: resolveSchoolLevel(finalClass),
-        answer_key: previewNewKeys,
+        answer_key: keysToSave,
         student_list: allClassStudents.map((s) => s.name.trim()),
         kkm: Number(kkm) || 75,
-        academic_year: normalizeAcademicYearString(academicYear) || academicYear || '2025/2026',
+        academic_year: normalizeAcademicYearString(academicYear) || academicYear || '2026/2027',
         semester: semester,
         exam_type: examType,
         scoring_config: isPgOnly
           ? {
+              format: 'PG_ONLY',
               pgWeight: 1.0,
               essayWeight: 0,
               essayMaxScore: 0,
               essayCount: 0,
+              sourceFileName: createSourceFileName || undefined,
+              keyWarnings: createKeyWarnings.length > 0 ? createKeyWarnings : undefined,
+            }
+          : isEssayOnly
+          ? {
+              format: 'ESSAY_ONLY',
+              pgWeight: 0,
+              essayWeight: 1.0,
+              essayMaxScore: Number(createEssayMaxScore) || 100,
+              essayCount: Number(createEssayCount) || 5,
+              essayRubrics: createEssayRubrics.length > 0 ? createEssayRubrics : undefined,
+              sourceFileName: createSourceFileName || undefined,
+              keyWarnings: createKeyWarnings.length > 0 ? createKeyWarnings : undefined,
             }
           : {
-              pgWeight: 0.7,
-              essayWeight: 0.3,
-              essayMaxScore: 20,
-              essayCount: 5,
+              format: 'PG_AND_ESSAY',
+              pgWeight: normalizedPgW,
+              essayWeight: normalizedEssayW,
+              essayMaxScore: Number(createEssayMaxScore) || 20,
+              essayCount: Number(createEssayCount) || 5,
+              essayRubrics: createEssayRubrics.length > 0 ? createEssayRubrics : undefined,
+              sourceFileName: createSourceFileName || undefined,
+              keyWarnings: createKeyWarnings.length > 0 ? createKeyWarnings : undefined,
             },
       });
 
@@ -1837,1951 +2093,401 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
     );
   }
 
-  if (viewMode === 'MOBILE') {
-    return createPortal(
-      <>
-        <QuestionCorrectionMobileView
-          activeTab={activeTab}
-          setActiveTab={setActiveTab}
-          sessions={filteredSessions}
-          activeSession={activeSession}
-          onSelectSession={handleSelectSession}
-          onClose={onClose}
-          viewMode={viewMode}
-          setViewMode={handleSetViewMode}
-          sessionSearchQuery={sessionSearchQuery}
-          setSessionSearchQuery={setSessionSearchQuery}
-          sessionClassFilter={sessionClassFilter}
-          setSessionClassFilter={setSessionClassFilter}
-          availableClasses={availableClasses}
-          classStudents={classStudents}
-          allClassStudents={allClassStudents}
-          gradedStudents={gradedStudents}
-          selectedStudentName={selectedStudentName}
-          selectedStudentUserId={selectedStudentUserId}
-          onSelectStudent={handleSelectStudent}
-          userAnswers={userAnswers}
-          onAnswerSelect={handleAnswerSelect}
-          essayScores={essayScores}
-          setEssayScores={setEssayScores}
-          manualScore={manualScore}
-          onManualScoreChange={handleManualScoreChange}
-          onCancelManualScore={handleCancelManualScore}
-          calculation={calculation}
-          effectiveFinalScore={effectiveFinalScore}
-          availableOptions={availableOptions}
-          onSaveStudent={handleSaveStudent}
-          onDeleteGradedStudent={handleDeleteStudentGrade}
-          onEditStudentScoreFromRecap={(st) => {
-            handleSelectStudent(st.name, st.student_user_id || st.id);
-            setActiveTab('grading');
-          }}
-          onSyncToGradeMaster={handleSyncToGradeMaster}
-          isSyncingGradeMaster={isSyncingGradeMaster}
-          onOpenCreateSession={handleOpenCreateSession}
-          onOpenEditSessionModal={handleOpenEditSession}
-          onOpenKeyEditorModal={handleOpenKeyEditor}
-          onOpenAiCreator={() => setIsExamAiCreatorOpen(true)}
-          onOpenUniversalExcel={() => setIsUniversalExcelModalOpen(true)}
-          onOpenDownloadFormat={() => setIsDownloadFormatModalOpen(true)}
-          onOpenBulkSync={handleOpenBulkSyncModal}
-          onAutoPg100={() => {
-            if (activeSession?.answer_key) {
-              const full: Record<number, string> = {};
-              activeSession.answer_key.forEach((k, idx) => {
-                full[idx + 1] = k;
-              });
-              setUserAnswers(full);
-            }
-          }}
-          onResetGrading={resetGradingForm}
-          isReadOnly={isReadOnly}
-          toastMessage={toastMessage}
-        />
+  const renderCreateSessionFormFields = () => (
+    <>
+      <ExamDocumentUploadBox
+        subjectHint={selectedSubject === 'CUSTOM' ? customSubject : selectedSubject}
+        onApplyParsedDocument={handleApplyParsedDocumentToCreate}
+      />
 
-        {/* Modal Pembuat Soal Otomatis AI, Kunci Jawaban & Kisi-Kisi */}
-        {isExamAiCreatorOpen && (
-          <React.Suspense fallback={null}>
-            <ExamQuestionCreatorModal
-              isOpen={isExamAiCreatorOpen}
-              onClose={() => setIsExamAiCreatorOpen(false)}
-              currentUser={currentUser}
-              defaultViewMode="MOBILE"
-              onOpenCorrectionWithSession={async (newSession) => {
-                setIsExamAiCreatorOpen(false);
-                await loadSessions();
-                await handleSelectSession(newSession);
-                setActiveTab('recap');
-              }}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
+        <div>
+          <div className="flex items-center justify-between mb-1">
+            <label className="block text-xs font-bold text-slate-700">Mata Pelajaran</label>
+            {currentUser?.teaching_assignment && (
+              <span className="text-[10px] text-teal-700 font-semibold bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200">
+                📖 Mapel Guru
+              </span>
+            )}
+          </div>
+          <select
+            value={selectedSubject}
+            onChange={(e) => setSelectedSubject(e.target.value)}
+            className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-sm sm:text-xs min-h-11 sm:min-h-10 text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+          >
+            {PREDEFINED_SUBJECTS.map((sub) => (
+              <option key={sub} value={sub}>
+                {sub}
+              </option>
+            ))}
+            <option value="CUSTOM">+ Ketik Mapel Lain...</option>
+          </select>
+        </div>
+
+        {selectedSubject === 'CUSTOM' && (
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Nama Mata Pelajaran</label>
+            <input
+              type="text"
+              value={customSubject}
+              onChange={(e) => setCustomSubject(e.target.value)}
+              placeholder="Contoh: Geografi, Fisika..."
+              className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-sm sm:text-xs min-h-11 sm:min-h-10 text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+              required
             />
-          </React.Suspense>
-        )}
-
-        {/* Modal Blanko Format Penilaian Excel Resmi */}
-        <DownloadOfficialGradingModal
-          isOpen={isDownloadFormatModalOpen}
-          onClose={() => setIsDownloadFormatModalOpen(false)}
-          activeSession={activeSession}
-        />
-
-        {/* Modal Universal Excel Importer */}
-        <UniversalExcelImportModal
-          isOpen={isUniversalExcelModalOpen}
-          onClose={() => setIsUniversalExcelModalOpen(false)}
-          availableSessions={sessions}
-          allDirectoryStudents={allDirectoryStudents.length > 0 ? allDirectoryStudents : classStudents}
-          currentUser={currentUser}
-          onSuccess={handleUniversalExcelSuccess}
-        />
-      </>,
-      document.body
-    );
-  }
-
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="question-correction-title"
-      className="fixed inset-0 z-50 flex flex-col bg-[#F8FAFC] text-slate-800 overflow-hidden font-sans animate-fadeIn"
-    >
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div
-          className={`fixed top-5 left-1/2 -translate-x-1/2 z-100 px-4 py-2.5 rounded-xl shadow-xl text-xs sm:text-sm font-semibold flex items-center gap-2 border animate-bounce ${
-            toastMessage.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-              : 'bg-rose-50 text-rose-800 border-rose-200'
-          }`}
-        >
-          {toastMessage.type === 'success' ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <AlertOctagon className="w-4 h-4 text-rose-600" />}
-          <span>{toastMessage.text}</span>
-        </div>
-      )}
-
-      {/* Fullscreen Workspace Header */}
-      <header className="px-4 py-3 sm:px-6 sm:py-3.5 bg-white border-b border-slate-200 flex items-center justify-between shrink-0 shadow-2xs">
-        <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 -ml-1 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors flex items-center gap-1.5 text-xs font-semibold shrink-0 cursor-pointer min-h-11"
-            title="Kembali ke Dashboard"
-          >
-            <ArrowLeft className="w-5 h-5 text-slate-600" />
-            <span className="hidden sm:inline">Kembali</span>
-          </button>
-          <div className="h-6 w-px bg-slate-200 hidden sm:block shrink-0" />
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-linear-to-br from-[#18536B] to-[#023246] text-white flex items-center justify-center shadow-xs shrink-0">
-            <GraduationCap className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 id="question-correction-title" className="text-sm sm:text-base font-bold text-slate-900 tracking-tight truncate">
-                Koreksi Soal & Input Nilai
-              </h2>
-              <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-teal-50 text-teal-700 border border-teal-200 rounded-full shrink-0">
-                GradeMaster In-App
-              </span>
-              {isReadOnly && (
-                <span className="px-2 py-0.5 text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 rounded-full shrink-0">
-                  Peninjauan (Read-Only)
-                </span>
-              )}
-            </div>
-            <p className="text-[11px] text-slate-500 truncate">
-              {activeSession
-                ? `${activeSession.subject} • Kelas ${activeSession.class_name} • KKM: ${activeSession.kkm}`
-                : 'Pemeriksaan lembar jawaban ujian & kalkulasi nilai otomatis'}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0 ml-2">
-          {/* Mode Switcher [ 💻 Desktop ] [ 📱 Mobile ] */}
-          <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200">
-            <button
-              type="button"
-              onClick={() => handleSetViewMode('DESKTOP')}
-              className="px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer bg-white text-slate-900 shadow-xs"
-              title="Tampilan Desktop / Laptop (Layar Lebar & Tabel Lengkap)"
-            >
-              <span>💻 Desktop</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSetViewMode('MOBILE')}
-              className="px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer text-slate-500 hover:text-slate-800"
-              title="Tampilan Mobile HP (Khusus Layar Sentuh & Infinix Note 8)"
-            >
-              <span>📱 Mobile</span>
-            </button>
-          </div>
-
-          <a
-            href={gradeMasterUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 hover:text-slate-900 border border-slate-200 text-xs font-medium transition-colors shadow-2xs min-h-11"
-            title="Buka Web Input Nilai (GradeMaster Cloud) di Tab Baru"
-          >
-            <Globe className="w-3.5 h-3.5 text-teal-600" />
-            <span>Web Cloud</span>
-            <ExternalLink className="w-3 h-3 text-slate-400" />
-          </a>
-
-          {/* Close Button */}
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer min-h-11 min-w-11 flex items-center justify-center"
-            title="Tutup (Esc)"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-      </header>
-
-      {/* Tab Navigation Bar */}
-      <div className="px-4 sm:px-6 bg-white border-b border-slate-200 flex items-center justify-between gap-2 overflow-x-auto shrink-0 shadow-2xs">
-        <div className="flex items-center gap-1.5 sm:gap-2 py-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab('sessions')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all min-h-9.5 ${
-              activeTab === 'sessions'
-                ? 'bg-[#023246] text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-            }`}
-          >
-            <Layers className="w-3.5 h-3.5" />
-            <span>Daftar Sesi</span>
-          </button>
-
-          {activeSession && (
-            <>
-              <button
-                type="button"
-                onClick={() => setActiveTab('grading')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all min-h-9.5 ${
-                  activeTab === 'grading'
-                    ? 'bg-[#023246] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                }`}
-              >
-                <ClipboardList className="w-3.5 h-3.5" />
-                <span>Lembar Koreksi</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('recap')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all min-h-9.5 ${
-                  activeTab === 'recap'
-                    ? 'bg-[#023246] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                }`}
-              >
-                <TrendingUp className="w-3.5 h-3.5" />
-                <span>Rekap Nilai ({gradedStudents.length})</span>
-              </button>
-            </>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('grademaster_web')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all min-h-9.5 ${
-              activeTab === 'grademaster_web'
-                ? 'bg-[#023246] text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-            }`}
-          >
-            <Globe className="w-3.5 h-3.5 text-teal-600" />
-            <span>GradeMaster Web</span>
-            <span className={`px-1.5 py-0.5 text-[9px] font-bold rounded border ${
-              activeTab === 'grademaster_web'
-                ? 'bg-teal-500/20 text-teal-200 border-teal-400/30'
-                : 'bg-teal-50 text-teal-700 border-teal-200'
-            }`}>
-              Cloud
-            </span>
-          </button>
-        </div>
-
-        {activeTab === 'sessions' && !isCreatingSession && !isReadOnly && (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleOpenBulkSyncModal}
-              className="px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs font-bold flex items-center gap-1.5 transition-all border border-teal-300 shadow-2xs shrink-0 min-h-9 cursor-pointer"
-              title="Sinkronkan seluruh nilai siswa di semua mata pelajaran & kelas ke GradeMaster OS Cloud sekaligus (Anti-Duplikasi)"
-            >
-              <RefreshCw className="w-3.5 h-3.5 text-teal-600" />
-              <span>Sinkron Semua Nilai</span>
-              <span className="hidden sm:inline px-1 py-0.5 rounded text-[9px] bg-teal-200/70 text-teal-900 font-extrabold uppercase tracking-wider">
-                Cloud
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsUniversalExcelModalOpen(true)}
-              className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center gap-1.5 transition-all border border-emerald-300 shadow-2xs shrink-0 min-h-9 cursor-pointer"
-              title="Import berkas Excel untuk deteksi & pencocokan nama siswa, kelas, dan nilai PG & Essay secara otomatis"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Import Nilai Excel</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsDownloadFormatModalOpen(true)}
-              className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all border border-slate-200 shadow-2xs shrink-0 min-h-9"
-              title="Unduh Berkas Blanko Format Penilaian ASTS & ASAS Resmi (.xlsx)"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-              <span className="hidden sm:inline">Format Penilaian</span>
-              <span>Blanko (.xlsx)</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsExamAiCreatorOpen(true)}
-              className="px-3 py-1.5 rounded-lg bg-linear-to-r from-teal-700 to-[#023246] hover:brightness-110 text-white text-xs font-black flex items-center gap-1.5 transition-all shadow-xs shrink-0 min-h-9 cursor-pointer"
-              title="Buat naskah soal resmi, kunci jawaban otomatis, dan kisi-kisi dengan AI"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-              <span>Buat Soal AI</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleOpenCreateSession}
-              className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs shrink-0 min-h-9"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Buat Sesi Ujian</span>
-            </button>
           </div>
         )}
+
+        <div>
+          <label className="block text-xs font-bold text-slate-700 mb-1">Kelas / Rombel</label>
+          <select
+            value={selectedClass}
+            onChange={(e) => setSelectedClass(e.target.value)}
+            className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-sm sm:text-xs min-h-11 sm:min-h-10 text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+          >
+            {availableClasses.map((cls) => (
+              <option key={cls} value={cls}>
+                {cls === 'SMA' ? 'SMA (Umum)' : `Kelas ${cls}`} ({resolveSchoolLevel(cls)})
+              </option>
+            ))}
+            <option value="CUSTOM">+ Ketik Kelas Lain...</option>
+          </select>
+        </div>
+
+        {selectedClass === 'CUSTOM' && (
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Nama Kelas Kustom</label>
+            <input
+              type="text"
+              value={customClass}
+              onChange={(e) => setCustomClass(e.target.value)}
+              placeholder="Contoh: 10A, 11-IPA, 8C, XII-1..."
+              className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-sm sm:text-xs min-h-11 sm:min-h-10 text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30 uppercase font-mono"
+              required
+            />
+          </div>
+        )}
+
+        <div>
+          <label className="block text-xs font-bold text-slate-700 mb-1">Format Lembar Soal</label>
+          <select
+            value={examFormat}
+            onChange={(e) => {
+              const nextFmt = e.target.value as ExamSessionFormat;
+              setExamFormat(nextFmt);
+              if (nextFmt === 'PG_ONLY') {
+                setCreatePgWeight(100);
+                setCreateEssayWeight(0);
+              } else if (nextFmt === 'ESSAY_ONLY') {
+                setCreatePgWeight(0);
+                setCreateEssayWeight(100);
+                if (createEssayCount <= 0) setCreateEssayCount(5);
+                if (createEssayMaxScore <= 0) setCreateEssayMaxScore(100);
+              } else {
+                if (createPgWeight === 0 || createPgWeight === 100) {
+                  setCreatePgWeight(70);
+                  setCreateEssayWeight(30);
+                }
+                if (createEssayCount <= 0) setCreateEssayCount(5);
+                if (createEssayMaxScore <= 0) setCreateEssayMaxScore(20);
+              }
+            }}
+            className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-sm sm:text-xs min-h-11 sm:min-h-10 text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30 font-semibold"
+          >
+            <option value="PG_ONLY">Pilihan Ganda Saja (100% PG)</option>
+            <option value="PG_AND_ESSAY">Kombinasi PG + Essay / Uraian</option>
+            <option value="ESSAY_ONLY">Essay / Uraian Saja (0 PG, 100% Essay)</option>
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-xs font-bold text-slate-700 mb-1">Jenis Ujian</label>
+          <select
+            value={examType}
+            onChange={(e) => setExamType(e.target.value)}
+            className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-sm sm:text-xs min-h-11 sm:min-h-10 text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+          >
+            {PREDEFINED_EXAM_TYPES.map((et) => (
+              <option key={et} value={et}>
+                {et}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-xs font-bold text-slate-700 mb-1">Nilai KKM (Standar Kelulusan)</label>
+          <input
+            type="number"
+            min="0"
+            max="100"
+            value={kkm}
+            onChange={(e) => setKkm(Number(e.target.value))}
+            className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-sm sm:text-xs min-h-11 sm:min-h-10 text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+            required
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs font-bold text-slate-700 mb-1">Tahun Ajaran</label>
+          <select
+            value={academicYear}
+            onChange={(e) => setAcademicYear(e.target.value)}
+            className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-sm sm:text-xs min-h-11 sm:min-h-10 text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+          >
+            {AVAILABLE_ACADEMIC_YEARS.map((ay) => (
+              <option key={ay.year} value={ay.year}>
+                {ay.label || ay.year}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-xs font-bold text-slate-700 mb-1">Semester</label>
+          <select
+            value={semester}
+            onChange={(e) => setSemester(e.target.value)}
+            className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-sm sm:text-xs min-h-11 sm:min-h-10 text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+          >
+            <option value="Ganjil">Ganjil</option>
+            <option value="Genap">Genap</option>
+          </select>
+        </div>
       </div>
 
-      {/* Modal Body Container */}
-      <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#F8FAFC]">
-        {/* ========================================================================= */}
-        {/* TAB 1: SESSIONS LIST & NEW SESSION FORM */}
-        {/* ========================================================================= */}
-        {activeTab === 'sessions' && (
-          <div className="space-y-6 max-w-6xl mx-auto w-full">
-            {isCreatingSession ? (
-              <div className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200/90 shadow-xs space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                  <div>
-                    <h3 className="text-base font-bold text-slate-900">Buat Sesi Koreksi Ujian Baru</h3>
-                    <p className="text-xs text-slate-500">
-                      Isi data mata pelajaran, rombel, dan kunci jawaban soal pilihan ganda
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsCreatingSession(false)}
-                    className="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" /> Batal
-                  </button>
-                </div>
+      {/* Bobot & Konfigurasi Essay */}
+      {(examFormat === 'PG_AND_ESSAY' || examFormat === 'ESSAY_ONLY') && (
+        <div className="p-3 sm:p-3.5 bg-indigo-50/70 border border-indigo-200 rounded-xl space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-indigo-950">
+              {examFormat === 'ESSAY_ONLY'
+                ? 'Konfigurasi Soal Essay / Uraian (0 PG)'
+                : 'Konfigurasi Bobot PG + Essay'}
+            </span>
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white text-indigo-700 border border-indigo-200">
+              {examFormat === 'ESSAY_ONLY'
+                ? 'Bobot Essay 100%'
+                : `PG ${createPgWeight}% • Essay ${createEssayWeight}%`}
+            </span>
+          </div>
 
-                <form onSubmit={handleCreateSessionSubmit} className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="block text-xs font-bold text-slate-700">Mata Pelajaran</label>
-                        {currentUser?.teaching_assignment && (
-                          <span className="text-[10px] text-teal-700 font-semibold bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200">
-                            📖 Mapel Guru
-                          </span>
-                        )}
-                      </div>
-                      <select
-                        value={selectedSubject}
-                        onChange={(e) => setSelectedSubject(e.target.value)}
-                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-                      >
-                        {PREDEFINED_SUBJECTS.map((sub) => (
-                          <option key={sub} value={sub}>
-                            {sub}
-                          </option>
-                        ))}
-                        <option value="CUSTOM">+ Ketik Mapel Lain...</option>
-                      </select>
-                    </div>
-
-                    {selectedSubject === 'CUSTOM' && (
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Nama Mata Pelajaran</label>
-                        <input
-                          type="text"
-                          value={customSubject}
-                          onChange={(e) => setCustomSubject(e.target.value)}
-                          placeholder="Contoh: Geografi, Fisika..."
-                          className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-                          required
-                        />
-                      </div>
-                    )}
-
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Kelas / Rombel</label>
-                      <select
-                        value={selectedClass}
-                        onChange={(e) => setSelectedClass(e.target.value)}
-                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-                      >
-                        {availableClasses.map((cls) => (
-                          <option key={cls} value={cls}>
-                            {cls === 'SMA' ? 'SMA (Umum)' : `Kelas ${cls}`} ({resolveSchoolLevel(cls)})
-                          </option>
-                        ))}
-                        <option value="CUSTOM">+ Ketik Kelas Lain...</option>
-                      </select>
-                    </div>
-
-                    {selectedClass === 'CUSTOM' && (
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Nama Kelas Kustom</label>
-                        <input
-                          type="text"
-                          value={customClass}
-                          onChange={(e) => setCustomClass(e.target.value)}
-                          placeholder="Contoh: 10A, 11-IPA, 8C, XII-1..."
-                          className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30 uppercase font-mono"
-                          required
-                        />
-                      </div>
-                    )}
-
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Format Lembar Soal</label>
-                      <select
-                        value={examFormat}
-                        onChange={(e) => setExamFormat(e.target.value as 'PG_ONLY' | 'PG_AND_ESSAY')}
-                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30 font-semibold"
-                      >
-                        <option value="PG_ONLY">Pilihan Ganda Saja (100% PG)</option>
-                        <option value="PG_AND_ESSAY">Kombinasi PG (70%) + Essay (30%)</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Jenis Ujian</label>
-                      <select
-                        value={examType}
-                        onChange={(e) => setExamType(e.target.value)}
-                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-                      >
-                        {PREDEFINED_EXAM_TYPES.map((et) => (
-                          <option key={et} value={et}>
-                            {et}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Nilai KKM (Standar Kelulusan)</label>
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        value={kkm}
-                        onChange={(e) => setKkm(Number(e.target.value))}
-                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-                        required
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Tahun Ajaran</label>
-                      <select
-                        value={academicYear}
-                        onChange={(e) => setAcademicYear(e.target.value)}
-                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-                      >
-                        {AVAILABLE_ACADEMIC_YEARS.map((ay) => (
-                          <option key={ay.year} value={ay.year}>
-                            {ay.label || ay.year}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Semester</label>
-                      <select
-                        value={semester}
-                        onChange={(e) => setSemester(e.target.value)}
-                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-                      >
-                        <option value="Ganjil">Ganjil</option>
-                        <option value="Genap">Genap</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Answer Key Input */}
-                  <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <label className="block text-xs font-bold text-slate-700">
-                        Kunci Jawaban Soal Pilihan Ganda (PG)
-                      </label>
-                      <span className="text-[11px] font-bold text-teal-700">
-                        {previewNewKeys.length} Soal Terdeteksi
-                      </span>
-                    </div>
-                    <textarea
-                      rows={3}
-                      value={keyInput}
-                      onChange={(e) => setKeyInput(e.target.value)}
-                      placeholder="Contoh: 1.A 2.B 3.C 4.D 5.A atau ABCDABCD"
-                      className="w-full bg-white border border-slate-300 rounded-xl p-3 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30 font-mono"
-                      required
-                    />
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      Format fleksibel: Mendukung format bernomor (<code>1.A 2.B 3.C</code>) maupun urutan huruf berspasi (<code>A B C D</code>).
-                    </p>
-
-                    {/* Preview Key Pills */}
-                    {previewNewKeys.length > 0 && (
-                      <div className="mt-2.5 p-2.5 bg-slate-50 rounded-xl border border-slate-200 flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
-                        {previewNewKeys.map((ans, idx) => (
-                          <span
-                            key={idx}
-                            className="px-2 py-0.5 bg-teal-50 border border-teal-200 rounded text-[10px] font-black text-teal-700 font-mono"
-                          >
-                            {idx + 1}.{ans}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Optional Custom Session Name */}
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Nama Sesi / Judul Lembar (Opsional)
-                    </label>
-                    <input
-                      type="text"
-                      value={sessionName}
-                      onChange={(e) => setSessionName(e.target.value)}
-                      placeholder="Otomatis digenerate jika dikosongkan..."
-                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-                    />
-                  </div>
-
-                  <div className="pt-2 flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setIsCreatingSession(false)}
-                      className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-                    >
-                      Batal
-                    </button>
-                    <button
-                      type="submit"
-                      className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-xs flex items-center gap-1.5 transition-colors"
-                    >
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>Simpan & Mulai Koreksi</span>
-                    </button>
-                  </div>
-                </form>
-              </div>
-            ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            {examFormat === 'PG_AND_ESSAY' && (
               <>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900">Sesi Koreksi Terdaftar di Supabase</h3>
-                    <p className="text-xs text-slate-500">
-                      {sessions.length} total sesi • {sessionsWithKeyCount} siap koreksi • {sessionsWithoutKeyCount} perlu kunci
-                    </p>
-                  </div>
-
-                  {/* Status Filter Badges */}
-                  <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200 self-start sm:self-auto">
-                    <button
-                      type="button"
-                      onClick={() => setSessionStatusFilter('ALL')}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
-                        sessionStatusFilter === 'ALL'
-                          ? 'bg-white text-slate-900 shadow-2xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      Semua ({sessions.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSessionStatusFilter('WITH_KEY')}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors flex items-center gap-1 ${
-                        sessionStatusFilter === 'WITH_KEY'
-                          ? 'bg-emerald-600 text-white shadow-2xs'
-                          : 'text-emerald-700 hover:text-emerald-800'
-                      }`}
-                    >
-                      <CheckCircle2 className="w-3 h-3" />
-                      Siap ({sessionsWithKeyCount})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSessionStatusFilter('WITHOUT_KEY')}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors flex items-center gap-1 ${
-                        sessionStatusFilter === 'WITHOUT_KEY'
-                          ? 'bg-amber-500 text-white shadow-2xs'
-                          : 'text-amber-700 hover:text-amber-800'
-                      }`}
-                    >
-                      <AlertCircle className="w-3 h-3" />
-                      Perlu Kunci ({sessionsWithoutKeyCount})
-                    </button>
-                  </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-slate-700 block mb-1">Bobot PG (%)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="99"
+                    value={createPgWeight}
+                    onChange={(e) => {
+                      const val = Math.max(1, Math.min(99, parseInt(e.target.value, 10) || 70));
+                      setCreatePgWeight(val);
+                      setCreateEssayWeight(100 - val);
+                    }}
+                    className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-sm sm:text-xs font-bold text-center text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                  />
                 </div>
-
-                {/* Filter Tahun Ajaran Tab Bar (2026/2027 vs 2025/2026 & Tahun Dinamis) */}
-                <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white p-2.5 sm:p-3 rounded-2xl border border-slate-200/90 shadow-2xs">
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 w-full sm:w-auto">
-                    <span className="text-[11px] font-bold text-slate-500 flex items-center gap-1 mr-1 shrink-0">
-                      <Calendar className="w-3.5 h-3.5 text-teal-600" />
-                      Tahun Ajaran:
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setSessionYearFilter('ALL')}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all ${
-                        sessionYearFilter === 'ALL'
-                          ? 'bg-[#023246] text-white shadow-xs'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
-                      }`}
-                    >
-                      Semua Tahun ({sessions.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSessionYearFilter('2026/2027')}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all flex items-center gap-1.5 ${
-                        sessionYearFilter === '2026/2027'
-                          ? 'bg-teal-600 text-white shadow-xs'
-                          : 'bg-slate-100 text-teal-700 hover:bg-teal-50 hover:text-teal-900'
-                      }`}
-                    >
-                      <span>2026/2027 (Aktif)</span>
-                      <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
-                        sessionYearFilter === '2026/2027' ? 'bg-teal-700 text-white' : 'bg-teal-100 text-teal-800'
-                      }`}>
-                        {sessionYearCounts['2026/2027'] || 0}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSessionYearFilter('2025/2026')}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all flex items-center gap-1.5 ${
-                        sessionYearFilter === '2025/2026'
-                          ? 'bg-indigo-600 text-white shadow-xs'
-                          : 'bg-slate-100 text-indigo-700 hover:bg-indigo-50 hover:text-indigo-900'
-                      }`}
-                    >
-                      <span>2025/2026 (GradeMaster)</span>
-                      <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
-                        sessionYearFilter === '2025/2026' ? 'bg-indigo-700 text-white' : 'bg-indigo-100 text-indigo-800'
-                      }`}>
-                        {sessionYearCounts['2025/2026'] || 0}
-                      </span>
-                    </button>
-                    {/* Render any additional academic years detected dynamically */}
-                    {Object.keys(sessionYearCounts)
-                      .filter((yr) => yr !== '2026/2027' && yr !== '2025/2026' && sessionYearCounts[yr] > 0)
-                      .sort((a, b) => b.localeCompare(a))
-                      .map((yr) => (
-                        <button
-                          key={yr}
-                          type="button"
-                          onClick={() => setSessionYearFilter(yr)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all flex items-center gap-1.5 ${
-                            sessionYearFilter === yr
-                              ? 'bg-slate-700 text-white shadow-xs'
-                              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                          }`}
-                        >
-                          <span>{yr}</span>
-                          <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
-                            sessionYearFilter === yr ? 'bg-slate-800 text-white' : 'bg-slate-200 text-slate-800'
-                          }`}>
-                            {sessionYearCounts[yr]}
-                          </span>
-                        </button>
-                      ))}
-                  </div>
-
-                  {sessionYearFilter !== 'ALL' && (
-                    <span className="text-[11px] font-medium text-slate-500 hidden md:inline-block">
-                      Menampilkan filter tahun: <strong className="text-slate-800">{sessionYearFilter}</strong>
-                    </span>
-                  )}
+                <div>
+                  <label className="text-[11px] font-semibold text-slate-700 block mb-1">Bobot Essay (%)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="99"
+                    value={createEssayWeight}
+                    onChange={(e) => {
+                      const val = Math.max(1, Math.min(99, parseInt(e.target.value, 10) || 30));
+                      setCreateEssayWeight(val);
+                      setCreatePgWeight(100 - val);
+                    }}
+                    className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-sm sm:text-xs font-bold text-center text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                  />
                 </div>
-
-                {/* Filter Mata Pelajaran Tab Bar */}
-                <div className="bg-white p-2.5 sm:p-3 rounded-2xl border border-slate-200/90 shadow-2xs space-y-2">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <BookOpen className="w-3.5 h-3.5 text-teal-600 shrink-0" />
-                      <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                        Mata Pelajaran:
-                      </span>
-                      {sessionSubjectFilter !== 'ALL' && (
-                        <span className="px-2 py-0.5 rounded-md bg-teal-50 border border-teal-200 text-teal-800 text-[10px] font-bold">
-                          Aktif: {sessionSubjectFilter}
-                        </span>
-                      )}
-                    </div>
-                    {sessionSubjectFilter !== 'ALL' && (
-                      <button
-                        type="button"
-                        onClick={() => setSessionSubjectFilter('ALL')}
-                        className="text-[11px] font-semibold text-slate-500 hover:text-teal-700 flex items-center gap-1 self-start sm:self-auto transition-colors"
-                      >
-                        <RotateCcw className="w-3 h-3" /> Reset Mapel
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Horizontal Scrollable Pills */}
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                    <button
-                      type="button"
-                      onClick={() => setSessionSubjectFilter('ALL')}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all flex items-center gap-1.5 ${
-                        sessionSubjectFilter === 'ALL'
-                          ? 'bg-[#023246] text-white shadow-xs'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
-                      }`}
-                    >
-                      <span>Semua Mapel</span>
-                      <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
-                        sessionSubjectFilter === 'ALL' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
-                      }`}>
-                        {sessions.length}
-                      </span>
-                    </button>
-
-                    {availableSessionSubjects.map((subj) => {
-                      const count = sessionSubjectCounts[subj] || 0;
-                      const isSelected = sessionSubjectFilter === subj || isSameSubject(sessionSubjectFilter, subj);
-                      return (
-                        <button
-                          key={subj}
-                          type="button"
-                          onClick={() => setSessionSubjectFilter(isSelected ? 'ALL' : subj)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all flex items-center gap-1.5 ${
-                            isSelected
-                              ? 'bg-teal-600 text-white shadow-xs'
-                              : 'bg-slate-100 text-slate-700 hover:bg-teal-50 hover:text-teal-900 border border-transparent hover:border-teal-200'
-                          }`}
-                        >
-                          <span>{subj}</span>
-                          <span
-                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
-                              isSelected ? 'bg-teal-800 text-white' : 'bg-slate-200 text-slate-700'
-                            }`}
-                          >
-                            {count}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Search Bar, Quick Mapel Select & Class Filter */}
-                <div className="flex flex-col lg:flex-row gap-2">
-                  <div className="relative grow">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={sessionSearchQuery}
-                      onChange={(e) => setSessionSearchQuery(e.target.value)}
-                      placeholder="Cari sesi ujian, mapel, atau guru..."
-                      className="w-full bg-white border border-slate-300 rounded-xl py-2 pl-9 pr-8 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-                    />
-                    {sessionSearchQuery && (
-                      <button
-                        type="button"
-                        onClick={() => setSessionSearchQuery('')}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs"
-                      >
-                        ✕
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-                    {/* Quick Subject Select Dropdown */}
-                    <div className="relative shrink-0 w-full sm:w-auto">
-                      <select
-                        value={sessionSubjectFilter}
-                        onChange={(e) => setSessionSubjectFilter(e.target.value)}
-                        aria-label="Filter Mata Pelajaran"
-                        className="w-full sm:w-auto bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/30 cursor-pointer"
-                      >
-                        <option value="ALL">Semua Mapel ({sessions.length})</option>
-                        {availableSessionSubjects.map((subj) => (
-                          <option key={subj} value={subj}>
-                            {subj} ({sessionSubjectCounts[subj] || 0})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setSessionClassFilter('ALL')}
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold shrink-0 transition-colors ${
-                          sessionClassFilter === 'ALL'
-                            ? 'bg-teal-600 text-white shadow-2xs'
-                            : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                        }`}
-                      >
-                        Semua Kelas
-                      </button>
-                      {availableClasses.map((cls) => (
-                        <button
-                          key={cls}
-                          type="button"
-                          onClick={() => setSessionClassFilter(cls)}
-                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold shrink-0 transition-colors ${
-                            sessionClassFilter === cls
-                              ? 'bg-teal-600 text-white shadow-2xs'
-                              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                          }`}
-                        >
-                          {cls}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Offline Cache Banner */}
-                {loadState === 'OFFLINE_CACHE' && (
-                  <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between text-xs text-amber-900">
-                    <div className="flex items-center gap-2">
-                      <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                      <span>Mode Offline: Menampilkan {sessions.length} sesi dari cache draft lokal (belum tersinkron dengan cloud).</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => loadSessions(true)}
-                      className="px-2.5 py-1 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg font-bold flex items-center gap-1 transition-colors text-[11px]"
-                    >
-                      <RefreshCw className="w-3 h-3" /> Coba Sinkron
-                    </button>
-                  </div>
-                )}
-
-                {/* Loading / Retrying Skeleton */}
-                {(loadState === 'LOADING_SESSIONS' || loadState === 'RETRYING') ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    {[1, 2, 3, 4].map((i) => (
-                      <div key={i} className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs animate-pulse space-y-3">
-                        <div className="flex justify-between">
-                          <div className="h-4 bg-slate-200 rounded w-20"></div>
-                          <div className="h-4 bg-slate-200 rounded w-12"></div>
-                        </div>
-                        <div className="h-5 bg-slate-200 rounded w-3/4"></div>
-                        <div className="h-3 bg-slate-200 rounded w-1/2"></div>
-                        <div className="pt-2 border-t border-slate-100 flex justify-between">
-                          <div className="h-3 bg-slate-200 rounded w-24"></div>
-                          <div className="h-4 bg-slate-200 rounded w-16"></div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : loadState === 'NETWORK_ERROR' ? (
-                  <div className="bg-rose-50 border border-rose-200 rounded-2xl p-8 text-center space-y-3">
-                    <WifiOff className="w-10 h-10 text-rose-500 mx-auto" />
-                    <h4 className="text-sm font-bold text-slate-900">Gagal Terhubung ke Database Cloud</h4>
-                    <p className="text-xs text-slate-600 max-w-md mx-auto">
-                      {loadErrorMessage || 'Koneksi jaringan terputus atau backend Supabase tidak merespons.'}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => loadSessions(true)}
-                      className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-sm"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" /> Coba Lagi
-                    </button>
-                  </div>
-                ) : loadState === 'PERMISSION_DENIED' ? (
-                  <div className="bg-amber-50 border border-amber-200 rounded-2xl p-8 text-center space-y-3">
-                    <ShieldAlert className="w-10 h-10 text-amber-600 mx-auto" />
-                    <h4 className="text-sm font-bold text-slate-900">Akses Data Dibatasi (RLS)</h4>
-                    <p className="text-xs text-slate-600 max-w-md mx-auto">
-                      Kebijakan Row Level Security hanya mengizinkan guru melihat sesi miliknya sendiri, atau akun Anda belum memiliki hak akses penuh.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => loadSessions(true)}
-                      className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-sm"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" /> Segarkan Sesi
-                    </button>
-                  </div>
-                ) : loadState === 'MIGRATION_REQUIRED' ? (
-                  <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-8 text-center space-y-3">
-                    <Database className="w-10 h-10 text-indigo-600 mx-auto" />
-                    <h4 className="text-sm font-bold text-slate-900">Perlu Sinkronisasi Skema Database</h4>
-                    <p className="text-xs text-slate-600 max-w-md mx-auto">
-                      Skema PostgreSQL atau tabel koreksi ujian belum lengkap. Silakan jalankan berkas migration <code className="bg-indigo-100 text-indigo-800 px-1 py-0.5 rounded font-mono">sql/58_exam_correction_and_grade_audit_overhaul.sql</code> pada Supabase SQL Editor.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => loadSessions(true)}
-                      className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-sm"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" /> Periksa Ulang
-                    </button>
-                  </div>
-                ) : sessions.length === 0 ? (
-                  <div className="bg-white rounded-2xl p-8 text-center border border-slate-200/90 shadow-xs">
-                    <BookOpen className="w-10 h-10 text-slate-400 mx-auto mb-2" />
-                    <h4 className="text-sm font-bold text-slate-800 mb-1">Belum Ada Sesi Ujian</h4>
-                    <p className="text-xs text-slate-500 max-w-sm mx-auto mb-4">
-                      {isReadOnly
-                        ? 'Belum ada sesi ujian yang dibuat oleh guru pengampu.'
-                        : 'Buat sesi ujian baru dengan kunci jawaban untuk memulai proses koreksi lembar siswa secara instan.'}
-                    </p>
-                    {!isReadOnly && (
-                      <button
-                        type="button"
-                        onClick={handleOpenCreateSession}
-                        className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors"
-                      >
-                        <Plus className="w-4 h-4" /> Buat Sesi Baru
-                      </button>
-                    )}
-                  </div>
-                ) : filteredSessions.length === 0 ? (
-                  <div className="bg-white rounded-2xl p-8 text-center border border-slate-200/90 shadow-xs">
-                    <Filter className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-                    <h4 className="text-xs font-bold text-slate-800 mb-1">Tidak Ada Sesi yang Sesuai Filter</h4>
-                    <p className="text-[11px] text-slate-500 mb-3 max-w-md mx-auto">
-                      {sessionYearFilter === '2026/2027'
-                        ? 'Tidak ada sesi ujian yang cocok dengan kriteria filter pada Tahun Ajaran 2026/2027. Buat sesi baru atau tampilkan semua tahun.'
-                        : 'Coba ubah kata kunci pencarian atau reset filter tahun ajaran, mata pelajaran, atau kelas.'}
-                    </p>
-                    <div className="flex flex-wrap items-center justify-center gap-2">
-                      {sessionYearFilter === '2026/2027' && !isReadOnly && (
-                        <button
-                          type="button"
-                          onClick={handleOpenCreateSession}
-                          className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold inline-flex items-center gap-1 shadow-xs transition-colors"
-                        >
-                          <Plus className="w-3.5 h-3.5" /> Buat Sesi 2026/2027
-                        </button>
-                      )}
-                      {sessionYearFilter !== 'ALL' && (
-                        <button
-                          type="button"
-                          onClick={() => setSessionYearFilter('ALL')}
-                          className="px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs font-bold border border-teal-200 inline-flex items-center gap-1 transition-colors"
-                        >
-                          <Calendar className="w-3.5 h-3.5" /> Tampilkan Semua Tahun ({sessions.length})
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSessionSearchQuery('');
-                          setSessionClassFilter('ALL');
-                          setSessionStatusFilter('ALL');
-                          setSessionYearFilter('ALL');
-                          setSessionSubjectFilter('ALL');
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
-                      >
-                        Reset Semua Filter
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    {filteredSessions.map((sess) => {
-                      const keyCount = Array.isArray(sess.answer_key) ? sess.answer_key.length : 0;
-                      const hasKey = keyCount > 0;
-                      const sessYear = resolveSessionAcademicYear(sess.academic_year, sess.session_name, sess.created_at);
-                      const isYearActive = sessYear === '2026/2027';
-
-                      return (
-                        <div
-                          key={sess.id}
-                          onClick={() => handleSelectSession(sess)}
-                          className="group bg-white hover:bg-slate-50/80 border border-slate-200/90 hover:border-teal-500/40 rounded-2xl p-4 cursor-pointer transition-all flex flex-col justify-between shadow-xs hover:shadow-md"
-                        >
-                          <div>
-                            <div className="flex items-center justify-between gap-2 mb-2">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200 rounded-md">
-                                  Kelas {sess.class_name} • {resolveSchoolLevel(sess.class_name, sess.school_level)}
-                                </span>
-                                <span className={`px-2 py-0.5 text-[10px] font-bold rounded-md border flex items-center gap-1 ${
-                                  isYearActive
-                                    ? 'bg-teal-50 text-teal-700 border-teal-200'
-                                    : 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                                }`}>
-                                  <Calendar className="w-2.5 h-2.5" />
-                                  <span>{sessYear} • {sess.semester || 'Ganjil'}</span>
-                                </span>
-                              </div>
-                              <span className="text-[10px] font-bold text-teal-700 shrink-0">
-                                KKM {sess.kkm}
-                              </span>
-                            </div>
-                            <h4 className="text-sm font-bold text-slate-900 group-hover:text-teal-700 transition-colors line-clamp-2">
-                              {sess.session_name}
-                            </h4>
-                            <div className="flex items-center gap-2 mt-1.5">
-                              <span className="text-xs text-slate-600 font-medium">
-                                {sess.subject}
-                              </span>
-                              <span className="text-slate-300">•</span>
-                              {hasKey ? (
-                                <span className="px-2 py-0.5 text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full flex items-center gap-1">
-                                  <CheckCircle2 className="w-2.5 h-2.5" />
-                                  {keyCount} PG
-                                </span>
-                              ) : (
-                                <span className="px-2 py-0.5 text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 rounded-full flex items-center gap-1">
-                                  <AlertCircle className="w-2.5 h-2.5" />
-                                  Kunci Kosong
-                                </span>
-                              )}
-                              <span className="text-slate-300">•</span>
-                              {((sess.scoring_config?.essayCount ?? 0) > 0 && (sess.scoring_config?.essayWeight ?? 0) > 0) ? (
-                                <span className="px-2 py-0.5 text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full">
-                                  PG + Essay ({sess.scoring_config?.essayCount || 5})
-                                </span>
-                              ) : (
-                                <span className="px-2 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200 rounded-full">
-                                  Hanya PG
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-                            <span className="truncate max-w-35">Guru: {sess.teacher}</span>
-                            <div className="flex items-center gap-1.5">
-                              {!isReadOnly && (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => handleOpenEditSession(sess, e)}
-                                    className="px-2 py-1 rounded-md text-[10px] font-bold text-teal-800 hover:text-teal-950 bg-teal-50 hover:bg-teal-100 border border-teal-200 flex items-center gap-1 transition-colors cursor-pointer"
-                                    title="Edit Format Sesi (Ubah PG / Essay), KKM, Mapel, dll"
-                                  >
-                                    <Edit3 className="w-3 h-3 text-teal-600" />
-                                    <span>Edit</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => handleOpenKeyEditor(sess, e)}
-                                    className="px-2 py-1 rounded-md text-[10px] font-bold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 border border-slate-200 flex items-center gap-1 transition-colors cursor-pointer"
-                                    title="Atur Kunci Jawaban"
-                                  >
-                                    <Key className="w-3 h-3 text-slate-600" />
-                                    <span>{hasKey ? 'Kunci' : 'Atur Kunci'}</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => handleDeleteSession(sess.id, e)}
-                                    className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                                    title="Hapus Sesi"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </>
-                              )}
-                              <span className="text-teal-700 font-bold flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform ml-1">
-                                Buka <ChevronRight className="w-3.5 h-3.5" />
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
               </>
             )}
-          </div>
-        )}
 
-        {/* ========================================================================= */}
-        {/* TAB 2: INTERACTIVE GRADING LAYER */}
-        {/* ========================================================================= */}
-        {activeTab === 'grading' && activeSession && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start max-w-7xl mx-auto w-full">
-            {/* Left Column: Student Selector & Answer Sheet */}
-            <div className="lg:col-span-8 space-y-4">
-              {/* Return to Recap Banner if Editing Student */}
-              {isEditingFromRecap && (
-                <div className="p-3.5 bg-teal-50 border border-teal-200 rounded-2xl flex items-center justify-between text-xs text-teal-900 shadow-xs">
-                  <div className="flex items-center gap-2">
-                    <ClipboardList className="w-4 h-4 text-teal-700 shrink-0" />
-                    <span>
-                      Mode Edit Nilai Siswa: <strong className="text-teal-950 font-bold">{selectedStudentName}</strong>
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsEditingFromRecap(false);
-                      setActiveTab('recap');
-                    }}
-                    className="px-3 py-1 bg-white hover:bg-teal-100 border border-teal-300 rounded-xl text-xs font-bold text-teal-800 transition-colors shadow-2xs"
-                  >
-                    Kembali ke Rekap
-                  </button>
-                </div>
-              )}
-              {/* Class Mapping Warning if no students found in master */}
-              {classStudents.length === 0 && (
-                <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-2xl flex items-start gap-2.5 text-xs text-amber-900 shadow-xs">
-                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                  <div>
-                    <span className="font-bold">Informasi Master Siswa:</span> Belum ada data siswa untuk kelas{' '}
-                    <span className="font-bold underline">{activeSession.class_name}</span> (kode: {activeSession.class_code || normalizeClassCode(activeSession.class_name)}) pada direktori sekolah.
-                    Anda tetap dapat mengetik nama siswa secara manual pada input pencarian di bawah.
-                  </div>
-                </div>
-              )}
-
-              {/* Student Selector Card */}
-              <div className="bg-white rounded-2xl p-4 border border-slate-200/90 relative z-30 shadow-xs" ref={dropdownRef}>
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                    <User className="w-3.5 h-3.5 text-teal-600" />
-                    Pilih Siswa (Kelas {activeSession.class_name})
-                  </label>
-                  <span className="text-[11px] text-slate-500">
-                    {gradedStudents.length} / {classStudents.length || filteredStudents.length} Sudah Dinilai
-                  </span>
-                </div>
-
-                <div className="relative">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={studentSearchQuery}
-                    onChange={(e) => {
-                      setStudentSearchQuery(e.target.value);
-                      setIsStudentDropdownOpen(true);
-                    }}
-                    onFocus={() => setIsStudentDropdownOpen(true)}
-                    placeholder="Ketik atau pilih nama siswa..."
-                    className="w-full bg-white border border-slate-300 rounded-xl py-2.5 pl-10 pr-4 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30 min-h-11 transition-colors"
-                  />
-                </div>
-
-                {/* Dropdown Menu */}
-                {isStudentDropdownOpen && (
-                  <div className="absolute top-full left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl max-h-64 overflow-y-auto z-50 p-1.5">
-                    {filteredStudents.length > 0 ? (
-                      filteredStudents.map((stu) => (
-                        <button
-                          key={stu.id}
-                          type="button"
-                          onClick={() => handleSelectStudent(stu.name, stu.id)}
-                          className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 flex items-center justify-between transition-colors min-h-10"
-                        >
-                          <span>{stu.name}</span>
-                          {stu.isGraded ? (
-                            <span className="px-2 py-0.5 text-[9px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full flex items-center gap-1">
-                              <CheckCircle2 className="w-2.5 h-2.5" /> Dinilai
-                            </span>
-                          ) : (
-                            <span className="text-[10px] text-slate-400 font-semibold">Belum</span>
-                          )}
-                        </button>
-                      ))
-                    ) : (
-                      <div className="p-3 text-center text-xs text-slate-500">
-                        Siswa tidak ditemukan. Ketik nama untuk menambahkan siswa baru.
-                        <button
-                          type="button"
-                          onClick={() => handleSelectStudent(studentSearchQuery.trim())}
-                          className="mt-2 w-full py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-bold shadow-xs transition-colors"
-                        >
-                          Gunakan &quot;{studentSearchQuery.trim()}&quot;
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* Alert & Quick Converter if Session is PG ONLY */}
-              {((activeSession.scoring_config?.essayCount ?? 0) === 0 || (activeSession.scoring_config?.essayWeight ?? 0) === 0) && !isReadOnly && (
-                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between gap-2.5 text-xs text-amber-900 shadow-2xs">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span className="truncate">
-                      Format sesi: <strong className="font-bold">Pilihan Ganda Saja (100% PG)</strong>. Ada soal essay di ujian ini?
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenEditSession(activeSession)}
-                    className="px-2.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold shrink-0 flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
-                    title="Ubah format sesi ini menjadi PG + Essay"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                    <span>Ubah ke PG + Essay</span>
-                  </button>
-                </div>
-              )}
-
-              {/* Question Keypad Sheet */}
-              <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-xs space-y-3">
-                <div className="flex items-center justify-between pb-2 border-b border-slate-200">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-slate-900">Lembar Jawaban Siswa</span>
-                    <span className="text-[11px] text-slate-500">
-                      ({Object.keys(userAnswers).length} / {activeSession.answer_key?.length || 0} Terjawab)
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenKeyEditor(activeSession)}
-                      className="px-2 py-0.5 rounded-md bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 text-[10px] font-bold flex items-center gap-1 transition-colors ml-1 cursor-pointer"
-                      title="Edit Kunci Jawaban Sesi Ini"
-                    >
-                      <Key className="w-3 h-3" />
-                      <span>{activeSession.answer_key && activeSession.answer_key.length > 0 ? `Kunci (${activeSession.answer_key.length})` : 'Atur Kunci'}</span>
-                    </button>
-                    {!isReadOnly && (
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEditSession(activeSession)}
-                        className="px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
-                        title="Edit Konfigurasi Sesi (Ubah PG / Essay, KKM, dll)"
-                      >
-                        <Edit3 className="w-3 h-3 text-amber-600" />
-                        <span>Edit Sesi</span>
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={handleUndo}
-                      disabled={undoStack.current.length === 0}
-                      className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-30 text-[11px] font-bold text-slate-700 border border-slate-200 flex items-center gap-1 transition-all"
-                      title="Urungkan Pilihan Terakhir"
-                    >
-                      <Undo2 className="w-3 h-3" /> Undo
-                    </button>
-                    <button
-                      type="button"
-                      onClick={resetGradingForm}
-                      className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-bold text-slate-700 border border-slate-200 flex items-center gap-1 transition-all"
-                      title="Reset Lembar Jawaban Siswa"
-                    >
-                      <RotateCcw className="w-3 h-3" /> Reset
-                    </button>
-                  </div>
-                </div>
-
-                {/* Inline Warning & Quick Setup if No Answer Key */}
-                {(!activeSession.answer_key || activeSession.answer_key.length === 0) ? (
-                  <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 space-y-3 my-2">
-                    <div className="flex items-start gap-2.5">
-                      <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-                      <div>
-                        <h4 className="text-xs font-bold text-slate-900">Sesi ini belum memiliki Kunci Jawaban PG</h4>
-                        <p className="text-[11px] text-amber-800 mt-0.5">
-                          Kunci jawaban diperlukan untuk menampilkan butir soal dan menghitung nilai otomatis. Masukkan kunci jawaban di bawah ini:
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex flex-col sm:flex-row gap-2">
-                      <input
-                        type="text"
-                        value={quickKeyInput}
-                        onChange={(e) => setQuickKeyInput(e.target.value)}
-                        placeholder="Contoh: 1.A 2.B 3.C 4.D 5.A 6.B ... atau ABCDABCD"
-                        className="grow bg-white border border-amber-300 rounded-xl px-3 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleSaveKeyEditor(activeSession, quickKeyInput)}
-                        className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shrink-0 flex items-center justify-center gap-1.5 shadow-xs transition-colors"
-                      >
-                        <CheckCircle2 className="w-4 h-4 text-white" />
-                        <span>Simpan Kunci</span>
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  /* List of Questions with Keypad Buttons */
-                  <div className="space-y-2 max-h-[50vh] overflow-y-auto pr-1">
-                    {activeSession.answer_key.map((correctKey, index) => {
-                      const qNum = index + 1;
-                      const studentAns = userAnswers[qNum];
-                      const isAnswered = !!studentAns;
-                      const isCorrect = isAnswered && studentAns.toUpperCase() === correctKey.toUpperCase();
-
-                      return (
-                        <div
-                          key={qNum}
-                          ref={(el) => {
-                            if (el) questionRefs.current.set(qNum, el);
-                          }}
-                          className={`flex items-center justify-between p-2.5 rounded-xl border transition-all ${
-                            isAnswered
-                              ? isCorrect
-                                ? 'bg-emerald-50/80 border-emerald-200 text-emerald-900'
-                                : 'bg-rose-50/80 border-rose-200 text-rose-900'
-                              : 'bg-slate-50/80 border-slate-200 text-slate-700'
-                          }`}
-                        >
-                          <div className="flex items-center gap-3">
-                            <span className="w-7 h-7 rounded-lg bg-white border border-slate-200 flex items-center justify-center font-black text-xs text-slate-700 shadow-2xs">
-                              {qNum}
-                            </span>
-
-                            <div className="flex items-center gap-1.5">
-                              {availableOptions.map((opt) => {
-                                const isSelected = studentAns === opt;
-                                return (
-                                  <button
-                                    key={opt}
-                                    type="button"
-                                    onClick={() => handleAnswerSelect(qNum, opt)}
-                                    className={`w-9 h-9 sm:w-10 sm:h-10 rounded-lg text-xs font-black transition-all flex items-center justify-center min-h-9 ${
-                                      isSelected
-                                        ? isCorrect
-                                          ? 'bg-emerald-600 text-white shadow-xs scale-105 ring-2 ring-emerald-300'
-                                          : 'bg-rose-600 text-white shadow-xs scale-105 ring-2 ring-rose-300'
-                                        : 'bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 border border-slate-200 shadow-2xs active:scale-95'
-                                    }`}
-                                  >
-                                    {opt}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-
-                          <div className="pr-1">
-                            {isAnswered && (
-                              isCorrect ? (
-                                <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                              ) : (
-                                <div className="flex items-center gap-1 text-[11px] font-bold text-rose-600">
-                                  <XCircle className="w-4 h-4" />
-                                  <span className="text-[10px] text-slate-500 font-normal">Kunci: {correctKey}</span>
-                                </div>
-                              )
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+            <div>
+              <label className="text-[11px] font-semibold text-slate-700 block mb-1">Jumlah Butir Essay</label>
+              <input
+                type="number"
+                min="1"
+                max="30"
+                value={createEssayCount}
+                onChange={(e) =>
+                  setCreateEssayCount(Math.max(1, Math.min(30, parseInt(e.target.value, 10) || 5)))
+                }
+                className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-sm sm:text-xs font-bold text-center text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+              />
             </div>
 
-            {/* Right Column: Score Summary & Actions (Sticky Desktop) */}
-            <div className="lg:col-span-4 space-y-4">
-              <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-xs space-y-4">
-                <div>
-                  <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
-                    Skor Akhir Siswa
-                  </span>
-                  <div className="flex items-baseline gap-2 mt-1">
-                    <span className="text-5xl font-black text-slate-900 leading-none">
-                      {effectiveFinalScore}
-                    </span>
-                    <span className="text-xs text-slate-400 font-bold">/ 100</span>
-                  </div>
-
-                  {effectiveFinalScore >= (Number(activeSession.kkm) || 75) ? (
-                    <span className="inline-block mt-2 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      ✓ TUNTAS KKM ({getScoreLabel(effectiveFinalScore)})
-                    </span>
-                  ) : (
-                    <span className="inline-block mt-2 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-50 text-rose-700 border border-rose-200 animate-pulse">
-                      ⚠️ BELUM TUNTAS (REMEDIAL)
-                    </span>
-                  )}
-                </div>
-
-                {/* Manual Score Override */}
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-[11px] font-bold text-slate-700">
-                      Koreksi Nilai Manual (Opsional)
-                    </label>
-                    {manualScore !== null && (
-                      <span className="text-[10px] font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded-md border border-teal-200">
-                        PG &amp; Essay Otomatis Terisi
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      value={manualScore === null ? '' : manualScore}
-                      onChange={(e) => handleManualScoreChange(e.target.value)}
-                      placeholder="Ketik nilai langsung (0-100)..."
-                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-                      title="Ketik nilai manual (0-100), butir soal PG dan nilai essay otomatis terisi"
-                    />
-                    {manualScore !== null && (
-                      <button
-                        type="button"
-                        onClick={handleCancelManualScore}
-                        className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-[10px] font-bold text-slate-700 border border-slate-200 shrink-0 cursor-pointer"
-                      >
-                        Batal
-                      </button>
-                    )}
-                  </div>
-                  {manualScore !== null && calculation && (
-                    <div className="text-[10px] text-teal-700 font-medium mt-1.5 space-y-0.5">
-                      <p className="flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 shrink-0" />
-                        <span>
-                          Jawaban PG terisi: <strong>{calculation.correct} Benar</strong>, <strong>{calculation.wrong} Salah</strong> (Skor PG: {Math.round(calculation.score)})
-                        </span>
-                      </p>
-                      {((activeSession.scoring_config?.essayCount ?? 5) > 0 &&
-                        (activeSession.scoring_config?.essayMaxScore ?? 20) > 0) && (
-                        <p className="flex items-center gap-1 pl-4.5 text-slate-600">
-                          <span>
-                            Nilai Essay terisi: <strong>{Math.round(calculation.essayScore)} / 100</strong> (Rincian butir: {essayScores.join(', ')})
-                          </span>
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Correct vs Wrong Stats */}
-                {calculation && (
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-center">
-                      <span className="text-[10px] font-bold text-emerald-700 block">Benar</span>
-                      <span className="text-xl font-black text-emerald-800">{calculation.correct}</span>
-                    </div>
-                    <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-center">
-                      <span className="text-[10px] font-bold text-rose-700 block">Salah</span>
-                      <span className="text-xl font-black text-rose-800">{calculation.wrong}</span>
-                    </div>
-                  </div>
-                )}
-
-                {/* CSI & LPS Metrics */}
-                {calculation && (
-                  <div className="grid grid-cols-2 gap-2 text-center text-xs">
-                    <div className="p-2 bg-slate-50 rounded-xl border border-slate-200">
-                      <span className="text-[9px] font-black text-teal-700 uppercase tracking-wider block">CSI (Kognitif)</span>
-                      <span className="text-sm font-bold text-slate-900">{calculation.csi}</span>
-                      <span className="text-[9px] text-slate-500 block mt-0.5">{getCsiLabel(calculation.csi)}</span>
-                    </div>
-                    <div className="p-2 bg-slate-50 rounded-xl border border-slate-200">
-                      <span className="text-[9px] font-black text-indigo-700 uppercase tracking-wider block">LPS (Performa)</span>
-                      <span className="text-sm font-bold text-slate-900">{calculation.lps}</span>
-                    </div>
-                  </div>
-                )}
-
-                {/* Essay Inputs (Only if Session has essay questions configured) */}
-                {((activeSession.scoring_config?.essayCount ?? 0) > 0 &&
-                  (activeSession.scoring_config?.essayMaxScore ?? 0) > 0) ? (
-                  <div className="pt-2 border-t border-slate-200 space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
-                        Nilai Essay ({activeSession.scoring_config?.essayCount || 5} Soal)
-                      </span>
-                      <span className="text-[10px] font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded-md border border-teal-200">
-                        Skor: {calculation ? Math.round(calculation.essayScore) : 0} / 100
-                      </span>
-                    </div>
-
-                    {/* Mode A: Total Nilai Essay Langsung (0-100) */}
-                    <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
-                      <label className="text-[10px] font-bold text-slate-600 block">
-                        Input Total Nilai Essay Langsung (0–100):
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        value={calculation && calculation.essayScore > 0 ? Math.round(calculation.essayScore) : ''}
-                        onChange={(e) => {
-                          if (manualScore !== null) {
-                            setManualScore(null);
-                          }
-                          const val = e.target.value === '' ? 0 : Math.max(0, Math.min(100, parseInt(e.target.value, 10) || 0));
-                          const count = activeSession.scoring_config?.essayCount || 5;
-                          const maxScore = activeSession.scoring_config?.essayMaxScore || 20;
-                          const newScores = generateAutoEssayScores(val, count, maxScore);
-                          setEssayScores(newScores);
-                        }}
-                        placeholder="Ketik total essay (misal: 80)..."
-                        className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-                      />
-                    </div>
-
-                    {/* Mode B: Rincian Nilai per Soal */}
-                    <div>
-                      <span className="text-[9px] text-slate-500 block mb-1">
-                        Atau Rincian Nilai per Butir (maks {Math.max(1, Math.round((activeSession.scoring_config?.essayMaxScore || 20) / (activeSession.scoring_config?.essayCount || 5)))}/soal):
-                      </span>
-                      <div className="grid grid-cols-5 gap-1.5">
-                        {essayScores.map((score, idx) => {
-                          const maxPerItem = Math.max(1, Math.round((activeSession.scoring_config?.essayMaxScore || 20) / (activeSession.scoring_config?.essayCount || 5)));
-                          return (
-                            <div key={idx} className="text-center">
-                              <span className="text-[9px] text-slate-500 block mb-0.5">#{idx + 1}</span>
-                              <input
-                                type="number"
-                                min="0"
-                                max={maxPerItem}
-                                value={score === 0 ? '' : score}
-                                placeholder="0"
-                                onFocus={(e) => e.target.select()}
-                                onChange={(e) => {
-                                  if (manualScore !== null) {
-                                    setManualScore(null);
-                                  }
-                                  const val = e.target.value === '' ? 0 : Math.max(0, Math.min(maxPerItem, parseInt(e.target.value, 10) || 0));
-                                  setEssayScores((prev) => {
-                                    const next = [...prev];
-                                    next[idx] = val;
-                                    return next;
-                                  });
-                                }}
-                                className="w-full bg-white border border-slate-300 rounded-lg p-1.5 text-center text-xs font-black text-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-                              />
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="pt-2 border-t border-slate-200">
-                    <div className="px-3 py-2 bg-teal-50/70 border border-teal-200 rounded-xl flex items-center justify-between text-[11px]">
-                      <span className="font-bold text-teal-800">Format Ujian:</span>
-                      <span className="text-teal-700 font-semibold">Pilihan Ganda Murni (100% PG)</span>
-                    </div>
-                  </div>
-                )}
-
-                {/* Save Button / Read-only Notice */}
-                <div className="pt-2">
-                  {isReadOnly ? (
-                    <div className="w-full py-3 px-3 bg-amber-50 border border-amber-200 rounded-xl text-center text-xs text-amber-800 font-semibold min-h-12 flex items-center justify-center">
-                      Mode Peninjauan: Akun Anda tidak memiliki izin untuk mengubah nilai siswa secara langsung.
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleSaveStudent}
-                      disabled={!selectedStudentName.trim()}
-                      className="w-full py-3 bg-linear-to-r from-teal-600 to-[#18536B] hover:from-teal-700 hover:to-[#023246] disabled:opacity-40 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-xs flex items-center justify-center gap-2 transition-all min-h-12 active:scale-[0.98]"
-                    >
-                      <Save className="w-4 h-4" />
-                      <span>{isEditingFromRecap ? 'Simpan Perubahan & Kembali ke Rekap' : 'Simpan & Siswa Berikutnya'}</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ========================================================================= */}
-        {/* TAB 3: CLASS RECAP & EXCEL EXPORT */}
-        {/* ========================================================================= */}
-        {activeTab === 'recap' && activeSession && (
-          <div className="space-y-5 max-w-7xl mx-auto w-full">
-            {/* Summary Stats Cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3.5 bg-white rounded-xl border border-slate-200/90 shadow-xs">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Rata-rata Nilai</span>
-                <span className="text-2xl font-black text-teal-700 mt-1 block">{classSummary.averageScore}</span>
-              </div>
-              <div className="p-3.5 bg-white rounded-xl border border-slate-200/90 shadow-xs">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Tertinggi / Terendah</span>
-                <span className="text-2xl font-black text-slate-900 mt-1 block">
-                  {classSummary.highestScore} <span className="text-xs text-slate-400 font-normal">/ {classSummary.lowestScore}</span>
-                </span>
-              </div>
-              <div className="p-3.5 bg-white rounded-xl border border-slate-200/90 shadow-xs">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Tuntas KKM</span>
-                <span className="text-2xl font-black text-emerald-700 mt-1 block">
-                  {classSummary.passedCount} <span className="text-xs text-slate-400 font-normal">({classSummary.passRate}%)</span>
-                </span>
-              </div>
-              <div className="p-3.5 bg-white rounded-xl border border-slate-200/90 shadow-xs">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Remedial</span>
-                <span className="text-2xl font-black text-rose-600 mt-1 block">{classSummary.remedialCount}</span>
-              </div>
-            </div>
-
-            {/* Alert & Quick Converter if Session is PG ONLY */}
-            {((activeSession.scoring_config?.essayCount ?? 0) === 0 || (activeSession.scoring_config?.essayWeight ?? 0) === 0) && !isReadOnly && (
-              <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between gap-2.5 text-xs text-amber-900 shadow-2xs">
-                <div className="flex items-center gap-2 min-w-0">
-                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                  <span className="truncate">
-                    Format sesi saat ini: <strong className="font-bold">Pilihan Ganda Saja (100% PG)</strong>. Ada soal essay di ujian ini?
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleOpenEditSession(activeSession)}
-                  className="px-2.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold shrink-0 flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
-                  title="Ubah format sesi ini menjadi PG + Essay"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  <span>Ubah ke PG + Essay</span>
-                </button>
-              </div>
-            )}
-
-            {/* Action Bar: Export Buttons */}
-            <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-white rounded-xl border border-slate-200/90 shadow-xs">
-              <div className="text-xs text-slate-600 font-semibold">
-                Total Nilai Terekam: <span className="text-slate-900 font-bold">{gradedStudents.length} Siswa</span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {/* Edit Konfigurasi Sesi Button */}
-                {!isReadOnly && (
-                  <button
-                    type="button"
-                    onClick={() => handleOpenEditSession(activeSession)}
-                    className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 border border-slate-300 shadow-2xs transition-all min-h-10 cursor-pointer"
-                    title="Edit Konfigurasi Sesi (Ubah format PG/Essay, Bobot, KKM, dll)"
-                  >
-                    <Sliders className="w-3.5 h-3.5 text-slate-600" />
-                    <span>Edit Sesi</span>
-                  </button>
-                )}
-
-                {/* 0. Input Cepat Essay Batch Button */}
-                {((activeSession.scoring_config?.essayCount ?? 0) > 0 &&
-                  (activeSession.scoring_config?.essayMaxScore ?? 0) > 0) && (
-                  <button
-                    type="button"
-                    onClick={handleOpenBatchEssayModal}
-                    className="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold flex items-center gap-1.5 border border-indigo-200 shadow-2xs transition-all min-h-10"
-                    title="Buka form input nilai essay cepat untuk seluruh siswa sekaligus"
-                  >
-                    <Edit3 className="w-3.5 h-3.5 text-indigo-600" />
-                    <span>Input Cepat Essay (Semua Siswa)</span>
-                  </button>
-                )}
-
-                {/* 0.5. Sinkronkan ke Portal Siswa GradeMaster OS Cloud */}
-                <button
-                  type="button"
-                  onClick={handleSyncToGradeMaster}
-                  disabled={gradedStudents.length === 0 || isSyncingGradeMaster}
-                  className="px-3.5 py-2 rounded-xl bg-linear-to-r from-teal-600 to-[#18536B] hover:from-teal-700 hover:to-[#023246] disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all min-h-10 cursor-pointer"
-                  title="Sinkronkan seluruh nilai siswa di sesi ini langsung ke Portal Siswa (GradeMaster OS Cloud)"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 text-teal-200 ${isSyncingGradeMaster ? 'animate-spin' : ''}`} />
-                  <span>{isSyncingGradeMaster ? 'Menyinkronkan...' : 'Sinkron ke Portal Siswa'}</span>
-                </button>
-
-                {/* 0.6. Sinkronkan SEMUA Sesi Sekaligus (Bulk) */}
-                <button
-                  type="button"
-                  onClick={handleOpenBulkSyncModal}
-                  className="px-3.5 py-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs font-bold flex items-center gap-1.5 border border-teal-300 shadow-2xs transition-all min-h-10 cursor-pointer"
-                  title="Sinkronkan seluruh mata pelajaran dan rombel sekaligus ke GradeMaster Cloud (Anti-Duplikasi)"
-                >
-                  <Layers className="w-3.5 h-3.5 text-teal-600" />
-                  <span>Sinkron Semua Mapel (Massal)</span>
-                </button>
-
-                {/* 1. Primary Button: Download Excel Rekap Nilai (Full Table) */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!activeSession) return;
-                    ExamCorrectionRepository.exportToExcel(activeSession, gradedStudents);
-                    setToastMessage({ text: 'Tabel Rekap Nilai (.xlsx) berhasil diunduh!', type: 'success' });
-                  }}
-                  disabled={gradedStudents.length === 0}
-                  className="px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all min-h-10 cursor-pointer"
-                  title="Unduh file Excel Rekap Nilai lengkap dengan tabel nilai peserta didik, nilai akhir, predikat, dan statistik kelas"
-                >
-                  <FileSpreadsheet className="w-4 h-4 text-emerald-300" />
-                  <span>Unduh Excel Rekap Nilai</span>
-                </button>
-
-                {/* 2. Secondary Button: Official ASTS & ASAS Multi-Sheet Excel */}
-                <button
-                  type="button"
-                  onClick={() => setIsDownloadFormatModalOpen(true)}
-                  className="px-3.5 py-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-bold flex items-center gap-1.5 transition-all min-h-10 shadow-2xs cursor-pointer"
-                  title="Unduh berkas Excel multi-sheet resmi ASTS & ASAS dengan validasi dan alokasi nilai"
-                >
-                  <FileSpreadsheet className="w-4 h-4 text-teal-700" />
-                  <span>Format Penilaian Resmi (.xlsx)</span>
-                </button>
-
-                {/* 3. Download Blank Template */}
-                <button
-                  type="button"
-                  onClick={() => setIsDownloadFormatModalOpen(true)}
-                  className="px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all min-h-10 border border-slate-200 shadow-2xs cursor-pointer"
-                  title="Unduh blanko format penilaian sekolah"
-                >
-                  <Download className="w-3.5 h-3.5 text-slate-500" />
-                  <span>Blanko (.xlsx)</span>
-                </button>
-
-                {/* 4. Import from Excel ASTS/ASAS */}
-                <label className="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all min-h-10 shadow-2xs">
-                  <RefreshCw className={`w-3.5 h-3.5 text-amber-600 ${isImportingExcel ? 'animate-spin' : ''}`} />
-                  <span>{isImportingExcel ? 'Mengimpor...' : 'Import Excel'}</span>
-                  <input
-                    type="file"
-                    accept=".xlsx,.xls"
-                    disabled={isImportingExcel}
-                    className="hidden"
-                    onChange={handleImportExcelFile}
-                  />
-                </label>
-
-                {/* 5. CSV download */}
-                <button
-                  type="button"
-                  onClick={() => ExamCorrectionRepository.exportToCSV(activeSession, gradedStudents)}
-                  disabled={gradedStudents.length === 0}
-                  className="px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-40 text-slate-700 text-xs font-medium flex items-center gap-1.5 border border-slate-200 shadow-2xs transition-all min-h-10 cursor-pointer"
-                  title="Unduh format CSV"
-                >
-                  <Download className="w-3.5 h-3.5 text-slate-400" />
-                  <span>CSV</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Recap Table */}
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-600 uppercase tracking-wider font-bold border-b border-slate-200">
-                    <tr>
-                      <th className="py-3 px-3.5 text-center w-12">No</th>
-                      <th className="py-3 px-3.5">Nama Siswa</th>
-                      <th className="py-3 px-3 text-center">Benar</th>
-                      <th className="py-3 px-3 text-center">Salah</th>
-                      <th className="py-3 px-3 text-center">Nilai PG</th>
-                      <th className="py-3 px-3 text-center">Essay</th>
-                      <th className="py-3 px-3.5 text-center">Skor Akhir</th>
-                      <th className="py-3 px-3.5 text-center">Status</th>
-                      <th className="py-3 px-3 text-center">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {gradedStudents.length === 0 ? (
-                      <tr>
-                        <td colSpan={9} className="py-8 text-center text-slate-400">
-                          Belum ada siswa yang dinilai pada sesi ini. Buka tab Lembar Koreksi untuk memulai.
-                        </td>
-                      </tr>
-                    ) : (
-                      gradedStudents.map((s, idx) => {
-                        const score = Number(s.final_score) || 0;
-                        const isPassed = score >= (Number(activeSession.kkm) || 75);
-                        return (
-                          <tr key={s.id} className="hover:bg-slate-50/80 transition-colors">
-                            <td className="py-2.5 px-3.5 text-center text-slate-500 font-mono">{idx + 1}</td>
-                            <td className="py-2.5 px-3.5 font-bold text-slate-900">{s.name}</td>
-                            <td className="py-2.5 px-3 text-center text-emerald-700 font-bold">{s.correct}</td>
-                            <td className="py-2.5 px-3 text-center text-rose-600 font-bold">{s.wrong}</td>
-                            <td className="py-2 px-2 text-center">
-                              {activeSession.answer_key && activeSession.answer_key.length > 0 ? (
-                                <div className="inline-flex items-center justify-center gap-1">
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    max="100"
-                                    defaultValue={s.mcq_score || 0}
-                                    key={`${s.id}_${s.mcq_score}`}
-                                    onBlur={(e) => handleTableMcqBlur(s, e.target.value)}
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'Enter') {
-                                        (e.target as HTMLInputElement).blur();
-                                      }
-                                    }}
-                                    className="w-16 h-8 text-center font-mono font-bold text-xs bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30 transition-all hover:border-teal-400"
-                                    title="Ketik nilai PG (0-100), butir soal PG otomatis terisi sesuai nilai"
-                                  />
-                                </div>
-                              ) : (
-                                <span className="font-mono text-slate-700">{s.mcq_score}</span>
-                              )}
-                            </td>
-                            <td className="py-2 px-2 text-center">
-                              {((activeSession.scoring_config?.essayCount ?? 0) > 0 &&
-                                (activeSession.scoring_config?.essayMaxScore ?? 0) > 0) ? (
-                                <div className="inline-flex items-center justify-center gap-1">
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    max="100"
-                                    defaultValue={s.essay_score || 0}
-                                    key={`${s.id}_${s.essay_score}`}
-                                    onBlur={(e) => handleTableEssayBlur(s, e.target.value)}
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'Enter') {
-                                        (e.target as HTMLInputElement).blur();
-                                      }
-                                    }}
-                                    className="w-16 h-8 text-center font-mono font-bold text-xs bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30 transition-all"
-                                    title="Ketik nilai essay (0-100), tekan Enter atau klik di luar untuk menyimpan"
-                                  />
-                                </div>
-                              ) : (
-                                <span className="font-mono text-slate-400">-</span>
-                              )}
-                            </td>
-                            <td className="py-2.5 px-3.5 text-center">
-                              <span className="text-sm font-black text-slate-900">{score}</span>
-                            </td>
-                            <td className="py-2.5 px-3.5 text-center">
-                              {isPassed ? (
-                                <span className="px-2 py-0.5 text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full">
-                                  Tuntas
-                                </span>
-                              ) : (
-                                <span className="px-2 py-0.5 text-[10px] font-black bg-rose-50 text-rose-700 border border-rose-200 rounded-full">
-                                  Remedial
-                                </span>
-                              )}
-                            </td>
-                            <td className="py-2.5 px-3 text-center">
-                              <div className="flex items-center justify-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    handleSelectStudent(s.name, s.student_user_id || s.id);
-                                    setActiveTab('grading');
-                                  }}
-                                  className="p-1 rounded text-teal-700 hover:text-teal-800 hover:bg-teal-50"
-                                  title="Edit Lembar Koreksi"
-                                >
-                                  <ClipboardList className="w-3.5 h-3.5" />
-                                </button>
-                                {!isReadOnly && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeleteStudentGrade(s.id)}
-                                    className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                                    title="Hapus Nilai Siswa"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ========================================================================= */}
-        {/* TAB 4: GRADEMASTER WEB EMBED (CLOUD) */}
-        {/* ========================================================================= */}
-        {activeTab === 'grademaster_web' && (
-          <div className="space-y-3 h-full flex flex-col max-w-7xl mx-auto w-full">
-            <div className="flex items-center justify-between bg-white px-4 py-2.5 rounded-xl border border-slate-200 shadow-xs shrink-0">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                <span className="text-xs font-medium text-slate-600 truncate">
-                  Web Input Nilai (GradeMaster Cloud) tersambung via frame resmi.
-                </span>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleOpenBulkSyncModal}
-                  className="px-2.5 py-1 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-lg flex items-center gap-1.5 transition-colors shadow-2xs shrink-0 cursor-pointer"
-                  title="Sinkronkan seluruh nilai siswa lokal ke database GradeMaster OS Cloud"
-                >
-                  <RefreshCw className="w-3 h-3 text-teal-200" />
-                  <span>Sinkron Semua Nilai Lokal</span>
-                </button>
-                <a
-                  href={gradeMasterUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-2.5 py-1 bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors shrink-0"
-                >
-                  <span>Buka Layar Penuh</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              </div>
-            </div>
-            <div className="flex-1 w-full min-h-145 sm:min-h-160 rounded-xl overflow-hidden border border-slate-200 bg-white shadow-xs">
-              <iframe
-                src={gradeMasterUrl}
-                title="GradeMaster Web Input Nilai"
-                className="w-full h-full min-h-145 sm:min-h-160 border-0"
-                allow="clipboard-write; clipboard-read"
+            <div>
+              <label className="text-[11px] font-semibold text-slate-700 block mb-1">Skor Maks Essay</label>
+              <input
+                type="number"
+                min="1"
+                max="100"
+                value={createEssayMaxScore}
+                onChange={(e) =>
+                  setCreateEssayMaxScore(Math.max(1, Math.min(100, parseInt(e.target.value, 10) || 20)))
+                }
+                className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-sm sm:text-xs font-bold text-center text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
               />
             </div>
           </div>
-        )}
+
+          {createEssayRubrics.length > 0 && (
+            <div className="bg-white/90 border border-indigo-200 rounded-lg p-2.5 text-[11px] text-slate-700">
+              <span className="font-bold text-indigo-900 block mb-1">
+                Rubrik Essay Terdeteksi ({createEssayRubrics.length} butir):
+              </span>
+              <div className="max-h-20 overflow-y-auto space-y-0.5 text-[10px] text-slate-600">
+                {createEssayRubrics.map((r) => (
+                  <div key={r.number} className="truncate">
+                    #{r.number}: {r.question || r.expectedAnswer || 'Butir Uraian'}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Answer Key Input (for PG_ONLY or PG_AND_ESSAY) */}
+      {examFormat === 'ESSAY_ONLY' ? (
+        <div className="p-3.5 rounded-xl bg-teal-50/70 border border-teal-200 text-xs text-teal-900 space-y-1">
+          <div className="font-bold flex items-center gap-1.5">
+            <CheckCircle2 className="w-4 h-4 text-teal-600 shrink-0" />
+            <span>Mode Penilaian 100% Essay / Uraian Aktif (0 Soal PG)</span>
+          </div>
+          <p className="text-[11px] text-teal-800 leading-relaxed">
+            Tidak memerlukan kunci jawaban PG. Guru langsung menilai skor per butir atau total nilai essay (0–100) di Lembar Koreksi dan Rekap Nilai.
+          </p>
+        </div>
+      ) : (
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <label className="block text-xs font-bold text-slate-700">
+              Kunci Jawaban Soal Pilihan Ganda (PG)
+            </label>
+            <span className="text-[11px] font-bold text-teal-700">
+              {previewNewKeys.length} Soal Terdeteksi
+            </span>
+          </div>
+          <textarea
+            rows={3}
+            value={keyInput}
+            onChange={(e) => setKeyInput(e.target.value)}
+            placeholder="Contoh: 1.A 2.B 3.C 4.D 5.A/B 6.* atau ABCDABCD"
+            className="w-full bg-white border border-slate-300 rounded-xl p-3 text-sm sm:text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30 font-mono"
+            required
+          />
+          <p className="text-[11px] text-slate-500 mt-1">
+            Mendukung format bernomor (<code>1.A 2.B</code>), kunci ganda (<code>16.A/B</code>), dan bonus semua benar (<code>21.*</code>).
+          </p>
+
+          {/* Preview Key Pills */}
+          {previewNewKeys.length > 0 && (
+            <div className="mt-2.5 p-2.5 bg-slate-50 rounded-xl border border-slate-200 flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+              {previewNewKeys.map((ans, idx) => (
+                <span
+                  key={idx}
+                  className={`px-2 py-0.5 rounded text-[10px] font-black font-mono border ${
+                    ans.includes('/') || ans.includes('*')
+                      ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
+                      : 'bg-teal-50 border-teal-200 text-teal-700'
+                  }`}
+                >
+                  {idx + 1}.{ans}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Optional Custom Session Name */}
+      <div>
+        <label className="block text-xs font-bold text-slate-700 mb-1">
+          Nama Sesi / Judul Lembar (Opsional)
+        </label>
+        <input
+          type="text"
+          value={sessionName}
+          onChange={(e) => setSessionName(e.target.value)}
+          placeholder="Otomatis digenerate jika dikosongkan..."
+          className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-sm sm:text-xs min-h-11 sm:min-h-10 text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+        />
       </div>
+    </>
+  );
+
+  const sharedOverlayModals = (
+    <>
+      {/* ========================================================================= */}
+      {/* MOBILE FULL-SCREEN CREATE SESSION SHEET (Infinix Note 8 100dvh Standard) */}
+      {/* ========================================================================= */}
+      {isCreatingSession && viewMode === 'MOBILE' && (
+        <div className="fixed inset-0 z-60 flex flex-col bg-white h-dvh w-full overflow-hidden animate-fadeIn">
+          <div className="px-4 py-3 bg-white border-b border-slate-200 flex items-center justify-between shrink-0">
+            <div className="min-w-0 pr-2">
+              <h3 className="text-base font-bold text-slate-900 truncate">Buat Sesi Koreksi Baru</h3>
+              <p className="text-xs text-slate-500 truncate">
+                Upload file soal / atur kunci &amp; format penilaian
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsCreatingSession(false)}
+              className="w-11 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center shrink-0"
+              aria-label="Tutup form buat sesi"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          <form onSubmit={handleCreateSessionSubmit} className="flex-1 flex flex-col min-h-0">
+            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              {renderCreateSessionFormFields()}
+            </div>
+
+            <div className="px-4 py-3 bg-white border-t border-slate-200 flex items-center justify-end gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsCreatingSession(false)}
+                className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 min-h-11 transition-colors"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                className="flex-1 py-2.5 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 min-h-11 transition-colors"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Simpan &amp; Mulai Koreksi</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* ========================================================================= */}
       {/* UNIVERSAL ANSWER KEY EDITOR MODAL */}
       {/* ========================================================================= */}
       {isKeyEditorModalOpen && (
         <div className="fixed inset-0 z-60 flex sm:items-center sm:justify-center bg-slate-900/40 sm:backdrop-blur-xs animate-fadeIn">
-          <div className="bg-white w-full h-dvh sm:h-auto sm:max-w-lg sm:rounded-2xl sm:border sm:border-slate-200 p-4 sm:p-5 shadow-2xl flex flex-col justify-between sm:justify-start space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <div className="flex items-center gap-2">
-                <div className="p-2 bg-teal-50 text-teal-700 rounded-xl border border-teal-200">
+          <div className="bg-white w-full h-dvh sm:h-auto sm:max-h-[92vh] sm:max-w-lg sm:rounded-2xl sm:border sm:border-slate-200 p-4 sm:p-5 shadow-2xl flex flex-col justify-between overflow-hidden">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="p-2 bg-teal-50 text-teal-700 rounded-xl border border-teal-200 shrink-0">
                   <Key className="w-5 h-5" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h3 className="text-sm font-bold text-slate-900">
                     Pengaturan Kunci Jawaban
                   </h3>
-                  <p className="text-[11px] text-slate-500 line-clamp-1">
+                  <p className="text-[11px] text-slate-500 truncate">
                     {editingSessionTarget?.session_name || activeSession?.session_name}
                   </p>
                 </div>
@@ -3789,43 +2495,58 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
               <button
                 type="button"
                 onClick={() => setIsKeyEditorModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors"
+                className="p-2 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors min-h-11 min-w-11 flex items-center justify-center"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="space-y-3 flex-1 sm:flex-initial">
+            <div className="space-y-3 flex-1 overflow-y-auto py-3 pr-1">
+              <ExamDocumentUploadBox
+                compact
+                subjectHint={editingSessionTarget?.subject || activeSession?.subject}
+                onApplyParsedDocument={handleApplyParsedDocumentToKeyEditor}
+              />
+
               <div>
                 <label className="text-xs font-semibold text-slate-700 block mb-1">
                   Format Penilaian Sesi
                 </label>
                 <select
                   value={editingSessionFormat}
-                  onChange={(e) => setEditingSessionFormat(e.target.value as 'PG_ONLY' | 'PG_AND_ESSAY')}
-                  className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                  onChange={(e) => setEditingSessionFormat(e.target.value as ExamSessionFormat)}
+                  className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm sm:text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30 min-h-11 sm:min-h-9.5"
                 >
                   <option value="PG_ONLY">Pilihan Ganda Saja (100% PG)</option>
-                  <option value="PG_AND_ESSAY">Kombinasi PG (70%) + Essay (30%)</option>
+                  <option value="PG_AND_ESSAY">Kombinasi PG + Essay</option>
+                  <option value="ESSAY_ONLY">Essay / Uraian Saja (0 PG, 100% Essay)</option>
                 </select>
               </div>
 
-              <div>
-                <label className="text-xs font-semibold text-slate-700 block mb-1">
-                  Kunci Jawaban PG (Bisa paste format 1.A 2.B atau ABCD...)
-                </label>
-                <textarea
-                rows={5}
-                value={quickKeyInput}
-                onChange={(e) => setQuickKeyInput(e.target.value)}
-                placeholder="Contoh: 1.A 2.B 3.C 4.D 5.A 6.B 7.C 8.D atau ABCDABCD"
-                className="w-full bg-white border border-slate-300 rounded-xl p-3 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30 min-h-32"
-              />
-              <div className="flex items-center justify-between text-[11px] text-slate-500">
-                <span>Terdeteksi: <strong className="text-teal-700">{parseAnswerKey(quickKeyInput).length}</strong> butir soal PG</span>
-                <span className="text-[10px] text-slate-400">Mendukung A, B, C, D, E</span>
-              </div>
-            </div>
+              {editingSessionFormat === 'ESSAY_ONLY' ? (
+                <div className="p-3 rounded-xl bg-teal-50/70 border border-teal-200 text-xs text-teal-900">
+                  <strong>Mode 100% Essay:</strong> Sesi tidak menggunakan kunci jawaban PG. Nilai siswa langsung dihitung 100% dari skor Essay / Uraian.
+                </div>
+              ) : (
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">
+                    Kunci Jawaban PG (1.A 2.B, A/B ganda, * bonus)
+                  </label>
+                  <textarea
+                    rows={5}
+                    value={quickKeyInput}
+                    onChange={(e) => setQuickKeyInput(e.target.value)}
+                    placeholder="Contoh: 1.A 2.B 3.C 4.D 5.A/B 6.* atau ABCDABCD"
+                    className="w-full bg-white border border-slate-300 rounded-xl p-3 text-sm sm:text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30 min-h-32"
+                  />
+                  <div className="flex items-center justify-between text-[11px] text-slate-500 mt-1">
+                    <span>
+                      Terdeteksi: <strong className="text-teal-700">{parseAnswerKey(quickKeyInput).length}</strong> butir soal PG
+                    </span>
+                    <span className="text-[10px] text-slate-400">A-E, A/B ganda, * bonus</span>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 shrink-0">
@@ -3853,15 +2574,15 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
       {/* EDIT SESSION CONFIGURATION MODAL (Format PG/Essay, Bobot, KKM, dll) */}
       {/* ========================================================================= */}
       {isEditSessionModalOpen && editingSession && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs animate-fadeIn p-3 sm:p-4">
-          <div className="bg-white w-full max-w-xl max-h-[92vh] rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-2xl flex flex-col justify-between space-y-4 overflow-hidden">
+        <div className="fixed inset-0 z-60 flex sm:items-center sm:justify-center bg-slate-900/50 sm:backdrop-blur-xs animate-fadeIn p-0 sm:p-4">
+          <div className="bg-white w-full h-dvh sm:h-auto sm:max-w-xl sm:max-h-[92vh] sm:rounded-2xl sm:border sm:border-slate-200 p-4 sm:p-6 shadow-2xl flex flex-col justify-between space-y-4 overflow-hidden">
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 shrink-0">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-teal-50 text-teal-700 rounded-xl border border-teal-200">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="p-2 bg-teal-50 text-teal-700 rounded-xl border border-teal-200 shrink-0">
                   <Sliders className="w-5 h-5" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h3 className="text-base font-bold text-slate-900">
                     Edit Konfigurasi Sesi Ujian
                   </h3>
@@ -3873,7 +2594,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
               <button
                 type="button"
                 onClick={() => setIsEditSessionModalOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+                className="p-2 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer min-h-11 min-w-11 flex items-center justify-center"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -3881,7 +2602,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
 
             {/* Modal Scrollable Body */}
             <form onSubmit={handleSaveEditSession} className="space-y-4 flex-1 overflow-y-auto pr-1">
-              {/* 1. Format Penilaian (PG Saja vs PG + Essay) */}
+              {/* 1. Format Penilaian */}
               <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-800 uppercase tracking-wider block">
@@ -3892,10 +2613,14 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <button
                     type="button"
-                    onClick={() => setEditExamFormat('PG_ONLY')}
+                    onClick={() => {
+                      setEditExamFormat('PG_ONLY');
+                      setEditPgWeight(100);
+                      setEditEssayWeight(0);
+                    }}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
                       editExamFormat === 'PG_ONLY'
                         ? 'bg-white border-teal-600 shadow-xs ring-2 ring-teal-500/20'
@@ -3903,19 +2628,25 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                     }`}
                   >
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-bold text-slate-900">100% Pilihan Ganda</span>
-                      {editExamFormat === 'PG_ONLY' && (
-                        <Check className="w-4 h-4 text-teal-600" />
-                      )}
+                      <span className="text-xs font-bold text-slate-900">100% PG</span>
+                      {editExamFormat === 'PG_ONLY' && <Check className="w-4 h-4 text-teal-600" />}
                     </div>
                     <p className="text-[11px] text-slate-500 leading-relaxed">
-                      Hanya butir soal PG. Nilai akhir dihitung penuh dari jawaban PG.
+                      Pilihan ganda penuh tanpa soal uraian.
                     </p>
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => setEditExamFormat('PG_AND_ESSAY')}
+                    onClick={() => {
+                      setEditExamFormat('PG_AND_ESSAY');
+                      if (editPgWeight === 0 || editPgWeight === 100) {
+                        setEditPgWeight(70);
+                        setEditEssayWeight(30);
+                      }
+                      if (editEssayCount <= 0) setEditEssayCount(5);
+                      if (editEssayMaxScore <= 0) setEditEssayMaxScore(20);
+                    }}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
                       editExamFormat === 'PG_AND_ESSAY'
                         ? 'bg-white border-teal-600 shadow-xs ring-2 ring-teal-500/20'
@@ -3923,58 +2654,84 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                     }`}
                   >
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-bold text-slate-900">Kombinasi PG + Essay</span>
-                      {editExamFormat === 'PG_AND_ESSAY' && (
-                        <Check className="w-4 h-4 text-teal-600" />
-                      )}
+                      <span className="text-xs font-bold text-slate-900">PG + Essay</span>
+                      {editExamFormat === 'PG_AND_ESSAY' && <Check className="w-4 h-4 text-teal-600" />}
                     </div>
                     <p className="text-[11px] text-slate-500 leading-relaxed">
-                      Aktifkan kolom nilai essay (skala 0–100) dan butir essay pada lembar koreksi.
+                      Kombinasi bobot PG &amp; Essay custom.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditExamFormat('ESSAY_ONLY');
+                      setEditPgWeight(0);
+                      setEditEssayWeight(100);
+                      if (editEssayCount <= 0) setEditEssayCount(5);
+                      if (editEssayMaxScore <= 0) setEditEssayMaxScore(100);
+                    }}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
+                      editExamFormat === 'ESSAY_ONLY'
+                        ? 'bg-white border-teal-600 shadow-xs ring-2 ring-teal-500/20'
+                        : 'bg-white/60 border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-xs font-bold text-slate-900">100% Essay</span>
+                      {editExamFormat === 'ESSAY_ONLY' && <Check className="w-4 h-4 text-teal-600" />}
+                    </div>
+                    <p className="text-[11px] text-slate-500 leading-relaxed">
+                      Ujian uraian murni (0 PG, nilai essay 0–100).
                     </p>
                   </button>
                 </div>
 
                 {/* Essay Config Sub-section */}
-                {editExamFormat === 'PG_AND_ESSAY' && (
+                {(editExamFormat === 'PG_AND_ESSAY' || editExamFormat === 'ESSAY_ONLY') && (
                   <div className="p-3 bg-indigo-50/70 border border-indigo-200 rounded-xl space-y-3 animate-fadeIn">
                     <span className="text-xs font-bold text-indigo-950 block">
                       Pengaturan Bobot &amp; Butir Essay
                     </span>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                      <div>
-                        <label className="text-[11px] font-semibold text-slate-700 block mb-1">
-                          Bobot PG (%)
-                        </label>
-                        <input
-                          type="number"
-                          min="1"
-                          max="99"
-                          value={editPgWeight}
-                          onChange={(e) => {
-                            const val = Math.max(1, Math.min(99, parseInt(e.target.value, 10) || 70));
-                            setEditPgWeight(val);
-                            setEditEssayWeight(100 - val);
-                          }}
-                          className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-center text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[11px] font-semibold text-slate-700 block mb-1">
-                          Bobot Essay (%)
-                        </label>
-                        <input
-                          type="number"
-                          min="1"
-                          max="99"
-                          value={editEssayWeight}
-                          onChange={(e) => {
-                            const val = Math.max(1, Math.min(99, parseInt(e.target.value, 10) || 30));
-                            setEditEssayWeight(val);
-                            setEditPgWeight(100 - val);
-                          }}
-                          className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-center text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-                        />
-                      </div>
+                      {editExamFormat === 'PG_AND_ESSAY' && (
+                        <>
+                          <div>
+                            <label className="text-[11px] font-semibold text-slate-700 block mb-1">
+                              Bobot PG (%)
+                            </label>
+                            <input
+                              type="number"
+                              min="1"
+                              max="99"
+                              value={editPgWeight}
+                              onChange={(e) => {
+                                const val = Math.max(1, Math.min(99, parseInt(e.target.value, 10) || 70));
+                                setEditPgWeight(val);
+                                setEditEssayWeight(100 - val);
+                              }}
+                              className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-sm sm:text-xs font-bold text-center text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[11px] font-semibold text-slate-700 block mb-1">
+                              Bobot Essay (%)
+                            </label>
+                            <input
+                              type="number"
+                              min="1"
+                              max="99"
+                              value={editEssayWeight}
+                              onChange={(e) => {
+                                const val = Math.max(1, Math.min(99, parseInt(e.target.value, 10) || 30));
+                                setEditEssayWeight(val);
+                                setEditPgWeight(100 - val);
+                              }}
+                              className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-sm sm:text-xs font-bold text-center text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                            />
+                          </div>
+                        </>
+                      )}
                       <div>
                         <label className="text-[11px] font-semibold text-slate-700 block mb-1">
                           Jumlah Soal Essay
@@ -3982,10 +2739,10 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                         <input
                           type="number"
                           min="1"
-                          max="20"
+                          max="30"
                           value={editEssayCount}
-                          onChange={(e) => setEditEssayCount(Math.max(1, Math.min(20, parseInt(e.target.value, 10) || 5)))}
-                          className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-center text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                          onChange={(e) => setEditEssayCount(Math.max(1, Math.min(30, parseInt(e.target.value, 10) || 5)))}
+                          className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-sm sm:text-xs font-bold text-center text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
                         />
                       </div>
                       <div>
@@ -3998,34 +2755,38 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                           max="100"
                           value={editEssayMaxScore}
                           onChange={(e) => setEditEssayMaxScore(Math.max(1, Math.min(100, parseInt(e.target.value, 10) || 20)))}
-                          className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-center text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                          className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-sm sm:text-xs font-bold text-center text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
                         />
                       </div>
                     </div>
                     <p className="text-[10px] text-indigo-700">
-                      Rumus Nilai Akhir: ({editPgWeight}% × Skor PG) + ({editEssayWeight}% × Nilai Essay).
+                      {editExamFormat === 'ESSAY_ONLY'
+                        ? `Rumus Nilai Akhir: 100% × Nilai Essay (${editEssayCount} soal, skala 0–100).`
+                        : `Rumus Nilai Akhir: (${editPgWeight}% × Skor PG) + (${editEssayWeight}% × Nilai Essay).`}
                     </p>
                   </div>
                 )}
               </div>
 
               {/* 2. Kunci Jawaban Soal PG */}
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
-                  Kunci Jawaban Soal PG
-                </label>
-                <textarea
-                  rows={4}
-                  value={editKeyInput}
-                  onChange={(e) => setEditKeyInput(e.target.value)}
-                  placeholder="Contoh: 1.A 2.B 3.C 4.D 5.A 6.B 7.C 8.D atau ABCDABCD"
-                  className="w-full bg-white border border-slate-300 rounded-xl p-3 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30 min-h-24"
-                />
-                <div className="flex items-center justify-between text-[11px] text-slate-500 mt-1">
-                  <span>Terdeteksi: <strong className="text-teal-700">{parseAnswerKey(editKeyInput).length}</strong> butir soal PG</span>
-                  <span className="text-[10px] text-slate-400">Mendukung A, B, C, D, E</span>
+              {editExamFormat !== 'ESSAY_ONLY' && (
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">
+                    Kunci Jawaban Soal PG
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={editKeyInput}
+                    onChange={(e) => setEditKeyInput(e.target.value)}
+                    placeholder="Contoh: 1.A 2.B 3.C 4.D 5.A/B 6.* atau ABCDABCD"
+                    className="w-full bg-white border border-slate-300 rounded-xl p-3 text-sm sm:text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30 min-h-24"
+                  />
+                  <div className="flex items-center justify-between text-[11px] text-slate-500 mt-1">
+                    <span>Terdeteksi: <strong className="text-teal-700">{parseAnswerKey(editKeyInput).length}</strong> butir soal PG</span>
+                    <span className="text-[10px] text-slate-400">A-E, A/B ganda, * bonus</span>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* 3. Detail Identitas Sesi */}
               <div className="space-y-3 pt-2 border-t border-slate-200">
@@ -4037,8 +2798,8 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                     type="text"
                     value={editSessionName}
                     onChange={(e) => setEditSessionName(e.target.value)}
-                    placeholder="Contoh: PTS - Matematika - 9A (2026/2027)"
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                    placeholder="Contoh: ASAS - Matematika - 9A (2026/2027)"
+                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm sm:text-xs min-h-11 sm:min-h-9.5 font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
                     required
                   />
                 </div>
@@ -4049,7 +2810,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                     <select
                       value={editSubject}
                       onChange={(e) => setEditSubject(e.target.value)}
-                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm sm:text-xs min-h-11 sm:min-h-9.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
                     >
                       {PREDEFINED_SUBJECTS.map((sub) => (
                         <option key={sub} value={sub}>
@@ -4068,7 +2829,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                         value={editCustomSubject}
                         onChange={(e) => setEditCustomSubject(e.target.value)}
                         placeholder="Contoh: Geografi"
-                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm sm:text-xs min-h-11 sm:min-h-9.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
                         required
                       />
                     </div>
@@ -4079,7 +2840,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                     <select
                       value={editClass}
                       onChange={(e) => setEditClass(e.target.value)}
-                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm sm:text-xs min-h-11 sm:min-h-9.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
                     >
                       {availableClasses.map((cls) => (
                         <option key={cls} value={cls}>
@@ -4098,7 +2859,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                         value={editCustomClass}
                         onChange={(e) => setEditCustomClass(e.target.value)}
                         placeholder="Contoh: 10A, 8C..."
-                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30 uppercase font-mono"
+                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm sm:text-xs min-h-11 sm:min-h-9.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30 uppercase font-mono"
                         required
                       />
                     </div>
@@ -4109,7 +2870,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                     <select
                       value={editExamType}
                       onChange={(e) => setEditExamType(e.target.value)}
-                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm sm:text-xs min-h-11 sm:min-h-9.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
                     >
                       {PREDEFINED_EXAM_TYPES.map((et) => (
                         <option key={et} value={et}>
@@ -4127,7 +2888,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                       max="100"
                       value={editKkm}
                       onChange={(e) => setEditKkm(Number(e.target.value))}
-                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm sm:text-xs min-h-11 sm:min-h-9.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
                       required
                     />
                   </div>
@@ -4166,15 +2927,15 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
       {/* BATCH ESSAY GRADING MODAL */}
       {/* ========================================================================= */}
       {isBatchEssayModalOpen && activeSession && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs animate-fadeIn p-3 sm:p-4">
-          <div className="bg-white w-full max-w-2xl max-h-[92vh] rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-2xl flex flex-col space-y-3.5 overflow-hidden">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <div className="flex items-center gap-2">
-                <div className="p-2 bg-indigo-50 text-indigo-700 rounded-xl border border-indigo-200">
+        <div className="fixed inset-0 z-60 flex sm:items-center sm:justify-center bg-slate-900/40 sm:backdrop-blur-xs animate-fadeIn p-0 sm:p-4">
+          <div className="bg-white w-full h-dvh sm:h-auto sm:max-w-2xl sm:max-h-[92vh] sm:rounded-2xl sm:border sm:border-slate-200 p-4 sm:p-5 shadow-2xl flex flex-col space-y-3.5 overflow-hidden">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="p-2 bg-indigo-50 text-indigo-700 rounded-xl border border-indigo-200 shrink-0">
                   <Edit3 className="w-5 h-5" />
                 </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-slate-900 truncate">
                     Input Cepat Nilai Essay — {activeSession.session_name}
                   </h3>
                   <p className="text-[11px] text-slate-500 line-clamp-1">
@@ -4185,14 +2946,14 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
               <button
                 type="button"
                 onClick={() => setIsBatchEssayModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors"
+                className="p-2 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors min-h-11 min-w-11 flex items-center justify-center"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Mass Fill Bar */}
-            <div className="p-3 bg-indigo-50/70 border border-indigo-200 rounded-xl flex flex-wrap items-center justify-between gap-2">
+            <div className="p-3 bg-indigo-50/70 border border-indigo-200 rounded-xl flex flex-wrap items-center justify-between gap-2 shrink-0">
               <span className="text-xs font-bold text-indigo-900">
                 Isi Massal ke Siswa yang Masih 0:
               </span>
@@ -4203,7 +2964,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                   max="100"
                   placeholder="Contoh: 75"
                   id="mass-essay-input"
-                  className="w-24 bg-white border border-indigo-300 rounded-lg px-2.5 py-1 text-xs font-bold text-slate-900 text-center focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  className="w-24 bg-white border border-indigo-300 rounded-lg px-2.5 py-1.5 text-sm sm:text-xs font-bold text-slate-900 text-center focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                 />
                 <button
                   type="button"
@@ -4214,7 +2975,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                       handleApplyMassEssayScore(val);
                     }
                   }}
-                  className="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition-colors shadow-2xs"
+                  className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition-colors shadow-2xs min-h-9"
                 >
                   Terapkan
                 </button>
@@ -4222,12 +2983,16 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
             </div>
 
             {/* Student List with Inputs */}
-            <div className="flex-1 overflow-y-auto max-h-[52vh] divide-y divide-slate-100 pr-1">
+            <div className="flex-1 overflow-y-auto divide-y divide-slate-100 pr-1">
               {gradedStudents.map((s, idx) => {
                 const currentEssay = batchScores[s.id] !== undefined ? batchScores[s.id] : Number(s.essay_score) || 0;
-                const pgWeight = activeSession.scoring_config?.pgWeight ?? 0.7;
-                const essayWeight = activeSession.scoring_config?.essayWeight ?? 0.3;
-                const liveFinal = Math.round(Number(s.mcq_score) * pgWeight + currentEssay * essayWeight);
+                const fmt = resolveSessionExamFormat(activeSession.scoring_config, activeSession.answer_key?.length || 0);
+                const pgWeight = fmt === 'ESSAY_ONLY' ? 0 : (activeSession.scoring_config?.pgWeight ?? 0.7);
+                const essayWeight = fmt === 'ESSAY_ONLY' ? 1 : (activeSession.scoring_config?.essayWeight ?? 0.3);
+                const liveFinal =
+                  fmt === 'ESSAY_ONLY'
+                    ? currentEssay
+                    : Math.round(Number(s.mcq_score) * pgWeight + currentEssay * essayWeight);
                 const isPass = liveFinal >= (Number(activeSession.kkm) || 75);
 
                 return (
@@ -4236,7 +3001,9 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                       <span className="w-6 text-center text-xs font-mono text-slate-400">{idx + 1}</span>
                       <div className="truncate">
                         <span className="text-xs font-bold text-slate-900 block truncate">{s.name}</span>
-                        <span className="text-[10px] text-slate-500">Nilai PG: <strong className="text-slate-700">{s.mcq_score}</strong></span>
+                        {fmt !== 'ESSAY_ONLY' && (
+                          <span className="text-[10px] text-slate-500">Nilai PG: <strong className="text-slate-700">{s.mcq_score}</strong></span>
+                        )}
                       </div>
                     </div>
 
@@ -4254,7 +3021,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                             const val = e.target.value === '' ? 0 : Math.max(0, Math.min(100, parseInt(e.target.value, 10) || 0));
                             setBatchScores((prev) => ({ ...prev, [s.id]: val }));
                           }}
-                          className="w-16 h-8 text-center font-mono font-bold text-xs bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                          className="w-16 h-9 text-center font-mono font-bold text-sm sm:text-xs bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                         />
                         <span className="text-[10px] text-slate-400">/100</span>
                       </div>
@@ -4274,7 +3041,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
             </div>
 
             {/* Footer Actions */}
-            <div className="flex items-center justify-between pt-3 border-t border-slate-200">
+            <div className="flex items-center justify-between pt-3 border-t border-slate-200 shrink-0">
               <span className="text-xs text-slate-500">
                 {Object.keys(batchScores).length} nilai disiapkan
               </span>
@@ -4282,7 +3049,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                 <button
                   type="button"
                   onClick={() => setIsBatchEssayModalOpen(false)}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition-colors"
+                  className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition-colors min-h-11"
                 >
                   Batal
                 </button>
@@ -4290,7 +3057,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                   type="button"
                   disabled={isSavingBatch}
                   onClick={handleSaveAllBatchEssay}
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-xs flex items-center gap-1.5 transition-colors"
+                  className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-xs flex items-center gap-1.5 transition-colors min-h-11"
                 >
                   <Save className="w-4 h-4" />
                   <span>{isSavingBatch ? 'Menyimpan...' : 'Simpan Semua Nilai Essay'}</span>
@@ -4781,6 +3548,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
             isOpen={isExamAiCreatorOpen}
             onClose={() => setIsExamAiCreatorOpen(false)}
             currentUser={currentUser}
+            defaultViewMode={viewMode}
             onOpenCorrectionWithSession={async (newSession) => {
               setIsExamAiCreatorOpen(false);
               await loadSessions();
@@ -4790,6 +3558,1763 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
           />
         </React.Suspense>
       )}
+    </>
+  );
+
+  if (viewMode === 'MOBILE') {
+    return createPortal(
+      <>
+        <QuestionCorrectionMobileView
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          sessions={filteredSessions}
+          activeSession={activeSession}
+          onSelectSession={handleSelectSession}
+          onClose={onClose}
+          viewMode={viewMode}
+          setViewMode={handleSetViewMode}
+          sessionSearchQuery={sessionSearchQuery}
+          setSessionSearchQuery={setSessionSearchQuery}
+          sessionClassFilter={sessionClassFilter}
+          setSessionClassFilter={setSessionClassFilter}
+          availableClasses={availableClasses}
+          classStudents={classStudents}
+          allClassStudents={allClassStudents}
+          gradedStudents={gradedStudents}
+          selectedStudentName={selectedStudentName}
+          selectedStudentUserId={selectedStudentUserId}
+          onSelectStudent={handleSelectStudent}
+          userAnswers={userAnswers}
+          onAnswerSelect={handleAnswerSelect}
+          essayScores={essayScores}
+          setEssayScores={setEssayScores}
+          manualScore={manualScore}
+          onManualScoreChange={handleManualScoreChange}
+          onCancelManualScore={handleCancelManualScore}
+          calculation={calculation}
+          effectiveFinalScore={effectiveFinalScore}
+          availableOptions={availableOptions}
+          onSaveStudent={handleSaveStudent}
+          onDeleteGradedStudent={handleDeleteStudentGrade}
+          onEditStudentScoreFromRecap={(st) => {
+            handleSelectStudent(st.name, st.student_user_id || st.id);
+            setActiveTab('grading');
+          }}
+          onSyncToGradeMaster={handleSyncToGradeMaster}
+          isSyncingGradeMaster={isSyncingGradeMaster}
+          onOpenCreateSession={handleOpenCreateSession}
+          onOpenEditSessionModal={handleOpenEditSession}
+          onOpenKeyEditorModal={handleOpenKeyEditor}
+          onOpenAiCreator={() => setIsExamAiCreatorOpen(true)}
+          onOpenUniversalExcel={() => setIsUniversalExcelModalOpen(true)}
+          onOpenDownloadFormat={() => setIsDownloadFormatModalOpen(true)}
+          onOpenBulkSync={handleOpenBulkSyncModal}
+          onAutoPg100={() => {
+            if (activeSession?.answer_key && activeSession.answer_key.length > 0) {
+              const full: Record<number, string> = {};
+              activeSession.answer_key.forEach((k, idx) => {
+                full[idx + 1] = availableOptions.find((opt) => isAnswerKeyMatch(opt, k)) || k;
+              });
+              setUserAnswers(full);
+            }
+          }}
+          onResetGrading={() => resetGradingForm()}
+          isReadOnly={isReadOnly}
+          toastMessage={toastMessage}
+        />
+        {sharedOverlayModals}
+      </>,
+      document.body
+    );
+  }
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="question-correction-title"
+      className="fixed inset-0 z-50 flex flex-col bg-[#F8FAFC] text-slate-800 overflow-hidden font-sans animate-fadeIn"
+    >
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div
+          className={`fixed top-5 left-1/2 -translate-x-1/2 z-100 px-4 py-2.5 rounded-xl shadow-xl text-xs sm:text-sm font-semibold flex items-center gap-2 border animate-bounce ${
+            toastMessage.type === 'success'
+              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+              : 'bg-rose-50 text-rose-800 border-rose-200'
+          }`}
+        >
+          {toastMessage.type === 'success' ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <AlertOctagon className="w-4 h-4 text-rose-600" />}
+          <span>{toastMessage.text}</span>
+        </div>
+      )}
+
+      {/* Fullscreen Workspace Header */}
+      <header className="px-4 py-3 sm:px-6 sm:py-3.5 bg-white border-b border-slate-200 flex items-center justify-between shrink-0 shadow-2xs">
+        <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 -ml-1 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors flex items-center gap-1.5 text-xs font-semibold shrink-0 cursor-pointer min-h-11"
+            title="Kembali ke Dashboard"
+          >
+            <ArrowLeft className="w-5 h-5 text-slate-600" />
+            <span className="hidden sm:inline">Kembali</span>
+          </button>
+          <div className="h-6 w-px bg-slate-200 hidden sm:block shrink-0" />
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-linear-to-br from-[#18536B] to-[#023246] text-white flex items-center justify-center shadow-xs shrink-0">
+            <GraduationCap className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 id="question-correction-title" className="text-sm sm:text-base font-bold text-slate-900 tracking-tight truncate">
+                Koreksi Soal & Input Nilai
+              </h2>
+              <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-teal-50 text-teal-700 border border-teal-200 rounded-full shrink-0">
+                GradeMaster In-App
+              </span>
+              {isReadOnly && (
+                <span className="px-2 py-0.5 text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 rounded-full shrink-0">
+                  Peninjauan (Read-Only)
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-slate-500 truncate">
+              {activeSession
+                ? `${activeSession.subject} • Kelas ${activeSession.class_name} • KKM: ${activeSession.kkm}`
+                : 'Pemeriksaan lembar jawaban ujian & kalkulasi nilai otomatis'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0 ml-2">
+          {/* Mode Switcher [ 💻 Desktop ] [ 📱 Mobile ] */}
+          <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200">
+            <button
+              type="button"
+              onClick={() => handleSetViewMode('DESKTOP')}
+              className="px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer bg-white text-slate-900 shadow-xs"
+              title="Tampilan Desktop / Laptop (Layar Lebar & Tabel Lengkap)"
+            >
+              <span>💻 Desktop</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSetViewMode('MOBILE')}
+              className="px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer text-slate-500 hover:text-slate-800"
+              title="Tampilan Mobile HP (Khusus Layar Sentuh & Infinix Note 8)"
+            >
+              <span>📱 Mobile</span>
+            </button>
+          </div>
+
+          <a
+            href={gradeMasterUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 hover:text-slate-900 border border-slate-200 text-xs font-medium transition-colors shadow-2xs min-h-11"
+            title="Buka Web Input Nilai (GradeMaster Cloud) di Tab Baru"
+          >
+            <Globe className="w-3.5 h-3.5 text-teal-600" />
+            <span>Web Cloud</span>
+            <ExternalLink className="w-3 h-3 text-slate-400" />
+          </a>
+
+          {/* Close Button */}
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer min-h-11 min-w-11 flex items-center justify-center"
+            title="Tutup (Esc)"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+      </header>
+
+      {/* Tab Navigation Bar */}
+      <div className="px-4 sm:px-6 bg-white border-b border-slate-200 flex items-center justify-between gap-2 overflow-x-auto shrink-0 shadow-2xs">
+        <div className="flex items-center gap-1.5 sm:gap-2 py-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab('sessions')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all min-h-9.5 ${
+              activeTab === 'sessions'
+                ? 'bg-[#023246] text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>Daftar Sesi</span>
+          </button>
+
+          {activeSession && (
+            <>
+              <button
+                type="button"
+                onClick={() => setActiveTab('grading')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all min-h-9.5 ${
+                  activeTab === 'grading'
+                    ? 'bg-[#023246] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                }`}
+              >
+                <ClipboardList className="w-3.5 h-3.5" />
+                <span>Lembar Koreksi</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('recap')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all min-h-9.5 ${
+                  activeTab === 'recap'
+                    ? 'bg-[#023246] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                }`}
+              >
+                <TrendingUp className="w-3.5 h-3.5" />
+                <span>Rekap Nilai ({gradedStudents.length})</span>
+              </button>
+            </>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('grademaster_web')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all min-h-9.5 ${
+              activeTab === 'grademaster_web'
+                ? 'bg-[#023246] text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <Globe className="w-3.5 h-3.5 text-teal-600" />
+            <span>GradeMaster Web</span>
+            <span className={`px-1.5 py-0.5 text-[9px] font-bold rounded border ${
+              activeTab === 'grademaster_web'
+                ? 'bg-teal-500/20 text-teal-200 border-teal-400/30'
+                : 'bg-teal-50 text-teal-700 border-teal-200'
+            }`}>
+              Cloud
+            </span>
+          </button>
+        </div>
+
+        {activeTab === 'sessions' && !isCreatingSession && !isReadOnly && (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleOpenBulkSyncModal}
+              className="px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs font-bold flex items-center gap-1.5 transition-all border border-teal-300 shadow-2xs shrink-0 min-h-9 cursor-pointer"
+              title="Sinkronkan seluruh nilai siswa di semua mata pelajaran & kelas ke GradeMaster OS Cloud sekaligus (Anti-Duplikasi)"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-teal-600" />
+              <span>Sinkron Semua Nilai</span>
+              <span className="hidden sm:inline px-1 py-0.5 rounded text-[9px] bg-teal-200/70 text-teal-900 font-extrabold uppercase tracking-wider">
+                Cloud
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsUniversalExcelModalOpen(true)}
+              className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center gap-1.5 transition-all border border-emerald-300 shadow-2xs shrink-0 min-h-9 cursor-pointer"
+              title="Import berkas Excel untuk deteksi & pencocokan nama siswa, kelas, dan nilai PG & Essay secara otomatis"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Import Nilai Excel</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsDownloadFormatModalOpen(true)}
+              className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all border border-slate-200 shadow-2xs shrink-0 min-h-9"
+              title="Unduh Berkas Blanko Format Penilaian ASTS & ASAS Resmi (.xlsx)"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+              <span className="hidden sm:inline">Format Penilaian</span>
+              <span>Blanko (.xlsx)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsExamAiCreatorOpen(true)}
+              className="px-3 py-1.5 rounded-lg bg-linear-to-r from-teal-700 to-[#023246] hover:brightness-110 text-white text-xs font-black flex items-center gap-1.5 transition-all shadow-xs shrink-0 min-h-9 cursor-pointer"
+              title="Buat naskah soal resmi, kunci jawaban otomatis, dan kisi-kisi dengan AI"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+              <span>Buat Soal AI</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleOpenCreateSession}
+              className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs shrink-0 min-h-9"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Buat Sesi Ujian</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Modal Body Container */}
+      <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#F8FAFC]">
+        {/* ========================================================================= */}
+        {/* TAB 1: SESSIONS LIST & NEW SESSION FORM */}
+        {/* ========================================================================= */}
+        {activeTab === 'sessions' && (
+          <div className="space-y-6 max-w-6xl mx-auto w-full">
+            {isCreatingSession ? (
+              <div className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200/90 shadow-xs space-y-4">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">Buat Sesi Koreksi Ujian Baru</h3>
+                    <p className="text-xs text-slate-500">
+                      Isi data mata pelajaran, rombel, dan kunci jawaban soal pilihan ganda
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsCreatingSession(false)}
+                    className="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" /> Batal
+                  </button>
+                </div>
+
+                <form onSubmit={handleCreateSessionSubmit} className="space-y-4">
+                  {renderCreateSessionFormFields()}
+
+                  <div className="pt-2 flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsCreatingSession(false)}
+                      className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="submit"
+                      className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-xs flex items-center gap-1.5 transition-colors"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Simpan & Mulai Koreksi</span>
+                    </button>
+                  </div>
+                </form>
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">Sesi Koreksi Terdaftar di Supabase</h3>
+                    <p className="text-xs text-slate-500">
+                      {sessions.length} total sesi • {sessionsWithKeyCount} siap koreksi • {sessionsWithoutKeyCount} perlu kunci
+                    </p>
+                  </div>
+
+                  {/* Status Filter Badges */}
+                  <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200 self-start sm:self-auto">
+                    <button
+                      type="button"
+                      onClick={() => setSessionStatusFilter('ALL')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                        sessionStatusFilter === 'ALL'
+                          ? 'bg-white text-slate-900 shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      Semua ({sessions.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSessionStatusFilter('WITH_KEY')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors flex items-center gap-1 ${
+                        sessionStatusFilter === 'WITH_KEY'
+                          ? 'bg-emerald-600 text-white shadow-2xs'
+                          : 'text-emerald-700 hover:text-emerald-800'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-3 h-3" />
+                      Siap ({sessionsWithKeyCount})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSessionStatusFilter('WITHOUT_KEY')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors flex items-center gap-1 ${
+                        sessionStatusFilter === 'WITHOUT_KEY'
+                          ? 'bg-amber-500 text-white shadow-2xs'
+                          : 'text-amber-700 hover:text-amber-800'
+                      }`}
+                    >
+                      <AlertCircle className="w-3 h-3" />
+                      Perlu Kunci ({sessionsWithoutKeyCount})
+                    </button>
+                  </div>
+                </div>
+
+                {/* Filter Tahun Ajaran Tab Bar (2026/2027 vs 2025/2026 & Tahun Dinamis) */}
+                <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white p-2.5 sm:p-3 rounded-2xl border border-slate-200/90 shadow-2xs">
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 w-full sm:w-auto">
+                    <span className="text-[11px] font-bold text-slate-500 flex items-center gap-1 mr-1 shrink-0">
+                      <Calendar className="w-3.5 h-3.5 text-teal-600" />
+                      Tahun Ajaran:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSessionYearFilter('ALL')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all ${
+                        sessionYearFilter === 'ALL'
+                          ? 'bg-[#023246] text-white shadow-xs'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                      }`}
+                    >
+                      Semua Tahun ({sessions.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSessionYearFilter('2026/2027')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all flex items-center gap-1.5 ${
+                        sessionYearFilter === '2026/2027'
+                          ? 'bg-teal-600 text-white shadow-xs'
+                          : 'bg-slate-100 text-teal-700 hover:bg-teal-50 hover:text-teal-900'
+                      }`}
+                    >
+                      <span>2026/2027 (Aktif)</span>
+                      <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                        sessionYearFilter === '2026/2027' ? 'bg-teal-700 text-white' : 'bg-teal-100 text-teal-800'
+                      }`}>
+                        {sessionYearCounts['2026/2027'] || 0}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSessionYearFilter('2025/2026')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all flex items-center gap-1.5 ${
+                        sessionYearFilter === '2025/2026'
+                          ? 'bg-indigo-600 text-white shadow-xs'
+                          : 'bg-slate-100 text-indigo-700 hover:bg-indigo-50 hover:text-indigo-900'
+                      }`}
+                    >
+                      <span>2025/2026 (GradeMaster)</span>
+                      <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                        sessionYearFilter === '2025/2026' ? 'bg-indigo-700 text-white' : 'bg-indigo-100 text-indigo-800'
+                      }`}>
+                        {sessionYearCounts['2025/2026'] || 0}
+                      </span>
+                    </button>
+                    {/* Render any additional academic years detected dynamically */}
+                    {Object.keys(sessionYearCounts)
+                      .filter((yr) => yr !== '2026/2027' && yr !== '2025/2026' && sessionYearCounts[yr] > 0)
+                      .sort((a, b) => b.localeCompare(a))
+                      .map((yr) => (
+                        <button
+                          key={yr}
+                          type="button"
+                          onClick={() => setSessionYearFilter(yr)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all flex items-center gap-1.5 ${
+                            sessionYearFilter === yr
+                              ? 'bg-slate-700 text-white shadow-xs'
+                              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                          }`}
+                        >
+                          <span>{yr}</span>
+                          <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                            sessionYearFilter === yr ? 'bg-slate-800 text-white' : 'bg-slate-200 text-slate-800'
+                          }`}>
+                            {sessionYearCounts[yr]}
+                          </span>
+                        </button>
+                      ))}
+                  </div>
+
+                  {sessionYearFilter !== 'ALL' && (
+                    <span className="text-[11px] font-medium text-slate-500 hidden md:inline-block">
+                      Menampilkan filter tahun: <strong className="text-slate-800">{sessionYearFilter}</strong>
+                    </span>
+                  )}
+                </div>
+
+                {/* Filter Mata Pelajaran Tab Bar */}
+                <div className="bg-white p-2.5 sm:p-3 rounded-2xl border border-slate-200/90 shadow-2xs space-y-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <BookOpen className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                      <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                        Mata Pelajaran:
+                      </span>
+                      {sessionSubjectFilter !== 'ALL' && (
+                        <span className="px-2 py-0.5 rounded-md bg-teal-50 border border-teal-200 text-teal-800 text-[10px] font-bold">
+                          Aktif: {sessionSubjectFilter}
+                        </span>
+                      )}
+                    </div>
+                    {sessionSubjectFilter !== 'ALL' && (
+                      <button
+                        type="button"
+                        onClick={() => setSessionSubjectFilter('ALL')}
+                        className="text-[11px] font-semibold text-slate-500 hover:text-teal-700 flex items-center gap-1 self-start sm:self-auto transition-colors"
+                      >
+                        <RotateCcw className="w-3 h-3" /> Reset Mapel
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Horizontal Scrollable Pills */}
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                    <button
+                      type="button"
+                      onClick={() => setSessionSubjectFilter('ALL')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all flex items-center gap-1.5 ${
+                        sessionSubjectFilter === 'ALL'
+                          ? 'bg-[#023246] text-white shadow-xs'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                      }`}
+                    >
+                      <span>Semua Mapel</span>
+                      <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                        sessionSubjectFilter === 'ALL' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
+                      }`}>
+                        {sessions.length}
+                      </span>
+                    </button>
+
+                    {availableSessionSubjects.map((subj) => {
+                      const count = sessionSubjectCounts[subj] || 0;
+                      const isSelected = sessionSubjectFilter === subj || isSameSubject(sessionSubjectFilter, subj);
+                      return (
+                        <button
+                          key={subj}
+                          type="button"
+                          onClick={() => setSessionSubjectFilter(isSelected ? 'ALL' : subj)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all flex items-center gap-1.5 ${
+                            isSelected
+                              ? 'bg-teal-600 text-white shadow-xs'
+                              : 'bg-slate-100 text-slate-700 hover:bg-teal-50 hover:text-teal-900 border border-transparent hover:border-teal-200'
+                          }`}
+                        >
+                          <span>{subj}</span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                              isSelected ? 'bg-teal-800 text-white' : 'bg-slate-200 text-slate-700'
+                            }`}
+                          >
+                            {count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Search Bar, Quick Mapel Select & Class Filter */}
+                <div className="flex flex-col lg:flex-row gap-2">
+                  <div className="relative grow">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={sessionSearchQuery}
+                      onChange={(e) => setSessionSearchQuery(e.target.value)}
+                      placeholder="Cari sesi ujian, mapel, atau guru..."
+                      className="w-full bg-white border border-slate-300 rounded-xl py-2 pl-9 pr-8 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                    />
+                    {sessionSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSessionSearchQuery('')}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                    {/* Quick Subject Select Dropdown */}
+                    <div className="relative shrink-0 w-full sm:w-auto">
+                      <select
+                        value={sessionSubjectFilter}
+                        onChange={(e) => setSessionSubjectFilter(e.target.value)}
+                        aria-label="Filter Mata Pelajaran"
+                        className="w-full sm:w-auto bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/30 cursor-pointer"
+                      >
+                        <option value="ALL">Semua Mapel ({sessions.length})</option>
+                        {availableSessionSubjects.map((subj) => (
+                          <option key={subj} value={subj}>
+                            {subj} ({sessionSubjectCounts[subj] || 0})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setSessionClassFilter('ALL')}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold shrink-0 transition-colors ${
+                          sessionClassFilter === 'ALL'
+                            ? 'bg-teal-600 text-white shadow-2xs'
+                            : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                        }`}
+                      >
+                        Semua Kelas
+                      </button>
+                      {availableClasses.map((cls) => (
+                        <button
+                          key={cls}
+                          type="button"
+                          onClick={() => setSessionClassFilter(cls)}
+                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold shrink-0 transition-colors ${
+                            sessionClassFilter === cls
+                              ? 'bg-teal-600 text-white shadow-2xs'
+                              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                          }`}
+                        >
+                          {cls}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Offline Cache Banner */}
+                {loadState === 'OFFLINE_CACHE' && (
+                  <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between text-xs text-amber-900">
+                    <div className="flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span>Mode Offline: Menampilkan {sessions.length} sesi dari cache draft lokal (belum tersinkron dengan cloud).</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => loadSessions(true)}
+                      className="px-2.5 py-1 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg font-bold flex items-center gap-1 transition-colors text-[11px]"
+                    >
+                      <RefreshCw className="w-3 h-3" /> Coba Sinkron
+                    </button>
+                  </div>
+                )}
+
+                {/* Loading / Retrying Skeleton */}
+                {(loadState === 'LOADING_SESSIONS' || loadState === 'RETRYING') ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    {[1, 2, 3, 4].map((i) => (
+                      <div key={i} className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs animate-pulse space-y-3">
+                        <div className="flex justify-between">
+                          <div className="h-4 bg-slate-200 rounded w-20"></div>
+                          <div className="h-4 bg-slate-200 rounded w-12"></div>
+                        </div>
+                        <div className="h-5 bg-slate-200 rounded w-3/4"></div>
+                        <div className="h-3 bg-slate-200 rounded w-1/2"></div>
+                        <div className="pt-2 border-t border-slate-100 flex justify-between">
+                          <div className="h-3 bg-slate-200 rounded w-24"></div>
+                          <div className="h-4 bg-slate-200 rounded w-16"></div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : loadState === 'NETWORK_ERROR' ? (
+                  <div className="bg-rose-50 border border-rose-200 rounded-2xl p-8 text-center space-y-3">
+                    <WifiOff className="w-10 h-10 text-rose-500 mx-auto" />
+                    <h4 className="text-sm font-bold text-slate-900">Gagal Terhubung ke Database Cloud</h4>
+                    <p className="text-xs text-slate-600 max-w-md mx-auto">
+                      {loadErrorMessage || 'Koneksi jaringan terputus atau backend Supabase tidak merespons.'}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => loadSessions(true)}
+                      className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-sm"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" /> Coba Lagi
+                    </button>
+                  </div>
+                ) : loadState === 'PERMISSION_DENIED' ? (
+                  <div className="bg-amber-50 border border-amber-200 rounded-2xl p-8 text-center space-y-3">
+                    <ShieldAlert className="w-10 h-10 text-amber-600 mx-auto" />
+                    <h4 className="text-sm font-bold text-slate-900">Akses Data Dibatasi (RLS)</h4>
+                    <p className="text-xs text-slate-600 max-w-md mx-auto">
+                      Kebijakan Row Level Security hanya mengizinkan guru melihat sesi miliknya sendiri, atau akun Anda belum memiliki hak akses penuh.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => loadSessions(true)}
+                      className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-sm"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" /> Segarkan Sesi
+                    </button>
+                  </div>
+                ) : loadState === 'MIGRATION_REQUIRED' ? (
+                  <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-8 text-center space-y-3">
+                    <Database className="w-10 h-10 text-indigo-600 mx-auto" />
+                    <h4 className="text-sm font-bold text-slate-900">Perlu Sinkronisasi Skema Database</h4>
+                    <p className="text-xs text-slate-600 max-w-md mx-auto">
+                      Skema PostgreSQL atau tabel koreksi ujian belum lengkap. Silakan jalankan berkas migration <code className="bg-indigo-100 text-indigo-800 px-1 py-0.5 rounded font-mono">sql/58_exam_correction_and_grade_audit_overhaul.sql</code> pada Supabase SQL Editor.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => loadSessions(true)}
+                      className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-sm"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" /> Periksa Ulang
+                    </button>
+                  </div>
+                ) : sessions.length === 0 ? (
+                  <div className="bg-white rounded-2xl p-8 text-center border border-slate-200/90 shadow-xs">
+                    <BookOpen className="w-10 h-10 text-slate-400 mx-auto mb-2" />
+                    <h4 className="text-sm font-bold text-slate-800 mb-1">Belum Ada Sesi Ujian</h4>
+                    <p className="text-xs text-slate-500 max-w-sm mx-auto mb-4">
+                      {isReadOnly
+                        ? 'Belum ada sesi ujian yang dibuat oleh guru pengampu.'
+                        : 'Buat sesi ujian baru dengan kunci jawaban untuk memulai proses koreksi lembar siswa secara instan.'}
+                    </p>
+                    {!isReadOnly && (
+                      <button
+                        type="button"
+                        onClick={handleOpenCreateSession}
+                        className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors"
+                      >
+                        <Plus className="w-4 h-4" /> Buat Sesi Baru
+                      </button>
+                    )}
+                  </div>
+                ) : filteredSessions.length === 0 ? (
+                  <div className="bg-white rounded-2xl p-8 text-center border border-slate-200/90 shadow-xs">
+                    <Filter className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+                    <h4 className="text-xs font-bold text-slate-800 mb-1">Tidak Ada Sesi yang Sesuai Filter</h4>
+                    <p className="text-[11px] text-slate-500 mb-3 max-w-md mx-auto">
+                      {sessionYearFilter === '2026/2027'
+                        ? 'Tidak ada sesi ujian yang cocok dengan kriteria filter pada Tahun Ajaran 2026/2027. Buat sesi baru atau tampilkan semua tahun.'
+                        : 'Coba ubah kata kunci pencarian atau reset filter tahun ajaran, mata pelajaran, atau kelas.'}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      {sessionYearFilter === '2026/2027' && !isReadOnly && (
+                        <button
+                          type="button"
+                          onClick={handleOpenCreateSession}
+                          className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold inline-flex items-center gap-1 shadow-xs transition-colors"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> Buat Sesi 2026/2027
+                        </button>
+                      )}
+                      {sessionYearFilter !== 'ALL' && (
+                        <button
+                          type="button"
+                          onClick={() => setSessionYearFilter('ALL')}
+                          className="px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs font-bold border border-teal-200 inline-flex items-center gap-1 transition-colors"
+                        >
+                          <Calendar className="w-3.5 h-3.5" /> Tampilkan Semua Tahun ({sessions.length})
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSessionSearchQuery('');
+                          setSessionClassFilter('ALL');
+                          setSessionStatusFilter('ALL');
+                          setSessionYearFilter('ALL');
+                          setSessionSubjectFilter('ALL');
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
+                      >
+                        Reset Semua Filter
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    {filteredSessions.map((sess) => {
+                      const keyCount = Array.isArray(sess.answer_key) ? sess.answer_key.length : 0;
+                      const sessionFormat = resolveSessionExamFormat(sess.scoring_config, keyCount);
+                      const hasKey = keyCount > 0;
+                      const sessYear = resolveSessionAcademicYear(sess.academic_year, sess.session_name, sess.created_at);
+                      const isYearActive = sessYear === '2026/2027';
+
+                      return (
+                        <div
+                          key={sess.id}
+                          onClick={() => handleSelectSession(sess)}
+                          className="group bg-white hover:bg-slate-50/80 border border-slate-200/90 hover:border-teal-500/40 rounded-2xl p-4 cursor-pointer transition-all flex flex-col justify-between shadow-xs hover:shadow-md"
+                        >
+                          <div>
+                            <div className="flex items-center justify-between gap-2 mb-2">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200 rounded-md">
+                                  Kelas {sess.class_name} • {resolveSchoolLevel(sess.class_name, sess.school_level)}
+                                </span>
+                                <span className={`px-2 py-0.5 text-[10px] font-bold rounded-md border flex items-center gap-1 ${
+                                  isYearActive
+                                    ? 'bg-teal-50 text-teal-700 border-teal-200'
+                                    : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                }`}>
+                                  <Calendar className="w-2.5 h-2.5" />
+                                  <span>{sessYear} • {sess.semester || 'Ganjil'}</span>
+                                </span>
+                              </div>
+                              <span className="text-[10px] font-bold text-teal-700 shrink-0">
+                                KKM {sess.kkm}
+                              </span>
+                            </div>
+                            <h4 className="text-sm font-bold text-slate-900 group-hover:text-teal-700 transition-colors line-clamp-2">
+                              {sess.session_name}
+                            </h4>
+                            <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                              <span className="text-xs text-slate-600 font-medium">
+                                {sess.subject}
+                              </span>
+                              <span className="text-slate-300">•</span>
+                              {sessionFormat === 'ESSAY_ONLY' ? (
+                                <span className="px-2 py-0.5 text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full flex items-center gap-1">
+                                  <CheckCircle2 className="w-2.5 h-2.5" />
+                                  Siap (0 PG)
+                                </span>
+                              ) : hasKey ? (
+                                <span className="px-2 py-0.5 text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full flex items-center gap-1">
+                                  <CheckCircle2 className="w-2.5 h-2.5" />
+                                  {keyCount} PG
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 rounded-full flex items-center gap-1">
+                                  <AlertCircle className="w-2.5 h-2.5" />
+                                  Kunci Kosong
+                                </span>
+                              )}
+                              <span className="text-slate-300">•</span>
+                              {sessionFormat === 'ESSAY_ONLY' ? (
+                                <span className="px-2 py-0.5 text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full">
+                                  100% Essay ({sess.scoring_config?.essayCount || 5})
+                                </span>
+                              ) : sessionFormat === 'PG_AND_ESSAY' ? (
+                                <span className="px-2 py-0.5 text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full">
+                                  PG + Essay ({sess.scoring_config?.essayCount || 5})
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200 rounded-full">
+                                  Hanya PG
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                            <span className="truncate max-w-35">Guru: {sess.teacher}</span>
+                            <div className="flex items-center gap-1.5">
+                              {!isReadOnly && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => handleOpenEditSession(sess, e)}
+                                    className="px-2 py-1 rounded-md text-[10px] font-bold text-teal-800 hover:text-teal-950 bg-teal-50 hover:bg-teal-100 border border-teal-200 flex items-center gap-1 transition-colors cursor-pointer"
+                                    title="Edit Format Sesi (Ubah PG / Essay), KKM, Mapel, dll"
+                                  >
+                                    <Edit3 className="w-3 h-3 text-teal-600" />
+                                    <span>Edit</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => handleOpenKeyEditor(sess, e)}
+                                    className="px-2 py-1 rounded-md text-[10px] font-bold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 border border-slate-200 flex items-center gap-1 transition-colors cursor-pointer"
+                                    title="Atur Kunci Jawaban"
+                                  >
+                                    <Key className="w-3 h-3 text-slate-600" />
+                                    <span>{hasKey ? 'Kunci' : 'Atur Kunci'}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => handleDeleteSession(sess.id, e)}
+                                    className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                                    title="Hapus Sesi"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </>
+                              )}
+                              <span className="text-teal-700 font-bold flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform ml-1">
+                                Buka <ChevronRight className="w-3.5 h-3.5" />
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* TAB 2: INTERACTIVE GRADING LAYER */}
+        {/* ========================================================================= */}
+        {activeTab === 'grading' && activeSession && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start max-w-7xl mx-auto w-full">
+            {/* Left Column: Student Selector & Answer Sheet */}
+            <div className="lg:col-span-8 space-y-4">
+              {/* Return to Recap Banner if Editing Student */}
+              {isEditingFromRecap && (
+                <div className="p-3.5 bg-teal-50 border border-teal-200 rounded-2xl flex items-center justify-between text-xs text-teal-900 shadow-xs">
+                  <div className="flex items-center gap-2">
+                    <ClipboardList className="w-4 h-4 text-teal-700 shrink-0" />
+                    <span>
+                      Mode Edit Nilai Siswa: <strong className="text-teal-950 font-bold">{selectedStudentName}</strong>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsEditingFromRecap(false);
+                      setActiveTab('recap');
+                    }}
+                    className="px-3 py-1 bg-white hover:bg-teal-100 border border-teal-300 rounded-xl text-xs font-bold text-teal-800 transition-colors shadow-2xs"
+                  >
+                    Kembali ke Rekap
+                  </button>
+                </div>
+              )}
+              {/* Class Mapping Warning if no students found in master */}
+              {classStudents.length === 0 && (
+                <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-2xl flex items-start gap-2.5 text-xs text-amber-900 shadow-xs">
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-bold">Informasi Master Siswa:</span> Belum ada data siswa untuk kelas{' '}
+                    <span className="font-bold underline">{activeSession.class_name}</span> (kode: {activeSession.class_code || normalizeClassCode(activeSession.class_name)}) pada direktori sekolah.
+                    Anda tetap dapat mengetik nama siswa secara manual pada input pencarian di bawah.
+                  </div>
+                </div>
+              )}
+
+              {/* Student Selector Card */}
+              <div className="bg-white rounded-2xl p-4 border border-slate-200/90 relative z-30 shadow-xs" ref={dropdownRef}>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                    <User className="w-3.5 h-3.5 text-teal-600" />
+                    Pilih Siswa (Kelas {activeSession.class_name})
+                  </label>
+                  <span className="text-[11px] text-slate-500">
+                    {gradedStudents.length} / {classStudents.length || filteredStudents.length} Sudah Dinilai
+                  </span>
+                </div>
+
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={studentSearchQuery}
+                    onChange={(e) => {
+                      setStudentSearchQuery(e.target.value);
+                      setIsStudentDropdownOpen(true);
+                    }}
+                    onFocus={() => setIsStudentDropdownOpen(true)}
+                    placeholder="Ketik atau pilih nama siswa..."
+                    className="w-full bg-white border border-slate-300 rounded-xl py-2.5 pl-10 pr-4 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30 min-h-11 transition-colors"
+                  />
+                </div>
+
+                {/* Dropdown Menu */}
+                {isStudentDropdownOpen && (
+                  <div className="absolute top-full left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl max-h-64 overflow-y-auto z-50 p-1.5">
+                    {filteredStudents.length > 0 ? (
+                      filteredStudents.map((stu) => (
+                        <button
+                          key={stu.id}
+                          type="button"
+                          onClick={() => handleSelectStudent(stu.name, stu.id)}
+                          className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 flex items-center justify-between transition-colors min-h-10"
+                        >
+                          <span>{stu.name}</span>
+                          {stu.isGraded ? (
+                            <span className="px-2 py-0.5 text-[9px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full flex items-center gap-1">
+                              <CheckCircle2 className="w-2.5 h-2.5" /> Dinilai
+                            </span>
+                          ) : (
+                            <span className="text-[10px] text-slate-400 font-semibold">Belum</span>
+                          )}
+                        </button>
+                      ))
+                    ) : (
+                      <div className="p-3 text-center text-xs text-slate-500">
+                        Siswa tidak ditemukan. Ketik nama untuk menambahkan siswa baru.
+                        <button
+                          type="button"
+                          onClick={() => handleSelectStudent(studentSearchQuery.trim())}
+                          className="mt-2 w-full py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-bold shadow-xs transition-colors"
+                        >
+                          Gunakan &quot;{studentSearchQuery.trim()}&quot;
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Alert & Quick Converter if Session is PG ONLY */}
+              {resolveSessionExamFormat(activeSession.scoring_config, activeSession.answer_key?.length || 0) === 'PG_ONLY' && !isReadOnly && (
+                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between gap-2.5 text-xs text-amber-900 shadow-2xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span className="truncate">
+                      Format sesi: <strong className="font-bold">Pilihan Ganda Saja (100% PG)</strong>. Ada soal essay di ujian ini?
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenEditSession(activeSession)}
+                    className="px-2.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold shrink-0 flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
+                    title="Ubah format sesi ini menjadi PG + Essay"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Ubah ke PG + Essay</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Question Keypad Sheet */}
+              <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-xs space-y-3">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-slate-900">Lembar Jawaban Siswa</span>
+                    <span className="text-[11px] text-slate-500">
+                      ({Object.keys(userAnswers).length} / {activeSession.answer_key?.length || 0} Terjawab)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenKeyEditor(activeSession)}
+                      className="px-2 py-0.5 rounded-md bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 text-[10px] font-bold flex items-center gap-1 transition-colors ml-1 cursor-pointer"
+                      title="Edit Kunci Jawaban Sesi Ini"
+                    >
+                      <Key className="w-3 h-3" />
+                      <span>{activeSession.answer_key && activeSession.answer_key.length > 0 ? `Kunci (${activeSession.answer_key.length})` : 'Atur Kunci'}</span>
+                    </button>
+                    {!isReadOnly && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditSession(activeSession)}
+                        className="px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                        title="Edit Konfigurasi Sesi (Ubah PG / Essay, KKM, dll)"
+                      >
+                        <Edit3 className="w-3 h-3 text-amber-600" />
+                        <span>Edit Sesi</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleUndo}
+                      disabled={undoStack.current.length === 0}
+                      className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-30 text-[11px] font-bold text-slate-700 border border-slate-200 flex items-center gap-1 transition-all"
+                      title="Urungkan Pilihan Terakhir"
+                    >
+                      <Undo2 className="w-3 h-3" /> Undo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => resetGradingForm()}
+                      className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-bold text-slate-700 border border-slate-200 flex items-center gap-1 transition-all"
+                      title="Reset Lembar Jawaban Siswa"
+                    >
+                      <RotateCcw className="w-3 h-3" /> Reset
+                    </button>
+                  </div>
+                </div>
+
+                {/* Inline Mode Notice / Missing Key Warning */}
+                {resolveSessionExamFormat(activeSession.scoring_config, activeSession.answer_key?.length || 0) === 'ESSAY_ONLY' ? (
+                  <div className="p-4 rounded-xl bg-teal-50/70 border border-teal-200 text-teal-900 space-y-2 my-2">
+                    <div className="flex items-start gap-2.5">
+                      <CheckCircle2 className="w-5 h-5 text-teal-600 shrink-0 mt-0.5" />
+                      <div>
+                        <h4 className="text-xs font-bold text-slate-900">
+                          Mode Penilaian 100% Essay / Uraian (0 Soal PG)
+                        </h4>
+                        <p className="text-[11px] text-teal-800 mt-0.5 leading-relaxed">
+                          Sesi ini tidak memiliki soal Pilihan Ganda. Langsung masukkan nilai Essay per butir atau total nilai Essay (0–100) di panel kanan, atau gunakan tombol <strong>Input Cepat Essay (Semua Siswa)</strong> di Rekap Nilai.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ) : (!activeSession.answer_key || activeSession.answer_key.length === 0) ? (
+                  <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 space-y-3 my-2">
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                      <div>
+                        <h4 className="text-xs font-bold text-slate-900">Sesi ini belum memiliki Kunci Jawaban PG</h4>
+                        <p className="text-[11px] text-amber-800 mt-0.5">
+                          Kunci jawaban diperlukan untuk menampilkan butir soal dan menghitung nilai otomatis. Masukkan kunci jawaban di bawah atau upload file soal lewat tombol <strong>Atur Kunci</strong>:
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        value={quickKeyInput}
+                        onChange={(e) => setQuickKeyInput(e.target.value)}
+                        placeholder="Contoh: 1.A 2.B 3.C 4.D 5.A 6.B ... atau ABCDABCD"
+                        className="grow bg-white border border-amber-300 rounded-xl px-3 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleSaveKeyEditor(activeSession, quickKeyInput)}
+                        className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shrink-0 flex items-center justify-center gap-1.5 shadow-xs transition-colors"
+                      >
+                        <CheckCircle2 className="w-4 h-4 text-white" />
+                        <span>Simpan Kunci</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  /* List of Questions with Keypad Buttons */
+                  <div className="space-y-2 max-h-[50vh] overflow-y-auto pr-1">
+                    {activeSession.answer_key.map((correctKey, index) => {
+                      const qNum = index + 1;
+                      const studentAns = userAnswers[qNum];
+                      const isAnswered = !!studentAns;
+                      const isCorrect = isAnswered && isAnswerKeyMatch(studentAns, correctKey);
+
+                      return (
+                        <div
+                          key={qNum}
+                          ref={(el) => {
+                            if (el) questionRefs.current.set(qNum, el);
+                          }}
+                          className={`flex items-center justify-between p-2.5 rounded-xl border transition-all ${
+                            isAnswered
+                              ? isCorrect
+                                ? 'bg-emerald-50/80 border-emerald-200 text-emerald-900'
+                                : 'bg-rose-50/80 border-rose-200 text-rose-900'
+                              : 'bg-slate-50/80 border-slate-200 text-slate-700'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3">
+                            <span className="w-7 h-7 rounded-lg bg-white border border-slate-200 flex items-center justify-center font-black text-xs text-slate-700 shadow-2xs">
+                              {qNum}
+                            </span>
+
+                            <div className="flex items-center gap-1.5">
+                              {availableOptions.map((opt) => {
+                                const isSelected = studentAns === opt;
+                                const isOptAccepted = isAnswerKeyMatch(opt, correctKey);
+                                return (
+                                  <button
+                                    key={opt}
+                                    type="button"
+                                    onClick={() => handleAnswerSelect(qNum, opt)}
+                                    className={`w-9 h-9 sm:w-10 sm:h-10 rounded-lg text-xs font-black transition-all flex items-center justify-center min-h-9 ${
+                                      isSelected
+                                        ? isCorrect
+                                          ? 'bg-emerald-600 text-white shadow-xs scale-105 ring-2 ring-emerald-300'
+                                          : 'bg-rose-600 text-white shadow-xs scale-105 ring-2 ring-rose-300'
+                                        : isOptAccepted && (correctKey.includes('/') || correctKey.includes('*'))
+                                        ? 'bg-teal-50/80 text-teal-800 hover:bg-teal-100 border border-teal-200 shadow-2xs active:scale-95'
+                                        : 'bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 border border-slate-200 shadow-2xs active:scale-95'
+                                    }`}
+                                  >
+                                    {opt}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          <div className="pr-1">
+                            {isAnswered && (
+                              isCorrect ? (
+                                <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                              ) : (
+                                <div className="flex items-center gap-1 text-[11px] font-bold text-rose-600">
+                                  <XCircle className="w-4 h-4" />
+                                  <span className="text-[10px] text-slate-500 font-normal">Kunci: {correctKey}</span>
+                                </div>
+                              )
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Right Column: Score Summary & Actions (Sticky Desktop) */}
+            <div className="lg:col-span-4 space-y-4">
+              <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-xs space-y-4">
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
+                    Skor Akhir Siswa
+                  </span>
+                  <div className="flex items-baseline gap-2 mt-1">
+                    <span className="text-5xl font-black text-slate-900 leading-none">
+                      {effectiveFinalScore}
+                    </span>
+                    <span className="text-xs text-slate-400 font-bold">/ 100</span>
+                  </div>
+
+                  {effectiveFinalScore >= (Number(activeSession.kkm) || 75) ? (
+                    <span className="inline-block mt-2 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      ✓ TUNTAS KKM ({getScoreLabel(effectiveFinalScore)})
+                    </span>
+                  ) : (
+                    <span className="inline-block mt-2 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-50 text-rose-700 border border-rose-200 animate-pulse">
+                      ⚠️ BELUM TUNTAS (REMEDIAL)
+                    </span>
+                  )}
+                </div>
+
+                {/* Manual Score Override */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[11px] font-bold text-slate-700">
+                      Koreksi Nilai Manual (Opsional)
+                    </label>
+                    {manualScore !== null && (
+                      <span className="text-[10px] font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded-md border border-teal-200">
+                        PG &amp; Essay Otomatis Terisi
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      value={manualScore === null ? '' : manualScore}
+                      onChange={(e) => handleManualScoreChange(e.target.value)}
+                      placeholder="Ketik nilai langsung (0-100)..."
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                      title="Ketik nilai manual (0-100), butir soal PG dan nilai essay otomatis terisi"
+                    />
+                    {manualScore !== null && (
+                      <button
+                        type="button"
+                        onClick={handleCancelManualScore}
+                        className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-[10px] font-bold text-slate-700 border border-slate-200 shrink-0 cursor-pointer"
+                      >
+                        Batal
+                      </button>
+                    )}
+                  </div>
+                  {manualScore !== null && calculation && (
+                    <div className="text-[10px] text-teal-700 font-medium mt-1.5 space-y-0.5">
+                      <p className="flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                        <span>
+                          Jawaban PG terisi: <strong>{calculation.correct} Benar</strong>, <strong>{calculation.wrong} Salah</strong> (Skor PG: {Math.round(calculation.score)})
+                        </span>
+                      </p>
+                      {((activeSession.scoring_config?.essayCount ?? 5) > 0 &&
+                        (activeSession.scoring_config?.essayMaxScore ?? 20) > 0) && (
+                        <p className="flex items-center gap-1 pl-4.5 text-slate-600">
+                          <span>
+                            Nilai Essay terisi: <strong>{Math.round(calculation.essayScore)} / 100</strong> (Rincian butir: {essayScores.join(', ')})
+                          </span>
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Correct vs Wrong Stats */}
+                {calculation && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-center">
+                      <span className="text-[10px] font-bold text-emerald-700 block">Benar</span>
+                      <span className="text-xl font-black text-emerald-800">{calculation.correct}</span>
+                    </div>
+                    <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-center">
+                      <span className="text-[10px] font-bold text-rose-700 block">Salah</span>
+                      <span className="text-xl font-black text-rose-800">{calculation.wrong}</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* CSI & LPS Metrics */}
+                {calculation && (
+                  <div className="grid grid-cols-2 gap-2 text-center text-xs">
+                    <div className="p-2 bg-slate-50 rounded-xl border border-slate-200">
+                      <span className="text-[9px] font-black text-teal-700 uppercase tracking-wider block">CSI (Kognitif)</span>
+                      <span className="text-sm font-bold text-slate-900">{calculation.csi}</span>
+                      <span className="text-[9px] text-slate-500 block mt-0.5">{getCsiLabel(calculation.csi)}</span>
+                    </div>
+                    <div className="p-2 bg-slate-50 rounded-xl border border-slate-200">
+                      <span className="text-[9px] font-black text-indigo-700 uppercase tracking-wider block">LPS (Performa)</span>
+                      <span className="text-sm font-bold text-slate-900">{calculation.lps}</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Essay Inputs (Only if Session has essay questions configured) */}
+                {((activeSession.scoring_config?.essayCount ?? 0) > 0 &&
+                  (activeSession.scoring_config?.essayMaxScore ?? 0) > 0) ? (
+                  <div className="pt-2 border-t border-slate-200 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
+                        Nilai Essay ({activeSession.scoring_config?.essayCount || 5} Soal)
+                      </span>
+                      <span className="text-[10px] font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded-md border border-teal-200">
+                        Skor: {calculation ? Math.round(calculation.essayScore) : 0} / 100
+                      </span>
+                    </div>
+
+                    {/* Mode A: Total Nilai Essay Langsung (0-100) */}
+                    <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+                      <label className="text-[10px] font-bold text-slate-600 block">
+                        Input Total Nilai Essay Langsung (0–100):
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        value={calculation && calculation.essayScore > 0 ? Math.round(calculation.essayScore) : ''}
+                        onChange={(e) => {
+                          if (manualScore !== null) {
+                            setManualScore(null);
+                          }
+                          const val = e.target.value === '' ? 0 : Math.max(0, Math.min(100, parseInt(e.target.value, 10) || 0));
+                          const count = activeSession.scoring_config?.essayCount || 5;
+                          const maxScore = activeSession.scoring_config?.essayMaxScore || 20;
+                          const newScores = generateAutoEssayScores(val, count, maxScore);
+                          setEssayScores(newScores);
+                        }}
+                        placeholder="Ketik total essay (misal: 80)..."
+                        className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                      />
+                    </div>
+
+                    {/* Mode B: Rincian Nilai per Soal */}
+                    <div>
+                      <span className="text-[9px] text-slate-500 block mb-1">
+                        Atau Rincian Nilai per Butir (maks {Math.max(1, Math.round((activeSession.scoring_config?.essayMaxScore || 20) / (activeSession.scoring_config?.essayCount || 5)))}/soal):
+                      </span>
+                      <div className="grid grid-cols-5 gap-1.5">
+                        {essayScores.map((score, idx) => {
+                          const maxPerItem = Math.max(1, Math.round((activeSession.scoring_config?.essayMaxScore || 20) / (activeSession.scoring_config?.essayCount || 5)));
+                          return (
+                            <div key={idx} className="text-center">
+                              <span className="text-[9px] text-slate-500 block mb-0.5">#{idx + 1}</span>
+                              <input
+                                type="number"
+                                min="0"
+                                max={maxPerItem}
+                                value={score === 0 ? '' : score}
+                                placeholder="0"
+                                onFocus={(e) => e.target.select()}
+                                onChange={(e) => {
+                                  if (manualScore !== null) {
+                                    setManualScore(null);
+                                  }
+                                  const val = e.target.value === '' ? 0 : Math.max(0, Math.min(maxPerItem, parseInt(e.target.value, 10) || 0));
+                                  setEssayScores((prev) => {
+                                    const next = [...prev];
+                                    next[idx] = val;
+                                    return next;
+                                  });
+                                }}
+                                className="w-full bg-white border border-slate-300 rounded-lg p-1.5 text-center text-xs font-black text-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {activeSession.scoring_config?.essayRubrics && activeSession.scoring_config.essayRubrics.length > 0 && (
+                      <div className="p-2.5 bg-indigo-50/70 border border-indigo-200 rounded-xl space-y-1">
+                        <span className="text-[10px] font-bold text-indigo-900 block">
+                          Pedoman / Rubrik Essay ({activeSession.scoring_config.essayRubrics.length} Soal):
+                        </span>
+                        <div className="max-h-24 overflow-y-auto space-y-1 text-[10px] text-slate-700">
+                          {activeSession.scoring_config.essayRubrics.map((r) => (
+                            <div key={r.number} className="leading-snug">
+                              <strong>#{r.number}</strong>
+                              {r.maxScore ? ` (maks ${r.maxScore})` : ''}: {r.expectedAnswer || r.question || 'Butir Uraian'}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="pt-2 border-t border-slate-200">
+                    <div className="px-3 py-2 bg-teal-50/70 border border-teal-200 rounded-xl flex items-center justify-between text-[11px]">
+                      <span className="font-bold text-teal-800">Format Ujian:</span>
+                      <span className="text-teal-700 font-semibold">Pilihan Ganda Murni (100% PG)</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Save Button / Read-only Notice */}
+                <div className="pt-2">
+                  {isReadOnly ? (
+                    <div className="w-full py-3 px-3 bg-amber-50 border border-amber-200 rounded-xl text-center text-xs text-amber-800 font-semibold min-h-12 flex items-center justify-center">
+                      Mode Peninjauan: Akun Anda tidak memiliki izin untuk mengubah nilai siswa secara langsung.
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleSaveStudent}
+                      disabled={!selectedStudentName.trim()}
+                      className="w-full py-3 bg-linear-to-r from-teal-600 to-[#18536B] hover:from-teal-700 hover:to-[#023246] disabled:opacity-40 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-xs flex items-center justify-center gap-2 transition-all min-h-12 active:scale-[0.98]"
+                    >
+                      <Save className="w-4 h-4" />
+                      <span>{isEditingFromRecap ? 'Simpan Perubahan & Kembali ke Rekap' : 'Simpan & Siswa Berikutnya'}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* TAB 3: CLASS RECAP & EXCEL EXPORT */}
+        {/* ========================================================================= */}
+        {activeTab === 'recap' && activeSession && (
+          <div className="space-y-5 max-w-7xl mx-auto w-full">
+            {/* Summary Stats Cards */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="p-3.5 bg-white rounded-xl border border-slate-200/90 shadow-xs">
+                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Rata-rata Nilai</span>
+                <span className="text-2xl font-black text-teal-700 mt-1 block">{classSummary.averageScore}</span>
+              </div>
+              <div className="p-3.5 bg-white rounded-xl border border-slate-200/90 shadow-xs">
+                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Tertinggi / Terendah</span>
+                <span className="text-2xl font-black text-slate-900 mt-1 block">
+                  {classSummary.highestScore} <span className="text-xs text-slate-400 font-normal">/ {classSummary.lowestScore}</span>
+                </span>
+              </div>
+              <div className="p-3.5 bg-white rounded-xl border border-slate-200/90 shadow-xs">
+                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Tuntas KKM</span>
+                <span className="text-2xl font-black text-emerald-700 mt-1 block">
+                  {classSummary.passedCount} <span className="text-xs text-slate-400 font-normal">({classSummary.passRate}%)</span>
+                </span>
+              </div>
+              <div className="p-3.5 bg-white rounded-xl border border-slate-200/90 shadow-xs">
+                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Remedial</span>
+                <span className="text-2xl font-black text-rose-600 mt-1 block">{classSummary.remedialCount}</span>
+              </div>
+            </div>
+
+            {/* Alert & Quick Converter if Session is PG ONLY */}
+            {resolveSessionExamFormat(activeSession.scoring_config, activeSession.answer_key?.length || 0) === 'PG_ONLY' && !isReadOnly && (
+              <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between gap-2.5 text-xs text-amber-900 shadow-2xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span className="truncate">
+                    Format sesi saat ini: <strong className="font-bold">Pilihan Ganda Saja (100% PG)</strong>. Ada soal essay di ujian ini?
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleOpenEditSession(activeSession)}
+                  className="px-2.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold shrink-0 flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
+                  title="Ubah format sesi ini menjadi PG + Essay"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>Ubah ke PG + Essay</span>
+                </button>
+              </div>
+            )}
+
+            {/* Action Bar: Export Buttons */}
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-white rounded-xl border border-slate-200/90 shadow-xs">
+              <div className="text-xs text-slate-600 font-semibold">
+                Total Nilai Terekam: <span className="text-slate-900 font-bold">{gradedStudents.length} Siswa</span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Edit Konfigurasi Sesi Button */}
+                {!isReadOnly && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenEditSession(activeSession)}
+                    className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 border border-slate-300 shadow-2xs transition-all min-h-10 cursor-pointer"
+                    title="Edit Konfigurasi Sesi (Ubah format PG/Essay, Bobot, KKM, dll)"
+                  >
+                    <Sliders className="w-3.5 h-3.5 text-slate-600" />
+                    <span>Edit Sesi</span>
+                  </button>
+                )}
+
+                {/* 0. Input Cepat Essay Batch Button */}
+                {((activeSession.scoring_config?.essayCount ?? 0) > 0 &&
+                  (activeSession.scoring_config?.essayMaxScore ?? 0) > 0) && (
+                  <button
+                    type="button"
+                    onClick={handleOpenBatchEssayModal}
+                    className="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold flex items-center gap-1.5 border border-indigo-200 shadow-2xs transition-all min-h-10"
+                    title="Buka form input nilai essay cepat untuk seluruh siswa sekaligus"
+                  >
+                    <Edit3 className="w-3.5 h-3.5 text-indigo-600" />
+                    <span>Input Cepat Essay (Semua Siswa)</span>
+                  </button>
+                )}
+
+                {/* 0.5. Sinkronkan ke Portal Siswa GradeMaster OS Cloud */}
+                <button
+                  type="button"
+                  onClick={handleSyncToGradeMaster}
+                  disabled={gradedStudents.length === 0 || isSyncingGradeMaster}
+                  className="px-3.5 py-2 rounded-xl bg-linear-to-r from-teal-600 to-[#18536B] hover:from-teal-700 hover:to-[#023246] disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all min-h-10 cursor-pointer"
+                  title="Sinkronkan seluruh nilai siswa di sesi ini langsung ke Portal Siswa (GradeMaster OS Cloud)"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 text-teal-200 ${isSyncingGradeMaster ? 'animate-spin' : ''}`} />
+                  <span>{isSyncingGradeMaster ? 'Menyinkronkan...' : 'Sinkron ke Portal Siswa'}</span>
+                </button>
+
+                {/* 0.6. Sinkronkan SEMUA Sesi Sekaligus (Bulk) */}
+                <button
+                  type="button"
+                  onClick={handleOpenBulkSyncModal}
+                  className="px-3.5 py-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs font-bold flex items-center gap-1.5 border border-teal-300 shadow-2xs transition-all min-h-10 cursor-pointer"
+                  title="Sinkronkan seluruh mata pelajaran dan rombel sekaligus ke GradeMaster Cloud (Anti-Duplikasi)"
+                >
+                  <Layers className="w-3.5 h-3.5 text-teal-600" />
+                  <span>Sinkron Semua Mapel (Massal)</span>
+                </button>
+
+                {/* 1. Primary Button: Download Excel Rekap Nilai (Full Table) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!activeSession) return;
+                    ExamCorrectionRepository.exportToExcel(activeSession, gradedStudents);
+                    setToastMessage({ text: 'Tabel Rekap Nilai (.xlsx) berhasil diunduh!', type: 'success' });
+                  }}
+                  disabled={gradedStudents.length === 0}
+                  className="px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all min-h-10 cursor-pointer"
+                  title="Unduh file Excel Rekap Nilai lengkap dengan tabel nilai peserta didik, nilai akhir, predikat, dan statistik kelas"
+                >
+                  <FileSpreadsheet className="w-4 h-4 text-emerald-300" />
+                  <span>Unduh Excel Rekap Nilai</span>
+                </button>
+
+                {/* 2. Secondary Button: Official ASTS & ASAS Multi-Sheet Excel */}
+                <button
+                  type="button"
+                  onClick={() => setIsDownloadFormatModalOpen(true)}
+                  className="px-3.5 py-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-bold flex items-center gap-1.5 transition-all min-h-10 shadow-2xs cursor-pointer"
+                  title="Unduh berkas Excel multi-sheet resmi ASTS & ASAS dengan validasi dan alokasi nilai"
+                >
+                  <FileSpreadsheet className="w-4 h-4 text-teal-700" />
+                  <span>Format Penilaian Resmi (.xlsx)</span>
+                </button>
+
+                {/* 3. Download Blank Template */}
+                <button
+                  type="button"
+                  onClick={() => setIsDownloadFormatModalOpen(true)}
+                  className="px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all min-h-10 border border-slate-200 shadow-2xs cursor-pointer"
+                  title="Unduh blanko format penilaian sekolah"
+                >
+                  <Download className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Blanko (.xlsx)</span>
+                </button>
+
+                {/* 4. Import from Excel ASTS/ASAS */}
+                <label className="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all min-h-10 shadow-2xs">
+                  <RefreshCw className={`w-3.5 h-3.5 text-amber-600 ${isImportingExcel ? 'animate-spin' : ''}`} />
+                  <span>{isImportingExcel ? 'Mengimpor...' : 'Import Excel'}</span>
+                  <input
+                    type="file"
+                    accept=".xlsx,.xls"
+                    disabled={isImportingExcel}
+                    className="hidden"
+                    onChange={handleImportExcelFile}
+                  />
+                </label>
+
+                {/* 5. CSV download */}
+                <button
+                  type="button"
+                  onClick={() => ExamCorrectionRepository.exportToCSV(activeSession, gradedStudents)}
+                  disabled={gradedStudents.length === 0}
+                  className="px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-40 text-slate-700 text-xs font-medium flex items-center gap-1.5 border border-slate-200 shadow-2xs transition-all min-h-10 cursor-pointer"
+                  title="Unduh format CSV"
+                >
+                  <Download className="w-3.5 h-3.5 text-slate-400" />
+                  <span>CSV</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Recap Table */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-600 uppercase tracking-wider font-bold border-b border-slate-200">
+                    <tr>
+                      <th className="py-3 px-3.5 text-center w-12">No</th>
+                      <th className="py-3 px-3.5">Nama Siswa</th>
+                      <th className="py-3 px-3 text-center">Benar</th>
+                      <th className="py-3 px-3 text-center">Salah</th>
+                      <th className="py-3 px-3 text-center">Nilai PG</th>
+                      <th className="py-3 px-3 text-center">Essay</th>
+                      <th className="py-3 px-3.5 text-center">Skor Akhir</th>
+                      <th className="py-3 px-3.5 text-center">Status</th>
+                      <th className="py-3 px-3 text-center">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {gradedStudents.length === 0 ? (
+                      <tr>
+                        <td colSpan={9} className="py-8 text-center text-slate-400">
+                          Belum ada siswa yang dinilai pada sesi ini. Buka tab Lembar Koreksi untuk memulai.
+                        </td>
+                      </tr>
+                    ) : (
+                      gradedStudents.map((s, idx) => {
+                        const score = Number(s.final_score) || 0;
+                        const isPassed = score >= (Number(activeSession.kkm) || 75);
+                        return (
+                          <tr key={s.id} className="hover:bg-slate-50/80 transition-colors">
+                            <td className="py-2.5 px-3.5 text-center text-slate-500 font-mono">{idx + 1}</td>
+                            <td className="py-2.5 px-3.5 font-bold text-slate-900">{s.name}</td>
+                            <td className="py-2.5 px-3 text-center text-emerald-700 font-bold">{s.correct}</td>
+                            <td className="py-2.5 px-3 text-center text-rose-600 font-bold">{s.wrong}</td>
+                            <td className="py-2 px-2 text-center">
+                              {activeSession.answer_key && activeSession.answer_key.length > 0 ? (
+                                <div className="inline-flex items-center justify-center gap-1">
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    max="100"
+                                    defaultValue={s.mcq_score || 0}
+                                    key={`${s.id}_${s.mcq_score}`}
+                                    onBlur={(e) => handleTableMcqBlur(s, e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        (e.target as HTMLInputElement).blur();
+                                      }
+                                    }}
+                                    className="w-16 h-8 text-center font-mono font-bold text-xs bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30 transition-all hover:border-teal-400"
+                                    title="Ketik nilai PG (0-100), butir soal PG otomatis terisi sesuai nilai"
+                                  />
+                                </div>
+                              ) : (
+                                <span className="font-mono text-slate-700">{s.mcq_score}</span>
+                              )}
+                            </td>
+                            <td className="py-2 px-2 text-center">
+                              {((activeSession.scoring_config?.essayCount ?? 0) > 0 &&
+                                (activeSession.scoring_config?.essayMaxScore ?? 0) > 0) ? (
+                                <div className="inline-flex items-center justify-center gap-1">
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    max="100"
+                                    defaultValue={s.essay_score || 0}
+                                    key={`${s.id}_${s.essay_score}`}
+                                    onBlur={(e) => handleTableEssayBlur(s, e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        (e.target as HTMLInputElement).blur();
+                                      }
+                                    }}
+                                    className="w-16 h-8 text-center font-mono font-bold text-xs bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30 transition-all"
+                                    title="Ketik nilai essay (0-100), tekan Enter atau klik di luar untuk menyimpan"
+                                  />
+                                </div>
+                              ) : (
+                                <span className="font-mono text-slate-400">-</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3.5 text-center">
+                              <span className="text-sm font-black text-slate-900">{score}</span>
+                            </td>
+                            <td className="py-2.5 px-3.5 text-center">
+                              {isPassed ? (
+                                <span className="px-2 py-0.5 text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full">
+                                  Tuntas
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 text-[10px] font-black bg-rose-50 text-rose-700 border border-rose-200 rounded-full">
+                                  Remedial
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-center">
+                              <div className="flex items-center justify-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    handleSelectStudent(s.name, s.student_user_id || s.id);
+                                    setActiveTab('grading');
+                                  }}
+                                  className="p-1 rounded text-teal-700 hover:text-teal-800 hover:bg-teal-50"
+                                  title="Edit Lembar Koreksi"
+                                >
+                                  <ClipboardList className="w-3.5 h-3.5" />
+                                </button>
+                                {!isReadOnly && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteStudentGrade(s.id)}
+                                    className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                                    title="Hapus Nilai Siswa"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* TAB 4: GRADEMASTER WEB EMBED (CLOUD) */}
+        {/* ========================================================================= */}
+        {activeTab === 'grademaster_web' && (
+          <div className="space-y-3 h-full flex flex-col max-w-7xl mx-auto w-full">
+            <div className="flex items-center justify-between bg-white px-4 py-2.5 rounded-xl border border-slate-200 shadow-xs shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                <span className="text-xs font-medium text-slate-600 truncate">
+                  Web Input Nilai (GradeMaster Cloud) tersambung via frame resmi.
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleOpenBulkSyncModal}
+                  className="px-2.5 py-1 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-lg flex items-center gap-1.5 transition-colors shadow-2xs shrink-0 cursor-pointer"
+                  title="Sinkronkan seluruh nilai siswa lokal ke database GradeMaster OS Cloud"
+                >
+                  <RefreshCw className="w-3 h-3 text-teal-200" />
+                  <span>Sinkron Semua Nilai Lokal</span>
+                </button>
+                <a
+                  href={gradeMasterUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-2.5 py-1 bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors shrink-0"
+                >
+                  <span>Buka Layar Penuh</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+            </div>
+            <div className="flex-1 w-full min-h-145 sm:min-h-160 rounded-xl overflow-hidden border border-slate-200 bg-white shadow-xs">
+              <iframe
+                src={gradeMasterUrl}
+                title="GradeMaster Web Input Nilai"
+                className="w-full h-full min-h-145 sm:min-h-160 border-0"
+                allow="clipboard-write; clipboard-read"
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {sharedOverlayModals}
     </div>,
     document.body
   );

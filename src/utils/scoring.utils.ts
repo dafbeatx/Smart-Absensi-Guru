@@ -2,6 +2,65 @@ import { DEFAULT_SCORING_CONFIG, type ScoringConfig, type StudentCalculationResu
 
 export const VALID_OPTIONS = new Set(['A', 'B', 'C', 'D', 'E']);
 
+/**
+ * Normalizes a single answer-key cell/token:
+ * - Single letter: "a" -> "A"
+ * - Multi-key: "A / B*", "A|D", "a,b" -> "A/B", "A/D"
+ * - Bonus item: "*", "–", "BONUS" -> "*"
+ * Returns null if invalid.
+ */
+export function normalizeAnswerKeySpec(raw: string): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim().toUpperCase();
+  if (!trimmed) return null;
+
+  if (trimmed === '*' || trimmed === 'BONUS' || trimmed === '–' || trimmed === '-') {
+    return '*';
+  }
+
+  // Strip trailing/leading '*' marker when paired with letter choices like "A/B*" or "A*"
+  const cleaned = trimmed.replace(/\*/g, '').replace(/\s+/g, '');
+  if (!cleaned) return '*';
+
+  if (VALID_OPTIONS.has(cleaned)) {
+    return cleaned;
+  }
+
+  // Multi-key separated by /, |, or +
+  if (/[|+/]/.test(cleaned)) {
+    const parts = cleaned.split(/[|+/]+/).filter(Boolean);
+    if (parts.length > 0 && parts.every((p) => VALID_OPTIONS.has(p))) {
+      const uniqueSorted = Array.from(new Set(parts)).sort();
+      return uniqueSorted.join('/');
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Returns accepted option letters for UI highlighting; ['*'] for bonus items.
+ */
+export function getAcceptedAnswerOptions(keySpec?: string): string[] {
+  const norm = normalizeAnswerKeySpec(keySpec || '');
+  if (!norm) return [];
+  if (norm === '*') return ['*'];
+  return norm.split('/');
+}
+
+/**
+ * Checks whether a student's chosen option satisfies single, multi-key, or bonus items.
+ */
+export function isAnswerKeyMatch(studentAnswer: string | undefined, correctKeySpec: string): boolean {
+  const accepted = getAcceptedAnswerOptions(correctKeySpec);
+  if (accepted.length === 0) return false;
+  if (accepted.includes('*')) return true;
+
+  const studentNorm = (studentAnswer || '').trim().toUpperCase();
+  if (!studentNorm) return false;
+  return accepted.includes(studentNorm);
+}
+
 export interface AnswerKeyValidationResult {
   isValid: boolean;
   keys: string[];
@@ -16,7 +75,7 @@ export interface AnswerKeyValidationResult {
  * Validates and inspects answer key input strictly.
  * - Enforces contiguous question numbers without gaps (e.g. 1, 2, 4 is rejected).
  * - Enforces uniqueness of question numbers (no duplicate definitions like 1.A and 1.B).
- * - Validates options strictly against A, B, C, D, E.
+ * - Validates options strictly against A, B, C, D, E, multi-key (A/B, A/B*), or bonus (*).
  */
 export function validateAnswerKey(input: string): AnswerKeyValidationResult {
   if (!input || !input.trim()) {
@@ -35,6 +94,7 @@ export function validateAnswerKey(input: string): AnswerKeyValidationResult {
     .replace(/\r\n/g, ' ')
     .replace(/\n/g, ' ')
     .replace(/\t/g, ' ')
+    .replace(/\s*([|+/])\s*/g, '$1')
     .trim();
 
   const errors: string[] = [];
@@ -42,8 +102,8 @@ export function validateAnswerKey(input: string): AnswerKeyValidationResult {
   const duplicates: number[] = [];
   const invalidOptions: Array<{ num?: number; value: string }> = [];
 
-  // Strategy 1: Numbered format — "1.A 2.B" or "1)A 2)B" or "1:A" or "1-A"
-  const numberedPattern = /(\d+)\s*[.:\-)\s]\s*([A-Za-z0-9]+)/g;
+  // Strategy 1: Numbered format — "1.A 2.B", "1) A/B*", "1:*", "1-A"
+  const numberedPattern = /(\d+)\s*[.:\-)\s]\s*([A-Za-z0-9*–|+/]+)/g;
   const numberedMap = new Map<number, string>();
   let match: RegExpExecArray | null;
   let hasNumbered = false;
@@ -52,14 +112,15 @@ export function validateAnswerKey(input: string): AnswerKeyValidationResult {
     hasNumbered = true;
     const num = parseInt(match[1], 10);
     const rawVal = match[2].toUpperCase().trim();
+    const normSpec = normalizeAnswerKeySpec(rawVal);
 
     if (numberedMap.has(num)) {
       duplicates.push(num);
     } else {
-      numberedMap.set(num, rawVal);
+      numberedMap.set(num, normSpec || rawVal);
     }
 
-    if (!VALID_OPTIONS.has(rawVal)) {
+    if (!normSpec) {
       invalidOptions.push({ num, value: rawVal });
     }
   }
@@ -72,7 +133,7 @@ export function validateAnswerKey(input: string): AnswerKeyValidationResult {
 
     if (invalidOptions.length > 0) {
       const invList = invalidOptions.map((o) => `Soal #${o.num}: '${o.value}'`).join(', ');
-      errors.push(`Pilihan jawaban tidak valid (hanya A-E yang diperbolehkan): ${invList}.`);
+      errors.push(`Pilihan jawaban tidak valid (hanya A-E, multi-kunci A/B, atau bonus * yang diperbolehkan): ${invList}.`);
     }
 
     const nums = Array.from(numberedMap.keys()).sort((a, b) => a - b);
@@ -112,23 +173,27 @@ export function validateAnswerKey(input: string): AnswerKeyValidationResult {
     };
   }
 
-  // Strategy 2: Separated letters — "A B C D" or "A, B, C, D" or "A;B;C;D"
+  // Strategy 2: Separated tokens — "A B C D", "A, B, A/B, *", "A;B;C;D"
   const tokens = normalized.split(/[,;\s]+/).map((t) => t.trim().toUpperCase()).filter(Boolean);
-  let allTokensAreLetters = tokens.length > 0;
+  const parsedTokens: string[] = [];
+  let allTokensValid = tokens.length > 0;
 
   for (let i = 0; i < tokens.length; i++) {
     const tok = tokens[i];
-    if (!VALID_OPTIONS.has(tok)) {
-      allTokensAreLetters = false;
+    const normSpec = normalizeAnswerKeySpec(tok);
+    if (!normSpec) {
+      allTokensValid = false;
       invalidOptions.push({ num: i + 1, value: tok });
+    } else {
+      parsedTokens.push(normSpec);
     }
   }
 
-  if (allTokensAreLetters) {
+  if (allTokensValid) {
     return {
       isValid: true,
-      keys: tokens,
-      totalQuestions: tokens.length,
+      keys: parsedTokens,
+      totalQuestions: parsedTokens.length,
       errors: [],
       gaps: [],
       duplicates: [],
@@ -137,21 +202,18 @@ export function validateAnswerKey(input: string): AnswerKeyValidationResult {
   }
 
   // Strategy 3: Continuous string — "ABCDABCD"
-  const onlyAlpha = normalized.toUpperCase().replace(/[^A-Z]/g, '');
-  if (onlyAlpha.length > 0 && onlyAlpha.length === normalized.replace(/\s/g, '').length) {
-    const chars = onlyAlpha.split('');
-    const invalidChars = chars.filter((c) => !VALID_OPTIONS.has(c));
-    if (invalidChars.length === 0) {
-      return {
-        isValid: true,
-        keys: chars,
-        totalQuestions: chars.length,
-        errors: [],
-        gaps: [],
-        duplicates: [],
-        invalidOptions: [],
-      };
-    }
+  const compact = normalized.toUpperCase().replace(/\s+/g, '');
+  if (compact.length > 0 && /^[A-E*]+$/.test(compact)) {
+    const chars = compact.split('');
+    return {
+      isValid: true,
+      keys: chars,
+      totalQuestions: chars.length,
+      errors: [],
+      gaps: [],
+      duplicates: [],
+      invalidOptions: [],
+    };
   }
 
   return {
@@ -196,16 +258,17 @@ export function calculateStudentResult(
   let wrong = 0;
   let unanswered = 0;
 
-  const normalize = (val?: string) => (val ? val.trim().toUpperCase() : '');
-
   for (let i = 0; i < totalQuestions; i++) {
     const qNum = i + 1;
     const studentAns = studentAnswers[qNum];
-    const correctAns = answerKey[i];
+    const correctAns = answerKey[i] || '';
+    const isBonusItem = normalizeAnswerKeySpec(correctAns) === '*';
 
-    if (!studentAns || studentAns.trim() === '') {
+    if (isBonusItem) {
+      correct++;
+    } else if (!studentAns || studentAns.trim() === '') {
       unanswered++;
-    } else if (normalize(studentAns) === normalize(correctAns)) {
+    } else if (isAnswerKeyMatch(studentAns, correctAns)) {
       correct++;
     } else {
       wrong++;
@@ -235,10 +298,11 @@ export function calculateStudentResult(
       : 0;
   const essayScore = Math.max(0, Math.min(100, Math.round(rawEssayScore * 10) / 10));
 
-  // Final Score = weighted combination
+  // Final Score = weighted combination (with native 100% Essay / 0 PG support)
   const hasEssay = (config.essayCount ?? 0) > 0 && (config.essayMaxScore ?? 0) > 0;
-  const pgWeight = hasEssay ? (config.pgWeight ?? 0.7) : 1.0;
-  const essayWeight = hasEssay ? (config.essayWeight ?? 0.3) : 0;
+  const isEssayOnly = totalQuestions === 0 && hasEssay;
+  const pgWeight = isEssayOnly ? 0 : hasEssay ? (config.pgWeight ?? 0.7) : 1.0;
+  const essayWeight = isEssayOnly ? 1.0 : hasEssay ? (config.essayWeight ?? 0.3) : 0;
 
   const rawFinalScore = Math.round(pgScore * pgWeight + essayScore * essayWeight);
   const finalScore = Math.max(0, Math.min(100, rawFinalScore));
@@ -247,10 +311,14 @@ export function calculateStudentResult(
   // CSI — Cognitive Skill Index (Accuracy & Answer Completeness)
   const completeness = totalQuestions > 0 ? ((correct + wrong) / totalQuestions) * 100 : 0;
   const accuracy = totalQuestions > 0 ? (correct / totalQuestions) * 100 : 0;
-  const csi = Math.max(0, Math.min(100, Math.round(accuracy * 0.7 + completeness * 0.3)));
+  const csi = isEssayOnly
+    ? Math.max(0, Math.min(100, Math.round(essayScore)))
+    : Math.max(0, Math.min(100, Math.round(accuracy * 0.7 + completeness * 0.3)));
 
   // LPS — Learning Performance Score (PG + Essay composite)
-  const rawLps = hasEssay
+  const rawLps = isEssayOnly
+    ? Math.round(essayScore)
+    : hasEssay
     ? Math.round(pgScore * 0.6 + essayScore * 0.4)
     : Math.round(pgScore);
   const lps = Math.max(0, Math.min(100, rawLps));
@@ -339,26 +407,64 @@ export function generateAutoPgAnswers(
   const result: Record<number, string> = {};
   for (let i = 0; i < total; i++) {
     const qNum = i + 1;
-    const correctKey = (answerKey[i] || 'A').toUpperCase().trim();
-    if (wrongIndices.has(i)) {
-      // Pick an alternate option that is definitely not the correct key
+    const rawKey = (answerKey[i] || 'A').toUpperCase().trim();
+    const accepted = getAcceptedAnswerOptions(rawKey);
+    const primaryCorrect = accepted.includes('*')
+      ? availableOptions[0] || 'A'
+      : accepted[0] || 'A';
+
+    if (wrongIndices.has(i) && !accepted.includes('*')) {
+      // Pick an alternate option that is definitely not any accepted key
       const wrongChoices = availableOptions.filter(
-        (opt) => opt.toUpperCase().trim() !== correctKey
+        (opt) => !accepted.includes(opt.toUpperCase().trim())
       );
       const chosenWrong =
         wrongChoices.length > 0
           ? wrongChoices[i % wrongChoices.length]
-          : correctKey === 'A'
+          : primaryCorrect === 'A'
           ? 'B'
           : 'A';
       result[qNum] = chosenWrong;
     } else {
-      result[qNum] = correctKey;
+      result[qNum] = primaryCorrect;
     }
   }
 
   return result;
 }
+
+/**
+ * Resolves the canonical grading format of an exam session: PG_ONLY, PG_AND_ESSAY, or ESSAY_ONLY.
+ */
+export function resolveSessionExamFormat(
+  config?: Partial<ScoringConfig> | null,
+  answerKeyLength: number = 0
+): 'PG_ONLY' | 'PG_AND_ESSAY' | 'ESSAY_ONLY' {
+  if (config?.format === 'ESSAY_ONLY') return 'ESSAY_ONLY';
+  const hasEssay = (config?.essayCount ?? 0) > 0 && (config?.essayMaxScore ?? 0) > 0;
+  const essayWeight = config?.essayWeight ?? 0;
+  if (answerKeyLength === 0 && (hasEssay || essayWeight > 0)) {
+    return 'ESSAY_ONLY';
+  }
+  if (hasEssay && essayWeight > 0) {
+    return 'PG_AND_ESSAY';
+  }
+  return 'PG_ONLY';
+}
+
+/**
+ * Determines whether a session has sufficient configuration to grade students immediately
+ * (either PG keys exist, or it is configured as ESSAY_ONLY).
+ */
+export function isSessionReadyForGrading(session: {
+  answer_key?: string[] | null;
+  scoring_config?: Partial<ScoringConfig> | null;
+}): boolean {
+  const keyLen = Array.isArray(session.answer_key) ? session.answer_key.length : 0;
+  if (keyLen > 0) return true;
+  return resolveSessionExamFormat(session.scoring_config, 0) === 'ESSAY_ONLY';
+}
+
 
 /**
  * Generates automated student essay scores per item to match a desired target score (0 - 100).
@@ -411,4 +517,5 @@ export function generateAutoEssayScores(
 
   return result;
 }
+
 

@@ -3,15 +3,23 @@
  * Memvalidasi parsing kunci jawaban, kalkulasi nilai (PG, Essay, CSI, LPS), dan integrasi repository
  */
 
+import * as fflate from 'fflate';
 import {
   parseAnswerKey,
+  validateAnswerKey,
   calculateStudentResult,
   getScoreLabel,
   getCsiLabel,
   getLpsLabel,
   generateAutoPgAnswers,
   generateAutoEssayScores,
+  isAnswerKeyMatch,
+  resolveSessionExamFormat,
+  isSessionReadyForGrading,
 } from '../../utils/scoring.utils';
+import { parseExamDocumentBytes } from '../exam-document-parser.service';
+import { isSemesterMatch } from '../grademaster-sync.service';
+import { ALL_EXAM_SUBJECTS, OFFICIAL_SCHOOL_SUBJECTS } from '../../config/school-subjects.config';
 import { ExamCorrectionRepository } from '../../repositories/ExamCorrectionRepository';
 import type { CreateExamSessionDTO, SaveGradedStudentDTO } from '../../types/database.types';
 import {
@@ -710,6 +718,198 @@ export const runQuestionCorrectionTestSuite = async (): Promise<{
       'Smart Search 07: isSessionSearchMatch menelusuri nama, mapel, guru, kelas, tahun ajaran, semester, dan jenis ujian',
       sMatchYear && sMatchSubj && sMatchSem && sMatchExam && sMatchTeacher && !sMatchNone,
       `Year: ${sMatchYear}, Subj: ${sMatchSubj}, Sem: ${sMatchSem}, Exam: ${sMatchExam}`
+    );
+
+    // ── Test 39: Multi-Key (A/B, C/D*) & Soal Bonus (*) Validation & Scoring
+    const multiValidation = validateAnswerKey('1.A/B 2.C/D* 3.* 4.BONUS 5.D');
+    const multiKeys = parseAnswerKey('1.A/B 2.C/D* 3.* 4.BONUS 5.D');
+    const multiCalcB = calculateStudentResult(
+      multiKeys,
+      { 1: 'B', 2: 'D', 3: 'E', 4: 'A', 5: 'D' },
+      [],
+      { pgWeight: 1, essayWeight: 0, essayCount: 0, essayMaxScore: 0 }
+    );
+    const multiCalcPartial = calculateStudentResult(
+      multiKeys,
+      { 1: 'C', 2: 'A', 3: 'B', 4: 'C', 5: 'D' }, // #1 salah, #2 salah, #3 bonus(+), #4 bonus(+), #5 benar => 3/5 = 60
+      [],
+      { pgWeight: 1, essayWeight: 0, essayCount: 0, essayMaxScore: 0 }
+    );
+    assert(
+      'Multi-Key & Bonus 08: Mendukung kunci ganda (A/B, C/D*) dan soal bonus (*) secara ketat & deterministik',
+      multiValidation.isValid &&
+        multiKeys.length === 5 &&
+        isAnswerKeyMatch('A', 'A/B') &&
+        isAnswerKeyMatch('B', 'A/B') &&
+        !isAnswerKeyMatch('C', 'A/B') &&
+        isAnswerKeyMatch('E', '*') &&
+        multiCalcB.correct === 5 &&
+        multiCalcB.finalScore === 100 &&
+        multiCalcPartial.correct === 3 &&
+        multiCalcPartial.finalScore === 60,
+      `valid=${multiValidation.isValid}, B=${multiCalcB.finalScore}, Partial=${multiCalcPartial.finalScore}`
+    );
+
+    // ── Test 40: ESSAY_ONLY (0 PG, 100% Essay) Scoring & Readiness
+    const essayOnlyCfg = {
+      format: 'ESSAY_ONLY' as const,
+      pgWeight: 0,
+      essayWeight: 1,
+      essayCount: 5,
+      essayMaxScore: 100,
+    };
+    const essayOnlyCalc = calculateStudentResult([], {}, [20, 15, 20, 15, 10], essayOnlyCfg);
+    const essayOnlyFmt = resolveSessionExamFormat(essayOnlyCfg, 0);
+    const essayOnlyReady = isSessionReadyForGrading({ answer_key: [], scoring_config: essayOnlyCfg });
+    assert(
+      'ESSAY_ONLY 09: Sesi 0 PG + 100% Essay siap dinilai langsung dengan CSI/LPS/Skor Akhir = EssayScore',
+      essayOnlyFmt === 'ESSAY_ONLY' &&
+        essayOnlyReady &&
+        essayOnlyCalc.score === 0 &&
+        essayOnlyCalc.essayScore === 80 &&
+        essayOnlyCalc.finalScore === 80 &&
+        essayOnlyCalc.csi === 80 &&
+        essayOnlyCalc.lps === 80,
+      `fmt=${essayOnlyFmt}, ready=${essayOnlyReady}, final=${essayOnlyCalc.finalScore}, csi=${essayOnlyCalc.csi}, lps=${essayOnlyCalc.lps}`
+    );
+
+    // ── Test 41: Semester Filter Isolation untuk ASAS Ganjil vs Genap
+    const asasGanjilSess = { semester: 'Ganjil', session_name: 'ASAS - Matematika - 8A (2026/2027)' };
+    assert(
+      'Semester Filter 10: Sesi ASAS Ganjil cocok filter Ganjil dan tidak bocor ke filter Genap',
+      isSemesterMatch(asasGanjilSess, 'Ganjil') && !isSemesterMatch(asasGanjilSess, 'Genap') && isSemesterMatch(asasGanjilSess, 'ALL')
+    );
+
+    // Helper mini builder DOCX sintetis untuk menguji ekstraktor file soal (tanpa dependency fs)
+    const buildSyntheticDocx = (documentXmlBody: string): Uint8Array => {
+      const fullXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>${documentXmlBody}</w:body>
+</w:document>`;
+      return fflate.zipSync({
+        'word/document.xml': fflate.strToU8(fullXml),
+      });
+    };
+
+    const xmlP = (txt: string) =>
+      `<w:p><w:r><w:t>${txt.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</w:t></w:r></w:p>`;
+    const xmlTbl = (rows: string[][]) =>
+      `<w:tbl>${rows
+        .map(
+          (row) =>
+            `<w:tr>${row
+              .map((cell) => `<w:tc>${xmlP(cell)}</w:tc>`)
+              .join('')}</w:tr>`
+        )
+        .join('')}</w:tbl>`;
+
+    // ── Test 42: ExamDocumentParser memisahkan naskah PG + grid LJK dari tabel Kunci Jawaban resmi
+    const docxPgWithKey = buildSyntheticDocx([
+      xmlP('ASESMEN SUMATIF AKHIR SEMESTER (ASAS) GANJIL 2026/2027'),
+      xmlP('Mata Pelajaran: Matematika'),
+      xmlP('Kelas: VIII'),
+      xmlP('I. Pilihan Ganda'),
+      xmlP('1. Hasil dari 2 + 3 adalah ...'),
+      xmlP('A. 4  B. 5  C. 6  D. 7'),
+      xmlP('2. Nilai 5 x 2 adalah ...'),
+      xmlP('A. 10  B. 12  C. 15  D. 20'),
+      // Simulasi grid opsi PG (jangan sampai terbaca sebagai kunci jawaban!)
+      xmlTbl([
+        ['1', 'A', 'B', 'C', 'D'],
+        ['2', 'A', 'B', 'C', 'D'],
+        ['3', 'A', 'B', 'C', 'D'],
+      ]),
+      xmlP('II. Essay / Uraian'),
+      xmlP('1. Jelaskan konsep rasio sederhana!'),
+      xmlP('2. Hitung luas persegi panjang 8x5 cm!'),
+      xmlP('3. Sederhanakan pecahan 12/18!'),
+      xmlP('4. Tentukan nilai x jika 2x = 14!'),
+      xmlP('5. Buatlah contoh perbandingan senilai!'),
+      xmlP('Bobot Penilaian: Pilihan Ganda 60% dan Essay 40%.'),
+      xmlP('KUNCI JAWABAN PILIHAN GANDA'),
+      xmlTbl([
+        ['No', 'Kunci'],
+        ['1', 'B'],
+        ['2', 'A/C'],
+        ['3', '*'],
+        ['4', 'D'],
+        ['5', 'A'],
+      ]),
+    ].join(''));
+
+    const parsedDocx = await parseExamDocumentBytes('SOAL_ASAS_MTK_KELAS_8.docx', docxPgWithKey);
+    assert(
+      'Document Parser 11: Memisahkan naskah soal/LJK PG dari tabel KJ (multi-key, bonus, bobot 60/40, 5 essay)',
+      parsedDocx.status === 'COMPLETE' &&
+        parsedDocx.suggestedSubject === 'MTK – Matematika' &&
+        parsedDocx.suggestedClass === '8A' &&
+        parsedDocx.suggestedFormat === 'PG_AND_ESSAY' &&
+        parsedDocx.answerKeys.join(',') === 'B,A/C,*,D,A' &&
+        parsedDocx.pgWeightPercent === 60 &&
+        parsedDocx.essayWeightPercent === 40 &&
+        parsedDocx.detectedEssayCount === 5,
+      `status=${parsedDocx.status}, subj=${parsedDocx.suggestedSubject}, cls=${parsedDocx.suggestedClass}, fmt=${parsedDocx.suggestedFormat}, keys=${parsedDocx.answerKeys.join(',')}, w=${parsedDocx.pgWeightPercent}/${parsedDocx.essayWeightPercent}, es=${parsedDocx.detectedEssayCount}`
+    );
+
+    // ── Test 43: ExamDocumentParser mendeteksi naskah 100% Essay (0 PG)
+    const docxEssayOnly = buildSyntheticDocx([
+      xmlP('ASESMEN SUMATIF AKHIR SEMESTER (ASAS) GANJIL 2026/2027'),
+      xmlP('Mata Pelajaran: Biologi'),
+      xmlP('Kelas: SMA'),
+      xmlP('Jawablah pertanyaan uraian berikut dengan tepat!'),
+      xmlP('1. Jelaskan struktur sel eukariotik!'),
+      xmlP('2. Sebutkan fungsi mitokondria!'),
+      xmlP('3. Jelaskan perbedaan mitosis dan meiosis!'),
+      xmlP('4. Uraikan proses fotosintesis reaksi terang!'),
+      xmlP('5. Mengapa enzim dipengaruhi suhu?'),
+    ].join(''));
+    const parsedEssayOnly = await parseExamDocumentBytes('BIOLOGI_SMA_URAIAN.docx', docxEssayOnly);
+    assert(
+      'Document Parser 12: Mendeteksi dokumen soal uraian murni sebagai ESSAY_ONLY (0 PG, 100% Essay)',
+      parsedEssayOnly.status === 'ESSAY_ONLY' &&
+        parsedEssayOnly.suggestedFormat === 'ESSAY_ONLY' &&
+        parsedEssayOnly.suggestedSubject === 'Biologi' &&
+        parsedEssayOnly.suggestedClass === 'SMA' &&
+        parsedEssayOnly.answerKeys.length === 0 &&
+        parsedEssayOnly.pgWeightPercent === 0 &&
+        parsedEssayOnly.essayWeightPercent === 100 &&
+        parsedEssayOnly.detectedEssayCount >= 5,
+      `status=${parsedEssayOnly.status}, fmt=${parsedEssayOnly.suggestedFormat}, es=${parsedEssayOnly.detectedEssayCount}`
+    );
+
+    // ── Test 44: ExamDocumentParser mendeteksi naskah PG tanpa KJ tertulis (MISSING_KEYS_WITH_PG)
+    const docxMissingKey = buildSyntheticDocx([
+      xmlP('SOAL ASAS BAHASA INDONESIA KELAS 7'),
+      xmlP('1. Kalimat utama pada paragraf tersebut adalah ...'),
+      xmlP('A. Kalimat pertama'),
+      xmlP('B. Kalimat kedua'),
+      xmlP('C. Kalimat ketiga'),
+      xmlP('D. Kalimat keempat'),
+      xmlP('2. Makna kata konotasi adalah ...'),
+      xmlP('A. Makna sebenarnya'),
+      xmlP('B. Makna kiasan'),
+      xmlP('C. Makna kamus'),
+      xmlP('D. Makna leksikal'),
+    ].join(''));
+    const parsedMissing = await parseExamDocumentBytes('SOAL_ASAS_BINDO_7.docx', docxMissingKey);
+    assert(
+      'Document Parser 13: Naskah PG tanpa kunci tertulis berstatus MISSING_KEYS_WITH_PG & mengekstrak daftar soal',
+      parsedMissing.status === 'MISSING_KEYS_WITH_PG' &&
+        parsedMissing.suggestedSubject === 'B. Indonesia – Bahasa Indonesia' &&
+        parsedMissing.mcqQuestions.length === 2,
+      `status=${parsedMissing.status}, subj=${parsedMissing.suggestedSubject}, qCount=${parsedMissing.mcqQuestions.length}`
+    );
+
+    // ── Test 45: Katalog mapel sekolah mempertahankan 12 mapel inti + mapel ujian ASAS tambahan
+    assert(
+      'Katalog Mapel 14: OFFICIAL_SCHOOL_SUBJECTS tetap 12 mapel inti dan ALL_EXAM_SUBJECTS mencakup BK, Biologi, Ekonomi, Akuntansi, PJOK',
+      OFFICIAL_SCHOOL_SUBJECTS.length === 12 &&
+        ALL_EXAM_SUBJECTS.some((s) => s.code === 'BK') &&
+        ALL_EXAM_SUBJECTS.some((s) => s.code === 'Biologi') &&
+        ALL_EXAM_SUBJECTS.some((s) => s.code === 'Ekonomi') &&
+        ALL_EXAM_SUBJECTS.some((s) => s.code === 'Akuntansi') &&
+        ALL_EXAM_SUBJECTS.some((s) => s.code === 'PJOK'),
+      `core=${OFFICIAL_SCHOOL_SUBJECTS.length}, all=${ALL_EXAM_SUBJECTS.length}`
     );
   } catch (err: any) {
     assert('Fatal Execution: Question Correction Test Suite threw an uncaught error', false, err?.message);

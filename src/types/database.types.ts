@@ -776,11 +776,24 @@ export interface UpdateInventorySarprasDTO {
 // EXAM CORRECTION & GRADING ENGINE (Koreksi Soal & Nilai Siswa - Web-Input-Nilai)
 // ==============================================================================
 
+export type ExamSessionFormat = 'PG_ONLY' | 'PG_AND_ESSAY' | 'ESSAY_ONLY';
+
+export interface EssayRubricItem {
+  number: number;
+  question?: string;
+  expectedAnswer?: string;
+  maxScore?: number;
+}
+
 export interface ScoringConfig {
   pgWeight: number;
   essayWeight: number;
   essayMaxScore: number;
   essayCount: number;
+  format?: ExamSessionFormat;
+  essayRubrics?: EssayRubricItem[];
+  sourceFileName?: string;
+  keyWarnings?: string[];
 }
 
 export const DEFAULT_SCORING_CONFIG: ScoringConfig = {

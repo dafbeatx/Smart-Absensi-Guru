@@ -99,6 +99,53 @@ export const OFFICIAL_SCHOOL_SUBJECTS: OfficialSchoolSubject[] = [
 ];
 
 /**
+ * Mata pelajaran tambahan untuk kebutuhan ujian / ASAS / lintas jenjang SMA
+ * (Dipisahkan dari OFFICIAL_SCHOOL_SUBJECTS yang tetap mempertahankan 12 mapel inti)
+ */
+export const EXTRA_EXAM_SUBJECTS: OfficialSchoolSubject[] = [
+  {
+    code: 'BK',
+    name: 'Bimbingan Konseling',
+    label: 'BK – Bimbingan Konseling',
+    category: 'Umum / Wajib',
+    aliases: ['BK', 'Bimbingan Konseling', 'Bimbingan dan Konseling'],
+  },
+  {
+    code: 'Biologi',
+    name: 'Biologi',
+    label: 'Biologi',
+    category: 'Umum / Wajib',
+    aliases: ['Biologi', 'BIO'],
+  },
+  {
+    code: 'Ekonomi',
+    name: 'Ekonomi',
+    label: 'Ekonomi',
+    category: 'Umum / Wajib',
+    aliases: ['Ekonomi', 'EKO'],
+  },
+  {
+    code: 'Akuntansi',
+    name: 'Akuntansi',
+    label: 'Akuntansi',
+    category: 'Umum / Wajib',
+    aliases: ['Akuntansi', 'AKT'],
+  },
+  {
+    code: 'PJOK',
+    name: 'PJOK',
+    label: 'PJOK',
+    category: 'Umum / Wajib',
+    aliases: ['PJOK', 'Penjas', 'Olahraga', 'Penjasorkes'],
+  },
+];
+
+export const ALL_EXAM_SUBJECTS: OfficialSchoolSubject[] = [
+  ...OFFICIAL_SCHOOL_SUBJECTS,
+  ...EXTRA_EXAM_SUBJECTS,
+];
+
+/**
  * Normalisasi nama mata pelajaran agar seragam sesuai standar sekolah
  */
 export const normalizeSubjectName = (raw?: string | null): string => {
@@ -106,7 +153,7 @@ export const normalizeSubjectName = (raw?: string | null): string => {
   const clean = raw.trim();
   const lower = clean.toLowerCase();
 
-  const matched = OFFICIAL_SCHOOL_SUBJECTS.find(
+  const matched = ALL_EXAM_SUBJECTS.find(
     (s) =>
       s.label.toLowerCase() === lower ||
       s.code.toLowerCase() === lower ||
@@ -133,7 +180,7 @@ export const getSubjectShortCode = (raw?: string | null): string => {
   const clean = raw.trim();
   const lower = clean.toLowerCase();
 
-  const matched = OFFICIAL_SCHOOL_SUBJECTS.find(
+  const matched = ALL_EXAM_SUBJECTS.find(
     (s) =>
       s.label.toLowerCase() === lower ||
       s.code.toLowerCase() === lower ||

@@ -25,7 +25,7 @@ import { ExamCorrectionRepository } from '../../../repositories/ExamCorrectionRe
 import { StudentRepository } from '../../../repositories/StudentRepository';
 import { resolveSessionAcademicYear } from '../../../utils/academic-year.utils';
 import {
-  OFFICIAL_SCHOOL_SUBJECTS,
+  ALL_EXAM_SUBJECTS,
   isSameSubject,
   normalizeSubjectName,
 } from '../../../config/school-subjects.config';
@@ -156,9 +156,9 @@ export const DownloadOfficialGradingModal: React.FC<DownloadOfficialGradingModal
 
       // Inisialisasi Mata Pelajaran
       const initialSub = activeSession?.subject || 'Informatika';
-      const isKnown = OFFICIAL_SCHOOL_SUBJECTS.some((s) => isSameSubject(s.name, initialSub) || isSameSubject(s.code, initialSub));
+      const isKnown = ALL_EXAM_SUBJECTS.some((s) => isSameSubject(s.name, initialSub) || isSameSubject(s.code, initialSub));
       if (isKnown) {
-        const found = OFFICIAL_SCHOOL_SUBJECTS.find((s) => isSameSubject(s.name, initialSub) || isSameSubject(s.code, initialSub));
+        const found = ALL_EXAM_SUBJECTS.find((s) => isSameSubject(s.name, initialSub) || isSameSubject(s.code, initialSub));
         setSelectedSubject(found?.name || initialSub);
         setCustomSubject('');
       } else {
@@ -456,7 +456,7 @@ export const DownloadOfficialGradingModal: React.FC<DownloadOfficialGradingModal
                 onChange={(e) => setSelectedSubject(e.target.value)}
                 className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-base sm:text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all min-h-11"
               >
-                {OFFICIAL_SCHOOL_SUBJECTS.map((subj) => (
+                {ALL_EXAM_SUBJECTS.map((subj) => (
                   <option key={subj.code} value={subj.name}>
                     {subj.name} ({subj.category})
                   </option>
