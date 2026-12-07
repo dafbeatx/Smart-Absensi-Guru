@@ -452,11 +452,16 @@ export function resolveSessionExamFormat(
   if (config?.format === 'PG_AND_ESSAY') {
     return answerKeyLength === 0 && essayWeight >= 1 ? 'ESSAY_ONLY' : 'PG_AND_ESSAY';
   }
-  const hasEssay = (config?.essayCount ?? 0) > 0 && (config?.essayMaxScore ?? 0) > 0;
-  if (answerKeyLength === 0 && (hasEssay || essayWeight > 0)) {
+  const hasExplicitEssayConfig =
+    essayWeight > 0 ||
+    ((config?.essayCount ?? 0) > 0 && (config?.essayMaxScore ?? 0) > 0);
+  if (answerKeyLength === 0 && (config?.pgWeight ?? 0) === 0 && hasExplicitEssayConfig) {
     return 'ESSAY_ONLY';
   }
-  if (hasEssay && essayWeight > 0) {
+  if (hasExplicitEssayConfig && essayWeight > 0) {
+    return 'PG_AND_ESSAY';
+  }
+  if (hasExplicitEssayConfig && config?.pgWeight === undefined && config?.essayWeight === undefined) {
     return 'PG_AND_ESSAY';
   }
   return 'PG_ONLY';

@@ -168,7 +168,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
   const [availableClasses, setAvailableClasses] = useState<string[]>(PREDEFINED_CLASSES);
   const [allDirectoryStudents, setAllDirectoryStudents] = useState<StudentItem[]>([]);
   const [examType, setExamType] = useState('ASAS');
-  const [examFormat, setExamFormat] = useState<ExamSessionFormat>('PG_ONLY');
+  const [examFormat, setExamFormat] = useState<ExamSessionFormat>('PG_AND_ESSAY');
   const [createPgWeight, setCreatePgWeight] = useState(70);
   const [createEssayWeight, setCreateEssayWeight] = useState(30);
   const [createEssayCount, setCreateEssayCount] = useState(DEFAULT_ESSAY_COUNT);
@@ -404,6 +404,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
   }, [isOpen, isKeyEditorModalOpen, isEditSessionModalOpen, isCreatingSession, onClose]);
 
   const handleOpenCreateSession = () => {
+    setExamFormat('PG_AND_ESSAY');
     setCreatePgWeight(70);
     setCreateEssayWeight(30);
     setCreateEssayCount(DEFAULT_ESSAY_COUNT);

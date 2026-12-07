@@ -1031,6 +1031,45 @@ export const runQuestionCorrectionTestSuite = async (): Promise<{
         parsedExplicit10.detectedEssayCount === 10,
       `noisyInfo=${parsedNoisyInfo.detectedEssayCount}, partialSma=${parsedPartialSma.detectedEssayCount}, explicit10=${parsedExplicit10.detectedEssayCount}`
     );
+
+    // ── Test 49: Legacy / partial scoring_config dengan bobot essay > 0 tanpa format eksplisit tetap PG_AND_ESSAY (5 Essay)
+    const legacyPgEssayFormat = resolveSessionExamFormat(
+      { pgWeight: 0.7, essayWeight: 0.3, essayCount: 0, essayMaxScore: 0 },
+      40
+    );
+    const legacyPgEssayNorm = normalizeScoringConfig(
+      { pgWeight: 0.7, essayWeight: 0.3, essayCount: 0, essayMaxScore: 0 },
+      40
+    );
+    const legacyPgZeroEssayFormat = resolveSessionExamFormat(
+      { pgWeight: 0.7, essayWeight: 0.3, essayCount: 5, essayMaxScore: 20 },
+      0
+    );
+    const legacyEssayOnlyFormat = resolveSessionExamFormat(
+      { pgWeight: 0, essayWeight: 1, essayCount: 0, essayMaxScore: 0 },
+      0
+    );
+    const intentionalPgOnlyFormat = resolveSessionExamFormat(
+      { pgWeight: 1, essayWeight: 0, essayCount: 0, essayMaxScore: 0 },
+      40
+    );
+    const intentionalPgOnlyNorm = normalizeScoringConfig(
+      { format: 'PG_ONLY', pgWeight: 1, essayWeight: 0, essayCount: 5, essayMaxScore: 20 },
+      40
+    );
+    assert(
+      'Essay Default 18: Legacy config berbobot Essay > 0 pulih ke PG_AND_ESSAY (5 soal), sedangkan PG_ONLY intensional tetap tanpa Essay',
+      legacyPgEssayFormat === 'PG_AND_ESSAY' &&
+        legacyPgEssayNorm.format === 'PG_AND_ESSAY' &&
+        legacyPgEssayNorm.essayCount === 5 &&
+        legacyPgEssayNorm.essayMaxScore === 20 &&
+        legacyPgZeroEssayFormat === 'PG_AND_ESSAY' &&
+        legacyEssayOnlyFormat === 'ESSAY_ONLY' &&
+        intentionalPgOnlyFormat === 'PG_ONLY' &&
+        intentionalPgOnlyNorm.format === 'PG_ONLY' &&
+        intentionalPgOnlyNorm.essayCount === 0,
+      `fmt=${legacyPgEssayFormat}, count=${legacyPgEssayNorm.essayCount}, zeroKey=${legacyPgZeroEssayFormat}, essayOnly=${legacyEssayOnlyFormat}, pgOnly=${intentionalPgOnlyFormat}`
+    );
   } catch (err: any) {
     assert('Fatal Execution: Question Correction Test Suite threw an uncaught error', false, err?.message);
   }
