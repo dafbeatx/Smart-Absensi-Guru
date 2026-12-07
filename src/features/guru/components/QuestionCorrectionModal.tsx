@@ -39,15 +39,16 @@ import {
   CloudLightning,
   Info,
 } from 'lucide-react';
-import type {
-  ExamSessionRecord,
-  GradedStudentScoreRecord,
-  SaveGradedStudentDTO,
-  UserProfile,
-  StudentItem,
-  BulkSyncSessionsResult,
-  EssayRubricItem,
-  ExamSessionFormat,
+import {
+  DEFAULT_ESSAY_COUNT,
+  type ExamSessionRecord,
+  type GradedStudentScoreRecord,
+  type SaveGradedStudentDTO,
+  type UserProfile,
+  type StudentItem,
+  type BulkSyncSessionsResult,
+  type EssayRubricItem,
+  type ExamSessionFormat,
 } from '../../../types/database.types';
 import { ExamCorrectionRepository } from '../../../repositories/ExamCorrectionRepository';
 import { StudentRepository } from '../../../repositories/StudentRepository';
@@ -61,6 +62,7 @@ import {
   generateAutoEssayScores,
   isAnswerKeyMatch,
   resolveSessionExamFormat,
+  resolveEffectiveEssayCount,
   isSessionReadyForGrading,
 } from '../../../utils/scoring.utils';
 import { normalizeClassCode, resolveSchoolLevel } from '../../../utils/class.utils';
@@ -169,7 +171,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
   const [examFormat, setExamFormat] = useState<ExamSessionFormat>('PG_ONLY');
   const [createPgWeight, setCreatePgWeight] = useState(70);
   const [createEssayWeight, setCreateEssayWeight] = useState(30);
-  const [createEssayCount, setCreateEssayCount] = useState(5);
+  const [createEssayCount, setCreateEssayCount] = useState(DEFAULT_ESSAY_COUNT);
   const [createEssayMaxScore, setCreateEssayMaxScore] = useState(20);
   const [createEssayRubrics, setCreateEssayRubrics] = useState<EssayRubricItem[]>([]);
   const [createSourceFileName, setCreateSourceFileName] = useState('');
@@ -192,7 +194,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
   const [studentSearchQuery, setStudentSearchQuery] = useState('');
   const [isStudentDropdownOpen, setIsStudentDropdownOpen] = useState(false);
   const [userAnswers, setUserAnswers] = useState<Record<number, string>>({});
-  const [essayScores, setEssayScores] = useState<number[]>([0, 0, 0, 0, 0]);
+  const [essayScores, setEssayScores] = useState<number[]>(() => Array(DEFAULT_ESSAY_COUNT).fill(0));
   const [manualScore, setManualScore] = useState<number | null>(null);
   const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
@@ -233,7 +235,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
   const [editCustomClass, setEditCustomClass] = useState('');
   const [editExamType, setEditExamType] = useState('ASAS');
   const [editExamFormat, setEditExamFormat] = useState<ExamSessionFormat>('PG_AND_ESSAY');
-  const [editEssayCount, setEditEssayCount] = useState(5);
+  const [editEssayCount, setEditEssayCount] = useState(DEFAULT_ESSAY_COUNT);
   const [editEssayMaxScore, setEditEssayMaxScore] = useState(20);
   const [editPgWeight, setEditPgWeight] = useState(70);
   const [editEssayWeight, setEditEssayWeight] = useState(30);
@@ -404,7 +406,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
   const handleOpenCreateSession = () => {
     setCreatePgWeight(70);
     setCreateEssayWeight(30);
-    setCreateEssayCount(5);
+    setCreateEssayCount(DEFAULT_ESSAY_COUNT);
     setCreateEssayMaxScore(20);
     setCreateEssayRubrics([]);
     setCreateSourceFileName('');
@@ -481,7 +483,13 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
     setExamFormat(result.suggestedFormat);
     setCreatePgWeight(result.pgWeightPercent);
     setCreateEssayWeight(result.essayWeightPercent);
-    setCreateEssayCount(result.detectedEssayCount > 0 ? result.detectedEssayCount : (result.suggestedFormat === 'ESSAY_ONLY' ? 5 : 0));
+    setCreateEssayCount(
+      result.suggestedFormat === 'PG_ONLY'
+        ? 0
+        : result.detectedEssayCount > 0
+        ? result.detectedEssayCount
+        : DEFAULT_ESSAY_COUNT
+    );
     setCreateEssayMaxScore(result.essayMaxScore > 0 ? result.essayMaxScore : (result.suggestedFormat === 'ESSAY_ONLY' ? 100 : 20));
     setCreateEssayRubrics(result.essayRubrics || []);
 
@@ -667,7 +675,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
             pgWeight: 0,
             essayWeight: 1.0,
             essayMaxScore: prevCfg?.essayMaxScore && prevCfg.essayMaxScore > 0 ? prevCfg.essayMaxScore : 100,
-            essayCount: prevCfg?.essayCount && prevCfg.essayCount > 0 ? prevCfg.essayCount : 5,
+            essayCount: prevCfg?.essayCount && prevCfg.essayCount > 0 ? prevCfg.essayCount : DEFAULT_ESSAY_COUNT,
             essayRubrics: prevCfg?.essayRubrics,
             sourceFileName: prevCfg?.sourceFileName,
           }
@@ -685,7 +693,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
             pgWeight: prevCfg?.pgWeight && prevCfg.pgWeight > 0 && prevCfg.pgWeight < 1 ? prevCfg.pgWeight : 0.7,
             essayWeight: prevCfg?.essayWeight && prevCfg.essayWeight > 0 && prevCfg.essayWeight < 1 ? prevCfg.essayWeight : 0.3,
             essayMaxScore: prevCfg?.essayMaxScore && prevCfg.essayMaxScore > 0 ? prevCfg.essayMaxScore : 20,
-            essayCount: prevCfg?.essayCount && prevCfg.essayCount > 0 ? prevCfg.essayCount : 5,
+            essayCount: prevCfg?.essayCount && prevCfg.essayCount > 0 ? prevCfg.essayCount : DEFAULT_ESSAY_COUNT,
             essayRubrics: prevCfg?.essayRubrics,
             sourceFileName: prevCfg?.sourceFileName,
           };
@@ -770,7 +778,11 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
 
     setEditExamType(session.exam_type || 'ASAS');
     setEditExamFormat(detectedFormat);
-    setEditEssayCount(session.scoring_config?.essayCount || 5);
+    setEditEssayCount(
+      detectedFormat === 'PG_ONLY'
+        ? DEFAULT_ESSAY_COUNT
+        : resolveEffectiveEssayCount(session.scoring_config, session.answer_key?.length || 0)
+    );
     setEditEssayMaxScore(
       session.scoring_config?.essayMaxScore || (detectedFormat === 'ESSAY_ONLY' ? 100 : 20)
     );
@@ -865,7 +877,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
           pgWeight: 0,
           essayWeight: 1.0,
           essayMaxScore: Number(editEssayMaxScore) || 100,
-          essayCount: Number(editEssayCount) || 5,
+          essayCount: Number(editEssayCount) || DEFAULT_ESSAY_COUNT,
           essayRubrics: editEssayRubrics.length > 0 ? editEssayRubrics : undefined,
           sourceFileName: editingSession.scoring_config?.sourceFileName,
         }
@@ -874,7 +886,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
           pgWeight: normalizedPgW,
           essayWeight: normalizedEssayW,
           essayMaxScore: Number(editEssayMaxScore) || 20,
-          essayCount: Number(editEssayCount) || 5,
+          essayCount: Number(editEssayCount) || DEFAULT_ESSAY_COUNT,
           essayRubrics: editEssayRubrics.length > 0 ? editEssayRubrics : undefined,
           sourceFileName: editingSession.scoring_config?.sourceFileName,
         };
@@ -1201,7 +1213,10 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
 
   const resetGradingForm = (sessionOverride?: ExamSessionRecord | null) => {
     const targetSession = sessionOverride || activeSession;
-    const count = targetSession?.scoring_config?.essayCount ?? 5;
+    const count = resolveEffectiveEssayCount(
+      targetSession?.scoring_config,
+      targetSession?.answer_key?.length || 0
+    );
     setUserAnswers({});
     originalStudentAnswersRef.current = {};
     originalStudentEssayScoresRef.current = [];
@@ -1216,7 +1231,10 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
     setStudentSearchQuery(name);
     setIsStudentDropdownOpen(false);
 
-    const count = activeSession?.scoring_config?.essayCount || 5;
+    const count = resolveEffectiveEssayCount(
+      activeSession?.scoring_config,
+      activeSession?.answer_key?.length || 0
+    );
 
     // If student already has recorded grade in this session, prefill
     const existing = gradedStudents.find((g) =>
@@ -1254,7 +1272,10 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
   };
 
   const handleManualScoreChange = (rawVal: string) => {
-    const count = activeSession?.scoring_config?.essayCount ?? 5;
+    const count = resolveEffectiveEssayCount(
+      activeSession?.scoring_config,
+      activeSession?.answer_key?.length || 0
+    );
     const maxScore = activeSession?.scoring_config?.essayMaxScore ?? 20;
 
     if (rawVal === '') {
@@ -1287,7 +1308,10 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
   };
 
   const handleCancelManualScore = () => {
-    const count = activeSession?.scoring_config?.essayCount ?? 5;
+    const count = resolveEffectiveEssayCount(
+      activeSession?.scoring_config,
+      activeSession?.answer_key?.length || 0
+    );
     setManualScore(null);
     setUserAnswers(originalStudentAnswersRef.current || {});
     setEssayScores(
@@ -1317,7 +1341,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
     );
 
     const hasEssay =
-      (activeSession.scoring_config?.essayCount ?? 0) > 0 &&
+      resolveEffectiveEssayCount(activeSession.scoring_config, activeSession.answer_key?.length || 0) > 0 &&
       (activeSession.scoring_config?.essayMaxScore ?? 0) > 0;
     const hasPg = Array.isArray(activeSession.answer_key) && activeSession.answer_key.length > 0;
 
@@ -1416,7 +1440,10 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
     const newScore = Math.max(0, Math.min(100, parseInt(rawVal, 10) || 0));
     if (newScore === Number(student.essay_score)) return;
 
-    const count = activeSession.scoring_config?.essayCount || 5;
+    const count = resolveEffectiveEssayCount(
+      activeSession.scoring_config,
+      activeSession.answer_key?.length || 0
+    );
     const maxScore = activeSession.scoring_config?.essayMaxScore || 20;
     const maxPerItem = Math.max(1, Math.round(maxScore / count));
     const rawTotal = Math.round((newScore / 100) * maxScore);
@@ -1516,7 +1543,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
     );
 
     const hasEssay =
-      (activeSession.scoring_config?.essayCount ?? 0) > 0 &&
+      resolveEffectiveEssayCount(activeSession.scoring_config, activeSession.answer_key?.length || 0) > 0 &&
       (activeSession.scoring_config?.essayMaxScore ?? 0) > 0;
     const pgWeight = hasEssay ? (activeSession.scoring_config?.pgWeight ?? 0.7) : 1.0;
     const essayWeight = hasEssay ? (activeSession.scoring_config?.essayWeight ?? 0.3) : 0;
@@ -1606,7 +1633,10 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
     if (!activeSession) return;
     setIsSavingBatch(true);
     try {
-      const count = activeSession.scoring_config?.essayCount || 5;
+      const count = resolveEffectiveEssayCount(
+        activeSession.scoring_config,
+        activeSession.answer_key?.length || 0
+      );
       const maxScore = activeSession.scoring_config?.essayMaxScore || 20;
       const maxPerItem = Math.max(1, Math.round(maxScore / count));
       const sessionFormat = resolveSessionExamFormat(
@@ -1901,7 +1931,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
               pgWeight: 0,
               essayWeight: 1.0,
               essayMaxScore: Number(createEssayMaxScore) || 100,
-              essayCount: Number(createEssayCount) || 5,
+              essayCount: Number(createEssayCount) || DEFAULT_ESSAY_COUNT,
               essayRubrics: createEssayRubrics.length > 0 ? createEssayRubrics : undefined,
               sourceFileName: createSourceFileName || undefined,
               keyWarnings: createKeyWarnings.length > 0 ? createKeyWarnings : undefined,
@@ -1911,7 +1941,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
               pgWeight: normalizedPgW,
               essayWeight: normalizedEssayW,
               essayMaxScore: Number(createEssayMaxScore) || 20,
-              essayCount: Number(createEssayCount) || 5,
+              essayCount: Number(createEssayCount) || DEFAULT_ESSAY_COUNT,
               essayRubrics: createEssayRubrics.length > 0 ? createEssayRubrics : undefined,
               sourceFileName: createSourceFileName || undefined,
               keyWarnings: createKeyWarnings.length > 0 ? createKeyWarnings : undefined,
@@ -4446,11 +4476,11 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                               <span className="text-slate-300">•</span>
                               {sessionFormat === 'ESSAY_ONLY' ? (
                                 <span className="px-2 py-0.5 text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full">
-                                  100% Essay ({sess.scoring_config?.essayCount || 5})
+                                  100% Essay ({resolveEffectiveEssayCount(sess.scoring_config, keyCount)})
                                 </span>
                               ) : sessionFormat === 'PG_AND_ESSAY' ? (
                                 <span className="px-2 py-0.5 text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full">
-                                  PG + Essay ({sess.scoring_config?.essayCount || 5})
+                                  PG + Essay ({resolveEffectiveEssayCount(sess.scoring_config, keyCount)})
                                 </span>
                               ) : (
                                 <span className="px-2 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200 rounded-full">
@@ -4910,12 +4940,12 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                 )}
 
                 {/* Essay Inputs (Only if Session has essay questions configured) */}
-                {((activeSession.scoring_config?.essayCount ?? 0) > 0 &&
+                {(resolveEffectiveEssayCount(activeSession.scoring_config, activeSession.answer_key?.length || 0) > 0 &&
                   (activeSession.scoring_config?.essayMaxScore ?? 0) > 0) ? (
                   <div className="pt-2 border-t border-slate-200 space-y-2.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
-                        Nilai Essay ({activeSession.scoring_config?.essayCount || 5} Soal)
+                        Nilai Essay ({resolveEffectiveEssayCount(activeSession.scoring_config, activeSession.answer_key?.length || 0)} Soal)
                       </span>
                       <span className="text-[10px] font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded-md border border-teal-200">
                         Skor: {calculation ? Math.round(calculation.essayScore) : 0} / 100
@@ -4937,7 +4967,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                             setManualScore(null);
                           }
                           const val = e.target.value === '' ? 0 : Math.max(0, Math.min(100, parseInt(e.target.value, 10) || 0));
-                          const count = activeSession.scoring_config?.essayCount || 5;
+                          const count = resolveEffectiveEssayCount(activeSession.scoring_config, activeSession.answer_key?.length || 0);
                           const maxScore = activeSession.scoring_config?.essayMaxScore || 20;
                           const newScores = generateAutoEssayScores(val, count, maxScore);
                           setEssayScores(newScores);
@@ -4950,11 +4980,11 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                     {/* Mode B: Rincian Nilai per Soal */}
                     <div>
                       <span className="text-[9px] text-slate-500 block mb-1">
-                        Atau Rincian Nilai per Butir (maks {Math.max(1, Math.round((activeSession.scoring_config?.essayMaxScore || 20) / (activeSession.scoring_config?.essayCount || 5)))}/soal):
+                        Atau Rincian Nilai per Butir (maks {Math.max(1, Math.round((activeSession.scoring_config?.essayMaxScore || 20) / resolveEffectiveEssayCount(activeSession.scoring_config, activeSession.answer_key?.length || 0)))}/soal):
                       </span>
                       <div className="grid grid-cols-5 gap-1.5">
                         {essayScores.map((score, idx) => {
-                          const maxPerItem = Math.max(1, Math.round((activeSession.scoring_config?.essayMaxScore || 20) / (activeSession.scoring_config?.essayCount || 5)));
+                          const maxPerItem = Math.max(1, Math.round((activeSession.scoring_config?.essayMaxScore || 20) / resolveEffectiveEssayCount(activeSession.scoring_config, activeSession.answer_key?.length || 0)));
                           return (
                             <div key={idx} className="text-center">
                               <span className="text-[9px] text-slate-500 block mb-0.5">#{idx + 1}</span>
@@ -5103,7 +5133,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                 )}
 
                 {/* 0. Input Cepat Essay Batch Button */}
-                {((activeSession.scoring_config?.essayCount ?? 0) > 0 &&
+                {(resolveEffectiveEssayCount(activeSession.scoring_config, activeSession.answer_key?.length || 0) > 0 &&
                   (activeSession.scoring_config?.essayMaxScore ?? 0) > 0) && (
                   <button
                     type="button"
@@ -5262,7 +5292,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                               )}
                             </td>
                             <td className="py-2 px-2 text-center">
-                              {((activeSession.scoring_config?.essayCount ?? 0) > 0 &&
+                              {(resolveEffectiveEssayCount(activeSession.scoring_config, activeSession.answer_key?.length || 0) > 0 &&
                                 (activeSession.scoring_config?.essayMaxScore ?? 0) > 0) ? (
                                 <div className="inline-flex items-center justify-center gap-1">
                                   <input

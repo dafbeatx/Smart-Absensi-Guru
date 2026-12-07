@@ -49,6 +49,7 @@ import {
   getScoreLabel,
   isAnswerKeyMatch,
   resolveSessionExamFormat,
+  resolveEffectiveEssayCount,
   isSessionReadyForGrading,
 } from '../../../utils/scoring.utils';
 import {
@@ -923,7 +924,7 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                     {sessions.map((sess) => {
                       const isSelected = activeSession?.id === sess.id;
                       const keyCount = Array.isArray(sess.answer_key) ? sess.answer_key.length : 0;
-                      const essayCount = sess.scoring_config?.essayCount || 0;
+                      const essayCount = resolveEffectiveEssayCount(sess.scoring_config, keyCount);
                       const sessFormat = resolveSessionExamFormat(sess.scoring_config, keyCount);
                       const resolvedYear = resolveSessionAcademicYear(
                         sess.academic_year,
@@ -967,7 +968,7 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                             <p className="text-[11px] text-slate-500 mt-0.5">
                               Format:{' '}
                               {sessFormat === 'ESSAY_ONLY' ? (
-                                <strong className="text-indigo-700">100% Essay ({essayCount || 5} Butir)</strong>
+                                <strong className="text-indigo-700">100% Essay ({essayCount} Butir)</strong>
                               ) : (
                                 <>
                                   <strong>{keyCount} PG</strong>
@@ -1309,102 +1310,108 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
             )}
 
             {/* Essay Scoring (if enabled) */}
-            {(activeSession.scoring_config?.essayCount || 0) > 0 && (
-              <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs space-y-3">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                  <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-                    <span>Nilai Soal Uraian / Essay ({activeSession.scoring_config?.essayCount} Butir)</span>
-                  </h3>
-                  <span className="text-[11px] text-slate-500 font-semibold">
-                    Maks {activeSession.scoring_config?.essayMaxScore || 20} Poin
-                  </span>
-                </div>
+            {(() => {
+              const effectiveEssayCount = resolveEffectiveEssayCount(
+                activeSession.scoring_config,
+                activeSession.answer_key.length
+              );
+              if (effectiveEssayCount <= 0) return null;
+              return (
+                <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs space-y-3">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+                      <span>Nilai Soal Uraian / Essay ({effectiveEssayCount} Butir)</span>
+                    </h3>
+                    <span className="text-[11px] text-slate-500 font-semibold">
+                      Maks {activeSession.scoring_config?.essayMaxScore || 20} Poin
+                    </span>
+                  </div>
 
-                <div className="space-y-3">
-                  {Array.from({ length: activeSession.scoring_config?.essayCount || 5 }).map((_, idx) => {
-                    const currentVal = essayScores[idx] || 0;
-                    const maxScorePerItem = Math.max(
-                      1,
-                      Math.round(
-                        (activeSession.scoring_config?.essayMaxScore || 20) /
-                          (activeSession.scoring_config?.essayCount || 5)
-                      )
-                    );
-                    const rubricHint = activeSession.scoring_config?.essayRubrics?.find(
-                      (r) => r.number === idx + 1
-                    );
-                    const presetPoints = Array.from(
-                      new Set([
-                        0,
-                        Math.round(maxScorePerItem * 0.25),
-                        Math.round(maxScorePerItem * 0.5),
-                        Math.round(maxScorePerItem * 0.75),
-                        maxScorePerItem,
-                      ])
-                    );
+                  <div className="space-y-3">
+                    {Array.from({ length: effectiveEssayCount }).map((_, idx) => {
+                      const currentVal = essayScores[idx] || 0;
+                      const maxScorePerItem = Math.max(
+                        1,
+                        Math.round(
+                          (activeSession.scoring_config?.essayMaxScore || 20) / effectiveEssayCount
+                        )
+                      );
+                      const rubricHint = activeSession.scoring_config?.essayRubrics?.find(
+                        (r) => r.number === idx + 1
+                      );
+                      const presetPoints = Array.from(
+                        new Set([
+                          0,
+                          Math.round(maxScorePerItem * 0.25),
+                          Math.round(maxScorePerItem * 0.5),
+                          Math.round(maxScorePerItem * 0.75),
+                          maxScorePerItem,
+                        ])
+                      );
 
-                    return (
-                      <div
-                        key={idx}
-                        className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2"
-                      >
-                        <div className="flex items-center justify-between text-xs gap-2">
-                          <span className="font-bold text-slate-800">Soal Essay {idx + 1}</span>
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="number"
-                              min={0}
-                              max={maxScorePerItem}
-                              value={currentVal === 0 ? '' : currentVal}
-                              placeholder="0"
-                              onFocus={(e) => e.target.select()}
-                              onChange={(e) => {
-                                const val = e.target.value === '' ? 0 : Math.max(0, Math.min(maxScorePerItem, Number(e.target.value) || 0));
-                                const updated = [...essayScores];
-                                updated[idx] = val;
-                                setEssayScores(updated);
-                              }}
-                              className="w-16 h-8 text-center rounded-lg border border-slate-300 bg-white text-xs font-bold text-teal-800"
-                            />
-                            <span className="text-[11px] font-semibold text-slate-500">
-                              / {maxScorePerItem}
-                            </span>
+                      return (
+                        <div
+                          key={idx}
+                          className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2"
+                        >
+                          <div className="flex items-center justify-between text-xs gap-2">
+                            <span className="font-bold text-slate-800">Soal Essay {idx + 1}</span>
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="number"
+                                min={0}
+                                max={maxScorePerItem}
+                                value={currentVal === 0 ? '' : currentVal}
+                                placeholder="0"
+                                onFocus={(e) => e.target.select()}
+                                onChange={(e) => {
+                                  const val = e.target.value === '' ? 0 : Math.max(0, Math.min(maxScorePerItem, Number(e.target.value) || 0));
+                                  const updated = [...essayScores];
+                                  updated[idx] = val;
+                                  setEssayScores(updated);
+                                }}
+                                className="w-16 h-8 text-center rounded-lg border border-slate-300 bg-white text-xs font-bold text-teal-800"
+                              />
+                              <span className="text-[11px] font-semibold text-slate-500">
+                                / {maxScorePerItem}
+                              </span>
+                            </div>
+                          </div>
+
+                          {rubricHint && (rubricHint.question || rubricHint.expectedAnswer) && (
+                            <p className="text-[11px] text-slate-600 bg-white/80 rounded-lg px-2.5 py-1.5 border border-slate-200/80 line-clamp-2">
+                              {rubricHint.expectedAnswer || rubricHint.question}
+                            </p>
+                          )}
+
+                          {/* Quick score pills (deduplicated) */}
+                          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+                            {presetPoints.map((pt) => (
+                              <button
+                                key={pt}
+                                type="button"
+                                onClick={() => {
+                                  const updated = [...essayScores];
+                                  updated[idx] = pt;
+                                  setEssayScores(updated);
+                                }}
+                                className={`flex-1 h-9 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                                  currentVal === pt
+                                    ? 'bg-teal-700 text-white border-teal-800 shadow-2xs'
+                                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                                }`}
+                              >
+                                {pt}
+                              </button>
+                            ))}
                           </div>
                         </div>
-
-                        {rubricHint && (rubricHint.question || rubricHint.expectedAnswer) && (
-                          <p className="text-[11px] text-slate-600 bg-white/80 rounded-lg px-2.5 py-1.5 border border-slate-200/80 line-clamp-2">
-                            {rubricHint.expectedAnswer || rubricHint.question}
-                          </p>
-                        )}
-
-                        {/* Quick score pills (deduplicated) */}
-                        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-                          {presetPoints.map((pt) => (
-                            <button
-                              key={pt}
-                              type="button"
-                              onClick={() => {
-                                const updated = [...essayScores];
-                                updated[idx] = pt;
-                                setEssayScores(updated);
-                              }}
-                              className={`flex-1 h-9 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
-                                currentVal === pt
-                                  ? 'bg-teal-700 text-white border-teal-800 shadow-2xs'
-                                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                              }`}
-                            >
-                              {pt}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
         )}
 

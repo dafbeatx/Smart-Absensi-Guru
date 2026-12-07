@@ -23,7 +23,11 @@ import {
 } from 'pdf-lib';
 import { ALL_EXAM_SUBJECTS, normalizeSubjectName } from '../config/school-subjects.config';
 import { normalizeAnswerKeySpec } from '../utils/scoring.utils';
-import type { EssayRubricItem, ExamSessionFormat } from '../types/database.types';
+import {
+  DEFAULT_ESSAY_COUNT,
+  type EssayRubricItem,
+  type ExamSessionFormat,
+} from '../types/database.types';
 import { logger } from '../utils/logger.utils';
 
 export type ExamKeyExtractionStatus =
@@ -1255,7 +1259,8 @@ function extractEssayAndWeightConfig(
 } {
   let pgWeightPercent = pgCount > 0 ? 70 : 0;
   let essayWeightPercent = pgCount > 0 ? 30 : 100;
-  let essayCount = 0;
+  let explicitDeclaredCount = 0;
+  let hasExplicitEssayWeight = false;
   let essayMaxScore = pgCount > 0 ? 20 : 100;
   const essayRubrics: EssayRubricItem[] = [];
 
@@ -1274,7 +1279,8 @@ function extractEssayAndWeightConfig(
       pgWeightPercent = pgPts;
       essayWeightPercent = esPts;
       essayMaxScore = esPts;
-      if (esCnt > 0 && esCnt <= 30) essayCount = esCnt;
+      hasExplicitEssayWeight = esPts > 0;
+      if (esCnt > 0 && esCnt <= 30) explicitDeclaredCount = esCnt;
     }
   } else if (pgScoreLine && essayScoreLine) {
     const pgPts = Math.round(parseFloat(pgScoreLine[1].replace(',', '.')));
@@ -1283,6 +1289,7 @@ function extractEssayAndWeightConfig(
       pgWeightPercent = pgPts;
       essayWeightPercent = esPts;
       essayMaxScore = esPts;
+      hasExplicitEssayWeight = esPts > 0;
     }
   } else {
     // Pattern B: Table row lookup ("Pilihan Ganda | 40 | ... | 80" + "Esai | 5 | ... | 20" or "30 | 2 | 60 | 30")
@@ -1311,7 +1318,8 @@ function extractEssayAndWeightConfig(
               pgWeightPercent = Math.round(pv);
               essayWeightPercent = Math.round(ev);
               essayMaxScore = Math.round(ev);
-              if (esRowCount > 0 && esRowCount <= 30) essayCount = esRowCount;
+              hasExplicitEssayWeight = true;
+              if (esRowCount > 0 && esRowCount <= 30) explicitDeclaredCount = esRowCount;
               matched = true;
               break;
             }
@@ -1334,26 +1342,39 @@ function extractEssayAndWeightConfig(
       if (p + e === 100) {
         pgWeightPercent = p;
         essayWeightPercent = e;
+        if (e > 0) hasExplicitEssayWeight = true;
       }
     }
   }
 
-  // 2. Detect Essay items & rubrics from text or tables
-  const essayPromptsMatch = fullText.match(/(?:B\.|II\.|III\.|SOAL)\s*(?:ESSAY|ESAI|URAIAN|ISIAN)([\s\S]{0,6000})/i);
+  // Explicit essay count hint from header ("5 Soal Essay", "40 Pilihan Ganda & 5 Essay", "Jumlah Essay: 5")
+  const explicitCountMatch =
+    fullText.match(/(?:^|[^\d–-])(\d{1,2})\s*(?:soal|butir)\s*(?:essay|esai|uraian|isian)\b/i) ||
+    fullText.match(/\b\d{1,2}\s*(?:pg|pilihan\s*ganda)\s*(?:dan|&|\+|,|\/)\s*(\d{1,2})\s*(?:essay|esai|uraian|isian)\b/i) ||
+    fullText.match(/(?:jumlah\s*(?:soal\s*)?(?:essay|esai|uraian|isian)|(?:essay|esai|uraian|isian)\s*[:=]\s*jumlah)\s*[:=]?\s*(\d{1,2})\b/i);
+  if (explicitDeclaredCount === 0 && explicitCountMatch) {
+    const n = parseInt(explicitCountMatch[1], 10);
+    if (n >= 1 && n <= 25) explicitDeclaredCount = n;
+  }
+
+  // 2. Detect Essay items & rubrics from text or tables (stop strictly before keys/rubrics/notes)
+  const essayPromptsMatch = fullText.match(/(?:^|\n|\b)(?:B\.|C\.|II\.|III\.|SOAL)\s*(?:ESSAY|ESAI|URAIAN|ISIAN)\b([\s\S]{0,6000})/i);
   if (essayPromptsMatch) {
-    const essaySection = essayPromptsMatch[1].split(/(?:KUNCI\s+JAWABAN\s+(?:PG|PILIHAN)|KISI\s*-?\s*KISI)/i)[0];
+    const essaySection = essayPromptsMatch[1].split(
+      /(?:^|\n)\s*(?:[IVXA-Z0-9.-]{1,5}\s*)?(?:KUNCI(?:\s+JAWABAN)?|PEMBAHASAN|PEDOMAN(?:\s+PENSKORAN)?|RUBRIK(?:\s+PENILAIAN)?|KISI\s*-?\s*KISI|LEMBAR\s+JAWABAN|CATATAN\s+PENILAIAN)\b/i
+    )[0];
     const items = Array.from(essaySection.matchAll(/(?:^|\n)\s*(\d{1,2})\s*[.)]\s+([^\n|]+)/g));
     const seen = new Set<number>();
+    const maxRubricCap = explicitDeclaredCount > 0 ? explicitDeclaredCount : DEFAULT_ESSAY_COUNT;
     for (const m of items) {
-      const num = parseInt(m[1], 10);
+      const rawNum = parseInt(m[1], 10);
+      const normNum = pgCount > 0 && rawNum > pgCount && rawNum <= pgCount + 25 ? rawNum - pgCount : rawNum;
       const text = cleanInlineText(m[2]);
-      if (num >= 1 && num <= 25 && text.length >= 6 && !seen.has(num)) {
-        seen.add(num);
-        essayRubrics.push({ number: num, question: text });
+      const isContiguous = normNum === 1 || seen.has(normNum - 1);
+      if (normNum >= 1 && normNum <= maxRubricCap && text.length >= 6 && isContiguous && !seen.has(normNum)) {
+        seen.add(normNum);
+        essayRubrics.push({ number: normNum, question: text });
       }
-    }
-    if (seen.size > essayCount) {
-      essayCount = seen.size;
     }
   }
 
@@ -1361,6 +1382,7 @@ function extractEssayAndWeightConfig(
   for (const tbl of tables) {
     const hdr = tbl.rows[0]?.join(' ').toLowerCase() || '';
     if (hdr.includes('uraian') || hdr.includes('rubrik') || hdr.includes('esai') || hdr.includes('essay')) {
+      const maxRubricCap = explicitDeclaredCount > 0 ? explicitDeclaredCount : DEFAULT_ESSAY_COUNT;
       for (let r = 1; r < tbl.rows.length; r++) {
         const row = tbl.rows[r];
         const first = row[0] || '';
@@ -1369,13 +1391,15 @@ function extractEssayAndWeightConfig(
           const num = parseInt(qNumM[1], 10);
           if (num >= 1 && num <= 45) {
             const mappedIdx = num > 30 ? num - pgCount : num;
-            const normNum = mappedIdx >= 1 && mappedIdx <= 25 ? mappedIdx : essayRubrics.length + 1;
-            const existing = essayRubrics.find((x) => x.number === normNum);
-            const expectedText = cleanInlineText(row.slice(1).join(' — '));
-            if (existing) {
-              existing.expectedAnswer = existing.expectedAnswer || expectedText;
-            } else {
-              essayRubrics.push({ number: normNum, expectedAnswer: expectedText });
+            const normNum = mappedIdx >= 1 && mappedIdx <= maxRubricCap ? mappedIdx : essayRubrics.length + 1;
+            if (normNum >= 1 && normNum <= maxRubricCap) {
+              const existing = essayRubrics.find((x) => x.number === normNum);
+              const expectedText = cleanInlineText(row.slice(1).join(' — '));
+              if (existing) {
+                existing.expectedAnswer = existing.expectedAnswer || expectedText;
+              } else {
+                essayRubrics.push({ number: normNum, expectedAnswer: expectedText });
+              }
             }
           }
         }
@@ -1383,22 +1407,20 @@ function extractEssayAndWeightConfig(
     }
   }
 
-  // Fallback essay count hint from header like "40 Pilihan Ganda dan 5 Uraian" or "10 Essay"
-  const essayCountHeader = fullText.match(/(\d{1,2})\s*(?:soal\s*)?(?:essay|esai|uraian|isian)/i);
-  if (essayCount === 0 && essayCountHeader) {
-    const n = parseInt(essayCountHeader[1], 10);
-    if (n >= 1 && n <= 25) essayCount = n;
-  }
-  if (essayCount === 0 && essayRubrics.length > 0) {
-    essayCount = Math.min(20, essayRubrics.length);
-  }
-  if (
-    essayCount === 0 &&
-    pgCount === 0 &&
-    /\b(?:e\s*s\s*s\s*a\s*y|esai|u\s*r\s*a\s*i\s*a\s*n|terjemah|menyusun\s+kalimat)\b/i.test(fullText)
-  ) {
-    essayCount = 5;
-  }
+  // Strict default = DEFAULT_ESSAY_COUNT (5) whenever Essay is present and no explicit header/table count states otherwise
+  const hasEssaySignal =
+    explicitDeclaredCount > 0 ||
+    hasExplicitEssayWeight ||
+    Boolean(essayPromptsMatch) ||
+    essayRubrics.length > 0 ||
+    (pgCount === 0 &&
+      /\b(?:e\s*s\s*s\s*a\s*y|esai|u\s*r\s*a\s*i\s*a\s*n|terjemah|menyusun\s+kalimat)\b/i.test(fullText));
+
+  const essayCount = hasEssaySignal
+    ? explicitDeclaredCount > 0
+      ? explicitDeclaredCount
+      : DEFAULT_ESSAY_COUNT
+    : 0;
 
   // When 0 PG detected -> ESSAY_ONLY (100% Essay)
   if (pgCount === 0 && essayCount > 0) {
@@ -1413,9 +1435,11 @@ function extractEssayAndWeightConfig(
     essayMaxScore = 0;
   }
 
-  essayRubrics.sort((a, b) => a.number - b.number);
+  const trimmedRubrics = essayRubrics
+    .filter((r) => essayCount > 0 && r.number >= 1 && r.number <= essayCount)
+    .sort((a, b) => a.number - b.number);
   const perItemMax = essayCount > 0 ? Math.round((essayMaxScore / essayCount) * 10) / 10 : essayMaxScore;
-  essayRubrics.forEach((r) => {
+  trimmedRubrics.forEach((r) => {
     if (r.maxScore === undefined) r.maxScore = perItemMax;
   });
 
@@ -1424,7 +1448,7 @@ function extractEssayAndWeightConfig(
     pgWeightPercent,
     essayWeightPercent,
     essayMaxScore,
-    essayRubrics: essayRubrics.slice(0, 20),
+    essayRubrics: trimmedRubrics.slice(0, 20),
   };
 }
 

@@ -796,11 +796,13 @@ export interface ScoringConfig {
   keyWarnings?: string[];
 }
 
+export const DEFAULT_ESSAY_COUNT = 5;
+
 export const DEFAULT_SCORING_CONFIG: ScoringConfig = {
   pgWeight: 0.7,
   essayWeight: 0.3,
   essayMaxScore: 20,
-  essayCount: 5,
+  essayCount: DEFAULT_ESSAY_COUNT,
 };
 
 export interface ExamSessionRecord {

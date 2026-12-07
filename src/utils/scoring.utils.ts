@@ -1,4 +1,10 @@
-import { DEFAULT_SCORING_CONFIG, type ScoringConfig, type StudentCalculationResult } from '../types/database.types';
+import {
+  DEFAULT_ESSAY_COUNT,
+  DEFAULT_SCORING_CONFIG,
+  type ExamSessionFormat,
+  type ScoringConfig,
+  type StudentCalculationResult,
+} from '../types/database.types';
 
 export const VALID_OPTIONS = new Set(['A', 'B', 'C', 'D', 'E']);
 
@@ -280,7 +286,7 @@ export function calculateStudentResult(
   const pgScore = Math.max(0, Math.min(100, rawPgScore));
 
   // Essay Score (0 - 100 normalized)
-  const essayCount = config.essayCount ?? 5;
+  const essayCount = config.essayCount ?? DEFAULT_ESSAY_COUNT;
   const essayMaxScore = config.essayMaxScore ?? 20;
   const maxPerItem = essayCount > 0 ? essayMaxScore / essayCount : essayMaxScore;
   const itemMax = maxPerItem > 0 ? maxPerItem : essayMaxScore;
@@ -441,8 +447,12 @@ export function resolveSessionExamFormat(
   answerKeyLength: number = 0
 ): 'PG_ONLY' | 'PG_AND_ESSAY' | 'ESSAY_ONLY' {
   if (config?.format === 'ESSAY_ONLY') return 'ESSAY_ONLY';
-  const hasEssay = (config?.essayCount ?? 0) > 0 && (config?.essayMaxScore ?? 0) > 0;
+  if (config?.format === 'PG_ONLY') return 'PG_ONLY';
   const essayWeight = config?.essayWeight ?? 0;
+  if (config?.format === 'PG_AND_ESSAY') {
+    return answerKeyLength === 0 && essayWeight >= 1 ? 'ESSAY_ONLY' : 'PG_AND_ESSAY';
+  }
+  const hasEssay = (config?.essayCount ?? 0) > 0 && (config?.essayMaxScore ?? 0) > 0;
   if (answerKeyLength === 0 && (hasEssay || essayWeight > 0)) {
     return 'ESSAY_ONLY';
   }
@@ -467,6 +477,87 @@ export function isSessionReadyForGrading(session: {
 
 
 /**
+ * Resolves the effective essay question count for a session/config:
+ * - PG_ONLY -> 0
+ * - PG_AND_ESSAY / ESSAY_ONLY -> configured positive count, defaulting strictly to DEFAULT_ESSAY_COUNT (5)
+ */
+export function resolveEffectiveEssayCount(
+  config?: Partial<ScoringConfig> | null,
+  answerKeyLength: number = 0
+): number {
+  const fmt = resolveSessionExamFormat(config, answerKeyLength);
+  if (fmt === 'PG_ONLY') return 0;
+  const rawCount = Number(config?.essayCount);
+  if (Number.isFinite(rawCount) && rawCount > 0) {
+    return Math.round(rawCount);
+  }
+  return DEFAULT_ESSAY_COUNT;
+}
+
+/**
+ * Normalizes any exam ScoringConfig so active Essay modes always default to 5 questions
+ * and consistent weights/maxScore values without mutating valid custom settings.
+ */
+export function normalizeScoringConfig(
+  config?: Partial<ScoringConfig> | null,
+  answerKeyLength: number = 0
+): ScoringConfig {
+  if (!config) {
+    return {
+      format: 'PG_AND_ESSAY',
+      ...DEFAULT_SCORING_CONFIG,
+    };
+  }
+  const fmt: ExamSessionFormat = resolveSessionExamFormat(config, answerKeyLength);
+  if (fmt === 'PG_ONLY') {
+    return {
+      format: 'PG_ONLY',
+      pgWeight: 1,
+      essayWeight: 0,
+      essayMaxScore: 0,
+      essayCount: 0,
+      ...(config?.sourceFileName ? { sourceFileName: config.sourceFileName } : {}),
+      ...(config?.keyWarnings ? { keyWarnings: config.keyWarnings } : {}),
+    };
+  }
+
+  const rawCount = Number(config?.essayCount);
+  const essayCount = Number.isFinite(rawCount) && rawCount > 0 ? Math.round(rawCount) : DEFAULT_ESSAY_COUNT;
+  const rawMax = Number(config?.essayMaxScore);
+  const defaultMax = fmt === 'ESSAY_ONLY' ? 100 : 20;
+  const essayMaxScore = Number.isFinite(rawMax) && rawMax > 0 ? rawMax : defaultMax;
+
+  if (fmt === 'ESSAY_ONLY') {
+    return {
+      format: 'ESSAY_ONLY',
+      pgWeight: 0,
+      essayWeight: 1,
+      essayMaxScore,
+      essayCount,
+      ...(config?.essayRubrics ? { essayRubrics: config.essayRubrics } : {}),
+      ...(config?.sourceFileName ? { sourceFileName: config.sourceFileName } : {}),
+      ...(config?.keyWarnings ? { keyWarnings: config.keyWarnings } : {}),
+    };
+  }
+
+  const rawPgW = Number(config?.pgWeight);
+  const pgWeight =
+    Number.isFinite(rawPgW) && rawPgW > 0 && rawPgW < 1 ? rawPgW : DEFAULT_SCORING_CONFIG.pgWeight;
+  const essayWeight = Number((1 - pgWeight).toFixed(2));
+
+  return {
+    format: 'PG_AND_ESSAY',
+    pgWeight,
+    essayWeight,
+    essayMaxScore,
+    essayCount,
+    ...(config?.essayRubrics ? { essayRubrics: config.essayRubrics } : {}),
+    ...(config?.sourceFileName ? { sourceFileName: config.sourceFileName } : {}),
+    ...(config?.keyWarnings ? { keyWarnings: config.keyWarnings } : {}),
+  };
+}
+
+/**
  * Generates automated student essay scores per item to match a desired target score (0 - 100).
  * - Distributes scores evenly across essay questions so the total raw essay score produces the target percentage.
  * - Guarantees that each item score does not exceed maxPerItem and is >= 0.
@@ -479,7 +570,7 @@ export function isSessionReadyForGrading(session: {
  */
 export function generateAutoEssayScores(
   targetScore: number,
-  essayCount: number = 5,
+  essayCount: number = DEFAULT_ESSAY_COUNT,
   essayMaxScore: number = 20
 ): number[] {
   const count = Math.max(0, essayCount);

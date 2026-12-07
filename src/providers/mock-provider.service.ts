@@ -125,6 +125,7 @@ import {
   sanitizeTimeString,
 } from '../utils/teaching-schedule.utils';
 import { resolveSchoolLevel } from '../utils/class.utils';
+import { normalizeScoringConfig } from '../utils/scoring.utils';
 import { normalizeAcademicYearString } from '../utils/academic-year.utils';
 import { getInitialSeedTeacherPointLogs } from '../utils/teacher-point-seed.utils';
 import { OFFICIAL_STUDENTS_2026_2027 } from '../data/official-students-2026-2027';
@@ -3703,6 +3704,7 @@ export class MockProvider implements IDataProvider {
             ...s,
             school_level: resolveSchoolLevel(s.class_name, s.school_level),
             academic_year: resolveSessionAcademicYear(s.academic_year, s.session_name, s.created_at),
+            scoring_config: normalizeScoringConfig(s.scoring_config, Array.isArray(s.answer_key) ? s.answer_key.length : 0),
           }));
         }
       } catch {
@@ -3730,12 +3732,7 @@ export class MockProvider implements IDataProvider {
       school_level: resolveSchoolLevel(dto.class_name, dto.school_level),
       answer_key: dto.answer_key || [],
       student_list: dto.student_list || [],
-      scoring_config: dto.scoring_config || {
-        pgWeight: 0.7,
-        essayWeight: 0.3,
-        essayMaxScore: 20,
-        essayCount: 5,
-      },
+      scoring_config: normalizeScoringConfig(dto.scoring_config, (dto.answer_key || []).length),
       exam_type: dto.exam_type || 'Harian',
       academic_year: resolveSessionAcademicYear(dto.academic_year, dto.session_name),
       semester: dto.semester || 'Ganjil',

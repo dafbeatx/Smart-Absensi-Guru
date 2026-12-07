@@ -123,7 +123,7 @@ import {
   sortTeachingSlots,
   sanitizeTimeString,
 } from '../utils/teaching-schedule.utils';
-import { parseAnswerKey } from '../utils/scoring.utils';
+import { parseAnswerKey, normalizeScoringConfig } from '../utils/scoring.utils';
 import { normalizeClassCode, resolveSchoolLevel } from '../utils/class.utils';
 import { resolveSessionAcademicYear, normalizeAcademicYearString } from '../utils/academic-year.utils';
 import {
@@ -7294,7 +7294,7 @@ export class SupabaseProvider implements IDataProvider {
             school_level: resolveSchoolLevel(d.class_name, d.school_level),
             answer_key: parsedKey,
             student_list: [], // student_list remains loaded on-demand via getExamSessionById
-            scoring_config: d.scoring_config || { pgWeight: 0.7, essayWeight: 0.3, essayMaxScore: 20, essayCount: 5 },
+            scoring_config: normalizeScoringConfig(d.scoring_config, parsedKey.length),
             exam_type: d.exam_type || 'Harian',
             academic_year: resolveSessionAcademicYear(d.academic_year, d.session_name, d.created_at),
             semester: d.semester || 'Ganjil',
@@ -7368,7 +7368,7 @@ export class SupabaseProvider implements IDataProvider {
           school_level: resolveSchoolLevel(d.class_name, d.school_level),
           answer_key: answerKey,
           student_list: studentList,
-          scoring_config: d.scoring_config || { pgWeight: 0.7, essayWeight: 0.3, essayMaxScore: 20, essayCount: 5 },
+          scoring_config: normalizeScoringConfig(d.scoring_config, answerKey.length),
           exam_type: d.exam_type || 'Harian',
           academic_year: resolveSessionAcademicYear(d.academic_year, d.session_name, d.created_at),
           semester: d.semester || 'Ganjil',
@@ -7393,7 +7393,7 @@ export class SupabaseProvider implements IDataProvider {
       school_level: resolveSchoolLevel(dto.class_name, dto.school_level),
       answer_key: dto.answer_key || [],
       student_list: dto.student_list || [],
-      scoring_config: dto.scoring_config || { pgWeight: 0.7, essayWeight: 0.3, essayMaxScore: 20, essayCount: 5 },
+      scoring_config: normalizeScoringConfig(dto.scoring_config, (dto.answer_key || []).length),
       exam_type: dto.exam_type || 'Harian',
       academic_year: resolveSessionAcademicYear(dto.academic_year, dto.session_name),
       semester: dto.semester || 'Ganjil',

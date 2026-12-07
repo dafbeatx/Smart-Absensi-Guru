@@ -15,8 +15,11 @@ import {
   generateAutoEssayScores,
   isAnswerKeyMatch,
   resolveSessionExamFormat,
+  resolveEffectiveEssayCount,
+  normalizeScoringConfig,
   isSessionReadyForGrading,
 } from '../../utils/scoring.utils';
+import { DEFAULT_ESSAY_COUNT } from '../../types/database.types';
 import { parseExamDocumentBytes } from '../exam-document-parser.service';
 import { isSemesterMatch } from '../grademaster-sync.service';
 import { ALL_EXAM_SUBJECTS, OFFICIAL_SCHOOL_SUBJECTS } from '../../config/school-subjects.config';
@@ -949,6 +952,84 @@ export const runQuestionCorrectionTestSuite = async (): Promise<{
         !isAcademicYearMatch(samplePatOld, '2026/2027') &&
         isClassMatch(sampleAsas8a.class_name, '8A'),
       `patType=${resolveSessionExamType(samplePatOld.exam_type, samplePatOld.session_name)}`
+    );
+
+    // ── Test 47: Default Essay Count = 5 di Scoring Helpers & Normalisasi Config
+    const normPgEssay = normalizeScoringConfig({ format: 'PG_AND_ESSAY', pgWeight: 0.7, essayWeight: 0.3, essayCount: 0, essayMaxScore: 0 }, 40);
+    const normEssayOnly = normalizeScoringConfig({ format: 'ESSAY_ONLY', pgWeight: 0, essayWeight: 1, essayCount: 0, essayMaxScore: 0 }, 0);
+    const normPgOnly = normalizeScoringConfig({ format: 'PG_ONLY', pgWeight: 1, essayWeight: 0, essayCount: 0, essayMaxScore: 0 }, 40);
+    assert(
+      'Essay Default 16: DEFAULT_ESSAY_COUNT = 5 dan normalizeScoringConfig mengunci default 5 soal saat Essay aktif tanpa menimpa PG_ONLY',
+      DEFAULT_ESSAY_COUNT === 5 &&
+        normPgEssay.essayCount === 5 &&
+        normPgEssay.essayMaxScore === 20 &&
+        normEssayOnly.essayCount === 5 &&
+        normEssayOnly.essayMaxScore === 100 &&
+        normPgOnly.essayCount === 0 &&
+        resolveEffectiveEssayCount(normPgEssay, 40) === 5 &&
+        resolveEffectiveEssayCount(normPgOnly, 40) === 0,
+      `pgEssay=${normPgEssay.essayCount}, essayOnly=${normEssayOnly.essayCount}, pgOnly=${normPgOnly.essayCount}`
+    );
+
+    // ── Test 48: Parser anti-inflasi Essay (tidak terbaca 10/3 secara keliru dari kunci/sub-daftar Informatika)
+    const docxNoisyEssayWithKeys = buildSyntheticDocx([
+      xmlP('ASESMEN SUMATIF AKHIR SEMESTER (ASAS) GANJIL 2026/2027'),
+      xmlP('Mata Pelajaran: Informatika'),
+      xmlP('Kelas: VII'),
+      xmlP('B. Essay'),
+      xmlP('1. Jelaskan pengertian web browser!'),
+      xmlP('2. Sebutkan fungsi search engine!'),
+      xmlP('3. Mengapa kita harus menjaga privasi?'),
+      xmlP('4. Sebutkan 5 jenis izin browser!'),
+      xmlP('5. Analisis kasus izin kamera!'),
+      xmlP('KUNCI JAWABAN'),
+      xmlP('6. Jawaban tambahan enam untuk materi ini'),
+      xmlP('7. Jawaban tambahan tujuh untuk materi ini'),
+      xmlP('8. Jawaban tambahan delapan untuk materi ini'),
+      xmlP('9. Jawaban tambahan sembilan untuk materi ini'),
+      xmlP('10. Jawaban tambahan sepuluh untuk materi ini'),
+      xmlP('1. A  2. B  3. C  4. D  5. A'),
+    ].join(''));
+    const parsedNoisyInfo = await parseExamDocumentBytes(
+      'INFORMATIKA_ASAS_GANJIL_KELAS_VII.docx',
+      docxNoisyEssayWithKeys
+    );
+
+    const docxPartialEssay3 = buildSyntheticDocx([
+      xmlP('ASESMEN SUMATIF AKHIR SEMESTER (ASAS) GANJIL 2026/2027'),
+      xmlP('Mata Pelajaran: Informatika'),
+      xmlP('Kelas: SMA'),
+      xmlP('II. Essay'),
+      xmlP('1. Jelaskan topologi jaringan komputer!'),
+      xmlP('2. Jelaskan fungsi router dalam jaringan!'),
+      xmlP('3. Jelaskan keamanan siber dasar!'),
+      xmlP('KUNCI JAWABAN PILIHAN GANDA'),
+      xmlP('1. C 2. B 3. C 4. B 5. B'),
+    ].join(''));
+    const parsedPartialSma = await parseExamDocumentBytes(
+      'INFORMATIKA_ASAS_GANJIL_KELAS_SMA.docx',
+      docxPartialEssay3
+    );
+
+    const docxExplicit10Essay = buildSyntheticDocx([
+      xmlP('ASESMEN SUMATIF AKHIR SEMESTER'),
+      xmlP('Mata Pelajaran: Matematika'),
+      xmlP('Kelas: SMA'),
+      xmlP('Bentuk Soal: 10 Soal Essay'),
+      xmlP('1. Hitung turunan fungsi aljabar berikut!'),
+    ].join(''));
+    const parsedExplicit10 = await parseExamDocumentBytes(
+      'MATEMATIKA_SMA_10_ESSAY.docx',
+      docxExplicit10Essay
+    );
+
+    assert(
+      'Essay Default 17: Parser mengembalikan default 5 soal untuk naskah Informatika berekor kunci/parsial, sambil menghormati deklarasi eksplisit 10 Soal Essay',
+      parsedNoisyInfo.detectedEssayCount === 5 &&
+        parsedNoisyInfo.essayRubrics.length <= 5 &&
+        parsedPartialSma.detectedEssayCount === 5 &&
+        parsedExplicit10.detectedEssayCount === 10,
+      `noisyInfo=${parsedNoisyInfo.detectedEssayCount}, partialSma=${parsedPartialSma.detectedEssayCount}, explicit10=${parsedExplicit10.detectedEssayCount}`
     );
   } catch (err: any) {
     assert('Fatal Execution: Question Correction Test Suite threw an uncaught error', false, err?.message);

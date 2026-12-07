@@ -24,7 +24,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { SagaCreateExamIcon } from '../../../components/ui/SagaServiceIcons';
-import type { UserProfile, ExamSessionRecord } from '../../../types/database.types';
+import { DEFAULT_ESSAY_COUNT, type UserProfile, type ExamSessionRecord } from '../../../types/database.types';
 import { OFFICIAL_SCHOOL_SUBJECTS } from '../../../config/school-subjects.config';
 import { AdministrationRepository } from '../../../repositories/AdministrationRepository';
 import { ExamCorrectionRepository } from '../../../repositories/ExamCorrectionRepository';
@@ -132,7 +132,7 @@ export const ExamQuestionCreatorModal: React.FC<ExamQuestionCreatorModalProps> =
   const [category, setCategory] = useState<'EKSAK' | 'NON_EKSAK'>('EKSAK');
   const [mcqCount, setMcqCount] = useState<number>(DEFAULT_MCQ_COUNT);
   const [customMcqInput, setCustomMcqInput] = useState<string>('');
-  const [essayCount, setEssayCount] = useState<number>(5);
+  const [essayCount, setEssayCount] = useState<number>(DEFAULT_ESSAY_COUNT);
   const [durationMinutes, setDurationMinutes] = useState<number>(90);
 
   // Content Input State
@@ -463,8 +463,8 @@ export const ExamQuestionCreatorModal: React.FC<ExamQuestionCreatorModalProps> =
         scoring_config: {
           pgWeight: generatedData.category === 'EKSAK' ? 0.6 : 0.7,
           essayWeight: generatedData.category === 'EKSAK' ? 0.4 : 0.3,
-          essayMaxScore: Math.round(100 / Math.max(1, generatedData.essayQuestions.length)),
-          essayCount: generatedData.essayQuestions.length,
+          essayMaxScore: Math.round(100 / Math.max(1, generatedData.essayQuestions.length || DEFAULT_ESSAY_COUNT)),
+          essayCount: generatedData.essayQuestions.length || DEFAULT_ESSAY_COUNT,
         },
         exam_type: generatedData.examType,
         academic_year: generatedData.academicYear,
