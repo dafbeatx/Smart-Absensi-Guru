@@ -18,6 +18,7 @@ import {
   type OralExamTrack,
 } from '../types/oral-exam.types';
 import { resolveDefaultOralExamDate } from '../utils/oral-exam-scoring.utils';
+import { recoverBtqFromOrphanedHafalanStudent } from '../data/oral-exam-groups';
 import { ProviderFactory } from '../providers/provider-factory';
 
 export const ORAL_EXAM_CHANGED_EVENT = 'smart_absensi_oral_exam_changed';
@@ -276,6 +277,7 @@ export class OralExamRepository {
       existing.students.map((st) => [st.studentName.trim().toLowerCase(), st])
     );
 
+    let btqRecoveryChanged = false;
     const syncedStudents: OralExamStudentRecord[] = assignment.students.map((as) => {
       const matched =
         existingById.get(as.studentId) ||
@@ -288,9 +290,14 @@ export class OralExamRepository {
             ? (assignedStudentBtqScope ??
               (subjectScope === 'BOTH' ? normalizeBtqScope(matched.btqScope) : undefined))
             : undefined;
-        const nextMatched = { ...matched };
+        let nextMatched: OralExamStudentRecord = { ...matched };
         if (templateType !== 'BTQ_HAFALAN' || !syncedBtqScope) {
           delete nextMatched.btqScope;
+        }
+        if (templateType === 'BTQ_HAFALAN' && subjectScope === 'BTQ_ONLY') {
+          const recovered = recoverBtqFromOrphanedHafalanStudent(nextMatched);
+          nextMatched = recovered.student;
+          if (recovered.changed) btqRecoveryChanged = true;
         }
         return {
           ...nextMatched,
@@ -346,6 +353,7 @@ export class OralExamRepository {
       existing.criteriaLabels[2] === assignedCriteria[2];
 
     const sameStudentsRoster =
+      !btqRecoveryChanged &&
       existing.students.length === syncedStudents.length &&
       existing.students.every((st, idx) => {
         const nextSt = syncedStudents[idx];

@@ -719,6 +719,58 @@ export function reconcileMissingOfficialOralExamStudents(
   return didChange ? next : assignments;
 }
 
+function hasAnyOralCriterionScore(criteria?: Array<number | null>): boolean {
+  return Array.isArray(criteria) && criteria.some((v) => typeof v === 'number' && !Number.isNaN(v));
+}
+
+/**
+ * Memulihkan nilai BTQ siswa yang sempat tersimpan pada kolom Hafalan saat sesi bertipe BOTH
+ * lalu dikunci ke mode BTQ_ONLY, tanpa pernah menimpa nilai BTQ yang sudah terisi.
+ */
+export function recoverBtqFromOrphanedHafalanStudent(
+  student: OralExamStudentRecord
+): { student: OralExamStudentRecord; changed: boolean } {
+  const btqIsEmpty =
+    (student.btqScore === null || student.btqScore === undefined) &&
+    !hasAnyOralCriterionScore(student.btqCriteria);
+  const hafalanIsPopulated =
+    (typeof student.hafalanScore === 'number' && !Number.isNaN(student.hafalanScore)) ||
+    hasAnyOralCriterionScore(student.hafalanCriteria);
+
+  let nextStudent = student;
+  let changed = false;
+
+  if (btqIsEmpty && hafalanIsPopulated) {
+    const recoveredCriteria: [number | null, number | null, number | null] = Array.isArray(
+      student.hafalanCriteria
+    )
+      ? [
+          student.hafalanCriteria[0] ?? null,
+          student.hafalanCriteria[1] ?? null,
+          student.hafalanCriteria[2] ?? null,
+        ]
+      : [null, null, null];
+
+    nextStudent = {
+      ...student,
+      btqCriteria: recoveredCriteria,
+      btqScore: student.hafalanScore ?? null,
+      btqPredicate: student.hafalanPredicate ?? null,
+    };
+    changed = true;
+  }
+
+  if (nextStudent.btqScope !== undefined) {
+    if (nextStudent === student) {
+      nextStudent = { ...student };
+    }
+    delete nextStudent.btqScope;
+    changed = true;
+  }
+
+  return { student: nextStudent, changed };
+}
+
 /**
  * Menyelaraskan sesi cloud lama (yang sempat tersimpan sebelum pembaruan daftar SMA penuh
  * atau penguncian BTQ_ONLY/ENGLISH_ONLY) agar UI, cetak, dan penilaian selalu memuat daftar utuh
@@ -756,13 +808,37 @@ export function reconcileOfficialOralExamSessions(
     );
     if (!matchingRule) return workingSess;
 
+    const matchedAssignment = assignments.find((a) => matchesOfficialGroupRule(a, matchingRule));
+    const targetScope =
+      sessTrack === 'BTQ'
+        ? (matchedAssignment?.btqScope ?? matchingRule.btqScope ?? workingSess.subjectScope)
+        : (matchedAssignment?.bahasaScope ??
+          matchingRule.bahasaScope ??
+          workingSess.subjectScope);
+    const clearStudentBtqOverrides = sessTrack === 'BTQ' && targetScope === 'BTQ_ONLY';
+
     const updatedMs = workingSess.updatedAt ? Date.parse(workingSess.updatedAt) : NaN;
     const cutoffMs = Date.parse(matchingRule.updatedCutoffIso);
     if (!Number.isNaN(updatedMs) && updatedMs >= cutoffMs) {
+      // Pulihkan nilai BTQ yang tertinggal di kolom Hafalan meski sesi sudah melewati cutoff waktu
+      if (clearStudentBtqOverrides && workingSess.subjectScope === 'BTQ_ONLY') {
+        let postCutoffRecovered = false;
+        const recoveredStudents = (workingSess.students || []).map((st) => {
+          const recovered = recoverBtqFromOrphanedHafalanStudent(st);
+          if (recovered.changed) postCutoffRecovered = true;
+          return recovered.student;
+        });
+        if (postCutoffRecovered) {
+          didChange = true;
+          return {
+            ...workingSess,
+            students: recoveredStudents,
+          };
+        }
+      }
       return workingSess;
     }
 
-    const matchedAssignment = assignments.find((a) => matchesOfficialGroupRule(a, matchingRule));
     const targetRoster: OralExamAssignmentStudent[] =
       matchedAssignment && matchedAssignment.students.length > 0
         ? matchedAssignment.students
@@ -783,14 +859,7 @@ export function reconcileOfficialOralExamSessions(
       targetRoster.map((as) => as.studentName.trim().toLowerCase()).filter(Boolean)
     );
 
-    const targetScope =
-      sessTrack === 'BTQ'
-        ? (matchedAssignment?.btqScope ?? matchingRule.btqScope ?? workingSess.subjectScope)
-        : (matchedAssignment?.bahasaScope ??
-          matchingRule.bahasaScope ??
-          workingSess.subjectScope);
-    const clearStudentBtqOverrides = sessTrack === 'BTQ' && targetScope === 'BTQ_ONLY';
-
+    let recoveryChanged = false;
     const syncedStudents: OralExamStudentRecord[] = targetRoster.map((as) => {
       const prevByName = existingByName.get(as.studentName.trim().toLowerCase());
       const prevById = existingById.get(as.studentId);
@@ -809,7 +878,9 @@ export function reconcileOfficialOralExamSessions(
           className: as.className || workingSess.className || matchingRule.className,
         };
         if (clearStudentBtqOverrides) {
-          delete nextStudent.btqScope;
+          const recovered = recoverBtqFromOrphanedHafalanStudent(nextStudent);
+          if (recovered.changed) recoveryChanged = true;
+          return recovered.student;
         } else {
           const normalized = normalizeBtqScope(as.btqScope) ?? normalizeBtqScope(prev.btqScope);
           if (normalized) nextStudent.btqScope = normalized;
@@ -862,7 +933,7 @@ export function reconcileOfficialOralExamSessions(
         );
       });
 
-    if (scopeUnchanged && studentsUnchanged) {
+    if (scopeUnchanged && studentsUnchanged && !recoveryChanged) {
       return workingSess;
     }
 

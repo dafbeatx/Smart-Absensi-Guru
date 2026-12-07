@@ -94,6 +94,7 @@ import {
 import { areClassCodesEqual, normalizeClassCode } from '../../../utils/class.utils';
 import type { StudentItem, UserProfile } from '../../../types/database.types';
 import { WebSelect, type WebSelectOption } from '../../../components/ui/WebSelect';
+import { AutoUpdateService } from '../../../services/auto-update.service';
 import { OralExamAdminSetupModal } from './OralExamAdminSetupModal';
 
 export interface OralExamAssessmentModalProps {
@@ -127,6 +128,58 @@ const getBtqScopePillClass = (btqScope: OralExamBtqScope): string => {
   if (btqScope === 'BTQ_ONLY') return 'bg-emerald-50 text-[#0D5C46] border-emerald-200';
   if (btqScope === 'HAFALAN_ONLY') return 'bg-slate-100 text-[#0F172A] border-slate-300';
   return 'bg-slate-100 text-slate-700 border-slate-200';
+};
+
+const ORAL_EXAM_DRAFT_PREFIX = 'smart_absensi_oral_draft_';
+
+interface OralExamLocalDraft {
+  sessionId: string;
+  savedAtMs: number;
+  students: OralExamStudentRecord[];
+}
+
+const getOralDraftKey = (sessionId: string): string => `${ORAL_EXAM_DRAFT_PREFIX}${sessionId}`;
+
+const writeOralExamLocalDraft = (session: OralExamSession): void => {
+  if (typeof window === 'undefined' || !session?.id) return;
+  try {
+    const payload: OralExamLocalDraft = {
+      sessionId: session.id,
+      savedAtMs: Date.now(),
+      students: session.students,
+    };
+    window.localStorage.setItem(getOralDraftKey(session.id), JSON.stringify(payload));
+  } catch {
+    // Abaikan jika penyimpanan browser penuh atau dibatasi mode privat
+  }
+};
+
+const readOralExamLocalDraft = (sessionId: string): OralExamLocalDraft | null => {
+  if (typeof window === 'undefined' || !sessionId) return null;
+  try {
+    const raw = window.localStorage.getItem(getOralDraftKey(sessionId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<OralExamLocalDraft>;
+    if (!parsed || parsed.sessionId !== sessionId || !Array.isArray(parsed.students)) {
+      return null;
+    }
+    return {
+      sessionId,
+      savedAtMs: typeof parsed.savedAtMs === 'number' ? parsed.savedAtMs : 0,
+      students: parsed.students,
+    };
+  } catch {
+    return null;
+  }
+};
+
+const clearOralExamLocalDraft = (sessionId: string): void => {
+  if (typeof window === 'undefined' || !sessionId) return;
+  try {
+    window.localStorage.removeItem(getOralDraftKey(sessionId));
+  } catch {
+    // Abaikan kegagalan pembersihan localStorage
+  }
 };
 
 export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = ({
@@ -172,6 +225,14 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
   const [isOpeningSession, setIsOpeningSession] = useState<boolean>(false);
   const [currentSession, setCurrentSession] = useState<OralExamSession | null>(null);
   const [isDirty, setIsDirty] = useState(false);
+  const [unsavedStudentIds, setUnsavedStudentIds] = useState<string[]>([]);
+  const [lastAutoSaveError, setLastAutoSaveError] = useState<string | null>(null);
+  const editVersionRef = useRef<number>(0);
+  const isSavingSessionRef = useRef<boolean>(false);
+  const currentSessionRef = useRef<OralExamSession | null>(null);
+  const isDirtyRef = useRef<boolean>(false);
+  currentSessionRef.current = currentSession;
+  isDirtyRef.current = isDirty;
 
   // Create session wizard state (Admin Only)
   const [subjectScopeDraft, setSubjectScopeDraft] = useState<OralExamSubjectScope>('ENGLISH_ONLY');
@@ -278,7 +339,10 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
     loadAssignments();
     setScreen('LIST');
     setReturnScreenAfterAssess('LIST');
+    isDirtyRef.current = false;
     setIsDirty(false);
+    setUnsavedStudentIds([]);
+    setLastAutoSaveError(null);
     setScoreDrafts({});
     setIsAdminSetupOpen(false);
 
@@ -583,9 +647,39 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
     initialStudentIndex?: number,
     preferredViewMode?: AssessViewMode
   ) => {
-    const cloned: OralExamSession = JSON.parse(JSON.stringify(session));
+    let cloned: OralExamSession = JSON.parse(JSON.stringify(session));
     const scope = getEffectiveSubjectScope(cloned);
     const editable = canEditSession(cloned);
+
+    let restoredUnsavedIds: string[] = [];
+    const localDraft = editable ? readOralExamLocalDraft(cloned.id) : null;
+    if (localDraft && localDraft.students.length > 0) {
+      const cloudUpdatedMs = cloned.updatedAt ? Date.parse(cloned.updatedAt) : 0;
+      const draftIsNewer = Number.isNaN(cloudUpdatedMs) || localDraft.savedAtMs > cloudUpdatedMs;
+      if (draftIsNewer) {
+        const cloudById = new Map(cloned.students.map((st) => [st.studentId, st]));
+        const changedIds = localDraft.students
+          .filter((draftSt) => {
+            const cloudSt = cloudById.get(draftSt.studentId);
+            return !cloudSt || JSON.stringify(cloudSt) !== JSON.stringify(draftSt);
+          })
+          .map((st) => st.studentId);
+        if (changedIds.length > 0 || localDraft.students.length !== cloned.students.length) {
+          cloned = { ...cloned, students: localDraft.students };
+          restoredUnsavedIds = changedIds;
+          showToast(
+            'info',
+            'Draf Nilai Lokal Dipulihkan',
+            'Perubahan nilai yang belum sempat tersinkron ke cloud berhasil dipulihkan.'
+          );
+        } else {
+          clearOralExamLocalDraft(cloned.id);
+        }
+      } else {
+        clearOralExamLocalDraft(cloned.id);
+      }
+    }
+
     let resolvedIndex = 0;
     if (typeof initialStudentIndex === 'number') {
       resolvedIndex = Math.max(0, Math.min(initialStudentIndex, Math.max(0, cloned.students.length - 1)));
@@ -595,6 +689,10 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
       );
       resolvedIndex = nextUnassessedIdx >= 0 ? nextUnassessedIdx : 0;
     }
+    editVersionRef.current += 1;
+    currentSessionRef.current = cloned;
+    const hasRestoredChanges = restoredUnsavedIds.length > 0;
+    isDirtyRef.current = hasRestoredChanges;
     setReturnScreenAfterAssess(screen === 'ALL_RECAP' ? 'ALL_RECAP' : 'LIST');
     setActiveTrack(getOralExamSessionTrack(cloned));
     setCurrentSession(cloned);
@@ -604,7 +702,9 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
     setSearchQuery('');
     setStatusFilter('ALL');
     setScoreDrafts({});
-    setIsDirty(false);
+    setUnsavedStudentIds(restoredUnsavedIds);
+    setLastAutoSaveError(null);
+    setIsDirty(hasRestoredChanges);
     setScreen('ASSESS');
   };
 
@@ -792,6 +892,21 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
   };
 
   // --- Unified 3-Criteria Direct Scoring Handlers ---
+  const markSessionDirty = useCallback((nextSession: OralExamSession, modifiedStudentId?: string) => {
+    editVersionRef.current += 1;
+    currentSessionRef.current = nextSession;
+    isDirtyRef.current = true;
+    setCurrentSession(nextSession);
+    setIsDirty(true);
+    setLastAutoSaveError(null);
+    writeOralExamLocalDraft(nextSession);
+    if (modifiedStudentId) {
+      setUnsavedStudentIds((prev) =>
+        prev.includes(modifiedStudentId) ? prev : [...prev, modifiedStudentId]
+      );
+    }
+  }, []);
+
   const applySubjectCriteriaTuple = (
     studentIndex: number,
     subjectKey: OralExamSubjectScoreKey,
@@ -823,8 +938,7 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
     }
 
     updatedStudents[studentIndex] = target;
-    setCurrentSession({ ...currentSession, students: updatedStudents });
-    setIsDirty(true);
+    markSessionDirty({ ...currentSession, students: updatedStudents }, target.studentId);
   };
 
   const clearStudentSubjectDrafts = (studentId: string, subjectKey: OralExamSubjectScoreKey) => {
@@ -955,8 +1069,10 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
     if (!currentSession || studentIndex < 0 || studentIndex >= currentSession.students.length) return;
     const updatedStudents = [...currentSession.students];
     updatedStudents[studentIndex] = { ...updatedStudents[studentIndex], notes };
-    setCurrentSession({ ...currentSession, students: updatedStudents });
-    setIsDirty(true);
+    markSessionDirty(
+      { ...currentSession, students: updatedStudents },
+      updatedStudents[studentIndex].studentId
+    );
   };
 
   const handleStudentBtqScopeChange = (studentIndex: number, nextScope: OralExamBtqScope) => {
@@ -966,8 +1082,10 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
       ...updatedStudents[studentIndex],
       btqScope: nextScope,
     };
-    setCurrentSession({ ...currentSession, students: updatedStudents });
-    setIsDirty(true);
+    markSessionDirty(
+      { ...currentSession, students: updatedStudents },
+      updatedStudents[studentIndex].studentId
+    );
   };
 
   const handleConfirmAddStudent = (e?: React.FormEvent) => {
@@ -1006,9 +1124,8 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
     };
 
     const updated = [...currentSession.students, newRecord];
-    setCurrentSession({ ...currentSession, students: updated });
+    markSessionDirty({ ...currentSession, students: updated }, newRecord.studentId);
     setActiveStudentIndex(updated.length - 1);
-    setIsDirty(true);
     setAddStudentDialogOpen(false);
     setNewStudentNameDraft('');
     showToast('success', 'Siswa Ditambahkan', `${trimmed} berhasil ditambahkan ke daftar ujian.`);
@@ -1027,8 +1144,13 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
         setCurrentSession((prev) => {
           if (!prev) return prev;
           const updated = prev.students.filter((st, i) => !(st.studentId === target.studentId && i === idx));
+          const nextSess = { ...prev, students: updated };
+          editVersionRef.current += 1;
+          currentSessionRef.current = nextSess;
+          isDirtyRef.current = true;
+          writeOralExamLocalDraft(nextSess);
           setActiveStudentIndex((currIdx) => Math.max(0, Math.min(currIdx, updated.length - 1)));
-          return { ...prev, students: updated };
+          return nextSess;
         });
         setIsDirty(true);
       },
@@ -1036,14 +1158,37 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
   };
 
   const handleSaveSession = useCallback(async (silentToast = false): Promise<boolean> => {
-    if (!currentSession || isSavingSession) return false;
+    const sessionSnapshot = currentSessionRef.current;
+    if (!sessionSnapshot || isSavingSessionRef.current) return false;
+    const versionAtStart = editVersionRef.current;
+    isSavingSessionRef.current = true;
     setIsSavingSession(true);
     try {
-      const saved = await OralExamRepository.saveSession(currentSession, token || undefined);
-      setCurrentSession(saved);
-      setIsDirty(false);
-      setScoreDrafts({});
-      await loadSessions();
+      const saved = await OralExamRepository.saveSession(sessionSnapshot, token || undefined);
+      setLastAutoSaveError(null);
+      if (editVersionRef.current === versionAtStart) {
+        clearOralExamLocalDraft(saved.id);
+        currentSessionRef.current = saved;
+        isDirtyRef.current = false;
+        setCurrentSession(saved);
+        setIsDirty(false);
+        setUnsavedStudentIds([]);
+        setScoreDrafts({});
+        await loadSessions();
+        AutoUpdateService.applyPendingUpdateIfClean();
+      } else {
+        // Pengguna terus menginput nilai saat request berlangsung; pertahankan edit terbaru
+        const liveStudents = currentSessionRef.current?.students || [];
+        const savedById = new Map(saved.students.map((st) => [st.studentId, st]));
+        const remainingUnsaved = liveStudents
+          .filter((st) => {
+            const savedSt = savedById.get(st.studentId);
+            return !savedSt || JSON.stringify(savedSt) !== JSON.stringify(st);
+          })
+          .map((st) => st.studentId);
+        setUnsavedStudentIds(remainingUnsaved);
+        await loadSessions();
+      }
       if (!silentToast) {
         showToast(
           'success',
@@ -1053,16 +1198,72 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
       }
       return true;
     } catch (err: any) {
-      showToast(
-        'error',
-        'Gagal Menyimpan ke Supabase',
-        err?.message || 'Periksa koneksi internet Anda lalu tekan Simpan Nilai lagi.'
-      );
+      const errMsg = err?.message || 'Periksa koneksi internet Anda lalu tekan Simpan Nilai lagi.';
+      setLastAutoSaveError(errMsg);
+      if (!silentToast) {
+        showToast(
+          'error',
+          'Gagal Menyimpan ke Supabase',
+          errMsg
+        );
+      }
       return false;
     } finally {
+      isSavingSessionRef.current = false;
       setIsSavingSession(false);
     }
-  }, [currentSession, isSavingSession, loadSessions, showToast, token]);
+  }, [loadSessions, showToast, token]);
+
+  // Auto-save debounced ke Supabase setiap 1,2 detik saat ada perubahan nilai aktif
+  useEffect(() => {
+    if (!isOpen || screen !== 'ASSESS' || !isDirty || isSavingSession || !currentSession) return;
+    if (!canEditSession(currentSession)) return;
+    const timer = window.setTimeout(() => {
+      void handleSaveSession(true);
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [canEditSession, currentSession, handleSaveSession, isDirty, isOpen, isSavingSession, screen]);
+
+  // Penjaga reload aplikasi (AutoUpdateService), penutupan tab, & flush saat tab/HP berpindah aplikasi
+  useEffect(() => {
+    if (!isOpen) return;
+    const unregisterAutoUpdateGuard = AutoUpdateService.registerUnsavedGuard(
+      'oral-exam-assessment',
+      () => isDirtyRef.current
+    );
+
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (isDirtyRef.current) {
+        if (currentSessionRef.current) {
+          writeOralExamLocalDraft(currentSessionRef.current);
+        }
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+
+    const handleVisibilityOrPageHide = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        if (isDirtyRef.current && currentSessionRef.current) {
+          writeOralExamLocalDraft(currentSessionRef.current);
+          if (!isSavingSessionRef.current) {
+            void handleSaveSession(true);
+          }
+        }
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('pagehide', handleVisibilityOrPageHide);
+    document.addEventListener('visibilitychange', handleVisibilityOrPageHide);
+    return () => {
+      unregisterAutoUpdateGuard();
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('pagehide', handleVisibilityOrPageHide);
+      document.removeEventListener('visibilitychange', handleVisibilityOrPageHide);
+      AutoUpdateService.applyPendingUpdateIfClean();
+    };
+  }, [handleSaveSession, isOpen]);
 
   const handleDeleteSessionById = (sessionToDelete: OralExamSession) => {
     setConfirmDialog({
@@ -1345,8 +1546,14 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
         },
         secondaryLabel: 'Buang Perubahan',
         onSecondary: () => {
+          if (currentSession?.id) {
+            clearOralExamLocalDraft(currentSession.id);
+          }
           setConfirmDialog(null);
+          isDirtyRef.current = false;
           setIsDirty(false);
+          setUnsavedStudentIds([]);
+          setLastAutoSaveError(null);
           setScoreDrafts({});
           action();
         },
@@ -3734,25 +3941,35 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                             </div>
 
                             <div className="flex items-center gap-1.5 shrink-0">
-                              <span
-                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
-                                  isStudentOralExamCompleted(
-                                    activeFocusStudent,
-                                    currentSession.templateType,
-                                    effectiveScope
-                                  )
-                                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                                    : 'bg-slate-100 text-slate-600'
-                                }`}
-                              >
-                                {isStudentOralExamCompleted(
+                              {(() => {
+                                const isCompleted = isStudentOralExamCompleted(
                                   activeFocusStudent,
                                   currentSession.templateType,
                                   effectiveScope
-                                )
-                                  ? 'Tersimpan'
-                                  : 'Belum Dinilai'}
-                              </span>
+                                );
+                                const isPendingCloudSync = unsavedStudentIds.includes(
+                                  activeFocusStudent.studentId
+                                );
+                                if (isCompleted && !isPendingCloudSync) {
+                                  return (
+                                    <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                      Tersimpan
+                                    </span>
+                                  );
+                                }
+                                if (isPendingCloudSync) {
+                                  return (
+                                    <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                      {isSavingSession ? 'Menyimpan...' : 'Belum Disimpan'}
+                                    </span>
+                                  );
+                                }
+                                return (
+                                  <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-600">
+                                    Belum Dinilai
+                                  </span>
+                                );
+                              })()}
                               {isAdminControl && (
                                 <button
                                   type="button"
@@ -3918,6 +4135,11 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                                       {getBtqScopeShortLabel(studentBtqScope)}
                                     </span>
                                   )}
+                                  {unsavedStudentIds.includes(student.studentId) && (
+                                    <span className="px-1.5 py-0.5 rounded border text-[10px] font-bold shrink-0 bg-amber-50 text-amber-800 border-amber-200">
+                                      {isSavingSession ? 'Menyimpan...' : 'Belum Disimpan'}
+                                    </span>
+                                  )}
                                 </div>
                                 <p className={`text-[11px] ${
                                   done
@@ -4081,9 +4303,11 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
                         {isSavingSession
                           ? 'Menyimpan...'
                           : isDirty
-                            ? (summaryStats?.completedStudents ?? 0) > 0
-                              ? 'Simpan Perubahan'
-                              : 'Simpan Nilai'
+                            ? lastAutoSaveError
+                              ? 'Simpan Ulang'
+                              : (summaryStats?.completedStudents ?? 0) > 0
+                                ? 'Simpan Perubahan'
+                                : 'Simpan Nilai'
                             : 'Tersimpan'}
                       </span>
                     </button>

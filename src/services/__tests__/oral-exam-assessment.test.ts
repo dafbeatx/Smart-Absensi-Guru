@@ -35,6 +35,7 @@ import {
 } from '../../data/oral-exam-groups';
 import { ProviderFactory } from '../../providers/provider-factory';
 import { MockProvider } from '../../providers/mock-provider.service';
+import { AutoUpdateService } from '../auto-update.service';
 import { setServerSupabaseClient, resetServerSupabaseClient } from '../../../api/_shared/session-auth';
 import { handleSaveOralExamAssignments } from '../../../api/_shared/exam-admin-settings';
 import {
@@ -1552,6 +1553,107 @@ export const runOralExamAssessmentTestSuite = async (): Promise<{
         attendanceXml.includes('QODIATUL ASROF RAMADHONI, S.E') &&
         attendanceXml.includes('Ust. FARHAN SOPIAN SAHID, S.Pd.I'),
       `Adi=${descAdi.studentNames.length}, Asrof=${descAsrof.subtitleUppercase}:${descAsrof.studentNames.length}, Farhan=${descFarhan.subtitleUppercase}:${descFarhan.studentNames.length}, XmlLen=${attendanceXml.length}`
+    );
+
+    // =========================================================================
+    // Test 19: Pemulihan 15/24 Nilai Farhan SMA yang Tertinggal di Field Hafalan
+    // =========================================================================
+    const farhanBrokenPostCutoffSession: OralExamSession = {
+      ...batchBtqSma.sessions[0],
+      id: 'oral_session_1795867064112_expjw',
+      groupId: 'oral_grp_12_farhan',
+      subjectScope: 'BTQ_ONLY',
+      updatedAt: '2026-12-07T03:08:28.296Z',
+      students: batchBtqSma.sessions[0].students.map((st, idx) => {
+        if (idx < 9) {
+          return {
+            ...st,
+            btqCriteria: [88, 90, 92],
+            btqScore: 90,
+            btqPredicate: 'B',
+            hafalanCriteria: [75, 75, 75],
+            hafalanScore: 75,
+            hafalanPredicate: 'C',
+          };
+        }
+        return {
+          ...st,
+          ...(idx === 0 || idx === 9 ? { btqScope: 'HAFALAN_ONLY' as const } : {}),
+          btqCriteria: [null, null, null],
+          btqScore: null,
+          btqPredicate: null,
+          hafalanCriteria: [80, 85, 80],
+          hafalanScore: 82,
+          hafalanPredicate: 'B',
+        };
+      }),
+    };
+
+    const recoveredFarhanSessions = reconcileOfficialOralExamSessions(
+      [farhanBrokenPostCutoffSession],
+      smaPair
+    );
+    const recoveredFarhan = recoveredFarhanSessions[0];
+    const recoveredSummary = recoveredFarhan
+      ? calculateOralExamSummaryStats(
+          recoveredFarhan.students,
+          false,
+          recoveredFarhan.subjectScope
+        )
+      : null;
+
+    const mockProviderRecovery = new MockProvider();
+    ProviderFactory.setProvider(mockProviderRecovery);
+    await OralExamRepository.saveSession(farhanBrokenPostCutoffSession, 'MOCK_TOKEN');
+    const syncedRecoveredFarhan = await OralExamRepository.openOrSyncAssignedSession(
+      {
+        assignment: defaultFarhan!,
+        track: 'BTQ',
+        academicYear: '2026/2027',
+        semester: 'GANJIL',
+      },
+      'MOCK_TOKEN'
+    );
+    const syncedRecoveredSummary = calculateOralExamSummaryStats(
+      syncedRecoveredFarhan.students,
+      false,
+      syncedRecoveredFarhan.subjectScope
+    );
+
+    assert(
+      'Recovery Farhan SMA BTQ: 15 nilai dari hafalan* dipulihkan ke btq*, 9 nilai btq* eksisting tetap utuh (90), dan total 24/24 siswa selesai',
+      Boolean(recoveredFarhan) &&
+        recoveredFarhan.students.length === 24 &&
+        recoveredSummary?.completedStudents === 24 &&
+        recoveredFarhan.students[0]?.btqScore === 90 &&
+        recoveredFarhan.students[9]?.btqScore === 82 &&
+        recoveredFarhan.students[9]?.btqCriteria?.[0] === 80 &&
+        recoveredFarhan.students[9]?.btqPredicate === 'B' &&
+        !recoveredFarhan.students[9]?.btqScope &&
+        syncedRecoveredSummary.completedStudents === 24 &&
+        syncedRecoveredFarhan.students[10]?.btqScore === 82,
+      `ReconciledCompleted=${recoveredSummary?.completedStudents}, FirstBtq=${recoveredFarhan?.students[0]?.btqScore}, RecoveredIdx9=${recoveredFarhan?.students[9]?.btqScore}, RepoSyncedCompleted=${syncedRecoveredSummary.completedStudents}`
+    );
+
+    // =========================================================================
+    // Test 20: AutoUpdateService Guard Menahan Muat Ulang Saat Nilai Belum Tersimpan
+    // =========================================================================
+    let isGuardDirty = true;
+    const unregisterTestGuard = AutoUpdateService.registerUnsavedGuard(
+      'test-oral-exam-dirty',
+      () => isGuardDirty
+    );
+    AutoUpdateService.triggerAutoReload();
+    const blockedWhileDirty =
+      AutoUpdateService.hasUnsavedWork() && AutoUpdateService.hasPendingUpdate();
+    isGuardDirty = false;
+    unregisterTestGuard();
+    const cleanedAfterUnregister = !AutoUpdateService.hasUnsavedWork();
+
+    assert(
+      'AutoUpdateService Unsaved Guard: Menunda reload otomatis saat form penilaian dirty dan melepas penjaga dengan bersih',
+      blockedWhileDirty && cleanedAfterUnregister,
+      `BlockedWhileDirty=${blockedWhileDirty}, CleanedAfterUnregister=${cleanedAfterUnregister}`
     );
   } finally {
     ProviderFactory.setProvider(prevProvider);

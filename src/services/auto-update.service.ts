@@ -4,7 +4,49 @@ import { useToastStore } from '../store/useToastStore';
 export class AutoUpdateService {
   private static isChecking = false;
   private static updateTriggered = false;
+  private static pendingUpdateAvailable = false;
   private static checkIntervalTimer: ReturnType<typeof setInterval> | null = null;
+  private static unsavedGuards = new Map<string, () => boolean>();
+
+  /**
+   * Mendaftarkan penjaga perubahan belum tersimpan agar auto-reload tidak menimpa form aktif.
+   */
+  public static registerUnsavedGuard(id: string, hasUnsavedFn: () => boolean): () => void {
+    this.unsavedGuards.set(id, hasUnsavedFn);
+    return () => {
+      this.unsavedGuards.delete(id);
+    };
+  }
+
+  /**
+   * Mengecek apakah ada formulir/modal yang masih memiliki perubahan belum tersimpan.
+   */
+  public static hasUnsavedWork(): boolean {
+    for (const guard of this.unsavedGuards.values()) {
+      try {
+        if (guard()) return true;
+      } catch {
+        // Ignore predicate errors from unmounting components
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Menandakan apakah terdapat pembaruan versi yang menunggu untuk diterapkan.
+   */
+  public static hasPendingUpdate(): boolean {
+    return this.pendingUpdateAvailable;
+  }
+
+  /**
+   * Menjalankan reload yang tertunda segera setelah seluruh pekerjaan sudah tersimpan.
+   */
+  public static applyPendingUpdateIfClean(): void {
+    if (this.pendingUpdateAvailable && !this.hasUnsavedWork()) {
+      this.triggerAutoReload();
+    }
+  }
 
   /**
    * Initializes background version polling & visibilitychange listeners.
@@ -105,12 +147,31 @@ export class AutoUpdateService {
    */
   public static triggerAutoReload(): void {
     if (this.updateTriggered) return;
+
+    if (this.hasUnsavedWork()) {
+      const alreadyDeferred = this.pendingUpdateAvailable;
+      this.pendingUpdateAvailable = true;
+      if (!alreadyDeferred) {
+        try {
+          useToastStore.getState().showToast(
+            'info',
+            'Pembaruan Sistem Menunggu',
+            'Versi terbaru tersedia. Muat ulang otomatis ditunda sampai nilai Anda tersimpan.'
+          );
+        } catch (e) {
+          console.warn('Toast display failed on deferred update trigger:', e);
+        }
+      }
+      return;
+    }
+
+    this.pendingUpdateAvailable = false;
     this.updateTriggered = true;
 
     try {
       useToastStore.getState().showToast(
         'info',
-        '🚀 Pembaruan Sistem Otomatis',
+        'Pembaruan Sistem Otomatis',
         'Versi terbaru aplikasi dari developer telah tersedia. Memperbarui otomatis...'
       );
     } catch (e) {
@@ -127,11 +188,11 @@ export class AutoUpdateService {
    */
   public static async forceReloadWithCacheClear(): Promise<void> {
     try {
-      if ('caches' in window) {
+      if (typeof window !== 'undefined' && 'caches' in window) {
         const cacheNames = await caches.keys();
         await Promise.all(cacheNames.map((name) => caches.delete(name)));
       }
-      if ('serviceWorker' in navigator) {
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
         const registrations = await navigator.serviceWorker.getRegistrations();
         for (const reg of registrations) {
           await reg.unregister();
@@ -140,7 +201,9 @@ export class AutoUpdateService {
     } catch (e) {
       console.warn('Failed clearing caches during force reload:', e);
     } finally {
-      window.location.reload();
+      if (typeof window !== 'undefined') {
+        window.location.reload();
+      }
     }
   }
 }
