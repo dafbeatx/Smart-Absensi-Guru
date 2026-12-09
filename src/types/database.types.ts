@@ -133,6 +133,19 @@ export interface BroadcastResult {
   error?: string;
 }
 
+export interface ActivityNotificationDTO {
+  activity_kind: 'CHECK_IN' | 'CHECK_OUT' | 'LEAVE_SUBMITTED' | 'CORRECTION_SUBMITTED';
+  time_str?: string;
+  status_label?: string;
+  leave_type?: string;
+  start_date?: string;
+  end_date?: string;
+  reason?: string;
+  duty_teacher_notes?: string;
+  verification_method?: string;
+  client_request_id?: string;
+}
+
 export interface UserProfile {
   id: string;
   nip: string | null;

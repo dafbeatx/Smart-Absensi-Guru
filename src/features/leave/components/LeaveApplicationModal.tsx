@@ -213,9 +213,6 @@ export const LeaveApplicationModal: React.FC<LeaveApplicationModalProps> = ({
         dutyTeacherNotes: leaveType === 'CUTI' ? undefined : dutyTeacherNotes.trim(),
       };
 
-      // Auto-trigger WhatsApp universal share dialog in 1 click
-      WhatsAppNotificationService.openWhatsAppLeaveShare(leaveParams);
-
       setSubmittedLeave(leaveParams);
       setIsLoading(false);
       if (onSuccess) onSuccess();
@@ -251,8 +248,8 @@ export const LeaveApplicationModal: React.FC<LeaveApplicationModalProps> = ({
   };
 
   const modalTitle = submittedLeave
-    ? '📢 Teruskan ke Grup WhatsApp Sekolah'
-    : '📝 Form Pengajuan Izin / Sakit';
+    ? 'Pengajuan Izin & Tugas Tercatat'
+    : 'Form Pengajuan Izin / Sakit';
 
   return (
     <Modal isOpen={isOpen} onClose={handleFinishAndClose} title={modalTitle}>
@@ -268,8 +265,8 @@ export const LeaveApplicationModal: React.FC<LeaveApplicationModalProps> = ({
             </h3>
             <p className="text-xs text-emerald-800 leading-relaxed max-w-sm mx-auto">
               {submittedLeave.leaveType === 'CUTI'
-                ? 'Data absensi cuti resmi telah tersimpan. Silakan teruskan laporan ini langsung ke Grup WhatsApp Sekolah.'
-                : 'Data absensi & pesan tugas untuk Guru Piket telah tersimpan. Silakan teruskan laporan ini langsung ke Grup WhatsApp Sekolah.'}
+                ? 'Data cuti resmi telah tersimpan dan notifikasi siaran dikirim otomatis ke seluruh Guru, Admin, dan Kepala Sekolah.'
+                : 'Data izin & pesan tugas untuk Guru Piket telah tersimpan dan disiarkan otomatis ke seluruh HP Guru, Admin, dan Kepala Sekolah.'}
             </p>
           </div>
 
@@ -277,7 +274,7 @@ export const LeaveApplicationModal: React.FC<LeaveApplicationModalProps> = ({
           <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs text-slate-800">
             <div className="flex items-center justify-between pb-1.5 border-b border-slate-200">
               <span className="font-extrabold text-slate-500 uppercase tracking-wider text-[10px]">
-                Pratinjau Pesan Grup WhatsApp
+                Ringkasan Laporan Izin
               </span>
               <span
                 className={`px-2 py-0.5 rounded-md text-[9.5px] font-black border ${
@@ -339,18 +336,6 @@ export const LeaveApplicationModal: React.FC<LeaveApplicationModalProps> = ({
 
           {/* Action Buttons */}
           <div className="space-y-2 pt-1">
-            <button
-              type="button"
-              onClick={() => WhatsAppNotificationService.openWhatsAppLeaveShare(submittedLeave)}
-              className="w-full py-3.5 bg-[#25D366] hover:bg-[#20bd5a] text-white font-black text-xs sm:text-sm rounded-2xl transition-all cursor-pointer shadow-lg hover:shadow-xl active:scale-98 flex items-center justify-center gap-2 border border-emerald-400 min-h-12"
-            >
-              <span className="text-lg">💬</span>
-              <span>Kirim ke Grup WhatsApp Sekolah</span>
-              <span className="text-[10px] bg-white/25 px-2 py-0.5 rounded-full font-black uppercase">
-                1-Klik
-              </span>
-            </button>
-
             <div className="grid grid-cols-2 gap-2">
               <Button
                 type="button"

@@ -1912,6 +1912,94 @@ export class MockProvider implements IDataProvider {
     };
   }
 
+  public async createActivityNotification(
+    dto: {
+      activity_kind: 'CHECK_IN' | 'CHECK_OUT' | 'LEAVE_SUBMITTED' | 'CORRECTION_SUBMITTED';
+      time_str?: string;
+      status_label?: string;
+      leave_type?: string;
+      start_date?: string;
+      end_date?: string;
+      reason?: string;
+      duty_teacher_notes?: string;
+      client_request_id?: string;
+    },
+    _token?: string
+  ): Promise<BroadcastResult> {
+    const activeUser = useAuthStore.getState().user;
+    const actorName = activeUser?.full_name || 'Guru';
+    const actorRole = activeUser?.role || 'GURU';
+    const newId = `mock_act_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const saved = safeGetStorage('smart_absensi_mock_broadcasts') || '[]';
+
+    let existingList: AppNotification[] = [];
+    try {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed)) existingList = parsed;
+    } catch {}
+
+    if (dto.client_request_id) {
+      const dup = existingList.find((item) => item.dedupe_key === dto.client_request_id);
+      if (dup) {
+        return {
+          success: true,
+          notificationId: dup.id,
+          pushSent: true,
+          pushCount: 0,
+        };
+      }
+    }
+
+    const isLeave = dto.activity_kind === 'LEAVE_SUBMITTED' || dto.activity_kind === 'CORRECTION_SUBMITTED';
+    const title =
+      dto.activity_kind === 'CHECK_IN'
+        ? `Presensi Masuk: ${actorName}`
+        : dto.activity_kind === 'CHECK_OUT'
+        ? `Presensi Pulang: ${actorName}`
+        : dto.activity_kind === 'CORRECTION_SUBMITTED'
+        ? `Koreksi Presensi: ${actorName}`
+        : `${dto.leave_type || 'Izin'} Guru: ${actorName}`;
+
+    const message =
+      dto.activity_kind === 'CHECK_IN'
+        ? `${actorName} (${actorRole}) telah absen masuk${dto.time_str ? ` pukul ${dto.time_str}` : ''}.`
+        : dto.activity_kind === 'CHECK_OUT'
+        ? `${actorName} (${actorRole}) telah absen pulang${dto.time_str ? ` pukul ${dto.time_str}` : ''}.`
+        : `${actorName} mengajukan ${dto.leave_type || 'Izin'}${dto.start_date ? ` (${dto.start_date})` : ''}${dto.reason ? ` — "${dto.reason}"` : ''}`;
+
+    const notif: AppNotification = {
+      id: newId,
+      user_id: null,
+      recipient_user_id: null,
+      audience_role: 'ALL',
+      type: isLeave ? 'WARNING' : dto.activity_kind === 'CHECK_IN' ? 'SUCCESS' : 'INFO',
+      severity: isLeave ? 'WARNING' : dto.activity_kind === 'CHECK_IN' ? 'SUCCESS' : 'INFO',
+      title: sanitizeNotificationText(title, 80),
+      message: sanitizeNotificationText(message, 350),
+      action_url: '/?tab=NOTIFIKASI',
+      dedupe_key: dto.client_request_id,
+      created_by: activeUser?.id || null,
+      is_read: false,
+      created_at: new Date().toISOString(),
+    };
+
+    try {
+      existingList.unshift(notif);
+      safeSetStorage('smart_absensi_mock_broadcasts', JSON.stringify(existingList.slice(0, 50)));
+    } catch {}
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('smart_absensi_notifications_updated'));
+    }
+
+    return {
+      success: true,
+      notificationId: newId,
+      pushSent: true,
+      pushCount: 15,
+    };
+  }
+
   public async getBroadcastAnnouncements(
     _token?: string,
     limit = 20

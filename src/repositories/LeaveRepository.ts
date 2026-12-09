@@ -47,7 +47,10 @@ export class LeaveRepository {
       dto.start_date,
       dto.end_date,
       dto.reason,
-      dto.duty_teacher_notes
+      dto.duty_teacher_notes,
+      activeUser.id,
+      activeUser.role,
+      dto.token
     );
 
     // 3. Dispatch WhatsApp Group Notification (Proxy to School Group if Gateway configured)

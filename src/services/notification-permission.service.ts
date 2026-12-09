@@ -97,8 +97,12 @@ export class NotificationPermissionService {
           this.syncPendingReads(userId).catch(() => {});
         }
       });
-      window.addEventListener('smart_absensi_logout', () => {
+      window.addEventListener('smart_absensi_logout', (ev: Event) => {
+        const detail = (ev as CustomEvent<{ token?: string; userId?: string }>)?.detail;
         this.clearMemoryCache();
+        if (detail?.token || detail?.userId) {
+          this.unregisterCurrentDevicePush(detail.token, detail.userId).catch(() => {});
+        }
       });
       window.addEventListener('smart_absensi_prefs_updated', () => {
         const authState = useAuthStore.getState();
@@ -170,6 +174,19 @@ export class NotificationPermissionService {
    */
   public setLastPushSaveResult(result: SavePushSubscriptionResult | null): void {
     this.lastPushSaveResult = result;
+  }
+
+  /**
+   * Cek apakah pendaftaran Web Push ke server sempat gagal untuk user ini
+   */
+  public hasPushCloudSyncIssue(userId?: string): boolean {
+    if (typeof window === 'undefined') return false;
+    const effectiveUserId = userId || useAuthStore.getState().user?.id || 'guest';
+    try {
+      return localStorage.getItem(`smart_absensi_push_cloud_sync_failed_${effectiveUserId}`) === 'true';
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -845,7 +862,7 @@ export class NotificationPermissionService {
    * Daftarkan PushSubscription ke Google FCM / Apple APNs via ServiceWorker PushManager
    * dan simpan endpoint ke Supabase Database dengan user_id yang tepat
    */
-  public async subscribeUserToPush(userId?: string): Promise<boolean> {
+  public async subscribeUserToPush(userId?: string, allowConflictRotation = true): Promise<boolean> {
     if (
       typeof window === 'undefined' ||
       !('serviceWorker' in navigator) ||
@@ -883,7 +900,7 @@ export class NotificationPermissionService {
       const effectiveUserId = userId || useAuthStore.getState().user?.id || 'unknown_user';
       const provider = ProviderFactory.getProvider();
 
-      const saveResult = await provider.savePushSubscription({
+      let saveResult = await provider.savePushSubscription({
         user_id: effectiveUserId,
         endpoint: subscription.endpoint,
         p256dh,
@@ -891,6 +908,36 @@ export class NotificationPermissionService {
         device_type: isMobile ? 'MOBILE' : 'DESKTOP',
         user_agent: navigator.userAgent,
       });
+
+      // Jika endpoint sebelumnya terdaftar untuk akun lain yang pernah login di perangkat ini (409),
+      // cabut langganan Chrome lama lalu minta endpoint FCM baru secara aman.
+      if (
+        allowConflictRotation &&
+        (!saveResult.success || !saveResult.persisted) &&
+        saveResult.errorCode === 'ENDPOINT_CONFLICT'
+      ) {
+        try {
+          await subscription.unsubscribe();
+          const freshKey = urlBase64ToUint8Array(vapidPublicKey);
+          const freshSub = await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: freshKey as unknown as BufferSource,
+          });
+          if (freshSub) {
+            subscription = freshSub;
+            saveResult = await provider.savePushSubscription({
+              user_id: effectiveUserId,
+              endpoint: freshSub.endpoint,
+              p256dh: arrayBufferToBase64Url(freshSub.getKey('p256dh')),
+              auth: arrayBufferToBase64Url(freshSub.getKey('auth')),
+              device_type: isMobile ? 'MOBILE' : 'DESKTOP',
+              user_agent: navigator.userAgent,
+            });
+          }
+        } catch (rotErr) {
+          console.warn('[PushManager] Gagal merotasi endpoint push konflik:', rotErr);
+        }
+      }
 
       this.lastPushSaveResult = saveResult;
 
@@ -952,6 +999,65 @@ export class NotificationPermissionService {
     }
   }
 
+  /**
+   * Lepaskan endpoint push perangkat ini dari server saat logout agar aman dipakai bergantian
+   */
+  public async unregisterCurrentDevicePush(explicitToken?: string, explicitUserId?: string): Promise<void> {
+    if (typeof window === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+      return;
+    }
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.getSubscription();
+      if (subscription?.endpoint) {
+        if (
+          explicitToken &&
+          !explicitToken.startsWith('MOCK') &&
+          !explicitToken.startsWith('mock_') &&
+          !explicitToken.startsWith('DEV_')
+        ) {
+          await fetch(
+            '/api/push-subscriptions',
+            buildAuthenticatedFetchOptions(
+              'DELETE',
+              { endpoint: subscription.endpoint },
+              explicitToken
+            )
+          ).catch(() => {});
+        }
+        await subscription.unsubscribe().catch(() => {});
+      }
+      if (explicitUserId && typeof localStorage !== 'undefined') {
+        localStorage.removeItem(`smart_absensi_push_cloud_sync_failed_${explicitUserId}`);
+        localStorage.removeItem(`smart_absensi_push_cloud_synced_${explicitUserId}`);
+      }
+    } catch {
+      // ignore cleanup failures during logout
+    }
+  }
+
+  /**
+   * Reset paksa langganan push Chrome/FCM dan daftarkan ulang untuk akun aktif saat ini
+   */
+  public async resetAndResubscribePush(userId?: string): Promise<boolean> {
+    const effectiveUserId = userId || useAuthStore.getState().user?.id;
+    if (effectiveUserId && typeof localStorage !== 'undefined') {
+      localStorage.removeItem(`smart_absensi_push_cloud_sync_failed_${effectiveUserId}`);
+    }
+    if (typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window) {
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const existingSub = await reg.pushManager.getSubscription();
+        if (existingSub) {
+          await existingSub.unsubscribe().catch(() => {});
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return this.subscribeUserToPush(effectiveUserId, false);
+  }
+
   private static recentPushTags = new Map<string, number>();
 
   /**
@@ -961,6 +1067,7 @@ export class NotificationPermissionService {
   public async triggerServerWebPush(params: {
     targetRoles?: ('ADMIN' | 'KEPSEK' | 'GURU' | 'GURU_SMP' | 'GURU_SMA' | 'WALI_KELAS' | 'OPERATOR' | 'ALL')[];
     targetUserId?: string;
+    eventType?: 'ATTENDANCE' | 'LEAVE' | 'ANNOUNCEMENT' | 'SCHEDULE' | 'SYSTEM';
     title: string;
     body: string;
     url?: string;
@@ -1002,18 +1109,101 @@ export class NotificationPermissionService {
   }
 
   /**
+   * Siarkan aktivitas presensi (masuk/pulang) ke database bersama & seluruh HP guru, admin, serta kepsek.
+   */
+  public async broadcastAttendanceActivity(params: {
+    action: 'CHECK_IN' | 'CHECK_OUT';
+    actorUserId: string;
+    actorName: string;
+    actorRole?: string;
+    timeStr?: string;
+    statusLabel?: string;
+    verificationMethod?: string;
+    token?: string;
+  }): Promise<void> {
+    const cleanName = sanitizeNotificationText(params.actorName || 'Guru', 60) || 'Guru';
+    const actorRole = String(params.actorRole || 'GURU').toUpperCase();
+    const roleLabel =
+      actorRole === 'KEPSEK'
+        ? 'Kepala Sekolah'
+        : actorRole === 'ADMIN'
+        ? 'Administrator'
+        : actorRole === 'OPERATOR'
+        ? 'Operator'
+        : 'Guru';
+    const todayStr = getTodayDateInJakarta();
+    const cleanTime = sanitizeNotificationText(params.timeStr || '', 30);
+    const cleanStatus = sanitizeNotificationText(params.statusLabel || '', 40);
+    const hhmm = (cleanTime.match(/([0-2]\d:[0-5]\d)/)?.[1] || String(Date.now())).replace(':', '');
+    const uniqueKey = `att_${params.action.toLowerCase()}_${params.actorUserId}_${todayStr}_${hhmm}`;
+    const isCheckIn = params.action === 'CHECK_IN';
+
+    const title = isCheckIn ? `Presensi Masuk: ${cleanName}` : `Presensi Pulang: ${cleanName}`;
+    const body = isCheckIn
+      ? `${cleanName} (${roleLabel}) telah absen masuk${cleanTime ? ` pukul ${cleanTime}` : ''}${cleanStatus ? ` • Status: ${cleanStatus}` : ''}.`
+      : `${cleanName} (${roleLabel}) telah absen pulang${cleanTime ? ` pukul ${cleanTime}` : ''}.`;
+
+    const storeToken = useAuthStore.getState().token || '';
+    const effectiveToken =
+      params.token && !params.token.startsWith('MOCK') && !params.token.startsWith('mock_')
+        ? params.token
+        : storeToken;
+
+    try {
+      const provider = ProviderFactory.getProvider();
+      if (typeof provider.createActivityNotification === 'function') {
+        await provider
+          .createActivityNotification(
+            {
+              activity_kind: params.action,
+              time_str: cleanTime,
+              status_label: cleanStatus,
+              verification_method: params.verificationMethod,
+              client_request_id: uniqueKey,
+            },
+            effectiveToken || undefined
+          )
+          .catch(() => {});
+      }
+    } catch {
+      // non-blocking
+    }
+
+    const isMockOrTestToken =
+      effectiveToken.startsWith('MOCK') ||
+      effectiveToken.startsWith('mock_') ||
+      effectiveToken.startsWith('DEV_');
+    if (isMockOrTestToken) {
+      return;
+    }
+
+    await this.triggerServerWebPush({
+      targetRoles: ['GURU', 'ADMIN', 'KEPSEK', 'OPERATOR'],
+      eventType: 'ATTENDANCE',
+      title,
+      body,
+      url: '/?tab=NOTIFIKASI',
+      tag: uniqueKey,
+      idempotencyKey: uniqueKey,
+    }).catch(() => {});
+  }
+
+  /**
    * Helper: Trigger Notifikasi Guru Absen Masuk (Check-In)
    */
   public notifyTeacherCheckIn(teacherName: string, time: string, userId?: string) {
+    const todayStr = getTodayDateInJakarta();
+    const cleanHhMm = (time.match(/([0-2]\d:[0-5]\d)/)?.[1] || String(Date.now())).replace(':', '');
     this.sendNativeNotification({
-      title: '✅ Presensi Masuk Berhasil',
-      body: `Bapak/Ibu ${teacherName} berhasil presensi masuk pada pukul ${time} WIB.`,
+      id: `att_in_${userId || 'usr'}_${todayStr}_${cleanHhMm}`,
+      title: `Presensi Masuk: ${teacherName}`,
+      body: `Bapak/Ibu ${teacherName} telah absen masuk pukul ${time}.`,
       type: 'CHECK_IN',
       teacherName,
       time,
       userId,
-      roleTarget: 'GURU',
-      actionUrl: '/?tab=BERANDA',
+      roleTarget: 'ALL',
+      actionUrl: '/?tab=NOTIFIKASI',
     });
   }
 
@@ -1022,15 +1212,18 @@ export class NotificationPermissionService {
    */
   public notifyTeacherCheckOut(teacherName: string, time: string, userId?: string) {
     this.cancelScheduledCheckoutReminder();
+    const todayStr = getTodayDateInJakarta();
+    const cleanHhMm = (time.match(/([0-2]\d:[0-5]\d)/)?.[1] || String(Date.now())).replace(':', '');
     this.sendNativeNotification({
-      title: '👋 Presensi Pulang Berhasil',
-      body: `Bapak/Ibu ${teacherName} telah menyelesaikan presensi pulang pada pukul ${time} WIB. Hati-hati di jalan!`,
+      id: `att_out_${userId || 'usr'}_${todayStr}_${cleanHhMm}`,
+      title: `Presensi Pulang: ${teacherName}`,
+      body: `Bapak/Ibu ${teacherName} telah menyelesaikan presensi pulang pukul ${time}.`,
       type: 'CHECK_OUT',
       teacherName,
       time,
       userId,
-      roleTarget: 'GURU',
-      actionUrl: '/?tab=BERANDA',
+      roleTarget: 'ALL',
+      actionUrl: '/?tab=NOTIFIKASI',
     });
   }
 
@@ -1103,8 +1296,9 @@ export class NotificationPermissionService {
    */
   public notifyTeacherLeaveRequest(teacherName: string, leaveType: string, reason: string) {
     const todayIso = new Date().toISOString().substring(0, 10);
+    const leaveIdTag = `leave_req_${teacherName.replace(/\s+/g, '_')}_${todayIso}_${leaveType}`;
     this.sendNativeNotification({
-      id: `notif_leave_req_${teacherName.replace(/\s+/g, '_')}_${todayIso}_${leaveType}`,
+      id: `notif_${leaveIdTag}`,
       title: `📝 Pengajuan Izin Baru: ${teacherName}`,
       body: `${teacherName} mengajukan ${leaveType} (${reason}). Perlu persetujuan Kepala Sekolah/Admin.`,
       type: 'LEAVE_REQUEST',
@@ -1115,10 +1309,11 @@ export class NotificationPermissionService {
 
     // Otomatis kirimkan Web Push ke HP Admin & Kepsek di latar belakang
     this.triggerServerWebPush({
-      targetRoles: ['ADMIN', 'KEPSEK'],
+      targetRoles: ['ADMIN', 'KEPSEK', 'OPERATOR'],
+      eventType: 'LEAVE',
       title: `📝 Pengajuan Izin Baru: ${teacherName}`,
       body: `${teacherName} mengajukan ${leaveType} (${reason}). Perlu persetujuan Kepala Sekolah/Admin.`,
-      tag: `leave_${Date.now()}`,
+      tag: `${leaveIdTag}_${Date.now()}`,
       url: '/?tab=LEAVES',
     }).catch(() => {});
   }
@@ -1133,9 +1328,11 @@ export class NotificationPermissionService {
     startDate: string,
     endDate: string,
     reason: string,
-    dutyNotes?: string
+    dutyNotes?: string,
+    actorUserId?: string,
+    _actorRole?: string,
+    token?: string
   ): AttendanceNotificationPayload {
-    const todayIso = new Date().toISOString().substring(0, 10);
     const dateRangeStr = startDate === endDate ? startDate : `${startDate} s.d. ${endDate}`;
     const isCuti = String(leaveType).toUpperCase() === 'CUTI';
     const dutyPreview = isCuti
@@ -1144,8 +1341,9 @@ export class NotificationPermissionService {
       ? ` Tugas untuk guru piket: "${dutyNotes.trim().slice(0, 80)}${dutyNotes.trim().length > 80 ? '...' : ''}"`
       : ' Guru piket dimohon memantau instruksi kelas di Beranda.';
 
+    const uniqueKey = `leave_bcast_${String(leaveType).toLowerCase()}_${actorUserId || teacherName.replace(/\s+/g, '_')}_${startDate}_${Date.now()}`;
     const payload: AttendanceNotificationPayload = {
-      id: `notif_leave_broadcast_${teacherName.replace(/\s+/g, '_')}_${todayIso}_${Date.now()}`,
+      id: `notif_${uniqueKey}`,
       title: isCuti ? `🏖️ Info Cuti Guru: ${teacherName}` : `📢 Info Izin Guru: ${teacherName}`,
       body: isCuti
         ? `Bapak/Ibu ${teacherName} mengambil cuti (${dateRangeStr}) - ${reason}.`
@@ -1153,21 +1351,62 @@ export class NotificationPermissionService {
       type: 'PENGUMUMAN',
       teacherName,
       roleTarget: 'ALL',
-      actionUrl: '/?tab=BERANDA',
+      actionUrl: '/?tab=NOTIFIKASI',
     };
 
     this.sendNativeNotification(payload);
 
-    // Otomatis kirimkan Web Push ke seluruh guru dan staf
-    this.triggerServerWebPush({
-      targetRoles: ['GURU', 'ADMIN', 'KEPSEK'],
-      title: isCuti ? `🏖️ Info Cuti Guru: ${teacherName}` : `📢 Info Izin Guru: ${teacherName}`,
-      body: isCuti
-        ? `Bapak/Ibu ${teacherName} mengambil cuti (${dateRangeStr}).`
-        : `Bapak/Ibu ${teacherName} mengajukan ${leaveType} (${dateRangeStr}). Guru piket dimohon memeriksa tugas kelas.`,
-      tag: `leave_broadcast_${Date.now()}`,
-      url: '/?tab=BERANDA',
-    }).catch(() => {});
+    // Simpan ke DB bersama & kirimkan Web Push ke seluruh guru, admin, dan kepsek
+    const storeToken = useAuthStore.getState().token || '';
+    const effectiveToken =
+      token && !token.startsWith('MOCK') && !token.startsWith('mock_')
+        ? token
+        : storeToken;
+    const isMockOrTestToken =
+      effectiveToken.startsWith('MOCK') ||
+      effectiveToken.startsWith('mock_') ||
+      effectiveToken.startsWith('DEV_');
+
+    (async () => {
+      try {
+        const provider = ProviderFactory.getProvider();
+        if (typeof provider.createActivityNotification === 'function') {
+          await provider
+            .createActivityNotification(
+              {
+                activity_kind:
+                  String(leaveType).toUpperCase() === 'KOREKSI_ABSEN'
+                    ? 'CORRECTION_SUBMITTED'
+                    : 'LEAVE_SUBMITTED',
+                leave_type: leaveType,
+                start_date: startDate,
+                end_date: endDate,
+                reason,
+                duty_teacher_notes: isCuti ? undefined : dutyNotes,
+                client_request_id: uniqueKey,
+              },
+              effectiveToken || undefined
+            )
+            .catch(() => {});
+        }
+      } catch {
+        // non-blocking
+      }
+
+      if (!isMockOrTestToken) {
+        await this.triggerServerWebPush({
+          targetRoles: ['GURU', 'ADMIN', 'KEPSEK', 'OPERATOR'],
+          eventType: 'LEAVE',
+          title: isCuti ? `🏖️ Info Cuti Guru: ${teacherName}` : `📢 Info Izin Guru: ${teacherName}`,
+          body: isCuti
+            ? `Bapak/Ibu ${teacherName} mengambil cuti (${dateRangeStr}) - ${reason}.`
+            : `Bapak/Ibu ${teacherName} mengajukan ${leaveType} (${dateRangeStr}) - ${reason}.${dutyPreview}`,
+          tag: uniqueKey,
+          idempotencyKey: uniqueKey,
+          url: '/?tab=NOTIFIKASI',
+        }).catch(() => {});
+      }
+    })().catch(() => {});
 
     return payload;
   }

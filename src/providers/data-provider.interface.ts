@@ -9,6 +9,7 @@ import type {
   MarkBatchNotificationsDTO,
   MarkReadResult,
   BroadcastAnnouncementDTO,
+  ActivityNotificationDTO,
   BroadcastResult,
   DeviceBindingCheckResult,
   TeacherMoodType,
@@ -164,6 +165,10 @@ export interface IDataProvider {
   ): () => void;
   createBroadcastNotification(
     dto: BroadcastAnnouncementDTO,
+    token?: string
+  ): Promise<BroadcastResult>;
+  createActivityNotification?(
+    dto: ActivityNotificationDTO,
     token?: string
   ): Promise<BroadcastResult>;
   getBroadcastAnnouncements(

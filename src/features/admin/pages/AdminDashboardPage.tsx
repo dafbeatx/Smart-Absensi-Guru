@@ -353,10 +353,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
         // Step 5: Sync Anonymous Complaints
         await fetchComplaintsCount();
 
-        // Step 6: Sync All Teacher Points History & Ledger + Cloud Notification Preferences
+        // Step 6: Sync All Teacher Points History & Ledger + Cloud Notification Preferences + Web Push Subscription
         if (user?.id) {
           NotificationService.syncPreferencesFromCloud(user.id, token).catch(() => {});
           NotificationService.syncPendingReads(user.id).catch(() => {});
+          if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+            NotificationService.subscribeUserToPush(user.id).catch(() => {});
+          }
         }
         try {
           const ptLogs = await provider.getTeacherPointHistory('ALL', token);

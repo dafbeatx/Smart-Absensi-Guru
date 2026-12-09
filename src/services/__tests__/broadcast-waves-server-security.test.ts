@@ -453,6 +453,131 @@ export async function runBroadcastWavesServerSecurityTestSuite(): Promise<TestSu
         !spoofedPrefRow,
       `savedUser=${savedPrefRow?.user_id}, spoofedExists=${Boolean(spoofedPrefRow)}`
     );
+
+    // 4E. Cross-Phone Check-In & Leave Activity Broadcast (GURU -> ALL GURU, ADMIN, KEPSEK)
+    const activityInvalidMock = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${guruToken}` },
+      query: { resource: 'notifications' },
+      body: {
+        resource: 'notifications',
+        action: 'publish_activity',
+        activity_kind: 'ANNOUNCEMENT',
+      },
+    });
+    await pushSubHandler(activityInvalidMock.req, activityInvalidMock.res);
+
+    const activityCheckInMock = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${guruToken}` },
+      query: { resource: 'notifications' },
+      body: {
+        resource: 'notifications',
+        action: 'publish_activity',
+        activity_kind: 'CHECK_IN',
+        time_str: '06:58 WIB',
+        status_label: 'HADIR',
+        client_request_id: 'act_checkin_usr_guru_biasa_1',
+      },
+    });
+    await pushSubHandler(activityCheckInMock.req, activityCheckInMock.res);
+    const actCheckInId = activityCheckInMock.getJson()?.notificationId;
+
+    const activityCheckInRetryMock = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${guruToken}` },
+      query: { resource: 'notifications' },
+      body: {
+        resource: 'notifications',
+        action: 'publish_activity',
+        activity_kind: 'CHECK_IN',
+        time_str: '06:58 WIB',
+        status_label: 'HADIR',
+        client_request_id: 'act_checkin_usr_guru_biasa_1',
+      },
+    });
+    await pushSubHandler(activityCheckInRetryMock.req, activityCheckInRetryMock.res);
+
+    const activityLeaveMock = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${guruToken}` },
+      query: { resource: 'notifications' },
+      body: {
+        resource: 'notifications',
+        action: 'publish_activity',
+        activity_kind: 'LEAVE_SUBMITTED',
+        leave_type: 'SAKIT',
+        start_date: '2026-12-09',
+        end_date: '2026-12-09',
+        reason: 'Demam tinggi perlu istirahat.',
+        duty_teacher_notes: 'Tugas LKS halaman 12.',
+        client_request_id: 'act_leave_usr_guru_biasa_1',
+      },
+    });
+    await pushSubHandler(activityLeaveMock.req, activityLeaveMock.res);
+    const actLeaveId = activityLeaveMock.getJson()?.notificationId;
+
+    const colleagueListMock = createMockReqRes({
+      method: 'GET',
+      headers: { authorization: `Bearer ${waliToken}` },
+      query: { resource: 'notifications', action: 'list' },
+    });
+    await pushSubHandler(colleagueListMock.req, colleagueListMock.res);
+    const colleagueNotifs = colleagueListMock.getJson()?.notifications || [];
+
+    const adminActivityListMock = createMockReqRes({
+      method: 'GET',
+      headers: { authorization: `Bearer ${adminToken}` },
+      query: { resource: 'notifications', action: 'list' },
+    });
+    await pushSubHandler(adminActivityListMock.req, adminActivityListMock.res);
+    const adminNotifs = adminActivityListMock.getJson()?.notifications || [];
+
+    const colleagueSawCheckIn = colleagueNotifs.some(
+      (n: any) => n.id === actCheckInId && String(n.title || '').includes('Guru Biasa')
+    );
+    const colleagueSawLeave = colleagueNotifs.some(
+      (n: any) => n.id === actLeaveId && String(n.title || '').includes('Guru Biasa')
+    );
+    const adminSawBoth =
+      adminNotifs.some((n: any) => n.id === actCheckInId) &&
+      adminNotifs.some((n: any) => n.id === actLeaveId);
+
+    assert(
+      'Wave5 ActivityBroadcast-01: publish_activity persists CHECK_IN & LEAVE for all roles (GURU/ADMIN/KEPSEK), deduplicates retries, and rejects spoofed types',
+      activityInvalidMock.getStatus() === 400 &&
+        activityCheckInMock.getStatus() === 200 &&
+        activityCheckInRetryMock.getJson()?.notificationId === actCheckInId &&
+        activityCheckInRetryMock.getJson()?.deduplicated === true &&
+        activityLeaveMock.getStatus() === 200 &&
+        colleagueSawCheckIn &&
+        colleagueSawLeave &&
+        adminSawBoth,
+      `invalid=${activityInvalidMock.getStatus()}, checkIn=${colleagueSawCheckIn}, leave=${colleagueSawLeave}, adminBoth=${adminSawBoth}`
+    );
+
+    const qrOverlaySrc = fs.readFileSync(
+      path.resolve('src/features/attendance/components/QRScannerOverlay.tsx'),
+      'utf8'
+    );
+    const bioModalSrc = fs.readFileSync(
+      path.resolve('src/features/guru/components/BiometricAttendanceModal.tsx'),
+      'utf8'
+    );
+    const leaveModalSrc = fs.readFileSync(
+      path.resolve('src/features/leave/components/LeaveApplicationModal.tsx'),
+      'utf8'
+    );
+
+    assert(
+      'Wave5 UI-NoManualWA-01: Optional manual WhatsApp send buttons/popups removed and Bell feed permits colleague attendance visibility for GURU',
+      !qrOverlaySrc.includes('Kirim Laporan ke WhatsApp Grup') &&
+        !bioModalSrc.includes('Kirim Laporan ke WhatsApp Grup') &&
+        !leaveModalSrc.includes('Kirim ke Grup WhatsApp Sekolah') &&
+        !leaveModalSrc.includes('openWhatsAppLeaveShare') &&
+        notifBellSrc.includes("user.role === 'GURU'"),
+      'Manual WA share UI removed and Bell filter updated'
+    );
   } finally {
     resetServerSupabaseClient();
     if (prevSecret === undefined) delete process.env.AUTH_JWT_SECRET;

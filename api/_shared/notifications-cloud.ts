@@ -624,6 +624,193 @@ export async function handleNotificationsCloud(req: any, res: any) {
       });
     }
 
+    if (action === 'publish_activity') {
+      if (req.method !== 'POST') {
+        return res.status(405).json({ success: false, errorMessage: 'Method Not Allowed' });
+      }
+
+      const rawBody = req.body && typeof req.body === 'object' ? req.body : {};
+      const activityKind = String(rawBody.activity_kind || '').trim().toUpperCase();
+      const allowedKinds = ['CHECK_IN', 'CHECK_OUT', 'LEAVE_SUBMITTED', 'CORRECTION_SUBMITTED'];
+      if (!allowedKinds.includes(activityKind)) {
+        return res.status(400).json({
+          success: false,
+          errorMessage: 'Jenis aktivitas notifikasi tidak valid.',
+        });
+      }
+
+      const { data: actorUser } = await serverSupabase
+        .from('users')
+        .select('id, full_name, role, account_status')
+        .eq('id', userId)
+        .maybeSingle();
+
+      if (!actorUser || (actorUser.account_status && actorUser.account_status !== 'ACTIVE')) {
+        return res.status(403).json({
+          success: false,
+          errorMessage: 'Akun tidak aktif untuk menyiarkan aktivitas.',
+        });
+      }
+
+      const sanitizePlainText = (val: unknown, maxLen: number): string =>
+        typeof val === 'string'
+          ? val
+              .split('')
+              .map((ch) => {
+                const code = ch.charCodeAt(0);
+                return code <= 31 || code === 127 || ch === '<' || ch === '>' ? ' ' : ch;
+              })
+              .join('')
+              .replace(/\s+/g, ' ')
+              .trim()
+              .slice(0, maxLen)
+          : '';
+
+      const actorName = sanitizePlainText(actorUser.full_name || 'Guru', 60) || 'Guru';
+      const actorRole = String(actorUser.role || 'GURU').toUpperCase();
+      const roleLabel =
+        actorRole === 'KEPSEK'
+          ? 'Kepala Sekolah'
+          : actorRole === 'ADMIN'
+          ? 'Administrator'
+          : actorRole === 'OPERATOR'
+          ? 'Operator Sekolah'
+          : 'Guru';
+
+      const cleanTime = sanitizePlainText(rawBody.time_str, 30);
+      const cleanStatus = sanitizePlainText(rawBody.status_label, 40);
+      const cleanLeaveType = sanitizePlainText(rawBody.leave_type, 30).toUpperCase();
+      const cleanStartDate = sanitizePlainText(rawBody.start_date, 20);
+      const cleanEndDate = sanitizePlainText(rawBody.end_date, 20);
+      const cleanReason = sanitizePlainText(rawBody.reason, 200);
+      const cleanDutyNotes = sanitizePlainText(rawBody.duty_teacher_notes, 180);
+      const cleanReqId = sanitizePlainText(rawBody.client_request_id, 90);
+
+      let title = '';
+      let message = '';
+      let notifType: 'SUCCESS' | 'INFO' | 'WARNING' = 'INFO';
+      let severity: 'INFO' | 'SUCCESS' | 'WARNING' = 'INFO';
+      let audienceRole: 'ALL' | 'ADMIN' = 'ALL';
+
+      if (activityKind === 'CHECK_IN') {
+        title = sanitizePlainText(`Presensi Masuk: ${actorName}`, 80);
+        message = sanitizePlainText(
+          `${actorName} (${roleLabel}) telah absen masuk${cleanTime ? ` pukul ${cleanTime}` : ''}${cleanStatus ? ` • Status: ${cleanStatus}` : ''}.`,
+          350
+        );
+        notifType = 'SUCCESS';
+        severity = 'SUCCESS';
+        audienceRole = 'ALL';
+      } else if (activityKind === 'CHECK_OUT') {
+        title = sanitizePlainText(`Presensi Pulang: ${actorName}`, 80);
+        message = sanitizePlainText(
+          `${actorName} (${roleLabel}) telah absen pulang${cleanTime ? ` pukul ${cleanTime}` : ''}.`,
+          350
+        );
+        notifType = 'INFO';
+        severity = 'INFO';
+        audienceRole = 'ALL';
+      } else if (activityKind === 'CORRECTION_SUBMITTED') {
+        title = sanitizePlainText(`Koreksi Presensi: ${actorName}`, 80);
+        message = sanitizePlainText(
+          `${actorName} mengajukan koreksi presensi${cleanStartDate ? ` tanggal ${cleanStartDate}` : ''}${cleanReason ? `: ${cleanReason}` : '.'}`,
+          350
+        );
+        notifType = 'WARNING';
+        severity = 'WARNING';
+        audienceRole = 'ALL';
+      } else {
+        const leaveLabel =
+          cleanLeaveType === 'SAKIT'
+            ? 'Sakit'
+            : cleanLeaveType === 'DINAS_LUAR'
+            ? 'Dinas Luar'
+            : cleanLeaveType === 'CUTI'
+            ? 'Cuti'
+            : 'Izin';
+        const dateRange =
+          cleanStartDate && cleanEndDate && cleanStartDate !== cleanEndDate
+            ? `${cleanStartDate} s.d. ${cleanEndDate}`
+            : cleanStartDate || 'Hari ini';
+        title = sanitizePlainText(`${leaveLabel} Guru: ${actorName}`, 80);
+        const baseMsg = `${actorName} (${roleLabel}) mengajukan ${leaveLabel} (${dateRange})${cleanReason ? ` — "${cleanReason}"` : '.'}`;
+        const fullMsg =
+          cleanLeaveType !== 'CUTI' && cleanDutyNotes
+            ? `${baseMsg} Tugas piket: "${cleanDutyNotes}".`
+            : baseMsg;
+        message = sanitizePlainText(fullMsg, 350);
+        notifType = 'WARNING';
+        severity = 'WARNING';
+        audienceRole = 'ALL';
+      }
+
+      if (cleanReqId) {
+        const { data: existingDup } = await serverSupabase
+          .from('notifications')
+          .select('id')
+          .eq('dedupe_key', cleanReqId)
+          .maybeSingle();
+
+        if (existingDup?.id) {
+          return res.status(200).json({
+            success: true,
+            notificationId: existingDup.id,
+            deduplicated: true,
+          });
+        }
+      }
+
+      const newId =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `act_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+      const rowPayload: Record<string, any> = {
+        id: newId,
+        user_id: null,
+        recipient_user_id: null,
+        audience_role: audienceRole,
+        type: notifType,
+        severity,
+        title,
+        message,
+        action_url: '/?tab=NOTIFIKASI',
+        dedupe_key: cleanReqId || null,
+        created_by: userId,
+        created_at: new Date().toISOString(),
+        payload: {
+          activity_kind: activityKind,
+          actor_user_id: userId,
+          actor_name: actorName,
+          actor_role: actorRole,
+          sender_name: actorName,
+          target_scope: audienceRole,
+          time_str: cleanTime || null,
+          leave_type: cleanLeaveType || null,
+          start_date: cleanStartDate || null,
+          end_date: cleanEndDate || null,
+        },
+      };
+
+      const { data: insertedRow, error: insError } = await serverSupabase
+        .from('notifications')
+        .insert([rowPayload])
+        .select('id')
+        .single();
+
+      if (insError) {
+        return res.status(500).json({
+          success: false,
+          errorMessage: insError.message,
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        notificationId: insertedRow?.id || newId,
+      });
+    }
+
     return res.status(400).json({
       success: false,
       errorMessage: `Aksi notifications "${action}" tidak dikenali.`,

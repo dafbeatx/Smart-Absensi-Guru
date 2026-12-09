@@ -43,6 +43,18 @@ export const useAuthStore = create<AuthState>()(
 
       logout: () => {
         const currentToken = get().token;
+        const currentUser = get().user;
+        if (typeof window !== 'undefined') {
+          try {
+            window.dispatchEvent(
+              new CustomEvent('smart_absensi_logout', {
+                detail: { token: currentToken, userId: currentUser?.id },
+              })
+            );
+          } catch {
+            // ignore
+          }
+        }
         if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
           const headers: Record<string, string> = {
             'Content-Type': 'application/json',
@@ -60,13 +72,6 @@ export const useAuthStore = create<AuthState>()(
             }).catch(() => {
               // fail gracefully if offline
             });
-          }
-        }
-        if (typeof window !== 'undefined') {
-          try {
-            window.dispatchEvent(new CustomEvent('smart_absensi_logout'));
-          } catch {
-            // ignore
           }
         }
         set({

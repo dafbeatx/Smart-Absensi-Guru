@@ -530,6 +530,9 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
       const authToken = useAuthStore.getState().token || '';
       NotificationService.syncPreferencesFromCloud(user.id, authToken).catch(() => {});
       NotificationService.syncPendingReads(user.id).catch(() => {});
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+        NotificationService.subscribeUserToPush(user.id).catch(() => {});
+      }
 
       const notifs = await provider.getNotifications(user.id, authToken, user.role, true).catch(() => []);
       const readIds = NotificationService.getReadNotificationIds(user.id);
@@ -583,6 +586,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
           }
         });
       }
+      allItems.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
       setNotifications(allItems);
     } catch (err) {
       console.warn('Gagal memuat notifikasi kepsek:', err);
@@ -1273,20 +1277,24 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
       ) {
         return <DailySurveyReminderBanner />;
       }
-      if (
-        typeof window !== 'undefined' &&
-        'Notification' in window &&
-        !NotificationService.isPermissionGranted() &&
-        localStorage.getItem(`smart_absensi_notif_banner_dismissed_${user?.id || 'guest'}`) !== 'true' &&
-        localStorage.getItem('smart_absensi_notif_banner_dismissed_all') !== 'true'
-      ) {
-        return (
-          <NotificationPermissionBanner
-            user={user || undefined}
-            onOpenPreferences={() => setIsPreferencesModalOpen(true)}
-          />
-        );
-      }
+    }
+
+    if (
+      typeof window !== 'undefined' &&
+      'Notification' in window &&
+      ((!NotificationService.isPermissionGranted() &&
+        localStorage.getItem(`smart_absensi_notif_banner_dismissed_${user?.id || 'guest'}`) !== 'true') ||
+        NotificationService.hasPushCloudSyncIssue(user?.id))
+    ) {
+      return (
+        <NotificationPermissionBanner
+          user={user || undefined}
+          onOpenPreferences={() => setIsPreferencesModalOpen(true)}
+        />
+      );
+    }
+
+    if (hasCheckedInToday && !isTodayOff.isOff) {
       if (
         typeof window !== 'undefined' &&
         !pwaService.isStandalone() &&

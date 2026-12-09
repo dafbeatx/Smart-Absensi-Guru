@@ -24,47 +24,48 @@ export const NotificationPermissionBanner: React.FC<NotificationPermissionBanner
   const dismissKey = `smart_absensi_notif_banner_dismissed_${effectiveUserId}`;
 
   useEffect(() => {
-    // 1. Cek apakah sudah pernah di-dismiss pengguna
+    // 1. Cek apakah sudah pernah di-dismiss pengguna (scoped per user, bukan global lintas akun)
     if (typeof window !== 'undefined') {
-      const dismissed =
-        localStorage.getItem(dismissKey) === 'true' ||
-        localStorage.getItem('smart_absensi_notif_banner_dismissed_all') === 'true';
+      const dismissed = localStorage.getItem(dismissKey) === 'true';
       if (dismissed) {
         setIsDismissed(true);
+      } else {
+        setIsDismissed(false);
       }
     }
 
-    // 2. Jika browser sudah mengizinkan notifikasi secara native,
-    // langsung tandai granted dan jangan tampilkan banner
-    if (NotificationService.isPermissionGranted()) {
-      setDetailedStatus('granted');
-      NotificationService.getDetailedStatus(user?.id).then((status) => {
-        setDetailedStatus(status);
-        if (status === 'granted') {
-          NotificationService.subscribeUserToPush(user?.id).catch(() => {});
-        }
-      });
-      return;
-    }
-
-    // 3. Cek status detail izin browser
+    // 2. Cek status detail izin browser & sinkronisasi cloud push
     NotificationService.getDetailedStatus(user?.id).then((status) => {
       setDetailedStatus(status);
+      if (status === 'granted') {
+        NotificationService.subscribeUserToPush(user?.id).then((ok) => {
+          setDetailedStatus(ok ? 'subscribed' : 'subscription_failed');
+        }).catch(() => {
+          setDetailedStatus('subscription_failed');
+        });
+      }
     });
+
+    const handlePushStatusUpdated = () => {
+      NotificationService.getDetailedStatus(user?.id).then(setDetailedStatus).catch(() => {});
+    };
+    window.addEventListener('smart_absensi_push_status_updated', handlePushStatusUpdated);
+    return () => {
+      window.removeEventListener('smart_absensi_push_status_updated', handlePushStatusUpdated);
+    };
   }, [user?.id, dismissKey]);
 
   // Sembunyikan banner jika:
-  // - Pengguna sudah menutup/menolak banner (isDismissed)
   // - Browser tidak mendukung (unsupported)
-  // - Izin notifikasi browser sudah diizinkan (granted / subscribed)
-  // - Kegagalan sinkronisasi cloud backend (subscription_failed), karena ini kendala server bukan izin user
+  // - Browser sudah aktif & tersinkronisasi ke cloud DB (subscribed)
+  // - Pengguna menutup banner secara eksplisit dan tidak sedang mengalami gagal sinkronisasi push
   if (
-    isDismissed ||
-    detailedStatus === 'subscribed' ||
-    detailedStatus === 'granted' ||
-    detailedStatus === 'subscription_failed' ||
     detailedStatus === 'unsupported' ||
-    NotificationService.isPermissionGranted()
+    detailedStatus === 'subscribed' ||
+    (isDismissed && detailedStatus !== 'subscription_failed') ||
+    (NotificationService.isPermissionGranted() &&
+      detailedStatus !== 'subscription_failed' &&
+      !NotificationService.hasPushCloudSyncIssue(user?.id))
   ) {
     return null;
   }
@@ -72,21 +73,29 @@ export const NotificationPermissionBanner: React.FC<NotificationPermissionBanner
   const handleRequestPermission = async () => {
     setIsSubscribing(true);
     try {
-      const granted = await NotificationService.requestPermission(user?.id);
+      const granted =
+        detailedStatus === 'subscription_failed'
+          ? await NotificationService.resetAndResubscribePush(user?.id)
+          : await NotificationService.requestPermission(user?.id);
       const newStatus = await NotificationService.getDetailedStatus(user?.id);
       setDetailedStatus(newStatus);
 
-      if (granted || newStatus === 'granted' || newStatus === 'subscribed') {
-        // Langsung sembunyikan banner & simpan ke localStorage secara persisten
+      if (newStatus === 'subscribed') {
+        // Langsung sembunyikan banner & simpan ke localStorage per-user
         setIsDismissed(true);
         if (typeof window !== 'undefined') {
           localStorage.setItem(dismissKey, 'true');
-          localStorage.setItem('smart_absensi_notif_banner_dismissed_all', 'true');
         }
         showToast(
           'success',
           'Notifikasi Real-time Aktif!',
           'Anda akan menerima pemberitahuan otomatis di HP dan peramban ini.'
+        );
+      } else if (newStatus === 'subscription_failed' || (granted && newStatus === 'granted')) {
+        showToast(
+          'warning',
+          'Sinkronisasi Push Belum Tersambung',
+          'Izin browser aktif, namun token perangkat belum tersinkron ke server. Ketuk tombol Perbaiki Push.'
         );
       } else {
         if (newStatus === 'denied') {
@@ -112,7 +121,6 @@ export const NotificationPermissionBanner: React.FC<NotificationPermissionBanner
     setIsDismissed(true);
     if (typeof window !== 'undefined') {
       localStorage.setItem(dismissKey, 'true');
-      localStorage.setItem('smart_absensi_notif_banner_dismissed_all', 'true');
     }
   };
 
@@ -156,10 +164,17 @@ export const NotificationPermissionBanner: React.FC<NotificationPermissionBanner
                 Diblokir di Browser
               </span>
             )}
+            {detailedStatus === 'subscription_failed' && (
+              <span className="px-2 py-0.5 text-[10px] font-bold bg-amber-400/25 text-amber-100 border border-amber-300/35 rounded-md">
+                Sinkronisasi Push Terputus
+              </span>
+            )}
           </div>
           <p className="text-xs text-emerald-100 leading-relaxed font-normal">
             {detailedStatus === 'denied'
               ? 'Izin notifikasi saat ini diblokir. Ketuk ikon gembok pada address bar browser Anda, lalu pilih "Izinkan Notifikasi".'
+              : detailedStatus === 'subscription_failed'
+              ? 'Perangkat ini belum tersambung ke server notifikasi push. Ketuk tombol di samping untuk memperbarui token perangkat.'
               : bannerDesc}
           </p>
         </div>
@@ -174,7 +189,13 @@ export const NotificationPermissionBanner: React.FC<NotificationPermissionBanner
             className="flex-1 md:flex-none min-h-11 px-4 py-2 bg-[#094736] hover:bg-[#07382B] text-white font-bold text-xs rounded-xl transition-colors cursor-pointer border border-white/20 active:scale-[0.98] flex items-center justify-center gap-1.5 disabled:opacity-50"
           >
             <SagaBellIcon tone="dark" className="w-4 h-4 shrink-0" />
-            <span>{isSubscribing ? 'Mengaktifkan...' : 'Aktifkan Sekarang'}</span>
+            <span>
+              {isSubscribing
+                ? 'Menyambungkan...'
+                : detailedStatus === 'subscription_failed'
+                ? 'Perbaiki Notifikasi Push'
+                : 'Aktifkan Sekarang'}
+            </span>
           </button>
         ) : (
           <button

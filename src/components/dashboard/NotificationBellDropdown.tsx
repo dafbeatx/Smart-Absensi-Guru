@@ -210,7 +210,7 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
       }
 
       // 2. PRESENSI GURU TERKINI & ACTIVE ALERTS (FOR ADMIN / KEPSEK / OPERATOR)
-      if (user.role === 'ADMIN' || user.role === 'OPERATOR' || user.role === 'KEPSEK') {
+      if (user.role === 'GURU' || user.role === 'ADMIN' || user.role === 'OPERATOR' || user.role === 'KEPSEK') {
         let allTeachers: UserProfile[] = [];
         try {
           const cached = localStorage.getItem('smart_absensi_teachers');
@@ -254,65 +254,70 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
         const sysSettings = useSettingsStore.getState().settings || (await provider.getSettings().catch(() => null));
         const offCheck = isDateOffDay(new Date(), sysSettings);
 
-        const absentedUserIds = new Set(todayAttendanceList.map((a) => a.user_id));
         const todayLeaves: LeaveRequest[] = await provider.getAllLeaves(authToken).catch(() => []);
-        const excusedUserIds = new Set(
-          todayLeaves
-            .filter((l) => {
-              const isApprovedOrPending =
-                l.approval_status === 'APPROVED' ||
-                l.approval_status === 'PENDING' ||
-                (l as any).status === 'APPROVED' ||
-                (l as any).status === 'PENDING';
-              return isApprovedOrPending && l.start_date <= todayIso && todayIso <= l.end_date;
-            })
-            .map((l) => l.user_id)
-        );
+        const isLeadershipRole =
+          user.role === 'ADMIN' || user.role === 'OPERATOR' || user.role === 'KEPSEK';
 
-        const activeGuruTeachers = allTeachers.filter(
-          (t) => t.is_active !== false && (t.role === 'GURU' || !t.role)
-        );
-        const unabsentedCount = offCheck.isOff
-          ? 0
-          : activeGuruTeachers.filter((t) => !absentedUserIds.has(t.id) && !excusedUserIds.has(t.id)).length;
+        if (isLeadershipRole) {
+          const absentedUserIds = new Set(todayAttendanceList.map((a) => a.user_id));
+          const excusedUserIds = new Set(
+            todayLeaves
+              .filter((l) => {
+                const isApprovedOrPending =
+                  l.approval_status === 'APPROVED' ||
+                  l.approval_status === 'PENDING' ||
+                  (l as any).status === 'APPROVED' ||
+                  (l as any).status === 'PENDING';
+                return isApprovedOrPending && l.start_date <= todayIso && todayIso <= l.end_date;
+              })
+              .map((l) => l.user_id)
+          );
 
-        if (!offCheck.isOff && unabsentedCount > 0) {
-          const unabsentNotifId = `alert_unabsented_${todayIso}`;
+          const activeGuruTeachers = allTeachers.filter(
+            (t) => t.is_active !== false && (t.role === 'GURU' || !t.role)
+          );
+          const unabsentedCount = offCheck.isOff
+            ? 0
+            : activeGuruTeachers.filter((t) => !absentedUserIds.has(t.id) && !excusedUserIds.has(t.id)).length;
 
-          items.push({
-            id: unabsentNotifId,
-            category: 'SYSTEM_ALERT',
-            title: '🔔 Monitoring Presensi Guru Hari Ini',
-            message: `Terdapat ${unabsentedCount} dari ${activeGuruTeachers.length} Guru/Staf yang belum melakukan absensi masuk hari ini.`,
-            time: 'Realtime',
-            badgeType: 'WARNING',
-            isRead: currentReadSet.has(unabsentNotifId),
-            actionType: 'NAVIGATE_TAB',
-            actionDate: todayIso,
-          });
-        }
+          if (!offCheck.isOff && unabsentedCount > 0) {
+            const unabsentNotifId = `alert_unabsented_${todayIso}`;
 
-        // 3. LEAVE REQUESTS WAITING APPROVAL
-        const pendingLeaves: LeaveRequest[] = await provider
-          .getPendingLeaves(authToken)
-          .catch(() => []);
-        const activePendingLeaves = pendingLeaves.filter(
-          (l) => l.approval_status === 'PENDING'
-        );
+            items.push({
+              id: unabsentNotifId,
+              category: 'SYSTEM_ALERT',
+              title: '🔔 Monitoring Presensi Guru Hari Ini',
+              message: `Terdapat ${unabsentedCount} dari ${activeGuruTeachers.length} Guru/Staf yang belum melakukan absensi masuk hari ini.`,
+              time: 'Realtime',
+              badgeType: 'WARNING',
+              isRead: currentReadSet.has(unabsentNotifId),
+              actionType: 'NAVIGATE_TAB',
+              actionDate: todayIso,
+            });
+          }
 
-        if (activePendingLeaves.length > 0) {
-          const pendingNotifId = `alert_pending_leaves_${todayIso}`;
-          items.push({
-            id: pendingNotifId,
-            category: 'LEAVE_REQUEST',
-            title: '📝 Permohonan Cuti / Izin Menunggu',
-            message: `Terdapat ${activePendingLeaves.length} permohonan izin/cuti guru yang memerlukan persetujuan.`,
-            time: 'Menunggu Review',
-            badgeType: 'WARNING',
-            isRead: currentReadSet.has(pendingNotifId),
-            actionType: 'NAVIGATE_TAB',
-            actionDate: todayIso,
-          });
+          // 3. LEAVE REQUESTS WAITING APPROVAL
+          const pendingLeaves: LeaveRequest[] = await provider
+            .getPendingLeaves(authToken)
+            .catch(() => []);
+          const activePendingLeaves = pendingLeaves.filter(
+            (l) => l.approval_status === 'PENDING'
+          );
+
+          if (activePendingLeaves.length > 0) {
+            const pendingNotifId = `alert_pending_leaves_${todayIso}`;
+            items.push({
+              id: pendingNotifId,
+              category: 'LEAVE_REQUEST',
+              title: '📝 Permohonan Cuti / Izin Menunggu',
+              message: `Terdapat ${activePendingLeaves.length} permohonan izin/cuti guru yang memerlukan persetujuan.`,
+              time: 'Menunggu Review',
+              badgeType: 'WARNING',
+              isRead: currentReadSet.has(pendingNotifId),
+              actionType: 'NAVIGATE_TAB',
+              actionDate: todayIso,
+            });
+          }
         }
       }
 

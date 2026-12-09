@@ -4102,6 +4102,57 @@ export class SupabaseProvider implements IDataProvider {
     }
   }
 
+  public async createActivityNotification(
+    dto: {
+      activity_kind: 'CHECK_IN' | 'CHECK_OUT' | 'LEAVE_SUBMITTED' | 'CORRECTION_SUBMITTED';
+      time_str?: string;
+      status_label?: string;
+      leave_type?: string;
+      start_date?: string;
+      end_date?: string;
+      reason?: string;
+      duty_teacher_notes?: string;
+      verification_method?: string;
+      client_request_id?: string;
+    },
+    token?: string
+  ): Promise<BroadcastResult> {
+    try {
+      const proxyRes = await this.callNotificationCloudProxy(
+        'POST',
+        'publish_activity',
+        dto,
+        token
+      );
+
+      if (proxyRes.ok && proxyRes.data?.success) {
+        this.cachedNotifications.clear();
+        this.emitRealtimeNotifSync({
+          kind: 'BROADCAST',
+          notificationId: proxyRes.data.notificationId,
+        });
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('smart_absensi_notifications_updated'));
+        }
+        return {
+          success: true,
+          notificationId: proxyRes.data.notificationId,
+        };
+      }
+
+      return {
+        success: false,
+        error: proxyRes.data?.errorMessage || 'Gagal menyiarkan aktivitas notifikasi.',
+      };
+    } catch (err: any) {
+      logger.warn('SupabaseProvider', 'createActivityNotification exception:', err?.message || err);
+      return {
+        success: false,
+        error: err?.message || 'Gagal menyiarkan aktivitas notifikasi.',
+      };
+    }
+  }
+
   public async getBroadcastAnnouncements(
     token?: string,
     limit = 20

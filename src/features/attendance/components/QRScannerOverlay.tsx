@@ -4,7 +4,6 @@ import { X } from 'lucide-react';
 import { Modal } from '../../../components/ui/Modal';
 import { Badge } from '../../../components/ui/Badge';
 import {
-  SagaAspirationIcon,
   SagaCheckBadgeIcon,
   SagaClockStatusIcon,
   SagaDeviceShieldIcon,
@@ -41,7 +40,6 @@ import { logger } from '../../../utils/logger.utils';
 import { LiveLocationMap } from '../../../components/ui/LiveLocationMap';
 import { useReverseGeocode } from '../../../services/reverse-geocoding.service';
 import { RadarLocationVerificationModal } from './RadarLocationVerificationModal';
-import { WhatsAppNotificationService } from '../../../services/whatsapp-notification.service';
 
 export interface QRScannerOverlayProps {
   isOpen: boolean;
@@ -564,6 +562,19 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
       isLate,
     };
 
+    if (!isOfflineRecord && returnedAction !== 'ALREADY_COMPLETED') {
+      NotificationService.broadcastAttendanceActivity({
+        action: returnedAction === 'CHECK_OUT' ? 'CHECK_OUT' : 'CHECK_IN',
+        actorUserId: userId,
+        actorName: teacherName,
+        actorRole: currentUser?.role || 'GURU',
+        timeStr: timestampStr,
+        statusLabel: result.status,
+        verificationMethod: 'QR_GPS',
+        token: useAuthStore.getState().token || undefined,
+      }).catch(() => {});
+    }
+
     // Buka Radar Pengecekan Lokasi Modern
     setIsRadarModalOpen(true);
   };
@@ -607,7 +618,7 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
     setLatenessReason('');
     setIsSuccessModalOpen(true);
 
-    // Auto-Close 10s Timer HANYA untuk Hadir Tepat Waktu / Pulang agar guru sempat klik tombol WhatsApp
+    // Auto-Close 10s Timer HANYA untuk Hadir Tepat Waktu / Pulang
     if (!data.isLate) {
       if (autoCloseTimerRef.current) clearTimeout(autoCloseTimerRef.current);
       autoCloseTimerRef.current = setTimeout(() => {
@@ -1059,37 +1070,6 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
 
           {/* Action Buttons */}
           <div className="pt-1 space-y-2.5">
-            {/* Tombol Utama: Kirim Laporan ke WhatsApp Grup */}
-            <button
-              type="button"
-              onClick={() => {
-                if (autoCloseTimerRef.current) {
-                  clearTimeout(autoCloseTimerRef.current);
-                  autoCloseTimerRef.current = null;
-                }
-                const currentUser = useAuthStore.getState().user;
-                WhatsAppNotificationService.openWhatsAppShare({
-                  teacherName: currentUser?.full_name || 'Guru',
-                  nip: currentUser?.nip || undefined,
-                  role: currentUser?.role || 'GURU',
-                  type: scanResult?.action === 'CHECK_OUT' ? 'CHECK_OUT' : 'CHECK_IN',
-                  timeStr: scanResult?.timestamp,
-                  dateStr: getTodayDateInJakarta(),
-                  method: 'Scan Barcode / QR Poster',
-                  distanceMeters: scanResult?.distance,
-                  status: scanResult?.status,
-                  isOffline: scanResult?.isOffline,
-                });
-              }}
-              className="w-full min-h-12 py-3 bg-[#15803D] hover:bg-[#166534] text-white font-bold text-sm tracking-wide rounded-2xl transition-colors cursor-pointer active:scale-[0.99] flex items-center justify-center gap-2"
-            >
-              <SagaAspirationIcon tone="dark" className="w-5 h-5 shrink-0" />
-              <span>Kirim Laporan ke WhatsApp Grup</span>
-              <span className="text-[10px] bg-white/20 px-2 py-0.5 rounded-full font-bold uppercase">
-                1-Klik
-              </span>
-            </button>
-
             <button
               type="button"
               onClick={() => handleSaveReasonAndClose('MOOD')}

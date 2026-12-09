@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Modal } from '../../../components/ui/Modal';
 import { Button } from '../../../components/ui/Button';
 import {
-  SagaAspirationIcon,
   SagaCheckBadgeIcon,
   SagaClassroomIcon,
   SagaClockStatusIcon,
@@ -27,7 +26,6 @@ import { NotificationService } from '../../../services/notification-permission.s
 import { getTodayDateInJakarta } from '../../../utils/time.utils';
 import type { SystemSettings, UserProfile } from '../../../types/database.types';
 import { RadarLocationVerificationModal } from '../../attendance/components/RadarLocationVerificationModal';
-import { WhatsAppNotificationService } from '../../../services/whatsapp-notification.service';
 
 export interface BiometricAttendanceModalProps {
   isOpen: boolean;
@@ -299,6 +297,18 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
         successData,
         isCheckIn,
       };
+      if (scanRes.attendance_action !== 'ALREADY_COMPLETED') {
+        NotificationService.broadcastAttendanceActivity({
+          action: scanRes.attendance_action === 'CHECK_OUT' ? 'CHECK_OUT' : 'CHECK_IN',
+          actorUserId: user.id,
+          actorName: user.full_name || 'Guru',
+          actorRole: user.role || 'GURU',
+          timeStr: successData.timestamp,
+          statusLabel: successData.status,
+          verificationMethod: 'BIOMETRIC_GPS',
+          token: token || undefined,
+        }).catch(() => {});
+      }
       setIsRadarModalOpen(true);
       logger.info('BiometricAttendanceModal', 'Attendance recorded successfully via Fingerprint:', successData);
     } catch (err: unknown) {
@@ -477,31 +487,6 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
                 <span className="font-bold text-slate-900">{attendanceSuccess.status}</span>
               </div>
             </div>
-
-            {/* Tombol Kirim Laporan ke WhatsApp Grup */}
-            <button
-              type="button"
-              onClick={() => {
-                WhatsAppNotificationService.openWhatsAppShare({
-                  teacherName: user.full_name || 'Guru',
-                  nip: user.nip || undefined,
-                  role: user.role || 'GURU',
-                  type: attendanceSuccess.action?.includes('Pulang') ? 'CHECK_OUT' : 'CHECK_IN',
-                  timeStr: attendanceSuccess.timestamp,
-                  dateStr: getTodayDateInJakarta(),
-                  method: 'Sidik Jari HP + Radar GPS',
-                  distanceMeters: attendanceSuccess.distance,
-                  status: attendanceSuccess.status,
-                });
-              }}
-              className="w-full min-h-12 py-3 bg-[#15803D] hover:bg-[#166534] text-white font-bold text-sm rounded-2xl transition-colors cursor-pointer active:scale-[0.99] flex items-center justify-center gap-2"
-            >
-              <SagaAspirationIcon tone="dark" className="w-5 h-5 shrink-0" />
-              <span>Kirim Laporan ke WhatsApp Grup</span>
-              <span className="text-[10px] bg-white/20 px-2 py-0.5 rounded-full font-bold uppercase">
-                1-Klik
-              </span>
-            </button>
 
             <Button
               variant="primary"

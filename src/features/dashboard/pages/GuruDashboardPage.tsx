@@ -1588,6 +1588,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
           });
         }
 
+        allItems.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
         setNotifications(allItems);
       } catch (err) {
         handleAppError(err, 'GuruDashboard.loadNotifications', 'Gagal memuat notifikasi', false);
@@ -3502,7 +3503,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       );
     }
 
-    // Prioritas 4: Banner Non-Kritis (HANYA setelah absen masuk hari ini dan bukan hari libur)
+    // Prioritas 4: Banner Non-Kritis
     if (hasCheckedInToday && !isTodayOff.isOff) {
       const isSurveyEligible =
         Boolean(effectiveUser?.id) &&
@@ -3512,23 +3513,26 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       if (isSurveyEligible) {
         return <DailySurveyReminderBanner />;
       }
+    }
 
-      const isNotifEligible =
-        typeof window !== 'undefined' &&
-        'Notification' in window &&
-        !NotificationService.isPermissionGranted() &&
+    const hasSyncIssue = NotificationService.hasPushCloudSyncIssue(effectiveUser?.id);
+    const isNotifEligible =
+      typeof window !== 'undefined' &&
+      'Notification' in window &&
+      ((!NotificationService.isPermissionGranted() &&
         (typeof localStorage === 'undefined' ||
-          (localStorage.getItem(`smart_absensi_notif_banner_dismissed_${effectiveUser?.id || 'guest'}`) !== 'true' &&
-            localStorage.getItem('smart_absensi_notif_banner_dismissed_all') !== 'true'));
-      if (isNotifEligible) {
-        return (
-          <NotificationPermissionBanner
-            user={effectiveUser}
-            onOpenPreferences={() => setIsPreferencesModalOpen(true)}
-          />
-        );
-      }
+          localStorage.getItem(`smart_absensi_notif_banner_dismissed_${effectiveUser?.id || 'guest'}`) !== 'true')) ||
+        hasSyncIssue);
+    if (isNotifEligible) {
+      return (
+        <NotificationPermissionBanner
+          user={effectiveUser}
+          onOpenPreferences={() => setIsPreferencesModalOpen(true)}
+        />
+      );
+    }
 
+    if (hasCheckedInToday && !isTodayOff.isOff) {
       const isPwaEligible =
         typeof window !== 'undefined' &&
         !pwaService.isStandalone() &&

@@ -7,6 +7,7 @@ import { dexieDB, type CachedTeacher, type CachedSchedule, type CachedStudent } 
 import { indexedDBService } from './indexed-db.service';
 import { ProviderFactory } from '../providers/provider-factory';
 import { useAuthStore } from '../store/useAuthStore';
+import { NotificationService } from './notification-permission.service';
 import type { UserProfile, TeachingSlot, StudentItem } from '../types/database.types';
 
 export interface OfflineSyncStats {
@@ -273,6 +274,20 @@ export class OfflineSyncService {
           if (res && res.attendance_id) {
             await indexedDBService.remove(record.id);
             syncedCount++;
+            if (res.attendance_action !== 'ALREADY_COMPLETED') {
+              const activeUser = useAuthStore.getState().user;
+              const isCheckout = res.attendance_action === 'CHECK_OUT' || record.attempt_action === 'CHECK_OUT';
+              NotificationService.broadcastAttendanceActivity({
+                action: isCheckout ? 'CHECK_OUT' : 'CHECK_IN',
+                actorUserId: record.user_id,
+                actorName: activeUser?.full_name || 'Guru',
+                actorRole: activeUser?.role || 'GURU',
+                timeStr: res.timestamp,
+                statusLabel: res.status,
+                verificationMethod: 'OFFLINE_SYNC',
+                token: token || undefined,
+              }).catch(() => {});
+            }
           } else {
             record.retry_count = (record.retry_count || 0) + 1;
             await dexieDB.offline_attendance_queue.update(record.id, {

@@ -329,6 +329,36 @@ export async function runBroadcastWaves2To4TestSuite(): Promise<{
         `waliRead=${waliItem?.is_read}, smaRead=${smaItem?.is_read}`
       );
     }
+
+    // ── 6. Cross-Phone Check-In & Leave Visibility (Wave 5) ────────────────────
+    const activityRes = await mockProvider.createActivityNotification({
+      activity_kind: 'CHECK_IN',
+      time_str: '06:55 WIB',
+      status_label: 'HADIR',
+      client_request_id: 'wave5_client_checkin_01',
+    });
+    const smpAfterActivity = await mockProvider.getNotifications(smpTeacher.id, 'MOCK_TOKEN', 'GURU', true);
+    const smaAfterActivity = await mockProvider.getNotifications(smaTeacher.id, 'MOCK_TOKEN', 'GURU', true);
+    const adminAfterActivity = await mockProvider.getNotifications(adminUser.id, 'MOCK_TOKEN', 'ADMIN', true);
+
+    const leaveBcast = NotificationService.broadcastTeacherLeaveAnnouncement(
+      'Rina Wati, S.Pd.',
+      'IZIN',
+      '2026-12-09',
+      '2026-12-09',
+      'Izin urusan keluarga',
+      'Kelas VII-B kerjakan halaman 24'
+    );
+
+    assert(
+      'Wave5 CrossPhoneFeed-01: Attendance & Leave broadcasts reach every role feed (SMP Guru, SMA Guru, Admin) without hiding notifications',
+      Boolean(activityRes.notificationId) &&
+        smpAfterActivity.some((n) => n.id === activityRes.notificationId) &&
+        smaAfterActivity.some((n) => n.id === activityRes.notificationId) &&
+        adminAfterActivity.some((n) => n.id === activityRes.notificationId) &&
+        leaveBcast.roleTarget === 'ALL',
+      `actId=${activityRes.notificationId}, leaveRole=${leaveBcast.roleTarget}`
+    );
   } finally {
     AnnouncementRepository.clearCooldown();
     AnnouncementRepository.clearHistory();

@@ -73,9 +73,10 @@ function isInQuietHours(startTimeStr?: string | null, endTimeStr?: string | null
   if (!startTimeStr || !endTimeStr) return false;
   try {
     const now = new Date();
-    // Jakarta time (UTC+7)
+    // Jakarta time (UTC+7); normalize ICU "24:xx" midnight formatting to "00:xx"
     const jakartaTimeStr = now.toLocaleTimeString('en-US', { timeZone: 'Asia/Jakarta', hour12: false });
-    const [curH, curM] = jakartaTimeStr.split(':').map((n) => parseInt(n, 10));
+    const [rawH, curM] = jakartaTimeStr.split(':').map((n) => parseInt(n, 10));
+    const curH = rawH === 24 ? 0 : rawH;
     const currentMin = curH * 60 + curM;
 
     const [sH, sM] = startTimeStr.split(':').map((n) => parseInt(n, 10));
@@ -166,16 +167,17 @@ export default async function handler(req: any, res: any) {
       Boolean(cleanTargetUserId) &&
       cleanTargetUserId === verifiedSenderUserId &&
       !hasTargetRoles;
-    const isLegitStaffAlertOnly =
+    const allowedActivityRoles = new Set(['ALL', 'GURU', 'ADMIN', 'KEPSEK', 'OPERATOR']);
+    const isLegitActivityAlert =
       !cleanTargetUserId &&
       hasTargetRoles &&
-      targetRoles.every((r) => r === 'ADMIN' || r === 'KEPSEK' || r === 'OPERATOR') &&
+      targetRoles.every((r) => allowedActivityRoles.has(String(r || '').toUpperCase().trim())) &&
       (eventType === 'ATTENDANCE' || eventType === 'LEAVE');
 
-    if (!isTargetSelfOnly && !isLegitStaffAlertOnly) {
+    if (!isTargetSelfOnly && !isLegitActivityAlert) {
       return res.status(403).json({
         ok: false,
-        error: 'Forbidden: Guru hanya diizinkan memicu notifikasi pribadi atau presensi/izin ke Admin/Kepsek.',
+        error: 'Forbidden: Guru hanya diizinkan memicu notifikasi pribadi atau siaran presensi/izin sekolah.',
       });
     }
   }
@@ -200,9 +202,10 @@ export default async function handler(req: any, res: any) {
   const resolvedBadge = resolveAssetUrl(badge, '/favicon.png');
 
   // Server-Side Deduplication & Anti-Spam Rate Limiter (10 menit TTL)
+  // Sertakan identitas pengirim/body agar aktivitas guru berbeda dalam 10 menit tidak saling menggugurkan.
   const dedupeKey = idempotencyKey
-    ? `idemp_${idempotencyKey}`
-    : `${tag || sanitizedTitle}_${targetUserId || (targetRoles || []).join(',')}`;
+    ? `idemp_${verifiedSenderUserId || 'sys'}_${idempotencyKey}`
+    : `${verifiedSenderUserId || 'sys'}_${tag || sanitizedTitle}_${sanitizedBody.slice(0, 64)}_${targetUserId || (targetRoles || []).join(',')}`;
   const nowMs = Date.now();
   const PUSH_DEDUPE_WINDOW_MS = 10 * 60 * 1000;
   const lastSent = (global as any).__recentPushCache?.get(dedupeKey);
