@@ -1,11 +1,20 @@
-import React, { useState, useEffect } from 'react';
-import { ProviderFactory } from '../../providers/provider-factory';
-import { SoundService } from '../../services/audio.service';
-import { NotificationService, type DetailedPermissionStatus } from '../../services/notification-permission.service';
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  ArrowLeft,
+  X,
+  Bell,
+  Volume2,
+  Clock,
+  CheckCircle2,
+  AlertTriangle,
+  Save,
+  Loader2,
+} from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useToastStore } from '../../store/useToastStore';
-import { useSettingsStore } from '../../store/useSettingsStore';
-import { formatTimeForInput } from '../../utils/time.utils';
+import { ProviderFactory } from '../../providers/provider-factory';
+import { SoundService } from '../../services/audio.service';
+import { SpeechService } from '../../services/speech.service';
 import type { NotificationPreferences } from '../../types/database.types';
 
 export interface NotificationPreferencesModalProps {
@@ -19,12 +28,12 @@ export const NotificationPreferencesModal: React.FC<NotificationPreferencesModal
 }) => {
   const { user, token } = useAuthStore();
   const { showToast } = useToastStore();
-  const { settings } = useSettingsStore();
 
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [detailedStatus, setDetailedStatus] = useState<DetailedPermissionStatus>('default');
+  const [isLoading, setIsLoading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
+  // Canonical DB columns synced across Desktop & Mobile
   const [prefs, setPrefs] = useState<NotificationPreferences>({
     user_id: user?.id || '',
     push_enabled: true,
@@ -33,460 +42,426 @@ export const NotificationPreferencesModal: React.FC<NotificationPreferencesModal
     schedule_enabled: true,
     announcement_enabled: true,
     critical_enabled: true,
-    voice_enabled: true,
     sound_enabled: true,
-    attendance_sound_enabled: true,
     chime_enabled: true,
+    attendance_sound_enabled: true,
+    voice_enabled: true,
     auto_greeting_enabled: false,
-    attendance_alerts: true,
-    leave_alerts: true,
-    event_alerts: true,
     quiet_hours_enabled: false,
     quiet_hours_start: '21:00',
     quiet_hours_end: '05:00',
   });
 
-  const [chimeMuted, setChimeMuted] = useState<boolean>(() => SoundService.getIsChimeMuted());
-  const [attendanceSoundMuted, setAttendanceSoundMuted] = useState<boolean>(() => SoundService.getIsAttendanceSoundMuted());
+  const applyPrefsToState = useCallback(
+    (data: NotificationPreferences) => {
+      const quietActive = Boolean(
+        data.quiet_hours_enabled ?? (data.quiet_hours_start && data.quiet_hours_end)
+      );
+      const normalized: NotificationPreferences = {
+        ...data,
+        user_id: user?.id || data.user_id || '',
+        push_enabled: data.push_enabled ?? true,
+        attendance_enabled: data.attendance_enabled ?? data.attendance_alerts ?? true,
+        leave_enabled: data.leave_enabled ?? data.leave_alerts ?? true,
+        schedule_enabled: data.schedule_enabled ?? data.event_alerts ?? true,
+        announcement_enabled: data.announcement_enabled ?? true,
+        critical_enabled: data.critical_enabled ?? true,
+        sound_enabled: data.sound_enabled ?? true,
+        chime_enabled: data.chime_enabled ?? true,
+        attendance_sound_enabled: data.attendance_sound_enabled ?? true,
+        voice_enabled: data.voice_enabled ?? true,
+        auto_greeting_enabled: data.auto_greeting_enabled ?? false,
+        quiet_hours_enabled: quietActive,
+        quiet_hours_start: data.quiet_hours_start || '21:00',
+        quiet_hours_end: data.quiet_hours_end || '05:00',
+      };
 
-  const [testing, setTesting] = useState(false);
+      setPrefs(normalized);
+      SoundService.syncFromPreferences({
+        sound_enabled: normalized.sound_enabled,
+        chime_enabled: normalized.chime_enabled,
+        attendance_sound_enabled: normalized.attendance_sound_enabled,
+        quiet_hours_start: quietActive ? normalized.quiet_hours_start : null,
+        quiet_hours_end: quietActive ? normalized.quiet_hours_end : null,
+      });
+      SpeechService.setUser(user?.id);
+      SpeechService.applyRemotePreferences({
+        voice_enabled: normalized.voice_enabled,
+        voice_config: normalized.voice_config || null,
+      });
+    },
+    [user?.id]
+  );
+
+  const loadPrefs = useCallback(async () => {
+    if (!user?.id) return;
+    setIsLoading(true);
+    setSaveError(null);
+    try {
+      const provider = ProviderFactory.getProvider();
+      const cloudPrefs = await provider.getNotificationPreferences(user.id, token || '');
+      if (cloudPrefs) {
+        applyPrefsToState(cloudPrefs);
+      }
+    } catch (err) {
+      console.warn('Failed to load cloud notification preferences:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [user?.id, token, applyPrefsToState]);
 
   useEffect(() => {
-    if (!isOpen || !user) return;
+    if (!isOpen) return;
+    document.body.style.overflow = 'hidden';
+    loadPrefs();
 
-    NotificationService.getDetailedStatus(user.id).then(async (status) => {
-      setDetailedStatus(status);
-      if (status === 'granted') {
-        // Auto attempt to subscribe to push so device is connected to cloud
-        await NotificationService.subscribeUserToPush(user.id);
-        const updated = await NotificationService.getDetailedStatus(user.id);
-        setDetailedStatus(updated);
-      }
-    });
-
-    const handlePushStatusEvent = (e: any) => {
-      if (e.detail?.status) {
-        setDetailedStatus(e.detail.status);
-      }
+    const handleRemotePrefs = () => {
+      loadPrefs();
     };
-    if (typeof window !== 'undefined') {
-      window.addEventListener('smart_absensi_push_status_updated', handlePushStatusEvent);
-    }
-
-    setChimeMuted(SoundService.getIsChimeMuted());
-    setAttendanceSoundMuted(SoundService.getIsAttendanceSoundMuted());
-
-    const fetchPrefs = async () => {
-      setLoading(true);
-      try {
-        const provider = ProviderFactory.getProvider();
-        const existing = await provider.getNotificationPreferences(user.id, token || 'MOCK_TOKEN');
-        if (existing) {
-          setPrefs(existing);
-        }
-      } catch (err) {
-        console.warn('Failed to load notification preferences:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchPrefs();
+    window.addEventListener('smart_absensi_prefs_updated', handleRemotePrefs);
 
     return () => {
-      if (typeof window !== 'undefined') {
-        window.removeEventListener('smart_absensi_push_status_updated', handlePushStatusEvent);
-      }
+      document.body.style.overflow = '';
+      window.removeEventListener('smart_absensi_prefs_updated', handleRemotePrefs);
     };
-  }, [isOpen, user, token]);
+  }, [isOpen, loadPrefs]);
 
   if (!isOpen) return null;
 
-  const handleToggle = (key: keyof NotificationPreferences) => {
-    setPrefs((prev) => ({
-      ...prev,
-      [key]: !prev[key],
-    }));
-  };
+  const isQuietEnabled = Boolean(prefs.quiet_hours_enabled);
 
   const handleSave = async () => {
-    if (!user) return;
-    setSaving(true);
-    try {
-      // 1. Save sound preferences to SoundService
-      SoundService.setChimeMuted(chimeMuted);
-      SoundService.setAttendanceSoundMuted(attendanceSoundMuted);
+    if (!user?.id) return;
+    setIsSaving(true);
+    setSaveError(null);
 
-      // 2. Save notification preferences to Database via ProviderFactory
+    try {
+      const payloadToSave: Partial<NotificationPreferences> = {
+        user_id: user.id,
+        push_enabled: Boolean(prefs.push_enabled),
+        attendance_enabled: Boolean(prefs.attendance_enabled),
+        leave_enabled: Boolean(prefs.leave_enabled),
+        schedule_enabled: Boolean(prefs.schedule_enabled),
+        announcement_enabled: Boolean(prefs.announcement_enabled),
+        critical_enabled: Boolean(prefs.critical_enabled),
+        sound_enabled: Boolean(prefs.sound_enabled),
+        chime_enabled: Boolean(prefs.chime_enabled),
+        attendance_sound_enabled: Boolean(prefs.attendance_sound_enabled),
+        voice_enabled: Boolean(prefs.voice_enabled),
+        auto_greeting_enabled: Boolean(prefs.auto_greeting_enabled),
+        quiet_hours_enabled: isQuietEnabled,
+        quiet_hours_start: isQuietEnabled ? prefs.quiet_hours_start || '21:00' : null,
+        quiet_hours_end: isQuietEnabled ? prefs.quiet_hours_end || '05:00' : null,
+        attendance_alerts: Boolean(prefs.attendance_enabled),
+        leave_alerts: Boolean(prefs.leave_enabled),
+        event_alerts: Boolean(prefs.schedule_enabled),
+      };
+
       const provider = ProviderFactory.getProvider();
-      await provider.saveNotificationPreferences(user.id, prefs, token || 'MOCK_TOKEN');
+      const saveResult = await provider.saveNotificationPreferences(user.id, payloadToSave, token || '');
 
-      showToast('success', 'Preferensi Disimpan', 'Pengaturan notifikasi & suara berhasil diperbarui.');
-      onClose();
-    } catch (err) {
-      console.error('Failed to save notification preferences:', err);
-      showToast('error', 'Gagal Menyimpan', 'Terjadi kesalahan saat menyimpan pengaturan notifikasi.');
-    } finally {
-      setSaving(false);
-    }
-  };
+      const isSucceeded =
+        saveResult === true ||
+        (typeof saveResult === 'object' && saveResult !== null && 'user_id' in saveResult);
 
-  const handleRequestPush = async () => {
-    if (!user) return;
-    const granted = await NotificationService.requestPermission(user.id);
-    const newStatus = await NotificationService.getDetailedStatus(user.id);
-    setDetailedStatus(newStatus);
-    if (newStatus === 'subscribed') {
-      setPrefs((prev) => ({ ...prev, push_enabled: true }));
-      showToast('success', 'Web Push Aktif', 'Notifikasi browser & cloud berhasil terhubung untuk akun ini.');
-    } else if (newStatus === 'subscription_failed') {
-      const lastErr = NotificationService.getLastPushSaveResult();
-      showToast(
-        'error',
-        'Notifikasi HP Belum Tersambung',
-        lastErr?.errorMessage || 'Gagal menyinkronkan Web Push subscription ke cloud database.'
-      );
-    } else if (granted) {
-      showToast('warning', 'Izin Diberikan', 'Izin peramban aktif, namun subscription cloud belum tuntas.');
-    } else {
-      showToast('warning', 'Izin Ditolak', 'Periksa pengaturan izin notifikasi peramban Anda.');
-    }
-  };
+      if (!isSucceeded) {
+        const errMsg = 'Gagal menyimpan preferensi notifikasi ke cloud. Periksa koneksi Anda lalu coba lagi.';
+        setSaveError(errMsg);
+        showToast('error', 'Gagal Menyimpan Preferensi', errMsg);
+        return;
+      }
 
-  const handleTestNotification = () => {
-    if (!user) return;
-    setTesting(true);
-    try {
-      NotificationService.sendNativeNotification({
-        title: '🔔 Uji Notifikasi Berhasil!',
-        body: `Halo ${user.full_name || 'Guru'}, notifikasi Smart Absensi aktif & siap berdering di perangkat ini.`,
-        type: 'SYSTEM',
-        userId: user.id,
-        roleTarget: 'ALL',
-        actionUrl: '/?tab=BERANDA',
+      SoundService.syncFromPreferences({
+        sound_enabled: payloadToSave.sound_enabled,
+        chime_enabled: payloadToSave.chime_enabled,
+        attendance_sound_enabled: payloadToSave.attendance_sound_enabled,
+        quiet_hours_start: payloadToSave.quiet_hours_start ?? null,
+        quiet_hours_end: payloadToSave.quiet_hours_end ?? null,
       });
-      showToast('success', 'Uji Notifikasi Terkirim', 'Periksa bilah notifikasi atas HP Anda sekarang.');
-    } catch {
-      showToast('error', 'Gagal Mengirim', 'Pastikan izin notifikasi browser sudah diizinkan.');
+      SpeechService.setUser(user.id);
+      SpeechService.applyRemotePreferences({ voice_enabled: payloadToSave.voice_enabled });
+
+      showToast(
+        'success',
+        'Preferensi Tersimpan Global',
+        'Pengaturan notifikasi dan suara telah disinkronkan ke seluruh perangkat Anda.'
+      );
+      onClose();
+    } catch (err: any) {
+      const errMsg = err?.message || 'Gagal menyimpan preferensi notifikasi.';
+      setSaveError(errMsg);
+      showToast('error', 'Terjadi Kesalahan', errMsg);
     } finally {
-      setTesting(false);
+      setIsSaving(false);
     }
   };
 
   return (
     <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 md:p-4 md:backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="notif-pref-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in"
+      aria-labelledby="notif-prefs-title"
     >
-      <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
-        {/* Header */}
-        <div className="bg-[#023246] text-white p-4 sm:p-5 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-white/10 p-1.5 flex items-center justify-center border border-white/20 shadow-xs shrink-0 overflow-hidden">
-              <img
-                src="/school-logo.png"
-                alt="Logo Sekolah"
-                className="w-full h-full object-contain"
-                onError={(e) => {
-                  const target = e.currentTarget;
-                  target.style.display = 'none';
-                  if (target.parentElement) {
-                    target.parentElement.innerHTML = '<span class="text-lg font-bold">⚙️</span>';
-                  }
-                }}
-              />
-            </div>
-            <div>
-              <h3 id="notif-pref-title" className="font-extrabold text-sm sm:text-base tracking-tight">
-                Pengaturan Notifikasi &amp; Suara
-              </h3>
-              <p className="text-[11px] text-slate-300">Sesuaikan peringatan, nada dering, dan jam istirahat</p>
+      {/* Container: 100dvh Full-Screen on Mobile (Infinix Note 8 standard), Card Modal on Desktop */}
+      <div className="w-full h-dvh md:h-auto md:max-h-[90dvh] md:max-w-lg bg-white md:rounded-2xl shadow-2xl flex flex-col overflow-hidden border-0 md:border md:border-slate-200">
+        {/* 1. Sticky Header */}
+        <header className="h-14 sm:h-16 px-4 bg-[#023246] text-white flex items-center justify-between shrink-0 sticky top-0 z-20 pt-[env(safe-area-inset-top)]">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup Pengaturan Notifikasi"
+              className="w-11 h-11 rounded-xl flex items-center justify-center text-slate-200 hover:text-white hover:bg-white/10 active:scale-95 transition-all cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-5 h-5 md:hidden" />
+              <X className="w-5 h-5 hidden md:block" />
+            </button>
+            <div className="min-w-0">
+              <h2 id="notif-prefs-title" className="text-sm sm:text-base font-extrabold text-white truncate">
+                Preferensi Notifikasi &amp; Audio
+              </h2>
+              <p className="text-[11px] text-slate-300 truncate">
+                Tersinkronisasi otomatis antar HP dan Laptop
+              </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-10 h-10 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 flex items-center justify-center cursor-pointer transition-colors"
-            aria-label="Tutup modal"
-          >
-            ✕
-          </button>
-        </div>
+          <div className="w-9 h-9 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center shrink-0">
+            <Bell className="w-4 h-4 text-emerald-300" />
+          </div>
+        </header>
 
-        {/* Content Body */}
-        <div className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
-          {loading ? (
-            <div className="py-12 text-center text-slate-500 font-medium animate-pulse">
-              Memuat preferensi notifikasi...
+        {/* 2. Scrollable Workspace */}
+        <main className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 space-y-4 bg-slate-50/60">
+          {saveError && (
+            <div
+              role="alert"
+              className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-900 flex items-start gap-2.5 text-xs font-semibold"
+            >
+              <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+              <span>{saveError}</span>
+            </div>
+          )}
+
+          {isLoading ? (
+            <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-500 text-xs font-medium">
+              <Loader2 className="w-5 h-5 animate-spin text-[#0D5C46]" />
+              <span>Memuat preferensi cloud...</span>
             </div>
           ) : (
-            <>
-              {/* Push Permission Status Card */}
-              <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-[#023246] flex items-center gap-1.5">
-                    <span>📡 Status Izin Browser:</span>
-                  </span>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full font-black text-[10px] ${
-                      detailedStatus === 'subscribed'
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : detailedStatus === 'subscription_failed'
-                        ? 'bg-rose-100 text-rose-800 border border-rose-300'
-                        : detailedStatus === 'denied'
-                        ? 'bg-rose-100 text-rose-800'
-                        : 'bg-amber-100 text-amber-800'
-                    }`}
-                  >
-                    {detailedStatus === 'subscribed'
-                      ? '✓ Terhubung Push Cloud'
-                      : detailedStatus === 'subscription_failed'
-                      ? '⚠️ Notifikasi HP belum tersambung'
-                      : detailedStatus === 'granted'
-                      ? 'Izin Diberikan'
-                      : detailedStatus === 'denied'
-                      ? 'Diblokir Browser'
-                      : 'Belum Aktif'}
-                  </span>
-                </div>
+            <div className="w-full max-w-lg mx-auto space-y-4">
+              {/* Section 1: Alert Categories */}
+              <section className="bg-white rounded-xl border border-slate-200 p-4 space-y-2.5">
+                <h3 className="text-xs font-extrabold text-[#023246] uppercase tracking-wider flex items-center gap-1.5">
+                  <Bell className="w-3.5 h-3.5 text-[#0D7A5F]" />
+                  <span>Kategori Notifikasi Masuk</span>
+                </h3>
 
-                {detailedStatus === 'subscription_failed' && (
-                  <div className="p-2.5 bg-rose-50 rounded-xl border border-rose-200 text-[11px] text-rose-800 space-y-1">
-                    <div className="font-bold flex items-center gap-1.5">
-                      <span>⚠️ Notifikasi HP belum tersambung ke server cloud.</span>
-                    </div>
-                    <p className="text-[10.5px] text-rose-700 leading-relaxed">
-                      {NotificationService.getLastPushSaveResult()?.errorMessage ||
-                        'Izin notifikasi browser telah aktif, namun penyimpanan ke database cloud tertahan. Ketuk tombol coba lagi di bawah.'}
-                    </p>
-                  </div>
-                )}
-
-                <div className="flex flex-col sm:flex-row gap-2">
-                  {detailedStatus !== 'subscribed' && (
-                    <button
-                      type="button"
-                      onClick={handleRequestPush}
-                      className="flex-1 min-h-11 px-3.5 py-2 bg-[#0D7A5F] hover:bg-[#0b654f] text-white font-extrabold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 shadow-xs active:scale-95"
-                    >
-                      {detailedStatus === 'subscription_failed' ? '🔄 Coba Sambungkan Lagi' : '🔔 Sambungkan Web Push Cloud'}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={handleTestNotification}
-                    disabled={testing}
-                    className="min-h-11 px-3.5 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 active:scale-95"
-                  >
-                    <span>🧪</span>
-                    <span>Uji Bunyi Notifikasi</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Infinix & Android OS Optimization Tips Card */}
-              <div className="p-3.5 bg-amber-50/60 rounded-2xl border border-amber-200/80 space-y-1.5">
-                <div className="flex items-center gap-1.5 text-amber-900 font-extrabold text-[11px]">
-                  <span>💡</span>
-                  <span>Tips HP Infinix &amp; Android (Saat Web Ditutup):</span>
-                </div>
-                <ul className="text-[10.5px] text-amber-950/80 space-y-1 list-disc list-inside leading-relaxed">
-                  <li>
-                    <strong>Pasang ke Layar Utama:</strong> Ketuk menu titik 3 browser Chrome → <em>Tambahkan ke Layar Utama</em> (PWA).
-                  </li>
-                  <li>
-                    <strong>Hemat Daya XOS Infinix:</strong> Buka <em>Pengaturan HP → Manajemen Aplikasi → Chrome/Web Absensi → Baterai → Izinkan Aktivitas Latar Belakang</em> agar OS tidak membekukan notifikasi saat layar mati.
-                  </li>
-                </ul>
-              </div>
-
-              {/* Notification Toggles */}
-              <div className="space-y-2.5">
-                <h4 className="font-extrabold text-[#023246] text-xs uppercase tracking-wider">
-                  Kategori Notifikasi
-                </h4>
-
-                <div className="p-3 bg-slate-50 hover:bg-slate-100/80 rounded-2xl border border-slate-200 transition-colors space-y-2">
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-0.5 pr-2">
-                      <span className="font-bold text-slate-800 block">Peringatan Presensi Masuk &amp; Pulang</span>
-                      <span className="text-[11px] text-slate-500 block">
-                        Notifikasi presensi berhasil, konfirmasi kehadiran, dan pengingat waktu pulang.
-                      </span>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={prefs.attendance_alerts}
-                      onChange={() => handleToggle('attendance_alerts')}
-                      className="w-5 h-5 accent-[#0D7A5F] cursor-pointer"
-                    />
-                  </div>
-
-                  {/* Info Jadwal Pengingat Sekolah */}
-                  <div className="p-2.5 bg-white rounded-xl border border-slate-200/80 text-[10.5px] text-slate-600 space-y-1.5">
-                    <div className="font-bold text-[#023246] flex items-center justify-between">
-                      <span className="flex items-center gap-1">
-                        <span>⏰</span>
-                        <span>Jadwal Pengingat Resmi (Sinkron Pengaturan):</span>
-                      </span>
-                      <span className="text-[9.5px] px-1.5 py-0.5 bg-emerald-100 text-emerald-800 font-extrabold rounded-md">
-                        Aktif
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-1.5 pt-0.5 text-[10px]">
-                      <div className="bg-slate-50 p-1.5 rounded-lg border border-slate-100">
-                        <span className="text-slate-400 block">Pengingat Masuk:</span>
-                        <strong className="text-slate-800">{settings?.reminder_checkin_time || '06:30'} WIB</strong>
-                      </div>
-                      <div className="bg-slate-50 p-1.5 rounded-lg border border-slate-100">
-                        <span className="text-slate-400 block">Pulang Sen - Kam:</span>
-                        <strong className="text-slate-800">{settings?.reminder_checkout_time || settings?.work_checkout_start || '13:00'} WIB</strong>
-                      </div>
-                      <div className="bg-slate-50 p-1.5 rounded-lg border border-slate-100">
-                        <span className="text-slate-400 block">Pulang Jumat:</span>
-                        <strong className="text-slate-800">{settings?.reminder_friday_checkout_time || settings?.friday_checkout_start || '11:00'} WIB</strong>
-                      </div>
-                      <div className="bg-slate-50 p-1.5 rounded-lg border border-slate-100">
-                        <span className="text-slate-400 block">Peringatan Dini:</span>
-                        <strong className="text-amber-800">H-1 Jam Kepulangan</strong>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <label className="flex items-center justify-between p-3 bg-slate-50 hover:bg-slate-100 rounded-2xl border border-slate-200 cursor-pointer transition-colors">
-                  <div className="space-y-0.5 pr-2">
-                    <span className="font-bold text-slate-800 block">Pengajuan Izin &amp; Cuti Guru</span>
-                    <span className="text-[11px] text-slate-500 block">
-                      Pemberitahuan permohonan baru, persetujuan, atau penolakan cuti.
-                    </span>
+                <label className="flex items-center justify-between gap-3 p-2.5 min-h-11 rounded-xl border border-slate-100 bg-slate-50/70 hover:bg-slate-50 cursor-pointer">
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-bold text-slate-900">Push Notification Layar Kunci</p>
+                    <p className="text-[11px] text-slate-500">Terima dorongan notifikasi saat aplikasi ditutup</p>
                   </div>
                   <input
                     type="checkbox"
-                    checked={prefs.leave_alerts}
-                    onChange={() => handleToggle('leave_alerts')}
-                    className="w-5 h-5 accent-[#0D7A5F] cursor-pointer"
+                    checked={Boolean(prefs.push_enabled)}
+                    onChange={(e) => setPrefs({ ...prefs, push_enabled: e.target.checked })}
+                    className="w-5 h-5 rounded border-slate-300 text-[#0D7A5F] focus:ring-[#0D7A5F] shrink-0"
                   />
                 </label>
 
-                <label className="flex items-center justify-between p-3 bg-slate-50 hover:bg-slate-100 rounded-2xl border border-slate-200 cursor-pointer transition-colors">
-                  <div className="space-y-0.5 pr-2">
-                    <span className="font-bold text-slate-800 block">Agenda Sekolah &amp; Peringatan Gajian</span>
-                    <span className="text-[11px] text-slate-500 block">
-                      Pengumuman agenda penting sekolah dan pengingat gajian H-3 s.d Hari H (Tanggal 10).
-                    </span>
+                <label className="flex items-center justify-between gap-3 p-2.5 min-h-11 rounded-xl border border-slate-100 bg-slate-50/70 hover:bg-slate-50 cursor-pointer">
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-bold text-slate-900">Pengingat &amp; Status Presensi</p>
+                    <p className="text-[11px] text-slate-500">Konfirmasi masuk, pulang, dan jadwal harian</p>
                   </div>
                   <input
                     type="checkbox"
-                    checked={prefs.event_alerts}
-                    onChange={() => handleToggle('event_alerts')}
-                    className="w-5 h-5 accent-[#0D7A5F] cursor-pointer"
-                  />
-                </label>
-              </div>
-
-              {/* Sound Effect Toggles */}
-              <div className="space-y-2.5 pt-1">
-                <h4 className="font-extrabold text-[#023246] text-xs uppercase tracking-wider">
-                  Efek Suara Perangkat
-                </h4>
-
-                <label className="flex items-center justify-between p-3 bg-slate-50 hover:bg-slate-100 rounded-2xl border border-slate-200 cursor-pointer transition-colors">
-                  <div className="space-y-0.5 pr-2">
-                    <span className="font-bold text-slate-800 block">Nada Dering Notifikasi (Chime)</span>
-                    <span className="text-[11px] text-slate-500 block">
-                      Bunyi chime ding-dong halus saat pemberitahuan baru masuk.
-                    </span>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={!chimeMuted}
-                    onChange={() => setChimeMuted(!chimeMuted)}
-                    className="w-5 h-5 accent-[#0D7A5F] cursor-pointer"
+                    checked={Boolean(prefs.attendance_enabled)}
+                    onChange={(e) => setPrefs({ ...prefs, attendance_enabled: e.target.checked })}
+                    className="w-5 h-5 rounded border-slate-300 text-[#0D7A5F] focus:ring-[#0D7A5F] shrink-0"
                   />
                 </label>
 
-                <label className="flex items-center justify-between p-3 bg-slate-50 hover:bg-slate-100 rounded-2xl border border-slate-200 cursor-pointer transition-colors">
-                  <div className="space-y-0.5 pr-2">
-                    <span className="font-bold text-slate-800 block">Efek Suara Presensi Berhasil</span>
-                    <span className="text-[11px] text-slate-500 block">
-                      Bunyi nada konfirmasi sukses saat Anda selesai scan presensi masuk/pulang.
-                    </span>
+                <label className="flex items-center justify-between gap-3 p-2.5 min-h-11 rounded-xl border border-slate-100 bg-slate-50/70 hover:bg-slate-50 cursor-pointer">
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-bold text-slate-900">Status Cuti, Izin &amp; Koreksi</p>
+                    <p className="text-[11px] text-slate-500">Notifikasi persetujuan dan pengajuan izin</p>
                   </div>
                   <input
                     type="checkbox"
-                    checked={!attendanceSoundMuted}
-                    onChange={() => setAttendanceSoundMuted(!attendanceSoundMuted)}
-                    className="w-5 h-5 accent-[#0D7A5F] cursor-pointer"
+                    checked={Boolean(prefs.leave_enabled)}
+                    onChange={(e) => setPrefs({ ...prefs, leave_enabled: e.target.checked })}
+                    className="w-5 h-5 rounded border-slate-300 text-[#0D7A5F] focus:ring-[#0D7A5F] shrink-0"
                   />
                 </label>
-              </div>
 
-              {/* Quiet Hours */}
-              <div className="space-y-2.5 pt-1">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h4 className="font-extrabold text-[#023246] text-xs uppercase tracking-wider">
-                      Jam Hening (Quiet Hours)
-                    </h4>
-                    <p className="text-[11px] text-slate-500">Membisukan dering dan suara saat jam istirahat</p>
+                <label className="flex items-center justify-between gap-3 p-2.5 min-h-11 rounded-xl border border-slate-100 bg-slate-50/70 hover:bg-slate-50 cursor-pointer">
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-bold text-slate-900">Pengumuman Resmi Sekolah</p>
+                    <p className="text-[11px] text-slate-500">Siaran dari Admin &amp; Kepala Sekolah</p>
                   </div>
                   <input
                     type="checkbox"
-                    checked={prefs.quiet_hours_enabled}
-                    onChange={() => handleToggle('quiet_hours_enabled')}
-                    className="w-5 h-5 accent-[#0D7A5F] cursor-pointer"
+                    checked={Boolean(prefs.announcement_enabled)}
+                    onChange={(e) => setPrefs({ ...prefs, announcement_enabled: e.target.checked })}
+                    className="w-5 h-5 rounded border-slate-300 text-[#0D7A5F] focus:ring-[#0D7A5F] shrink-0"
                   />
-                </div>
+                </label>
 
-                {prefs.quiet_hours_enabled && (
-                  <div className="grid grid-cols-2 gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-200">
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Mulai Hening:</label>
+                <label className="flex items-center justify-between gap-3 p-2.5 min-h-11 rounded-xl border border-slate-100 bg-slate-50/70 hover:bg-slate-50 cursor-pointer">
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-bold text-slate-900">Jadwal Mengajar &amp; Agenda</p>
+                    <p className="text-[11px] text-slate-500">Pengingat agenda sekolah &amp; jadwal KBM</p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(prefs.schedule_enabled)}
+                    onChange={(e) => setPrefs({ ...prefs, schedule_enabled: e.target.checked })}
+                    className="w-5 h-5 rounded border-slate-300 text-[#0D7A5F] focus:ring-[#0D7A5F] shrink-0"
+                  />
+                </label>
+              </section>
+
+              {/* Section 2: Audio & Voice Synthesis */}
+              <section className="bg-white rounded-xl border border-slate-200 p-4 space-y-2.5">
+                <h3 className="text-xs font-extrabold text-[#023246] uppercase tracking-wider flex items-center gap-1.5">
+                  <Volume2 className="w-3.5 h-3.5 text-[#0D7A5F]" />
+                  <span>Efek Audio &amp; Pengumuman Suara</span>
+                </h3>
+
+                <label className="flex items-center justify-between gap-3 p-2.5 min-h-11 rounded-xl border border-slate-100 bg-slate-50/70 cursor-pointer">
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-bold text-slate-900">Efek Suara Aplikasi (Master Audio)</p>
+                    <p className="text-[11px] text-slate-500">Aktifkan seluruh nada aplikasi di perangkat</p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(prefs.sound_enabled)}
+                    onChange={(e) => setPrefs({ ...prefs, sound_enabled: e.target.checked })}
+                    className="w-5 h-5 rounded border-slate-300 text-[#0D7A5F] focus:ring-[#0D7A5F] shrink-0"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-3 p-2.5 min-h-11 rounded-xl border border-slate-100 bg-slate-50/70 cursor-pointer">
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-bold text-slate-900">Dering Notifikasi Masuk (Chime)</p>
+                    <p className="text-[11px] text-slate-500">Nada dering saat ada notifikasi baru</p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(prefs.chime_enabled)}
+                    onChange={(e) => setPrefs({ ...prefs, chime_enabled: e.target.checked })}
+                    className="w-5 h-5 rounded border-slate-300 text-[#0D7A5F] focus:ring-[#0D7A5F] shrink-0"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-3 p-2.5 min-h-11 rounded-xl border border-slate-100 bg-slate-50/70 cursor-pointer">
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-bold text-slate-900">Efek Nada Scan Presensi</p>
+                    <p className="text-[11px] text-slate-500">Nada sukses dan terima kasih setelah scan QR</p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(prefs.attendance_sound_enabled)}
+                    onChange={(e) => setPrefs({ ...prefs, attendance_sound_enabled: e.target.checked })}
+                    className="w-5 h-5 rounded border-slate-300 text-[#0D7A5F] focus:ring-[#0D7A5F] shrink-0"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-3 p-2.5 min-h-11 rounded-xl border border-slate-100 bg-slate-50/70 cursor-pointer">
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-bold text-slate-900">Asisten Suara Bahasa Indonesia</p>
+                    <p className="text-[11px] text-slate-500">Bacakan sapaan &amp; konfirmasi nama guru</p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(prefs.voice_enabled)}
+                    onChange={(e) => setPrefs({ ...prefs, voice_enabled: e.target.checked })}
+                    className="w-5 h-5 rounded border-slate-300 text-[#0D7A5F] focus:ring-[#0D7A5F] shrink-0"
+                  />
+                </label>
+              </section>
+
+              {/* Section 3: Quiet Hours */}
+              <section className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+                <label className="flex items-center justify-between gap-3 cursor-pointer min-h-11">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Clock className="w-4 h-4 text-[#0D7A5F] shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-xs sm:text-sm font-extrabold text-[#023246]">Mode Jam Tenang (Quiet Hours)</p>
+                      <p className="text-[11px] text-slate-500">Senyapkan notifikasi rutin &amp; audio malam hari</p>
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={isQuietEnabled}
+                    onChange={(e) => setPrefs({ ...prefs, quiet_hours_enabled: e.target.checked })}
+                    className="w-5 h-5 rounded border-slate-300 text-[#0D7A5F] focus:ring-[#0D7A5F] shrink-0"
+                  />
+                </label>
+
+                {isQuietEnabled && (
+                  <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-slate-600 font-bold block">Mulai Hening (WIB)</label>
                       <input
                         type="time"
-                        value={formatTimeForInput(prefs.quiet_hours_start, '21:00')}
-                        onChange={(e) => setPrefs((prev) => ({ ...prev, quiet_hours_start: e.target.value }))}
-                        className="w-full min-h-11 px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-xs"
+                        value={prefs.quiet_hours_start || '21:00'}
+                        onChange={(e) => setPrefs({ ...prefs, quiet_hours_start: e.target.value })}
+                        className="w-full min-h-11 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-sm font-mono font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#0D7A5F]"
                       />
                     </div>
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Selesai Hening:</label>
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-slate-600 font-bold block">Berakhir (WIB)</label>
                       <input
                         type="time"
-                        value={formatTimeForInput(prefs.quiet_hours_end, '05:00')}
-                        onChange={(e) => setPrefs((prev) => ({ ...prev, quiet_hours_end: e.target.value }))}
-                        className="w-full min-h-11 px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-xs"
+                        value={prefs.quiet_hours_end || '05:00'}
+                        onChange={(e) => setPrefs({ ...prefs, quiet_hours_end: e.target.value })}
+                        className="w-full min-h-11 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-sm font-mono font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#0D7A5F]"
                       />
                     </div>
                   </div>
                 )}
-              </div>
-            </>
+
+                <div className="flex items-center gap-1.5 text-[11px] text-slate-500 pt-1">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span>Pengumuman berprioritas Darurat (CRITICAL) tetap diteruskan selama Jam Tenang.</span>
+                </div>
+              </section>
+            </div>
           )}
-        </div>
+        </main>
 
-        {/* Footer */}
-        <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2 shrink-0">
+        {/* 3. Sticky Thumb-Zone Action Bar */}
+        <footer className="sticky bottom-0 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] shrink-0 z-20 flex gap-2.5">
           <button
             type="button"
             onClick={onClose}
-            disabled={saving}
-            className="min-h-11 px-4 py-2.5 text-xs font-bold text-slate-600 hover:text-slate-800 hover:bg-slate-200 rounded-xl transition-all cursor-pointer"
+            disabled={isSaving}
+            className="h-11 sm:h-12 px-4 rounded-xl border border-slate-300 text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-50 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
           >
             Batal
           </button>
           <button
             type="button"
             onClick={handleSave}
-            disabled={saving}
-            className="min-h-11 px-5 py-2.5 text-xs font-extrabold text-white bg-[#0D7A5F] hover:bg-[#0b654f] rounded-xl shadow-xs transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+            disabled={isSaving || isLoading}
+            className="flex-1 h-11 sm:h-12 px-4 rounded-xl bg-[#0D7A5F] hover:bg-[#095744] text-white text-xs sm:text-sm font-extrabold shadow-xs active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
           >
-            {saving ? 'Menyimpan...' : 'Simpan Preferensi'}
+            {isSaving ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Menyimpan...</span>
+              </>
+            ) : (
+              <>
+                <Save className="w-4 h-4" />
+                <span>Simpan &amp; Sinkronkan</span>
+              </>
+            )}
           </button>
-        </div>
+        </footer>
       </div>
     </div>
   );

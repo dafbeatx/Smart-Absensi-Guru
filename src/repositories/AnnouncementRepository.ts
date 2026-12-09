@@ -6,6 +6,7 @@
  */
 
 import { ProviderFactory } from '../providers/provider-factory';
+import { NotificationService } from '../services/notification-permission.service';
 import type {
   AppNotification,
   BroadcastResult,
@@ -14,8 +15,22 @@ import type {
   UserProfile,
 } from '../types/database.types';
 import { logger } from '../utils/logger.utils';
+import { buildAuthenticatedFetchOptions } from '../utils/api-auth.utils';
+import {
+  sanitizeNotificationText,
+  sanitizeNotificationActionUrl,
+  isDangerousUrlScheme,
+} from '../utils/notification-sanitize.utils';
 
-export type AnnouncementTargetType = 'GURU' | 'ADMIN' | 'KEPSEK' | 'ALL' | 'SPECIFIC_USER';
+export type AnnouncementTargetType =
+  | 'GURU'
+  | 'GURU_SMP'
+  | 'GURU_SMA'
+  | 'WALI_KELAS'
+  | 'ADMIN'
+  | 'KEPSEK'
+  | 'ALL'
+  | 'SPECIFIC_USER';
 
 export interface PublishAnnouncementParams {
   title: string;
@@ -25,6 +40,7 @@ export interface PublishAnnouncementParams {
   target_user_id?: string | null;
   target_user_name?: string | null;
   action_url?: string;
+  client_request_id?: string;
   user: UserProfile;
   token?: string;
 }
@@ -86,6 +102,7 @@ export class AnnouncementRepository {
   public static readonly COOLDOWN_KEY = LAST_SENT_KEY;
   public static readonly HISTORY_KEY = HISTORY_KEY;
   public static readonly COOLDOWN_SECONDS = COOLDOWN_SECONDS;
+  private static isPublishingInFlight = false;
 
   /**
    * Helper ringkas untuk mendapatkan sisa detik cooldown anti-spam
@@ -165,6 +182,10 @@ export class AnnouncementRepository {
   public static async publishAnnouncement(
     params: PublishAnnouncementParams
   ): Promise<BroadcastResult & { pushDetails?: any }> {
+    if (this.isPublishingInFlight) {
+      throw new Error('Pengiriman pengumuman sedang diproses. Mohon tunggu sebentar.');
+    }
+
     const {
       title,
       message,
@@ -173,6 +194,7 @@ export class AnnouncementRepository {
       target_user_id = null,
       target_user_name = null,
       action_url = '/',
+      client_request_id,
       user,
       token,
     } = params;
@@ -182,9 +204,14 @@ export class AnnouncementRepository {
       throw new Error('Akses ditolak: Hanya Admin dan Kepala Sekolah yang berhak mempublikasikan pengumuman.');
     }
 
-    // 2. Validasi Kelengkapan Konten
-    const trimmedTitle = title.trim();
-    const trimmedMsg = message.trim();
+    // 2. Validasi & Sanitasi Konten serta Tautan
+    if (action_url && isDangerousUrlScheme(action_url)) {
+      throw new Error('Tautan aksi tidak aman (skema URL terlarang) dan ditolak oleh sistem.');
+    }
+
+    const trimmedTitle = sanitizeNotificationText(title);
+    const trimmedMsg = sanitizeNotificationText(message);
+    const safeActionUrl = sanitizeNotificationActionUrl(action_url, '/');
 
     if (trimmedTitle.length < 3) {
       throw new Error('Judul pengumuman terlalu pendek (minimal 3 karakter).');
@@ -207,8 +234,12 @@ export class AnnouncementRepository {
 
     // 4. Validasi Anti-Duplicate Content
     if (this.checkDuplicateContent(trimmedTitle, trimmedMsg)) {
-      throw new Error('⚠️ Pengumuman dengan judul dan isi yang persis sama telah dipublikasikan dalam 1 jam terakhir. Mohon perbarui isi pesan untuk menghindari duplikasi.');
+      throw new Error('Pengumuman dengan judul dan isi yang persis sama telah dipublikasikan dalam 1 jam terakhir. Mohon perbarui isi pesan untuk menghindari duplikasi.');
     }
+
+    const idempotencyKey =
+      client_request_id ||
+      `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
     const isDirectUser = Boolean(target_user_id);
     const targetLabel = isDirectUser
@@ -220,114 +251,153 @@ export class AnnouncementRepository {
       `Broadcasting announcement "${trimmedTitle}" by ${user.full_name} (${user.role}) to ${targetLabel}`
     );
 
-    // 5. Simpan ke Database Master Notifikasi via Provider
-    const provider = ProviderFactory.getProvider();
-    const dbResult = await provider.createBroadcastNotification(
-      {
+    this.isPublishingInFlight = true;
+    try {
+      // 5. Simpan ke Database Master Notifikasi via Provider
+      const provider = ProviderFactory.getProvider();
+      const dbResult = await provider.createBroadcastNotification(
+        {
+          title: trimmedTitle,
+          message: trimmedMsg,
+          severity,
+          audience_role: isDirectUser ? undefined : audience_role,
+          recipient_user_id: target_user_id || undefined,
+          target_user_name: target_user_name || undefined,
+          action_url: safeActionUrl,
+          created_by: user.id,
+          sender_name: user.full_name,
+          client_request_id: idempotencyKey,
+        },
+        token
+      );
+
+      if (!dbResult.success) {
+        return {
+          success: false,
+          error: dbResult.error || 'Gagal menyimpan pengumuman ke database.',
+        };
+      }
+
+      // 6. Trigger Web Push ke HP Penerima via Serverless Function
+      let pushSent = false;
+      let pushCount = 0;
+      let pushDetails: any = null;
+
+      try {
+        const pushBody: Record<string, any> = {
+          title: trimmedTitle,
+          body: trimmedMsg,
+          severity,
+          eventType: 'ANNOUNCEMENT',
+          url: safeActionUrl,
+          action_url: safeActionUrl,
+          tag: `announcement_${idempotencyKey}`,
+          idempotencyKey,
+        };
+
+        if (isDirectUser && target_user_id) {
+          pushBody.targetUserId = target_user_id;
+        } else {
+          const targetRoles: NotificationAudience[] =
+            audience_role === 'ALL'
+              ? ['GURU', 'ADMIN', 'KEPSEK']
+              : audience_role === 'ADMIN'
+              ? ['ADMIN']
+              : audience_role === 'KEPSEK'
+              ? ['KEPSEK']
+              : audience_role === 'GURU_SMP'
+              ? ['GURU_SMP']
+              : audience_role === 'GURU_SMA'
+              ? ['GURU_SMA']
+              : audience_role === 'WALI_KELAS'
+              ? ['WALI_KELAS']
+              : ['GURU'];
+          pushBody.targetRoles = targetRoles;
+        }
+
+        const res = await fetch(
+          '/api/send-push',
+          buildAuthenticatedFetchOptions('POST', pushBody, token)
+        );
+
+        if (res.ok) {
+          pushDetails = await res.json().catch(() => null);
+          pushSent = true;
+          pushCount = pushDetails?.sent || 0;
+          logger.info('AnnouncementRepository', 'Web Push dispatched successfully:', pushDetails);
+        } else {
+          const errText = await res.text().catch(() => '');
+          logger.warn('AnnouncementRepository', `Web Push returned status ${res.status}: ${errText}`);
+        }
+      } catch (pushErr) {
+        logger.warn('AnnouncementRepository', 'Web Push dispatch exception (non-fatal, DB record saved):', pushErr);
+      }
+
+      // 7. Simpan Timestamp Cooldown
+      safeSetItem(LAST_SENT_KEY, String(Date.now()));
+
+      // 8. Simpan ke Riwayat Lokal
+      const newRecord: AppNotification = {
+        id: dbResult.notificationId || `ann_${Date.now()}`,
+        user_id: target_user_id || null,
+        recipient_user_id: target_user_id || null,
+        audience_role: isDirectUser ? undefined : audience_role,
+        target_user_name: target_user_name || null,
         title: trimmedTitle,
         message: trimmedMsg,
+        type: 'ANNOUNCEMENT',
         severity,
-        audience_role: isDirectUser ? undefined : audience_role,
-        recipient_user_id: target_user_id || undefined,
-        target_user_name: target_user_name || undefined,
-        action_url,
+        action_url: safeActionUrl,
+        dedupe_key: idempotencyKey,
         created_by: user.id,
-        sender_name: user.full_name,
-      },
-      token
-    );
-
-    // 6. Trigger Web Push ke HP Penerima via Serverless Function
-    let pushSent = false;
-    let pushCount = 0;
-    let pushDetails: any = null;
-
-    try {
-      const pushBody: Record<string, any> = {
-        title: trimmedTitle,
-        body: trimmedMsg,
-        severity,
-        eventType: 'ANNOUNCEMENT',
-        url: action_url,
-        action_url,
-        senderUserId: user.id,
-        senderRole: user.role,
-        tag: `announcement_${Date.now()}`,
+        is_read: false,
+        created_at: new Date().toISOString(),
       };
+      this.saveToLocalHistory(newRecord);
 
-      if (isDirectUser && target_user_id) {
-        pushBody.targetUserId = target_user_id;
-      } else {
-        const targetRoles: ('GURU' | 'ADMIN' | 'KEPSEK')[] =
-          audience_role === 'ALL'
-            ? ['GURU', 'ADMIN', 'KEPSEK']
-            : audience_role === 'ADMIN'
-            ? ['ADMIN']
-            : audience_role === 'KEPSEK'
-            ? ['KEPSEK']
-            : ['GURU'];
-        pushBody.targetRoles = targetRoles;
+      if (typeof window !== 'undefined' && window.dispatchEvent) {
+        window.dispatchEvent(new CustomEvent('smart_absensi_notifications_updated'));
       }
 
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
+      return {
+        success: true,
+        notificationId: dbResult.notificationId,
+        pushSent,
+        pushCount,
+        pushDetails,
       };
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-
-      const res = await fetch('/api/send-push', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(pushBody),
-      });
-
-      if (res.ok) {
-        pushDetails = await res.json().catch(() => null);
-        pushSent = true;
-        pushCount = pushDetails?.sent || 0;
-        logger.info('AnnouncementRepository', 'Web Push dispatched successfully:', pushDetails);
-      } else {
-        const errText = await res.text().catch(() => '');
-        logger.warn('AnnouncementRepository', `Web Push returned status ${res.status}: ${errText}`);
-      }
-    } catch (pushErr) {
-      logger.warn('AnnouncementRepository', 'Web Push dispatch exception (non-fatal, DB record saved):', pushErr);
+    } finally {
+      this.isPublishingInFlight = false;
     }
+  }
 
-    // 7. Simpan Timestamp Cooldown
-    safeSetItem(LAST_SENT_KEY, String(Date.now()));
-
-    // 8. Simpan ke Riwayat Lokal
-    const newRecord: AppNotification = {
-      id: dbResult.notificationId || `ann_${Date.now()}`,
-      user_id: target_user_id || null,
-      recipient_user_id: target_user_id || null,
-      audience_role: isDirectUser ? undefined : audience_role,
-      target_user_name: target_user_name || null,
-      title: trimmedTitle,
-      message: trimmedMsg,
-      type: 'ANNOUNCEMENT',
-      severity,
-      action_url,
-      created_by: user.id,
-      is_read: false,
-      created_at: new Date().toISOString(),
-    };
-    this.saveToLocalHistory(newRecord);
-
-    // Dispatch realtime event to update in-app notification dropdowns & mobile HP
-    if (typeof window !== 'undefined' && window.dispatchEvent) {
-      window.dispatchEvent(new CustomEvent('smart_absensi_notifications_updated'));
+  /**
+   * Hapus pengumuman siaran dari server & riwayat lokal
+   */
+  public static async deleteAnnouncement(
+    notificationId: string,
+    user: UserProfile,
+    token?: string
+  ): Promise<boolean> {
+    if (!user || (user.role !== 'ADMIN' && user.role !== 'OPERATOR' && user.role !== 'KEPSEK')) {
+      throw new Error('Akses ditolak: Hanya Admin dan Kepala Sekolah yang dapat menghapus pengumuman.');
     }
+    if (!notificationId) return false;
 
-    return {
-      success: true,
-      notificationId: dbResult.notificationId,
-      pushSent,
-      pushCount,
-      pushDetails,
-    };
+    const provider = ProviderFactory.getProvider();
+    let ok = true;
+    if (typeof provider.deleteBroadcastAnnouncement === 'function') {
+      ok = await provider.deleteBroadcastAnnouncement(notificationId, token);
+    }
+    if (ok) {
+      NotificationService.removeNotificationFromCache(notificationId);
+      const updatedLocal = this.getLocalBroadcastHistory().filter((item) => item.id !== notificationId);
+      safeSetItem(HISTORY_KEY, JSON.stringify(updatedLocal));
+      if (typeof window !== 'undefined' && window.dispatchEvent) {
+        window.dispatchEvent(new CustomEvent('smart_absensi_notifications_updated'));
+      }
+    }
+    return ok;
   }
 
   /**
@@ -337,7 +407,8 @@ export class AnnouncementRepository {
     try {
       const provider = ProviderFactory.getProvider();
       const serverHistory = await provider.getBroadcastAnnouncements(token, limit);
-      if (serverHistory && serverHistory.length > 0) {
+      if (Array.isArray(serverHistory)) {
+        safeSetItem(HISTORY_KEY, JSON.stringify(serverHistory.slice(0, 50)));
         return serverHistory;
       }
     } catch (err) {

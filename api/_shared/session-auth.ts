@@ -51,6 +51,54 @@ export function getDocVerificationSecret(): string | null {
 }
 
 /**
+ * Compares two secrets in constant time using SHA-256 digests to avoid length leaks.
+ */
+export function timingSafeSecretEquals(provided: unknown, expected: unknown): boolean {
+  if (typeof provided !== 'string' || typeof expected !== 'string') return false;
+  const trimmedA = provided.trim();
+  const trimmedB = expected.trim();
+  if (!trimmedA || !trimmedB) return false;
+  const bufA = crypto.createHash('sha256').update(trimmedA, 'utf8').digest();
+  const bufB = crypto.createHash('sha256').update(trimmedB, 'utf8').digest();
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+/**
+ * Resolves the dedicated internal server-to-server push secret.
+ * Never falls back to VAPID_PRIVATE_KEY.
+ */
+export function getInternalPushSecret(): string {
+  return (safeEnv.INTERNAL_PUSH_SECRET || '').trim();
+}
+
+/**
+ * Verifies internal server-to-server requests using INTERNAL_PUSH_SECRET in constant time.
+ */
+export function isAuthorizedInternalPushRequest(req: any): boolean {
+  const expectedSecret = getInternalPushSecret();
+  if (!expectedSecret) return false;
+
+  const internalHeader = typeof req?.headers?.['x-internal-secret'] === 'string'
+    ? req.headers['x-internal-secret']
+    : '';
+  if (internalHeader && timingSafeSecretEquals(internalHeader, expectedSecret)) {
+    return true;
+  }
+
+  const authHeader = typeof req?.headers?.authorization === 'string'
+    ? req.headers.authorization
+    : '';
+  if (/^Bearer\s+/i.test(authHeader)) {
+    const bearerToken = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (bearerToken && timingSafeSecretEquals(bearerToken, expectedSecret)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
  * Signs a server-verifiable HMAC-SHA256 transition session token (saga_tok_<payload>.<sig>)
  * Used ONLY if public.user_sessions has not been created on Toren 2 yet (PGRST205 / 42P01).
  */

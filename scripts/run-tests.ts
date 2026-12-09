@@ -4,6 +4,8 @@
  */
 
 import { MasterTestRunner } from '../src/services/test-runner.service';
+import { runBroadcastWave1SecurityTestSuite } from '../src/services/__tests__/broadcast-wave1-security.test';
+import { runBroadcastWavesServerSecurityTestSuite } from '../src/services/__tests__/broadcast-waves-server-security.test';
 
 async function main() {
   console.log('\n============================================================');
@@ -11,6 +13,27 @@ async function main() {
   console.log('============================================================\n');
 
   const summary = await MasterTestRunner.runAll();
+  const wave1Suite = await runBroadcastWave1SecurityTestSuite();
+  summary.suites.push({
+    suiteName: wave1Suite.suiteName,
+    passed: wave1Suite.passed,
+    failed: wave1Suite.failed,
+    results: wave1Suite.results,
+  });
+  summary.totalPassed += wave1Suite.passed;
+  summary.totalFailed += wave1Suite.failed;
+  summary.totalSuites += 1;
+
+  const waves2To4ServerSuite = await runBroadcastWavesServerSecurityTestSuite();
+  summary.suites.push({
+    suiteName: waves2To4ServerSuite.suiteName,
+    passed: waves2To4ServerSuite.passed,
+    failed: waves2To4ServerSuite.failed,
+    results: waves2To4ServerSuite.results,
+  });
+  summary.totalPassed += waves2To4ServerSuite.passed;
+  summary.totalFailed += waves2To4ServerSuite.failed;
+  summary.totalSuites += 1;
 
   summary.suites.forEach((suite, idx) => {
     console.log(`📦 [Suite ${idx + 1}/${summary.totalSuites}] ${suite.suiteName}`);

@@ -1,4 +1,9 @@
-// Vercel Serverless Function for Telegram Bot Webhook with Groq AI integration
+// Vercel Serverless Function for Telegram Bot Webhook & Authenticated Outbound Proxy
+import {
+  authenticateUser,
+  applyAuthCorsHeaders,
+  timingSafeSecretEquals,
+} from './_shared/session-auth.js';
 
 // Fallback Groq Models in priority order
 const GROQ_MODELS = ['qwen/qwen3.8-27b', 'groq/compound-mini', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
@@ -106,6 +111,12 @@ async function sendTypingAction(token: string, chatId: string | number) {
 }
 
 export default async function handler(req: any, res: any) {
+  applyAuthCorsHeaders(req, res, 'GET, POST, OPTIONS');
+
+  if (req.method === 'OPTIONS') {
+    return res.status(200).end();
+  }
+
   if (req.method === 'GET') {
     return res.status(200).json({
       status: 'ok',
@@ -123,67 +134,104 @@ export default async function handler(req: any, res: any) {
       ? process.env
       : ((typeof import.meta !== 'undefined' && (import.meta as any)?.env) || {});
 
-  const token = (safeEnv.VITE_TELEGRAM_BOT_TOKEN || safeEnv.TELEGRAM_BOT_TOKEN || '').trim();
-  const groqKey = (safeEnv.VITE_GROQ_API_KEY || safeEnv.GROQ_API_KEY || '').trim();
-
-  if (!token) {
-    return res.status(200).json({ status: 'ignored', reason: 'TELEGRAM_BOT_TOKEN not configured' });
-  }
-
   let update: any = req.body;
   if (typeof update === 'string') {
     try {
       update = JSON.parse(update);
     } catch {
-      update = {};
+      return res.status(400).json({ ok: false, error: 'Invalid JSON body' });
     }
   }
+  update = update && typeof update === 'object' ? update : {};
 
-  // 0. Secure Outbound Proxy: Send Telegram message without exposing Bot Token to browser
-  if (update?.action === 'send_message' || update?.action === 'send') {
-    const targetChat = update.chatId || update.chat_id || safeEnv.VITE_TELEGRAM_CHAT_ID || safeEnv.TELEGRAM_CHAT_ID;
-    const messageText = update.text;
-    if (!messageText || !targetChat) {
-      return res.status(400).json({ error: 'Missing text or chatId' });
-    }
-    await sendTelegramMessage(token, targetChat, messageText, update.parseMode || 'HTML');
-    return res.status(200).json({ success: true, mode: 'proxy_sent' });
-  }
+  const token = (safeEnv.TELEGRAM_BOT_TOKEN || '').trim();
+  const groqKey = (safeEnv.GROQ_API_KEY || '').trim();
 
-  // 0b. Secure Outbound Photo Proxy: Send photo directly to Telegram without touching Supabase
-  if (update?.action === 'send_photo') {
-    const targetChat = update.chatId || update.chat_id || safeEnv.VITE_TELEGRAM_CHAT_ID || safeEnv.TELEGRAM_CHAT_ID;
-    const caption = update.caption || update.text || '';
-    const photoBase64 = update.photoBase64;
-    if (!targetChat || !photoBase64) {
-      return res.status(400).json({ error: 'Missing targetChat or photoBase64' });
-    }
-
-    try {
-      const cleanBase64 = String(photoBase64).replace(/^data:image\/\w+;base64,/, '');
-      const photoBuffer = Buffer.from(cleanBase64, 'base64');
-      const blob = new Blob([photoBuffer], { type: 'image/jpeg' });
-      const formData = new FormData();
-      formData.append('chat_id', String(targetChat));
-      formData.append('photo', blob, 'attendance_capture.jpg');
-      formData.append('caption', caption.length > 1020 ? caption.slice(0, 1017) + '...' : caption);
-      if (update.parseMode) formData.append('parse_mode', update.parseMode);
-
-      const tgRes = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
-        method: 'POST',
-        body: formData,
+  // 1. Outbound Client Proxy Path (wajib sesi pengguna sah via authenticateUser)
+  if (typeof update.action === 'string' && update.action.trim().length > 0) {
+    const auth = await authenticateUser(req);
+    if (!auth.ok) {
+      return res.status(auth.status).json({
+        success: false,
+        ok: false,
+        errorCode: auth.errorCode,
+        errorMessage: auth.errorMessage,
       });
-      const tgJson = await tgRes.json().catch(() => ({}));
-      if (tgRes.ok && tgJson.ok) {
-        return res.status(200).json({ success: true, mode: 'proxy_photo_sent' });
-      } else {
+    }
+
+    if (!token) {
+      return res.status(200).json({ status: 'ignored', reason: 'TELEGRAM_BOT_TOKEN not configured' });
+    }
+
+    const action = update.action.trim();
+    if (action === 'send_message' || action === 'send') {
+      const targetChat = update.chatId || update.chat_id || safeEnv.TELEGRAM_CHAT_ID;
+      const messageText = update.text;
+      if (!messageText || !targetChat) {
+        return res.status(400).json({ success: false, error: 'Missing text or chatId' });
+      }
+      await sendTelegramMessage(token, targetChat, messageText, update.parseMode || 'HTML');
+      return res.status(200).json({ success: true, mode: 'proxy_sent' });
+    }
+
+    if (action === 'send_photo') {
+      const targetChat = update.chatId || update.chat_id || safeEnv.TELEGRAM_CHAT_ID;
+      const caption = update.caption || update.text || '';
+      const photoBase64 = update.photoBase64;
+      if (!targetChat || !photoBase64) {
+        return res.status(400).json({ success: false, error: 'Missing targetChat or photoBase64' });
+      }
+
+      try {
+        const cleanBase64 = String(photoBase64).replace(/^data:image\/\w+;base64,/, '');
+        const photoBuffer = Buffer.from(cleanBase64, 'base64');
+        const blob = new Blob([photoBuffer], { type: 'image/jpeg' });
+        const formData = new FormData();
+        formData.append('chat_id', String(targetChat));
+        formData.append('photo', blob, 'attendance_capture.jpg');
+        formData.append('caption', caption.length > 1020 ? caption.slice(0, 1017) + '...' : caption);
+        if (update.parseMode) formData.append('parse_mode', update.parseMode);
+
+        const tgRes = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
+          method: 'POST',
+          body: formData,
+        });
+        const tgJson = await tgRes.json().catch(() => ({}));
+        if (tgRes.ok && tgJson.ok) {
+          return res.status(200).json({ success: true, mode: 'proxy_photo_sent' });
+        }
         await sendTelegramMessage(token, targetChat, caption, update.parseMode || 'HTML');
         return res.status(200).json({ success: true, mode: 'proxy_fallback_text' });
+      } catch {
+        await sendTelegramMessage(token, targetChat, caption, update.parseMode || 'HTML');
+        return res.status(200).json({ success: true, mode: 'proxy_fallback_text_on_err' });
       }
-    } catch {
-      await sendTelegramMessage(token, targetChat, caption, update.parseMode || 'HTML');
-      return res.status(200).json({ success: true, mode: 'proxy_fallback_text_on_err' });
     }
+
+    return res.status(400).json({
+      success: false,
+      ok: false,
+      error: 'Unsupported Telegram outbound proxy action.',
+    });
+  }
+
+  // 2. Inbound Telegram Webhook Path (wajib X-Telegram-Bot-Api-Secret-Token yang valid)
+  const expectedWebhookSecret = (safeEnv.TELEGRAM_WEBHOOK_SECRET || '').trim();
+  const providedWebhookSecret =
+    typeof req?.headers?.['x-telegram-bot-api-secret-token'] === 'string'
+      ? req.headers['x-telegram-bot-api-secret-token']
+      : '';
+
+  if (!expectedWebhookSecret || !timingSafeSecretEquals(providedWebhookSecret, expectedWebhookSecret)) {
+    return res.status(401).json({
+      ok: false,
+      errorCode: 'TELEGRAM_WEBHOOK_UNAUTHORIZED',
+      errorMessage: 'Unauthorized Telegram webhook request: secret token tidak valid.',
+    });
+  }
+
+  if (!token) {
+    return res.status(200).json({ status: 'ignored', reason: 'TELEGRAM_BOT_TOKEN not configured' });
   }
 
   const message = update?.message || update?.edited_message;

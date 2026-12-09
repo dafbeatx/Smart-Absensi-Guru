@@ -9,6 +9,7 @@
 
 import { logger } from '../utils/logger.utils';
 import { getCurrentTimeInJakarta, getTodayDateInJakarta } from '../utils/time.utils';
+import { buildAuthenticatedFetchOptions } from '../utils/api-auth.utils';
 
 export interface WhatsAppAttendanceParams {
   teacherName: string;
@@ -60,17 +61,14 @@ export class WhatsAppNotificationService {
         isOffline: Boolean(params.isOffline),
       };
 
-      // Dispatched via Vercel Serverless Proxy
-      const response = await fetch(this.PROXY_ENDPOINT, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
+      // Dispatched via authenticated Vercel Serverless Proxy
+      const response = await fetch(
+        this.PROXY_ENDPOINT,
+        buildAuthenticatedFetchOptions('POST', {
           action: 'send_attendance_notification',
           attendance: sanitizedPayload,
-        }),
-      });
+        })
+      );
 
       if (!response.ok) {
         logger.warn(
@@ -279,16 +277,13 @@ export class WhatsAppNotificationService {
         dutyTeacherNotes: String(params.leaveType || '').toUpperCase() === 'CUTI' ? undefined : (params.dutyTeacherNotes || ''),
       };
 
-      const response = await fetch(this.PROXY_ENDPOINT, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
+      const response = await fetch(
+        this.PROXY_ENDPOINT,
+        buildAuthenticatedFetchOptions('POST', {
           action: 'send_leave_notification',
           leave: sanitizedPayload,
-        }),
-      });
+        })
+      );
 
       if (!response.ok) {
         logger.warn(
@@ -327,11 +322,10 @@ export class WhatsAppNotificationService {
    */
   public static async testConnection(): Promise<{ success: boolean; message: string }> {
     try {
-      const response = await fetch(this.PROXY_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'test_connection' }),
-      });
+      const response = await fetch(
+        this.PROXY_ENDPOINT,
+        buildAuthenticatedFetchOptions('POST', { action: 'test_connection' })
+      );
 
       const data = await response.json().catch(() => ({}));
       if (response.ok && data.success) {

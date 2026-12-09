@@ -634,7 +634,10 @@ export class GPSService {
           const parsed = JSON.parse(saved);
           const sanitized = sanitizeSchoolCoordinates(parsed.geofence_lat, parsed.geofence_lng);
           const rawRadius = parseInt(parsed.geofence_radius, 10);
-          const radius = !isNaN(rawRadius) && rawRadius > 0 ? Math.max(rawRadius, 500) : CONSTANTS.DEFAULTS.GEOFENCE_RADIUS_METERS;
+          const radius =
+            !isNaN(rawRadius) && rawRadius > 0
+              ? Math.max(10, Math.min(2000, rawRadius))
+              : CONSTANTS.DEFAULTS.GEOFENCE_RADIUS_METERS;
 
           return {
             lat: sanitized.lat,
@@ -659,17 +662,21 @@ export class GPSService {
   public static async syncGeofenceSettings(): Promise<{ lat: number; lng: number; radius: number }> {
     try {
       const provider = ProviderFactory.getProvider();
-      const settings = await provider.getSettings();
+      const settings = await provider.getSettings(true);
       if (settings && typeof localStorage !== 'undefined' && localStorage && typeof localStorage.setItem === 'function') {
         const existing = localStorage.getItem('smart_absensi_system_settings');
         const parsed = existing ? JSON.parse(existing) : {};
         const sanitized = sanitizeSchoolCoordinates(settings.geofence_lat, settings.geofence_lng);
+        const boundedRadius =
+          typeof settings.geofence_radius === 'number' && !isNaN(settings.geofence_radius) && settings.geofence_radius > 0
+            ? Math.max(10, Math.min(2000, Math.round(settings.geofence_radius)))
+            : CONSTANTS.DEFAULTS.GEOFENCE_RADIUS_METERS;
         const updated = {
           ...parsed,
           ...settings,
           geofence_lat: sanitized.lat,
           geofence_lng: sanitized.lng,
-          geofence_radius: Math.max(settings.geofence_radius || 500, 500),
+          geofence_radius: boundedRadius,
         };
         localStorage.setItem('smart_absensi_system_settings', JSON.stringify(updated));
       }

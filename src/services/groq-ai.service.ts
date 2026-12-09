@@ -1,6 +1,7 @@
 import { APP_CONFIG } from '../config/app.config';
 import { isFeatureEnabled } from '../config/feature-flags.config';
 import { logger } from '../utils/logger.utils';
+import { buildAuthenticatedFetchOptions } from '../utils/api-auth.utils';
 
 export interface LeaveAnalysisResult {
   polishedReason: string;
@@ -36,8 +37,6 @@ export interface ScanRejectionDiagnosisResult {
 }
 
 export class GroqAIService {
-  private static API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-
   /**
    * Diagnoses barcode/QR code scan rejection and generates AI solution & auto-correction draft
    */
@@ -129,18 +128,17 @@ Berikan analisis diagnosa mendalam dan berikan HANYA format JSON berikut (tanpa 
 
     const configuredModel = APP_CONFIG.GROQ_MODEL || 'qwen/qwen3.8-27b';
 
-    // 1. Zero-Trust Secure Path: Route through Serverless AI Proxy (/api/ai)
-    // The browser client never holds GROQ_API_KEY; Vercel server injects it securely.
+    // Zero-Trust Secure Path: Route strictly through Serverless AI Proxy (/api/ai)
+    // The browser client never holds GROQ_API_KEY and never calls api.groq.com directly.
     if (typeof window !== 'undefined') {
       try {
-        const proxyRes = await fetch('/api/ai', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+        const proxyRes = await fetch(
+          '/api/ai',
+          buildAuthenticatedFetchOptions('POST', {
             messages,
             model: configuredModel,
-          }),
-        });
+          })
+        );
 
         if (proxyRes.ok) {
           const proxyData = await proxyRes.json().catch(() => ({}));
@@ -149,47 +147,7 @@ Berikan analisis diagnosa mendalam dan berikan HANYA format JSON berikut (tanpa 
           }
         }
       } catch {
-        // Fallback: Proceed to direct client API or heuristic fallback if proxy is unreachable
-      }
-    }
-
-    // 2. Direct Client Fallback (Used if proxy is unreachable or in mock/test runtimes)
-    const apiKey = APP_CONFIG.GROQ_API_KEY;
-    if (!apiKey || apiKey.includes('YOUR_') || apiKey.trim() === '') {
-      return null;
-    }
-
-    const candidateModels = Array.from(new Set([configuredModel, 'qwen/qwen3.8-27b', 'groq/compound-mini', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b']));
-
-    for (const currentModel of candidateModels) {
-      try {
-        const response = await fetch(this.API_URL, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${apiKey}`,
-          },
-          body: JSON.stringify({
-            model: currentModel,
-            messages,
-            temperature: 0.6,
-            max_tokens: 1200,
-          }),
-        });
-
-        if (!response.ok) {
-          const errData = await response.json().catch(() => ({}));
-          logger.warn('GroqAIService', `Model ${currentModel} returned ${response.status}:`, errData);
-          continue; // Try next candidate model on ANY error (429, 404, 500, etc.)
-        }
-
-        const data = await response.json();
-        const text = data?.choices?.[0]?.message?.content;
-        if (text && text.trim()) {
-          return text.trim();
-        }
-      } catch (error) {
-        logger.error('GroqAIService', `Failed to communicate with Groq API on model ${currentModel}:`, error);
+        // Fallback to deterministic heuristic response below if proxy is unreachable
       }
     }
 

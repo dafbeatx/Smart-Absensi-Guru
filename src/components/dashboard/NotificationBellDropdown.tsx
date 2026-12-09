@@ -1,4 +1,19 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import {
+  Bell,
+  BellOff,
+  Check,
+  Settings,
+  AlertTriangle,
+  Camera,
+  Clock,
+  FileText,
+  Pencil,
+  ClipboardList,
+  ArrowRight,
+  ArrowLeft,
+  X,
+} from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { ProviderFactory } from '../../providers/provider-factory';
@@ -6,6 +21,7 @@ import { SoundService } from '../../services/audio.service';
 import { NotificationService } from '../../services/notification-permission.service';
 import type { AttendanceRecord, LeaveRequest, UserProfile } from '../../types/database.types';
 import { isDateOffDay, getTodayDateInJakarta, getPaydayReminderInfo } from '../../utils/time.utils';
+import { sanitizeNotificationActionUrl } from '../../utils/notification-sanitize.utils';
 
 export interface DynamicNotificationItem {
   id: string;
@@ -18,6 +34,7 @@ export interface DynamicNotificationItem {
   actionType?: 'CORRECTION' | 'NAVIGATE_TAB' | 'INFO';
   actionDate?: string;
   actionTeacherId?: string;
+  actionUrl?: string;
 }
 
 export interface NotificationBellDropdownProps {
@@ -42,6 +59,7 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
 
   const { user, token } = useAuthStore();
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const [logoError, setLogoError] = useState(false);
 
   // Sync readIds directly from NotificationService as Single Source of Truth
   const [readIds, setReadIds] = useState<Set<string>>(() =>
@@ -355,8 +373,8 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
         });
       });
 
-      // 5. DB System Notifications from Provider (Cloud)
-      const dbNotifs = await provider.getNotifications(user.id, authToken, user.role).catch(() => []);
+      // 5. DB System Notifications from Provider (Cloud - forced fresh on realtime/open)
+      const dbNotifs = await provider.getNotifications(user.id, authToken, user.role, true).catch(() => []);
       if (Array.isArray(dbNotifs)) {
         dbNotifs.forEach((dbItem) => {
           if (!dbItem || !dbItem.id) return;
@@ -382,6 +400,7 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
             actionType: dbItem.action_type,
             actionDate: dbItem.action_date,
             actionTeacherId: dbItem.action_target_id,
+            actionUrl: dbItem.action_url ? sanitizeNotificationActionUrl(dbItem.action_url, '/') : undefined,
           });
         });
       }
@@ -644,6 +663,20 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
     if (item.actionType === 'CORRECTION' && onOpenCorrectionModal) {
       onOpenCorrectionModal(undefined, item.actionDate);
       setIsOpen(false);
+    } else if (item.actionUrl && item.actionUrl !== '/' && onNavigateTab) {
+      const safeUrl = sanitizeNotificationActionUrl(item.actionUrl, '/');
+      try {
+        const parsed = new URL(safeUrl, 'https://localhost');
+        const tab = parsed.searchParams.get('tab');
+        if (tab) {
+          onNavigateTab(tab);
+          setIsOpen(false);
+          return;
+        }
+      } catch {
+        // ignore URL parse error
+      }
+      setIsOpen(false);
     } else if (item.actionType === 'NAVIGATE_TAB' && onNavigateTab) {
       if (item.category === 'LEAVE_REQUEST') {
         onNavigateTab('LEAVES');
@@ -680,60 +713,71 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
     <div className={`relative ${className}`} ref={dropdownRef}>
       {/* Bell Button with Active Pulsing Badge */}
       <button
+        type="button"
         onClick={() => {
           setIsOpen(!isOpen);
           if (!isOpen) loadNotifications();
         }}
-        className="relative p-2 text-slate-600 hover:text-[#023246] hover:bg-slate-100 rounded-xl transition-all cursor-pointer active:scale-95"
+        className="relative min-w-11 min-h-11 p-2 text-slate-600 hover:text-[#023246] hover:bg-slate-100 rounded-xl transition-all cursor-pointer active:scale-95 flex items-center justify-center"
         aria-label="Pusat Notifikasi Presensi"
         aria-haspopup="true"
         aria-expanded={isOpen}
         title="Pusat Notifikasi Presensi"
       >
-        <span
-          className={`text-lg transition-transform inline-block ${
-            unreadCount > 0 ? 'animate-bell-ring text-amber-500' : ''
+        <Bell
+          className={`w-5 h-5 transition-transform ${
+            unreadCount > 0 ? 'text-amber-600' : 'text-slate-700'
           }`}
-        >
-          🔔
-        </span>
+        />
         {unreadCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 px-1.5 py-0.2 text-[9px] font-black bg-red-600 text-white rounded-full min-w-4 text-center ring-2 ring-white shadow-xs shadow-red-500/50 animate-pulse">
+          <span className="absolute top-1 right-1 px-1.5 py-0.2 text-[9px] font-black bg-red-600 text-white rounded-full min-w-4 text-center ring-2 ring-white shadow-xs">
             {unreadCount}
           </span>
         )}
       </button>
 
-      {/* Popover Dropdown Panel */}
+      {/* Notification Panel: 100dvh Full-Screen Sheet on Mobile (< md), Anchored Popover on Desktop (md+) */}
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-3xl shadow-2xl border border-slate-200 z-50 overflow-hidden animate-fade-in text-slate-800">
-          {/* Header */}
-          <div className="bg-[#023246] text-white p-4 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
+        <div
+          className="fixed inset-0 z-50 h-dvh w-full md:h-auto md:inset-auto md:right-0 md:mt-2 md:w-96 bg-white md:rounded-2xl shadow-2xl border-0 md:border md:border-slate-200 overflow-hidden flex flex-col text-slate-800"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pusat Notifikasi Presensi"
+        >
+          {/* 1. Sticky Header */}
+          <div className="h-14 sm:h-auto bg-[#023246] text-white px-4 py-3 md:p-4 flex items-center justify-between gap-2 shrink-0 pt-[max(10px,env(safe-area-inset-top))] md:pt-4">
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                aria-label="Tutup panel notifikasi"
+                className="md:hidden w-10 h-10 rounded-xl flex items-center justify-center text-slate-200 hover:bg-white/10 cursor-pointer shrink-0"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
               <div className="w-8 h-8 rounded-xl bg-white/10 p-1 flex items-center justify-center shrink-0 border border-white/20 shadow-xs overflow-hidden">
-                <img
-                  src="/school-logo.png"
-                  alt="Logo Sekolah"
-                  className="w-full h-full object-contain"
-                  onError={(e) => {
-                    const target = e.currentTarget;
-                    target.style.display = 'none';
-                    if (target.parentElement) {
-                      target.parentElement.innerHTML = '<span class="text-base">🔔</span>';
-                    }
-                  }}
-                />
+                {!logoError ? (
+                  <img
+                    src="/school-logo.png"
+                    alt="Logo Sekolah"
+                    className="w-full h-full object-contain"
+                    onError={() => setLogoError(true)}
+                  />
+                ) : (
+                  <Bell className="w-4 h-4 text-emerald-300" />
+                )}
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <h3 className="font-extrabold text-sm tracking-tight truncate">Notifikasi Presensi</h3>
+                  <h3 className="font-extrabold text-sm tracking-tight truncate text-white">Notifikasi Presensi</h3>
                   {unreadCount > 0 ? (
-                    <span className="px-1.5 py-0.2 bg-red-500 text-white text-[9px] font-black rounded-full">
+                    <span className="px-1.5 py-0.5 bg-red-500 text-white text-[9px] font-black rounded-full">
                       {unreadCount} Baru
                     </span>
                   ) : (
-                    <span className="px-1.5 py-0.2 bg-emerald-500 text-white text-[9px] font-black rounded-full">
-                      ✓ Semua Dibaca
+                    <span className="px-1.5 py-0.5 bg-emerald-500 text-white text-[9px] font-black rounded-full inline-flex items-center gap-0.5">
+                      <Check className="w-2.5 h-2.5" />
+                      <span>Semua Dibaca</span>
                     </span>
                   )}
                 </div>
@@ -741,14 +785,15 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
               {unreadCount > 0 && (
                 <button
                   type="button"
                   onClick={handleMarkAllAsRead}
-                  className="text-[10px] bg-white/10 hover:bg-white/20 text-emerald-300 font-extrabold px-2.5 py-1 rounded-lg transition-all cursor-pointer border border-emerald-400/40 active:scale-95 shadow-2xs"
+                  className="min-h-9 text-[10px] bg-white/10 hover:bg-white/20 text-emerald-300 font-extrabold px-2.5 py-1 rounded-lg transition-all cursor-pointer border border-emerald-400/40 active:scale-95 inline-flex items-center gap-1"
                 >
-                  ✓ Dibaca
+                  <Check className="w-3 h-3" />
+                  <span>Dibaca</span>
                 </button>
               )}
               {onOpenPreferences && (
@@ -758,33 +803,43 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
                     setIsOpen(false);
                     onOpenPreferences();
                   }}
-                  className="p-1.5 text-slate-300 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer text-xs"
-                  title="Pengaturan Notifikasi &amp; Suara"
-                  aria-label="Buka Pengaturan Notifikasi &amp; Suara"
+                  className="w-9 h-9 flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
+                  title="Pengaturan Notifikasi & Suara"
+                  aria-label="Buka Pengaturan Notifikasi & Suara"
                 >
-                  ⚙️
+                  <Settings className="w-4 h-4" />
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                aria-label="Tutup dropdown notifikasi"
+                className="hidden md:flex w-8 h-8 items-center justify-center text-slate-300 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
           </div>
 
-          {/* Filter Bar with Lifecycle Segregation */}
-          <div className="bg-slate-50 border-b border-slate-200 p-2 flex gap-1 overflow-x-auto text-[11px] no-scrollbar">
+          {/* Filter Bar */}
+          <div className="bg-slate-50 border-b border-slate-200 p-2 flex gap-1.5 overflow-x-auto text-[11px] no-scrollbar shrink-0">
             <button
+              type="button"
               onClick={() => setActiveFilter('ALL')}
-              className={`px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer whitespace-nowrap ${
+              className={`min-h-9 px-3 py-1 rounded-full font-bold transition-all cursor-pointer whitespace-nowrap ${
                 activeFilter === 'ALL'
-                  ? 'bg-emerald-600 text-white shadow-xs'
+                  ? 'bg-[#0D7A5F] text-white shadow-xs'
                   : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
               }`}
             >
               Semua ({notifications.length})
             </button>
             <button
+              type="button"
               onClick={() => setActiveFilter('MY_STATUS')}
-              className={`px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer whitespace-nowrap ${
+              className={`min-h-9 px-3 py-1 rounded-full font-bold transition-all cursor-pointer whitespace-nowrap ${
                 activeFilter === 'MY_STATUS'
-                  ? 'bg-emerald-600 text-white shadow-xs'
+                  ? 'bg-[#0D7A5F] text-white shadow-xs'
                   : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
               }`}
             >
@@ -793,20 +848,22 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
             {(user?.role === 'ADMIN' || user?.role === 'OPERATOR' || user?.role === 'KEPSEK') && (
               <>
                 <button
+                  type="button"
                   onClick={() => setActiveFilter('TEACHER_SCAN')}
-                  className={`px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  className={`min-h-9 px-3 py-1 rounded-full font-bold transition-all cursor-pointer whitespace-nowrap ${
                     activeFilter === 'TEACHER_SCAN'
-                      ? 'bg-emerald-600 text-white shadow-xs'
+                      ? 'bg-[#0D7A5F] text-white shadow-xs'
                       : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
                   }`}
                 >
                   Presensi Guru
                 </button>
                 <button
+                  type="button"
                   onClick={() => setActiveFilter('ALERTS')}
-                  className={`px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  className={`min-h-9 px-3 py-1 rounded-full font-bold transition-all cursor-pointer whitespace-nowrap ${
                     activeFilter === 'ALERTS'
-                      ? 'bg-emerald-600 text-white shadow-xs'
+                      ? 'bg-[#0D7A5F] text-white shadow-xs'
                       : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
                   }`}
                 >
@@ -815,10 +872,11 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
               </>
             )}
             <button
+              type="button"
               onClick={() => setActiveFilter('HISTORY')}
-              className={`px-2.5 py-1 rounded-full font-bold transition-all cursor-pointer whitespace-nowrap ${
+              className={`min-h-9 px-3 py-1 rounded-full font-bold transition-all cursor-pointer whitespace-nowrap ${
                 activeFilter === 'HISTORY'
-                  ? 'bg-emerald-600 text-white shadow-xs'
+                  ? 'bg-[#0D7A5F] text-white shadow-xs'
                   : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
               }`}
             >
@@ -826,16 +884,16 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
             </button>
           </div>
 
-          {/* Notification List Body */}
-          <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 p-1 bg-slate-50/30">
+          {/* 2. Notification List Body */}
+          <div className="flex-1 md:max-h-80 overflow-y-auto overscroll-contain divide-y divide-slate-100 p-2 md:p-1.5 bg-slate-50/40 space-y-1.5">
             {isLoading && notifications.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-400 font-medium animate-pulse">
+              <div className="p-8 text-center text-xs text-slate-500 font-medium animate-pulse">
                 Memuat notifikasi realtime...
               </div>
             ) : filteredNotifications.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-400 space-y-1">
-                <span className="text-2xl block">🔕</span>
-                <p className="font-bold text-slate-600">Belum Ada Notifikasi</p>
+              <div className="p-8 text-center text-xs text-slate-500 space-y-2">
+                <BellOff className="w-7 h-7 text-slate-400 mx-auto" />
+                <p className="font-bold text-slate-700">Belum Ada Notifikasi</p>
                 <p className="text-[11px]">
                   {activeFilter === 'HISTORY'
                     ? 'Belum ada notifikasi yang telah Anda baca.'
@@ -852,32 +910,40 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
                   <div
                     key={n.id}
                     onClick={() => handleNotificationClick(n)}
-                    className={`p-3 rounded-2xl transition-all cursor-pointer flex gap-3 text-xs ${
+                    className={`p-3 rounded-xl transition-all cursor-pointer flex gap-3 text-xs ${
                       isRead
-                        ? 'bg-white/80 opacity-75 hover:opacity-100 hover:bg-white border border-transparent'
-                        : 'bg-emerald-50/90 hover:bg-emerald-100/70 border-l-4 border-emerald-500 shadow-2xs'
+                        ? 'bg-white opacity-80 hover:opacity-100 border border-slate-200/70'
+                        : 'bg-emerald-50/95 hover:bg-emerald-100/70 border-l-4 border-[#0D7A5F] shadow-2xs'
                     }`}
                   >
                     {/* Badge Icon */}
                     <div className="shrink-0 pt-0.5">
                       {n.badgeType === 'ALERT' && (
-                        <div className="w-8 h-8 rounded-xl bg-red-100 text-red-600 flex items-center justify-center font-bold text-sm shadow-xs">
-                          ⚠️
+                        <div className="w-8 h-8 rounded-xl bg-red-100 text-red-600 flex items-center justify-center">
+                          <AlertTriangle className="w-4 h-4" />
                         </div>
                       )}
                       {n.badgeType === 'SUCCESS' && (
-                        <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center font-bold text-sm shadow-xs">
-                          ✓
+                        <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                          <Check className="w-4 h-4" />
                         </div>
                       )}
                       {n.badgeType === 'WARNING' && (
-                        <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center font-bold text-sm shadow-xs">
-                          🔔
+                        <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                          {n.category === 'LEAVE_REQUEST' ? (
+                            <FileText className="w-4 h-4" />
+                          ) : (
+                            <Bell className="w-4 h-4" />
+                          )}
                         </div>
                       )}
                       {n.badgeType === 'INFO' && (
-                        <div className="w-8 h-8 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center font-bold text-sm shadow-xs">
-                          📷
+                        <div className="w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center">
+                          {n.category === 'TEACHER_SCAN' ? (
+                            <Camera className="w-4 h-4" />
+                          ) : (
+                            <Bell className="w-4 h-4" />
+                          )}
                         </div>
                       )}
                     </div>
@@ -885,57 +951,65 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
                     {/* Content & Action Bar */}
                     <div className="flex-1 space-y-1 min-w-0">
                       <div className="flex justify-between items-start gap-1">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <h4 className="font-extrabold text-slate-900 text-xs tracking-tight truncate">
-                            {n.title}
-                          </h4>
-                        </div>
-                        <span className="text-[9px] text-slate-400 shrink-0 font-mono">
+                        <h4 className="font-extrabold text-slate-900 text-xs tracking-tight truncate">
+                          {n.title}
+                        </h4>
+                        <span className="text-[10px] text-slate-400 shrink-0 font-mono">
                           {n.time}
                         </span>
                       </div>
 
-                      <p className="text-[11px] text-slate-600 leading-relaxed font-normal">
+                      <p className="text-xs text-slate-600 leading-relaxed font-normal">
                         {n.message}
                       </p>
 
                       <div className="pt-1 flex items-center justify-between gap-2">
-                        {/* Honest Status Label (Menyinkronkan... vs Sudah Dibaca vs Tandai Dibaca vs Coba Lagi) */}
                         {isSyncing ? (
-                          <span className="text-[10px] text-blue-600 font-semibold animate-pulse flex items-center gap-1">
-                            <span>⏳ Menyinkronkan...</span>
+                          <span className="text-[10px] text-blue-600 font-semibold animate-pulse inline-flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
+                            <span>Menyinkronkan...</span>
                           </span>
                         ) : isFailed ? (
                           <button
                             type="button"
                             onClick={(e) => markItemAsRead(n.id, e)}
-                            className="text-[10px] font-bold text-amber-700 bg-amber-100 hover:bg-amber-200 px-2 py-0.5 rounded-lg border border-amber-300 transition-all cursor-pointer flex items-center gap-1"
+                            className="min-h-8 text-[10px] font-bold text-amber-800 bg-amber-100 hover:bg-amber-200 px-2.5 py-1 rounded-lg border border-amber-300 transition-all cursor-pointer inline-flex items-center gap-1"
                             title="Gagal sinkron ke cloud. Ketuk untuk mencoba lagi."
                           >
-                            <span>⚠️ Belum tersinkron (Coba lagi)</span>
+                            <AlertTriangle className="w-3 h-3" />
+                            <span>Belum tersinkron (Coba lagi)</span>
                           </button>
                         ) : isRead ? (
-                          <span className="text-[10px] text-slate-400 font-bold flex items-center gap-1">
-                            <span>✓ Sudah Dibaca</span>
+                          <span className="text-[10px] text-slate-400 font-bold inline-flex items-center gap-1">
+                            <Check className="w-3 h-3" />
+                            <span>Sudah Dibaca</span>
                           </span>
                         ) : (
                           <button
                             type="button"
                             onClick={(e) => markItemAsRead(n.id, e)}
-                            className="text-[10px] font-black text-emerald-700 bg-emerald-100/90 hover:bg-emerald-200 px-2 py-0.5 rounded-lg border border-emerald-300 transition-all cursor-pointer active:scale-95 shadow-2xs flex items-center gap-1"
+                            className="min-h-8 text-[10px] font-black text-emerald-800 bg-emerald-100 hover:bg-emerald-200 px-2.5 py-1 rounded-lg border border-emerald-300 transition-all cursor-pointer active:scale-95 inline-flex items-center gap-1"
                           >
-                            <span>✓ Tandai Dibaca</span>
+                            <Check className="w-3 h-3" />
+                            <span>Tandai Dibaca</span>
                           </button>
                         )}
 
-                        {/* Optional Action CTA */}
                         {(n.actionType === 'CORRECTION' ||
                           (n.actionType === 'NAVIGATE_TAB' && n.category === 'SYSTEM_ALERT')) && (
-                          <span className="inline-flex items-center gap-1 text-[9px] font-extrabold text-[#023246] bg-slate-100 px-2 py-0.5 rounded-lg border border-slate-200">
-                            <span>
-                              {n.actionType === 'CORRECTION' ? '✏️ Koreksi' : '📋 Tinjau'}
-                            </span>
-                            <span>➔</span>
+                          <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-[#023246] bg-slate-100 px-2 py-0.5 rounded-lg border border-slate-200">
+                            {n.actionType === 'CORRECTION' ? (
+                              <>
+                                <Pencil className="w-3 h-3" />
+                                <span>Koreksi</span>
+                              </>
+                            ) : (
+                              <>
+                                <ClipboardList className="w-3 h-3" />
+                                <span>Tinjau</span>
+                              </>
+                            )}
+                            <ArrowRight className="w-3 h-3" />
                           </span>
                         )}
                       </div>
@@ -946,9 +1020,18 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
             )}
           </div>
 
-          {/* Footer */}
-          <div className="bg-slate-100 p-2.5 text-center text-[10px] text-slate-500 font-medium border-t border-slate-200">
-            Smart Absensi Guru • Realtime Event Monitor
+          {/* 3. Mobile Sticky Footer / Desktop Compact Footer */}
+          <div className="sticky bottom-0 md:static bg-white md:bg-slate-100 px-4 py-3 md:p-2.5 pb-[max(12px,env(safe-area-inset-bottom))] md:pb-2.5 border-t border-slate-200 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsOpen(false)}
+              className="md:hidden w-full h-11 rounded-xl bg-[#023246] text-white text-xs font-extrabold cursor-pointer active:scale-95 transition-all"
+            >
+              Tutup Notifikasi
+            </button>
+            <p className="hidden md:block text-center text-[10px] text-slate-500 font-medium">
+              Smart Absensi Guru • Realtime Event Monitor
+            </p>
           </div>
         </div>
       )}

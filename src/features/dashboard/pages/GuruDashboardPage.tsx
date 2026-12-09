@@ -1377,7 +1377,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       // 1. Settings
       let loadedSettings: SystemSettings | null = null;
       try {
-        const sysSettings = await provider.getSettings();
+        const sysSettings = await provider.getSettings(true);
         if (sysSettings) {
           useSettingsStore.getState().setSettingsLocally(sysSettings);
           loadedSettings = sysSettings;
@@ -1509,9 +1509,12 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
         console.warn('Failed to schedule attendance reminders:', errReminder);
       }
 
-      // 5. Backend-Driven Notifications & Official School Announcements
+      // 5. Backend-Driven Notifications & Official School Announcements (forceRefresh ensures deleted/read updates reflect immediately)
       try {
-        const notifs = await provider.getNotifications(effectiveUser.id, authToken, effectiveUser.role).catch(() => []);
+        NotificationService.syncPreferencesFromCloud(effectiveUser.id, authToken).catch(() => {});
+        NotificationService.syncPendingReads(effectiveUser.id).catch(() => {});
+
+        const notifs = await provider.getNotifications(effectiveUser.id, authToken, effectiveUser.role, true).catch(() => []);
         const readIds = NotificationService.getReadNotificationIds(effectiveUser.id);
 
         let allItems: AppNotification[] = (notifs || []).map((n) => ({
@@ -2048,10 +2051,48 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       } catch {}
     };
 
+    const unsubNotifRealtime = NotificationService.subscribeRealtime(effectiveUser.id, debouncedLoadAllData);
+
+    const handleNotificationNavigate = (e: Event) => {
+      try {
+        const detail = (e as CustomEvent<any>)?.detail;
+        const targetUrl = typeof detail?.url === 'string' ? detail.url : '';
+        if (targetUrl) {
+          const parsed = new URL(targetUrl, window.location.origin);
+          const tab = (parsed.searchParams.get('tab') || '').toUpperCase();
+          if (tab === 'NOTIFIKASI') {
+            setActiveTab('NOTIFIKASI');
+          } else if (tab === 'RIWAYAT' || tab === 'REKAP') {
+            setActiveTab('RIWAYAT');
+          } else if (tab === 'AKUN') {
+            setActiveTab('AKUN');
+          } else if (tab === 'JADWAL') {
+            setActiveTab('BERANDA');
+            setIsScheduleModalOpen(true);
+          } else if (tab === 'SARPRAS') {
+            setActiveTab('BERANDA');
+            setIsSarprasModalOpen(true);
+          } else if (tab === 'KOTAK_ASPIRASI') {
+            setActiveTab('BERANDA');
+            setIsComplaintModalOpen(true);
+          } else if (tab === 'BERANDA') {
+            setActiveTab('BERANDA');
+          }
+        }
+        if (detail?.actionType === 'CORRECTION') {
+          handleOpenCorrectionModal(detail.actionDate);
+        }
+      } catch {
+        // ignore URL parse error
+      }
+    };
+
     window.addEventListener('smart_absensi_scanned', handleScannedEvent);
     window.addEventListener('smart_absensi_records_updated', handleScannedEvent);
     window.addEventListener('smart_absensi_points_updated', handlePointsUpdated);
     window.addEventListener('smart_absensi_notification_pushed', handleNotificationPushed);
+    window.addEventListener('smart_absensi_notifications_updated', handleScannedEvent);
+    window.addEventListener('smart_absensi_navigate_from_notification', handleNotificationNavigate);
     window.addEventListener('smart_absensi_teachers_updated', handleTeachersInstantSync);
     window.addEventListener('smart_absensi_holidays_updated', handleScannedEvent);
     window.addEventListener('smart_absensi_notifications_read_updated', handleScannedEvent);
@@ -2062,10 +2103,13 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     window.addEventListener('storage', handleTeachersInstantSync);
     return () => {
       if (debounceTimer) clearTimeout(debounceTimer);
+      unsubNotifRealtime();
       window.removeEventListener('smart_absensi_scanned', handleScannedEvent);
       window.removeEventListener('smart_absensi_records_updated', handleScannedEvent);
       window.removeEventListener('smart_absensi_points_updated', handlePointsUpdated);
       window.removeEventListener('smart_absensi_notification_pushed', handleNotificationPushed);
+      window.removeEventListener('smart_absensi_notifications_updated', handleScannedEvent);
+      window.removeEventListener('smart_absensi_navigate_from_notification', handleNotificationNavigate);
       window.removeEventListener('smart_absensi_teachers_updated', handleTeachersInstantSync);
       window.removeEventListener('smart_absensi_holidays_updated', handleScannedEvent);
       window.removeEventListener('smart_absensi_notifications_read_updated', handleScannedEvent);
@@ -2453,19 +2497,25 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
 
   const handleMarkAllNotificationsRead = async () => {
     try {
+      const unreadIds = notifications.filter((n) => !n.is_read).map((n) => n.id);
+      if (unreadIds.length === 0) return;
+
       if (effectiveUser) {
-        NotificationService.markAllIdsAsRead(effectiveUser.id, notifications.map((n) => n.id));
-      }
-      const provider = ProviderFactory.getProvider();
-      const authToken = token || '';
-      for (const n of notifications) {
-        if (!n.is_read) {
-          await provider.markNotificationAsRead(n.id, authToken).catch((err) => {
-            console.warn('GuruDashboardPage markNotificationAsRead error for item:', err);
-          });
-        }
+        NotificationService.markAllIdsAsRead(effectiveUser.id, unreadIds);
       }
       setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+
+      const provider = ProviderFactory.getProvider();
+      const authToken = token || '';
+      const res = await provider
+        .markNotificationsAsRead({ user_id: effectiveUser.id, notification_ids: unreadIds }, authToken)
+        .catch(() => false);
+
+      const isSynced = typeof res === 'object' ? Boolean(res?.synced) : Boolean(res);
+      if (!isSynced && effectiveUser) {
+        unreadIds.forEach((id) => NotificationService.queuePendingRead(effectiveUser.id, id));
+      }
+
       showToast('info', 'Notifikasi Diperbarui', 'Semua notifikasi telah ditandai dibaca.');
     } catch (err) {
       handleAppError(err, 'GuruDashboard.markRead', 'Gagal memperbarui notifikasi');
@@ -2484,7 +2534,19 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     );
     const provider = ProviderFactory.getProvider();
     const authToken = token || '';
-    provider.markNotificationAsRead(id, authToken).catch(() => {});
+    provider
+      .markNotificationAsRead({ notification_id: id, user_id: effectiveUser?.id }, authToken)
+      .then((res) => {
+        const isSynced = typeof res === 'object' ? Boolean(res?.synced) : Boolean(res);
+        if (!isSynced && effectiveUser?.id) {
+          NotificationService.queuePendingRead(effectiveUser.id, id);
+        }
+      })
+      .catch(() => {
+        if (effectiveUser?.id) {
+          NotificationService.queuePendingRead(effectiveUser.id, id);
+        }
+      });
 
     // Auto-open attendance correction modal if this notification is for missing attendance
     if (notifObj) {

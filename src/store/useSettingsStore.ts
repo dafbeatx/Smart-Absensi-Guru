@@ -86,28 +86,31 @@ export const useSettingsStore = create<SettingsState>()(
 
         set({ isLoading: true });
 
-        // 1. Try local cache first for instant responsiveness
-        const cached = safeLocalStorage.getItem('smart_absensi_system_settings');
-        if (cached) {
-          try {
-            const parsed = JSON.parse(cached);
-            set((state) => ({
-              settings: { ...state.settings, ...parsed },
-              isLoaded: true,
-            }));
-            if (parsed.app_name && typeof document !== 'undefined') {
-              document.title = parsed.app_name;
+        // 1. Try local cache only on initial cold boot (avoid flashing stale data during forced remote refresh)
+        if (!force || !get().isLoaded) {
+          const cached = safeLocalStorage.getItem('smart_absensi_system_settings');
+          if (cached) {
+            try {
+              const parsed = JSON.parse(cached);
+              set((state) => ({
+                settings: { ...state.settings, ...parsed },
+                isLoaded: true,
+              }));
+              if (parsed.app_name && typeof document !== 'undefined') {
+                document.title = parsed.app_name;
+              }
+            } catch (e) {
+              console.warn('Failed to parse cached system settings:', e);
             }
-          } catch (e) {
-            console.warn('Failed to parse cached system settings:', e);
           }
         }
 
-        // 2. Fetch authoritative settings from backend/database
+        // 2. Fetch authoritative settings from backend/database (forceRefresh bypasses provider cache)
         try {
           const provider = ProviderFactory.getProvider();
-          const remote = await provider.getSettings();
+          const remote = await provider.getSettings(force);
           if (remote) {
+            const prevSerialized = JSON.stringify(get().settings);
             const merged: SystemSettings = {
               ...get().settings,
               ...remote,
@@ -124,6 +127,18 @@ export const useSettingsStore = create<SettingsState>()(
             safeLocalStorage.setItem('smart_absensi_system_settings', JSON.stringify(merged));
             if (merged.app_name && typeof document !== 'undefined') {
               document.title = merged.app_name;
+            }
+
+            if (typeof window !== 'undefined' && JSON.stringify(merged) !== prevSerialized) {
+              try {
+                window.dispatchEvent(
+                  new CustomEvent('smart_absensi_settings_updated', {
+                    detail: { ...merged, _source: 'remote_sync' },
+                  })
+                );
+              } catch {
+                window.dispatchEvent(new Event('smart_absensi_settings_updated'));
+              }
             }
 
             return merged;
@@ -229,4 +244,65 @@ if (typeof window !== 'undefined') {
       syncHandler();
     }
   });
+}
+
+let realtimeSyncCleanup: (() => void) | null = null;
+let lastCrossDeviceSyncMs = 0;
+
+/**
+ * Mengaktifkan sinkronisasi pengaturan global lintas perangkat (HP <-> Laptop)
+ * melalui Supabase Realtime (system_settings) serta auto-refresh saat fokus/online.
+ */
+export function initSettingsRealtimeSync(): () => void {
+  if (typeof window === 'undefined') return () => {};
+  if (realtimeSyncCleanup) return realtimeSyncCleanup;
+
+  const triggerRemoteRefresh = (bypassThrottle = false) => {
+    const now = Date.now();
+    if (!bypassThrottle && now - lastCrossDeviceSyncMs < 3000) return;
+    lastCrossDeviceSyncMs = now;
+    void useSettingsStore.getState().loadSettings(true);
+  };
+
+  let unsubscribeProvider: (() => void) | undefined;
+  try {
+    const provider = ProviderFactory.getProvider();
+    if (typeof provider.subscribeToSettingsUpdates === 'function') {
+      unsubscribeProvider = provider.subscribeToSettingsUpdates(() => {
+        triggerRemoteRefresh(true);
+      });
+    }
+  } catch (err) {
+    console.warn('Failed initializing settings realtime subscription:', err);
+  }
+
+  const handleVisibility = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      triggerRemoteRefresh(false);
+    }
+  };
+  const handleFocusOrOnline = () => {
+    triggerRemoteRefresh(false);
+  };
+
+  window.addEventListener('focus', handleFocusOrOnline);
+  window.addEventListener('online', handleFocusOrOnline);
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibility);
+  }
+
+  const cleanup = () => {
+    if (unsubscribeProvider) unsubscribeProvider();
+    window.removeEventListener('focus', handleFocusOrOnline);
+    window.removeEventListener('online', handleFocusOrOnline);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleVisibility);
+    }
+    if (realtimeSyncCleanup === cleanup) {
+      realtimeSyncCleanup = null;
+    }
+  };
+
+  realtimeSyncCleanup = cleanup;
+  return cleanup;
 }

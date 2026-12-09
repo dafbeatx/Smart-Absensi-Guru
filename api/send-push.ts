@@ -2,54 +2,57 @@
 // Handles sending encrypted Web Push notifications to teachers, admin, and kepsek via Google FCM / Apple APNs
 
 import webpush from 'web-push';
-import { createClient } from '@supabase/supabase-js';
+import {
+  serverSupabase,
+  authenticateUser,
+  applyAuthCorsHeaders,
+  isAuthorizedInternalPushRequest,
+} from './_shared/session-auth.js';
+import {
+  sanitizeServerText,
+  sanitizeServerActionUrl,
+  isDangerousServerUrl,
+  resolveTargetUserIdsByScopes,
+} from './_shared/notification-targeting.js';
 
 const safeEnv: Record<string, string | undefined> =
   typeof process !== 'undefined' && process?.env
     ? process.env
     : ((typeof import.meta !== 'undefined' && (import.meta as any)?.env) || {});
 
-// Setup VAPID details exclusively from environment secrets
-const VAPID_PUBLIC_KEY =
-  safeEnv.VITE_VAPID_PUBLIC_KEY || safeEnv.VAPID_PUBLIC_KEY;
-const VAPID_PRIVATE_KEY = safeEnv.VAPID_PRIVATE_KEY;
-const VAPID_SUBJECT = safeEnv.VAPID_SUBJECT || 'mailto:admin@sekolah.sch.id';
-
 let isVapidConfigured = false;
-if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) {
+function ensureVapidConfigured(): boolean {
+  if (isVapidConfigured) return true;
+  const publicKey = (safeEnv.VAPID_PUBLIC_KEY || safeEnv.VITE_VAPID_PUBLIC_KEY || '').trim();
+  const privateKey = (safeEnv.VAPID_PRIVATE_KEY || '').trim();
+  const subject = (safeEnv.VAPID_SUBJECT || 'mailto:admin@sekolah.sch.id').trim();
+
+  if (!publicKey || !privateKey) {
+    return false;
+  }
+
   try {
-    webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+    webpush.setVapidDetails(subject, publicKey, privateKey);
     isVapidConfigured = true;
+    return true;
   } catch (err) {
     console.error('VAPID setup error:', err);
+    return false;
   }
-} else {
-  console.warn('[VAPID] VAPID_PRIVATE_KEY atau VAPID_PUBLIC_KEY belum dikonfigurasi di environment variables.');
 }
 
-// Supabase client initialization (prefer service role key for backend push delivery)
-const SUPABASE_URL =
-  safeEnv.VITE_SUPABASE_URL_TOREN2 ||
-  safeEnv.VITE_SUPABASE_URL ||
-  'https://fnppfmjsbqxbtioypnap.supabase.co';
-const SUPABASE_SERVICE_ROLE_KEY =
-  safeEnv.SUPABASE_SERVICE_ROLE_KEY_TOREN2 ||
-  safeEnv.SUPABASE_SERVICE_ROLE_KEY ||
-  safeEnv.VITE_SUPABASE_ANON_KEY_TOREN2 ||
-  safeEnv.VITE_SUPABASE_ANON_KEY ||
-  '';
-const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
-  auth: {
-    persistSession: false,
-    autoRefreshToken: false,
-  },
-});
-
 interface PushRequestBody {
-  targetRoles?: ('ADMIN' | 'KEPSEK' | 'GURU' | 'OPERATOR')[];
+  targetRoles?: (
+    | 'ALL'
+    | 'ADMIN'
+    | 'KEPSEK'
+    | 'GURU'
+    | 'GURU_SMP'
+    | 'GURU_SMA'
+    | 'WALI_KELAS'
+    | 'OPERATOR'
+  )[];
   targetUserId?: string;
-  senderUserId?: string;
-  senderRole?: 'ADMIN' | 'KEPSEK' | 'GURU' | 'OPERATOR';
   eventType?: 'ATTENDANCE' | 'LEAVE' | 'SCHEDULE' | 'ANNOUNCEMENT' | 'CRITICAL' | 'SYSTEM';
   severity?: 'INFO' | 'SUCCESS' | 'WARNING' | 'CRITICAL';
   title: string;
@@ -57,6 +60,7 @@ interface PushRequestBody {
   url?: string;
   action_url?: string;
   tag?: string;
+  idempotencyKey?: string;
   icon?: string;
   badge?: string;
   actions?: Array<{ action: string; title: string }>;
@@ -92,10 +96,7 @@ function isInQuietHours(startTimeStr?: string | null, endTimeStr?: string | null
 }
 
 export default async function handler(req: any, res: any) {
-  // Allow CORS for web requests
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Internal-Secret');
+  applyAuthCorsHeaders(req, res, 'POST, OPTIONS');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -105,31 +106,27 @@ export default async function handler(req: any, res: any) {
     return res.status(405).json({ error: 'Method Not Allowed. Gunakan POST.' });
   }
 
-  if (!isVapidConfigured) {
-    return res.status(500).json({
-      error: 'VAPID belum dikonfigurasi. Pastikan VAPID_PRIVATE_KEY dan VITE_VAPID_PUBLIC_KEY tersedia di server environment.',
-    });
-  }
+  // Verifikasi Autentikasi Pengirim (INTERNAL_PUSH_SECRET atau Session Terverifikasi di SEMUA environment)
+  const isInternalServerCall = isAuthorizedInternalPushRequest(req);
+  let verifiedSenderUserId = 'SYSTEM_INTERNAL';
+  let verifiedSenderRole = 'ADMIN';
 
-  const authHeader = req.headers.authorization || '';
-  const internalSecretHeader = req.headers['x-internal-secret'] || '';
-  const expectedSecret = safeEnv.INTERNAL_PUSH_SECRET || safeEnv.VAPID_PRIVATE_KEY;
-
-  // Verifikasi Autentikasi Pengirim (Bearer token atau internal server secret)
-  const isInternalServerCall = expectedSecret && internalSecretHeader === expectedSecret;
-  const hasAuthToken = authHeader.startsWith('Bearer ');
-
-  if (!isInternalServerCall && !hasAuthToken && safeEnv.NODE_ENV === 'production') {
-    return res.status(401).json({
-      error: 'Unauthorized: Endpoint ini memerlukan token autentikasi atau signature server.',
-    });
+  if (!isInternalServerCall) {
+    const auth = await authenticateUser(req);
+    if (!auth.ok) {
+      return res.status(auth.status).json({
+        ok: false,
+        errorCode: auth.errorCode,
+        error: auth.errorMessage,
+      });
+    }
+    verifiedSenderUserId = auth.userId;
+    verifiedSenderRole = String(auth.role || auth.user?.role || '').toUpperCase().trim();
   }
 
   const {
     targetRoles,
     targetUserId,
-    senderUserId,
-    senderRole,
     eventType = 'SYSTEM',
     severity = 'INFO',
     title,
@@ -137,13 +134,57 @@ export default async function handler(req: any, res: any) {
     url = '/',
     action_url,
     tag = `push_${Date.now()}`,
+    idempotencyKey,
     icon = '/school-logo.png',
     badge = '/favicon.png',
     actions = [
-      { action: 'open_app', title: '📱 Buka Aplikasi' },
+      { action: 'open_app', title: 'Buka Aplikasi' },
       { action: 'close', title: 'Tutup' },
     ],
   }: PushRequestBody = req.body || {};
+
+  const sanitizedTitle = sanitizeServerText(title, 120);
+  const sanitizedBody = sanitizeServerText(body, 500);
+
+  if (!sanitizedTitle || !sanitizedBody) {
+    return res.status(400).json({ error: 'Field "title" dan "body" wajib diisi.' });
+  }
+
+  // Otorisasi Role Pengirim (murni dari sesi server terverifikasi, BUKAN req.body)
+  const allowedSenderRoles = new Set(['ADMIN', 'OPERATOR', 'KEPSEK', 'GURU']);
+  if (!allowedSenderRoles.has(verifiedSenderRole)) {
+    return res.status(403).json({
+      ok: false,
+      error: 'Forbidden: Peran akun Anda tidak diizinkan mengirim siaran push.',
+    });
+  }
+
+  if (verifiedSenderRole === 'GURU') {
+    const cleanTargetUserId = typeof targetUserId === 'string' ? targetUserId.trim() : '';
+    const hasTargetRoles = Array.isArray(targetRoles) && targetRoles.length > 0;
+    const isTargetSelfOnly =
+      Boolean(cleanTargetUserId) &&
+      cleanTargetUserId === verifiedSenderUserId &&
+      !hasTargetRoles;
+    const isLegitStaffAlertOnly =
+      !cleanTargetUserId &&
+      hasTargetRoles &&
+      targetRoles.every((r) => r === 'ADMIN' || r === 'KEPSEK' || r === 'OPERATOR') &&
+      (eventType === 'ATTENDANCE' || eventType === 'LEAVE');
+
+    if (!isTargetSelfOnly && !isLegitStaffAlertOnly) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Forbidden: Guru hanya diizinkan memicu notifikasi pribadi atau presensi/izin ke Admin/Kepsek.',
+      });
+    }
+  }
+
+  if (!ensureVapidConfigured()) {
+    return res.status(500).json({
+      error: 'VAPID belum dikonfigurasi. Pastikan VAPID_PRIVATE_KEY dan VAPID_PUBLIC_KEY tersedia di server environment.',
+    });
+  }
 
   const proto = (req.headers['x-forwarded-proto'] as string) || 'https';
   const host = (req.headers['x-forwarded-host'] as string) || (req.headers.host as string) || '';
@@ -158,28 +199,10 @@ export default async function handler(req: any, res: any) {
   const resolvedIcon = resolveAssetUrl(icon, '/school-logo.png');
   const resolvedBadge = resolveAssetUrl(badge, '/favicon.png');
 
-  if (!title || !body) {
-    return res.status(400).json({ error: 'Field "title" dan "body" wajib diisi.' });
-  }
-
-  // Otorisasi Role Pengirim:
-  // Role GURU hanya boleh mengirim notifikasi yang relevan (ke diri sendiri atau event presensi/izin ke Admin/Kepsek)
-  if (senderRole === 'GURU') {
-    const isTargetSelf = targetUserId && targetUserId === senderUserId;
-    const isLegitStaffAlert =
-      targetRoles &&
-      targetRoles.every((r) => r === 'ADMIN' || r === 'KEPSEK') &&
-      (eventType === 'ATTENDANCE' || eventType === 'LEAVE');
-
-    if (!isTargetSelf && !isLegitStaffAlert) {
-      return res.status(403).json({
-        error: 'Forbidden: Guru hanya diizinkan memicu notifikasi presensi atau pengajuan izin.',
-      });
-    }
-  }
-
   // Server-Side Deduplication & Anti-Spam Rate Limiter (10 menit TTL)
-  const dedupeKey = `${tag || title}_${targetUserId || (targetRoles || []).join(',')}`;
+  const dedupeKey = idempotencyKey
+    ? `idemp_${idempotencyKey}`
+    : `${tag || sanitizedTitle}_${targetUserId || (targetRoles || []).join(',')}`;
   const nowMs = Date.now();
   const PUSH_DEDUPE_WINDOW_MS = 10 * 60 * 1000;
   const lastSent = (global as any).__recentPushCache?.get(dedupeKey);
@@ -196,25 +219,23 @@ export default async function handler(req: any, res: any) {
   }
   (global as any).__recentPushCache.set(dedupeKey, nowMs);
 
-  // Sanitasi URL tujuan internal agar aman dari open-redirect
+  // Sanitasi URL tujuan internal agar aman dari XSS (javascript:/data:) dan open-redirect
   const effectiveUrl = action_url || url;
-  const sanitizedUrl = effectiveUrl.startsWith('/') ? effectiveUrl : `/${effectiveUrl.replace(/^https?:\/\/[^/]+/, '')}`;
+  if (isDangerousServerUrl(effectiveUrl)) {
+    return res.status(400).json({
+      ok: false,
+      error: 'URL tujuan notifikasi mengandung skema berbahaya.',
+    });
+  }
+  const sanitizedUrl = sanitizeServerActionUrl(effectiveUrl, '/', siteOrigin);
 
   try {
     let candidateUserIds: string[] = [];
 
     if (targetUserId) {
-      candidateUserIds = [targetUserId];
+      candidateUserIds = [String(targetUserId).trim()];
     } else if (targetRoles && targetRoles.length > 0) {
-      const { data: users, error: userErr } = await supabase
-        .from('users')
-        .select('id')
-        .in('role', targetRoles);
-
-      if (userErr) {
-        console.warn('Error fetching target users by role:', userErr.message);
-      }
-      candidateUserIds = (users || []).map((u: { id: string }) => u.id);
+      candidateUserIds = await resolveTargetUserIdsByScopes(targetRoles as string[]);
     }
 
     if (candidateUserIds.length === 0) {
@@ -228,7 +249,7 @@ export default async function handler(req: any, res: any) {
     // Filter preferensi notifikasi & Quiet Hours target user
     let eligibleUserIds = candidateUserIds;
     try {
-      const { data: prefsList } = await supabase
+      const { data: prefsList } = await serverSupabase
         .from('notification_preferences')
         .select('user_id, push_enabled, attendance_enabled, leave_enabled, schedule_enabled, announcement_enabled, quiet_hours_start, quiet_hours_end')
         .in('user_id', candidateUserIds);
@@ -268,7 +289,7 @@ export default async function handler(req: any, res: any) {
     }
 
     // Ambil daftar Push Subscriptions dari tabel push_subscriptions
-    const { data: subscriptions, error: subErr } = await supabase
+    const { data: subscriptions, error: subErr } = await serverSupabase
       .from('push_subscriptions')
       .select('user_id, endpoint, p256dh, auth')
       .in('user_id', eligibleUserIds);
@@ -291,8 +312,8 @@ export default async function handler(req: any, res: any) {
     }
 
     const payload = JSON.stringify({
-      title,
-      body,
+      title: sanitizedTitle,
+      body: sanitizedBody,
       url: sanitizedUrl,
       action_url: sanitizedUrl,
       tag,
@@ -307,33 +328,42 @@ export default async function handler(req: any, res: any) {
     let failCount = 0;
     const staleEndpoints: string[] = [];
 
-    // Kirim Web Push terenkripsi ke masing-masing subscription
-    await Promise.all(
-      subscriptions.map(async (sub: any) => {
-        const pushSubscription = {
-          endpoint: sub.endpoint,
-          keys: {
-            p256dh: sub.p256dh,
-            auth: sub.auth,
-          },
-        };
+    // Chunked concurrency (max 25 simultaneous FCM/APNs requests per wave) to prevent timeout & socket spikes
+    const CHUNK_SIZE = 25;
+    const pushOptions = {
+      TTL: 86400,
+      urgency: severity === 'CRITICAL' ? ('high' as const) : ('normal' as const),
+    };
 
-        try {
-          await webpush.sendNotification(pushSubscription, payload);
-          successCount++;
-        } catch (err: any) {
-          failCount++;
-          // Jika endpoint sudah tidak valid (404 atau 410 Gone), tandai untuk dihapus
-          if (err.statusCode === 404 || err.statusCode === 410) {
-            staleEndpoints.push(sub.endpoint);
+    for (let i = 0; i < subscriptions.length; i += CHUNK_SIZE) {
+      const chunk = subscriptions.slice(i, i + CHUNK_SIZE);
+      await Promise.allSettled(
+        chunk.map(async (sub: any) => {
+          const pushSubscription = {
+            endpoint: sub.endpoint,
+            keys: {
+              p256dh: sub.p256dh,
+              auth: sub.auth,
+            },
+          };
+
+          try {
+            await webpush.sendNotification(pushSubscription, payload, pushOptions);
+            successCount++;
+          } catch (err: any) {
+            failCount++;
+            // Jika endpoint sudah tidak valid (404 atau 410 Gone), tandai untuk dihapus
+            if (err.statusCode === 404 || err.statusCode === 410) {
+              staleEndpoints.push(sub.endpoint);
+            }
           }
-        }
-      })
-    );
+        })
+      );
+    }
 
     // Hapus endpoint kedaluwarsa secara otomatis
     if (staleEndpoints.length > 0) {
-      await supabase.from('push_subscriptions').delete().in('endpoint', staleEndpoints);
+      await serverSupabase.from('push_subscriptions').delete().in('endpoint', staleEndpoints);
     }
 
     return res.status(200).json({

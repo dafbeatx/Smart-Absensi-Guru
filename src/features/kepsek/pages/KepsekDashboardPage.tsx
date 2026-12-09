@@ -420,7 +420,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
   useEffect(() => {
     const loadSettings = async () => {
       try {
-        const st = await ProviderFactory.getProvider().getSettings();
+        const st = await ProviderFactory.getProvider().getSettings(true);
         if (st) setSettings(st);
       } catch (err) {
         console.warn('Gagal memuat pengaturan kepsek:', err);
@@ -528,7 +528,10 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
     try {
       const provider = ProviderFactory.getProvider();
       const authToken = useAuthStore.getState().token || '';
-      const notifs = await provider.getNotifications(user.id, authToken, user.role).catch(() => []);
+      NotificationService.syncPreferencesFromCloud(user.id, authToken).catch(() => {});
+      NotificationService.syncPendingReads(user.id).catch(() => {});
+
+      const notifs = await provider.getNotifications(user.id, authToken, user.role, true).catch(() => []);
       const readIds = NotificationService.getReadNotificationIds(user.id);
       let allItems: AppNotification[] = (notifs || []).map((n) => ({
         ...n,
@@ -737,12 +740,25 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
       }, 500);
     };
 
+    const unsubNotifRealtime = user?.id
+      ? NotificationService.subscribeRealtime(user.id, () => {
+          fetchNotificationsForKepsek();
+        })
+      : () => {};
+
+    const handleNotifEvent = () => {
+      fetchNotificationsForKepsek();
+    };
+
     window.addEventListener('smart_absensi_scanned', handleScannedEvent);
     window.addEventListener('smart_absensi_records_updated', handleScannedEvent);
     window.addEventListener('smart_absensi_leave_updated', handleLeaveUpdated);
     window.addEventListener('smart_absensi_leaves_updated', handleLeaveUpdated);
     window.addEventListener('smart_absensi_teachers_updated', handleSyncTeachers);
     window.addEventListener('smart_absensi_complaints_updated', handleComplaintsUpdated);
+    window.addEventListener('smart_absensi_notifications_updated', handleNotifEvent);
+    window.addEventListener('smart_absensi_notifications_read_updated', handleNotifEvent);
+    window.addEventListener('smart_absensi_notification_pushed', handleNotifEvent);
     window.addEventListener('storage', handleSyncTeachers);
     window.addEventListener('storage', handleLeaveUpdated);
     window.addEventListener('storage', handleComplaintsUpdated);
@@ -750,22 +766,28 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
     return () => {
       if (scanDebounceTimer) clearTimeout(scanDebounceTimer);
       if (leaveDebounceTimer) clearTimeout(leaveDebounceTimer);
+      unsubNotifRealtime();
       window.removeEventListener('smart_absensi_scanned', handleScannedEvent);
       window.removeEventListener('smart_absensi_records_updated', handleScannedEvent);
       window.removeEventListener('smart_absensi_leave_updated', handleLeaveUpdated);
       window.removeEventListener('smart_absensi_leaves_updated', handleLeaveUpdated);
       window.removeEventListener('smart_absensi_teachers_updated', handleSyncTeachers);
       window.removeEventListener('smart_absensi_complaints_updated', handleComplaintsUpdated);
+      window.removeEventListener('smart_absensi_notifications_updated', handleNotifEvent);
+      window.removeEventListener('smart_absensi_notifications_read_updated', handleNotifEvent);
+      window.removeEventListener('smart_absensi_notification_pushed', handleNotifEvent);
       window.removeEventListener('storage', handleSyncTeachers);
       window.removeEventListener('storage', handleLeaveUpdated);
       window.removeEventListener('storage', handleComplaintsUpdated);
     };
   }, [
+    user?.id,
     fetchUsersFromBackend,
     fetchPendingRequests,
     fetchAttendanceRecords,
     fetchComplaintsCount,
     fetchMyAttendance,
+    fetchNotificationsForKepsek,
   ]);
 
   useCrossDeviceSync({
@@ -973,20 +995,25 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
 
   const handleMarkAllNotificationsRead = async () => {
     try {
+      const unreadIds = notifications.filter((n) => !n.is_read).map((n) => n.id);
+      if (unreadIds.length === 0) return;
+
       if (user?.id) {
-        NotificationService.markAllIdsAsRead(
-          user.id,
-          notifications.map((n) => n.id)
-        );
-      }
-      const provider = ProviderFactory.getProvider();
-      const authToken = token || '';
-      for (const n of notifications) {
-        if (!n.is_read) {
-          await provider.markNotificationAsRead(n.id, authToken).catch(() => {});
-        }
+        NotificationService.markAllIdsAsRead(user.id, unreadIds);
       }
       setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+
+      const provider = ProviderFactory.getProvider();
+      const authToken = token || '';
+      const res = await provider
+        .markNotificationsAsRead({ user_id: user?.id, notification_ids: unreadIds }, authToken)
+        .catch(() => false);
+
+      const isSynced = typeof res === 'object' ? Boolean(res?.synced) : Boolean(res);
+      if (!isSynced && user?.id) {
+        unreadIds.forEach((id) => NotificationService.queuePendingRead(user.id, id));
+      }
+
       showToast('info', 'Notifikasi Diperbarui', 'Semua notifikasi telah ditandai dibaca.');
     } catch (err) {
       handleAppError(err, 'KepsekDashboard.markRead', 'Gagal memperbarui notifikasi');
@@ -1001,8 +1028,18 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
       prev.map((n) => (n.id === notifItem.id ? { ...n, is_read: true } : n))
     );
     ProviderFactory.getProvider()
-      .markNotificationAsRead(notifItem.id, token || '')
-      .catch(() => {});
+      .markNotificationAsRead({ notification_id: notifItem.id, user_id: user?.id }, token || '')
+      .then((res) => {
+        const isSynced = typeof res === 'object' ? Boolean(res?.synced) : Boolean(res);
+        if (!isSynced && user?.id) {
+          NotificationService.queuePendingRead(user.id, notifItem.id);
+        }
+      })
+      .catch(() => {
+        if (user?.id) {
+          NotificationService.queuePendingRead(user.id, notifItem.id);
+        }
+      });
   };
 
   const handleChangePinSubmit = async (e: React.FormEvent) => {

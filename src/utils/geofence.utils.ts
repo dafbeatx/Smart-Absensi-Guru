@@ -88,9 +88,9 @@ export const sanitizeSchoolCoordinates = (
     lng = DEFAULT_LNG;
   }
 
-  // 2. Detect the legacy/stale 14km longitude mismatch (106.812... vs true school location 106.684975)
-  // When latitude matches school (~ -6.61), if longitude is around 106.81, auto-correct to 106.684975
-  if (Math.abs(lat - DEFAULT_LAT) < 0.05 && lng > 106.80 && lng < 106.83) {
+  // 2. Detect the legacy/stale 14km longitude mismatch (106.812294 vs true school location 106.684975)
+  // Match narrowly around the legacy database typo so genuine coordinates nearby are never overwritten.
+  if (Math.abs(lat - DEFAULT_LAT) < 0.01 && Math.abs(lng - 106.812294) < 0.0005) {
     lng = DEFAULT_LNG;
   }
 

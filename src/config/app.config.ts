@@ -35,7 +35,6 @@ export const APP_CONFIG = {
   IS_DEV: getIsDev(),
   ENABLE_LOGS: getEnvValue('VITE_ENABLE_LOGS', 'false') === 'true',
 
-  // Enterprise Feature Flags & External AI Engine Config
-  GROQ_API_KEY: getEnvValue('VITE_GROQ_API_KEY', ''),
+  // Enterprise Feature Flags & External AI Engine Config (Non-secret model selector only)
   GROQ_MODEL: getEnvValue('VITE_GROQ_MODEL', 'qwen/qwen3.8-27b'),
 } as const;

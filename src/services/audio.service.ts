@@ -9,23 +9,17 @@ class SoundEffectsService {
   private isMuted: boolean = false;
   private isChimeMuted: boolean = false;
   private isAttendanceSoundMuted: boolean = false;
+  private quietHoursStart: string | null = '21:00';
+  private quietHoursEnd: string | null = '05:00';
   private audioCache: Map<string, HTMLAudioElement> = new Map();
+  private sharedAudioCtx: AudioContext | null = null;
 
   constructor() {
-    // Load persisted mute states
+    // Load persisted mute states with malformed-JSON defense
     if (typeof window !== 'undefined') {
-      try {
-        const savedMuted = localStorage.getItem('smart_absensi_sound_muted');
-        if (savedMuted !== null) this.isMuted = JSON.parse(savedMuted);
-
-        const savedChimeMuted = localStorage.getItem('smart_absensi_chime_muted');
-        if (savedChimeMuted !== null) this.isChimeMuted = JSON.parse(savedChimeMuted);
-
-        const savedAttMuted = localStorage.getItem('smart_absensi_attendance_sound_muted');
-        if (savedAttMuted !== null) this.isAttendanceSoundMuted = JSON.parse(savedAttMuted);
-      } catch (e) {
-        console.warn('Failed to load sound preferences from localStorage:', e);
-      }
+      this.isMuted = this.readSafeBoolStorage('smart_absensi_sound_muted', false);
+      this.isChimeMuted = this.readSafeBoolStorage('smart_absensi_chime_muted', false);
+      this.isAttendanceSoundMuted = this.readSafeBoolStorage('smart_absensi_attendance_sound_muted', false);
 
       // Preload audio files
       this.preloadAudio('/audio/success.mp3');
@@ -35,13 +29,78 @@ class SoundEffectsService {
     }
   }
 
+  private readSafeBoolStorage(key: string, fallback: boolean): boolean {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw === null) return fallback;
+      const parsed = JSON.parse(raw);
+      if (typeof parsed === 'boolean') return parsed;
+      localStorage.removeItem(key);
+      return fallback;
+    } catch {
+      try {
+        localStorage.removeItem(key);
+      } catch {
+        // ignore
+      }
+      return fallback;
+    }
+  }
+
+  private getOrCreateAudioContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return null;
+      if (!this.sharedAudioCtx || this.sharedAudioCtx.state === 'closed') {
+        this.sharedAudioCtx = new AudioCtx();
+      }
+      if (this.sharedAudioCtx.state === 'suspended') {
+        this.sharedAudioCtx.resume().catch(() => {});
+      }
+      return this.sharedAudioCtx;
+    } catch {
+      return null;
+    }
+  }
+
+  private playAudioElementSafely(audio: HTMLAudioElement, onBlockedFallback?: () => void): void {
+    try {
+      audio.currentTime = 0;
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch((err: any) => {
+          // Swallow browser autoplay policy rejections cleanly without unhandled promise rejections
+          if (err?.name !== 'NotAllowedError') {
+            onBlockedFallback?.();
+          }
+        });
+      }
+    } catch {
+      onBlockedFallback?.();
+    }
+  }
+
   /**
    * Helper penentuan jam hening (quiet hours)
    */
-  public isWithinQuietHours(start = '21:00', end = '05:00', date: Date = new Date()): boolean {
+  public isWithinQuietHours(start?: string | null, end?: string | null, date: Date = new Date()): boolean {
+    const effectiveStart = start !== undefined ? start : this.quietHoursStart;
+    const effectiveEnd = end !== undefined ? end : this.quietHoursEnd;
+    if (!effectiveStart || !effectiveEnd) return false;
     try {
-      const [startHour, startMin] = start.split(':').map(Number);
-      const [endHour, endMin] = end.split(':').map(Number);
+      const [startHour, startMin] = effectiveStart.split(':').map(Number);
+      const [endHour, endMin] = effectiveEnd.split(':').map(Number);
+      if (
+        !Number.isFinite(startHour) ||
+        !Number.isFinite(startMin) ||
+        !Number.isFinite(endHour) ||
+        !Number.isFinite(endMin)
+      ) {
+        return false;
+      }
 
       const currentMinutes = date.getHours() * 60 + date.getMinutes();
       const startMinutes = startHour * 60 + startMin;
@@ -54,6 +113,28 @@ class SoundEffectsService {
       }
     } catch {
       return false;
+    }
+  }
+
+  public syncFromPreferences(prefs: {
+    sound_enabled?: boolean;
+    chime_enabled?: boolean;
+    attendance_sound_enabled?: boolean;
+    quiet_hours_start?: string | null;
+    quiet_hours_end?: string | null;
+  }): void {
+    if (typeof prefs.sound_enabled === 'boolean') {
+      this.setMuted(!prefs.sound_enabled);
+    }
+    if (typeof prefs.chime_enabled === 'boolean') {
+      this.setChimeMuted(!prefs.chime_enabled);
+    }
+    if (typeof prefs.attendance_sound_enabled === 'boolean') {
+      this.setAttendanceSoundMuted(!prefs.attendance_sound_enabled);
+    }
+    if ('quiet_hours_start' in prefs || 'quiet_hours_end' in prefs) {
+      this.quietHoursStart = prefs.quiet_hours_start ?? null;
+      this.quietHoursEnd = prefs.quiet_hours_end ?? null;
     }
   }
 
@@ -89,20 +170,14 @@ class SoundEffectsService {
     const cachedAudio = this.audioCache.get(soundUrl);
 
     if (cachedAudio) {
-      cachedAudio.currentTime = 0;
-      cachedAudio
-        .play()
-        .catch(() => {
-          // Jika file mp3 belum dimasukkan oleh user, gunakan Synthesizer fallback
-          this.playSynthesizedTone(type);
-        });
+      this.playAudioElementSafely(cachedAudio, () => {
+        this.playSynthesizedTone(type);
+      });
     } else {
       const audio = new Audio(soundUrl);
-      audio
-        .play()
-        .catch(() => {
-          this.playSynthesizedTone(type);
-        });
+      this.playAudioElementSafely(audio, () => {
+        this.playSynthesizedTone(type);
+      });
     }
   }
 
@@ -187,9 +262,8 @@ class SoundEffectsService {
    */
   private playPiketFanfareTone() {
     try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
+      const ctx = this.getOrCreateAudioContext();
+      if (!ctx || ctx.state === 'suspended') return;
 
       // Uplifting 4-tone melody fanfare: C5, E5, G5, C6
       const freqs = [523.25, 659.25, 783.99, 1046.50];
@@ -275,9 +349,8 @@ class SoundEffectsService {
     if (typeof window === 'undefined') return;
 
     try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtx) {
-        const ctx = new AudioCtx();
+      const ctx = this.getOrCreateAudioContext();
+      if (ctx && ctx.state !== 'suspended') {
         // First chime tone (E5 - 659Hz)
         const osc1 = ctx.createOscillator();
         const gain1 = ctx.createGain();
@@ -315,10 +388,9 @@ class SoundEffectsService {
     if (typeof window === 'undefined') return;
 
     try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return;
+      const ctx = this.getOrCreateAudioContext();
+      if (!ctx || ctx.state === 'suspended') return;
 
-      const ctx = new AudioCtx();
       const freqs = [880, 659, 880, 659];
       freqs.forEach((freq, idx) => {
         const osc = ctx.createOscillator();
@@ -343,10 +415,9 @@ class SoundEffectsService {
    */
   private playSynthesizedTone(type: SoundType) {
     try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return;
+      const ctx = this.getOrCreateAudioContext();
+      if (!ctx || ctx.state === 'suspended') return;
 
-      const ctx = new AudioCtx();
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
 

@@ -97,16 +97,81 @@ class VoiceAnnouncementService {
 
       if (saved) {
         const parsed = JSON.parse(saved);
-        this.config = { ...DEFAULT_VOICE_CONFIG, ...parsed };
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          this.config = {
+            ...DEFAULT_VOICE_CONFIG,
+            ...parsed,
+            isEnabled:
+              typeof parsed.isEnabled === 'boolean' ? parsed.isEnabled : DEFAULT_VOICE_CONFIG.isEnabled,
+            pitch:
+              typeof parsed.pitch === 'number' && Number.isFinite(parsed.pitch)
+                ? parsed.pitch
+                : DEFAULT_VOICE_CONFIG.pitch,
+            rate:
+              typeof parsed.rate === 'number' && Number.isFinite(parsed.rate)
+                ? parsed.rate
+                : DEFAULT_VOICE_CONFIG.rate,
+          };
+        } else {
+          if (userKey) localStorage.removeItem(userKey);
+          localStorage.removeItem('smart_absensi_voice_config');
+        }
       } else {
         const savedEnabled = localStorage.getItem('smart_absensi_voice_enabled');
         if (savedEnabled !== null) {
-          this.config.isEnabled = JSON.parse(savedEnabled);
+          const parsedEnabled = JSON.parse(savedEnabled);
+          if (typeof parsedEnabled === 'boolean') {
+            this.config.isEnabled = parsedEnabled;
+          } else {
+            localStorage.removeItem('smart_absensi_voice_enabled');
+          }
         }
       }
     } catch (e) {
-      console.warn('Failed to load voice config from localStorage:', e);
+      console.warn('Failed to load voice config from localStorage, resetting corrupted data:', e);
+      this.config = { ...DEFAULT_VOICE_CONFIG };
+      try {
+        if (this.currentUserId) localStorage.removeItem(`smart_absensi_voice_config_${this.currentUserId}`);
+        localStorage.removeItem('smart_absensi_voice_config');
+        localStorage.removeItem('smart_absensi_voice_enabled');
+      } catch {
+        // ignore
+      }
     }
+  }
+
+  public applyRemotePreferences(prefs: {
+    voice_enabled?: boolean;
+    voice_config?: Record<string, any> | null;
+  }): VoiceConfig {
+    const nextPatch: Partial<VoiceConfig> = {};
+    if (prefs.voice_config && typeof prefs.voice_config === 'object') {
+      if (typeof prefs.voice_config.selectedVoiceURI === 'string') {
+        nextPatch.selectedVoiceURI = prefs.voice_config.selectedVoiceURI;
+      }
+      if (typeof prefs.voice_config.pitch === 'number' && Number.isFinite(prefs.voice_config.pitch)) {
+        nextPatch.pitch = prefs.voice_config.pitch;
+      }
+      if (typeof prefs.voice_config.rate === 'number' && Number.isFinite(prefs.voice_config.rate)) {
+        nextPatch.rate = prefs.voice_config.rate;
+      }
+      if (typeof prefs.voice_config.welcomeTemplate === 'string') {
+        nextPatch.welcomeTemplate = prefs.voice_config.welcomeTemplate;
+      }
+      if (typeof prefs.voice_config.checkInTemplate === 'string') {
+        nextPatch.checkInTemplate = prefs.voice_config.checkInTemplate;
+      }
+      if (typeof prefs.voice_config.checkOutTemplate === 'string') {
+        nextPatch.checkOutTemplate = prefs.voice_config.checkOutTemplate;
+      }
+      if (typeof prefs.voice_config.isEnabled === 'boolean') {
+        nextPatch.isEnabled = prefs.voice_config.isEnabled;
+      }
+    }
+    if (typeof prefs.voice_enabled === 'boolean') {
+      nextPatch.isEnabled = prefs.voice_enabled;
+    }
+    return this.updateConfig(nextPatch);
   }
 
   private initVoices() {

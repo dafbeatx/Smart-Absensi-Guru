@@ -20,8 +20,11 @@ import {
 import { SpeechService, DEFAULT_VOICE_CONFIG } from '../../services/speech.service';
 import type { VoiceConfig } from '../../services/speech.service';
 import { SoundService } from '../../services/audio.service';
+import { ProviderFactory } from '../../providers/provider-factory';
+import { NotificationService } from '../../services/notification-permission.service';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useToastStore } from '../../store/useToastStore';
+import type { NotificationPreferences } from '../../types/database.types';
 
 export interface VoiceSettingsCardProps {
   teacherName?: string;
@@ -32,12 +35,13 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
   teacherName = 'Guru',
   institutionName = 'SMP Terpadu Al-Ittihadiyah',
 }) => {
-  const { user } = useAuthStore();
+  const { user, token } = useAuthStore();
   const { showToast } = useToastStore();
   const [config, setConfig] = useState<VoiceConfig>(SpeechService.getConfig());
   const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
   const [isTesting, setIsTesting] = useState<boolean>(false);
+  const [isSyncingCloud, setIsSyncingCloud] = useState<boolean>(false);
   const [activeTestType, setActiveTestType] = useState<'WELCOME' | 'CHECK_IN' | 'CHECK_OUT' | null>(null);
 
   // Sound effect mute states
@@ -47,9 +51,20 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
   // Track currently active text input for inserting placeholder tags on tap
   const [lastFocusedField, setLastFocusedField] = useState<'welcomeTemplate' | 'checkInTemplate' | 'checkOutTemplate'>('welcomeTemplate');
 
+  const syncFromCloud = React.useCallback(async () => {
+    if (!user?.id) return;
+    const prefs = await NotificationService.syncPreferencesFromCloud(user.id, token || undefined);
+    if (prefs) {
+      setConfig(SpeechService.getConfig());
+      setChimeMutedState(SoundService.getIsChimeMuted());
+      setAttendanceSoundMutedState(SoundService.getIsAttendanceSoundMuted());
+    }
+  }, [user?.id, token]);
+
   useEffect(() => {
     SpeechService.setUser(user?.id);
     setConfig(SpeechService.getConfig());
+    syncFromCloud();
 
     const loadVoices = () => {
       const voices = SpeechService.getAvailableVoices();
@@ -60,15 +75,63 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
     if (typeof window !== 'undefined' && window.speechSynthesis) {
       window.speechSynthesis.onvoiceschanged = loadVoices;
     }
-  }, [user?.id]);
+
+    const handleRemotePrefs = () => {
+      syncFromCloud();
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('smart_absensi_prefs_updated', handleRemotePrefs);
+    }
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('smart_absensi_prefs_updated', handleRemotePrefs);
+      }
+    };
+  }, [user?.id, syncFromCloud]);
+
+  const persistCloudVoicePrefs = async (
+    patch: Partial<NotificationPreferences>,
+    silentError = false
+  ): Promise<boolean> => {
+    if (!user?.id) return true;
+    setIsSyncingCloud(true);
+    try {
+      const provider = ProviderFactory.getProvider();
+      const res = await provider.saveNotificationPreferences(user.id, patch, token || '');
+      const ok = res === true || (typeof res === 'object' && res !== null && 'user_id' in res);
+      if (!ok && !silentError) {
+        showToast(
+          'warning',
+          'Sinkronisasi Cloud Tertunda',
+          'Perubahan tersimpan di perangkat ini, namun gagal menyinkronkan ke cloud.'
+        );
+      }
+      return ok;
+    } catch {
+      if (!silentError) {
+        showToast(
+          'warning',
+          'Sinkronisasi Cloud Tertunda',
+          'Perubahan tersimpan di perangkat ini, namun koneksi cloud bermasalah.'
+        );
+      }
+      return false;
+    } finally {
+      setIsSyncingCloud(false);
+    }
+  };
 
   const handleToggle = () => {
     const nextEnabled = !config.isEnabled;
     const updated = SpeechService.updateConfig({ isEnabled: nextEnabled });
     setConfig(updated);
+    persistCloudVoicePrefs({
+      voice_enabled: nextEnabled,
+      voice_config: updated,
+    });
     if (nextEnabled) {
       SpeechService.speak(`Pengumuman suara Bahasa Indonesia diaktifkan.`);
-      showToast('info', 'Pengumuman Suara Aktif', 'Pengumuman suara siap membacakan sapaan & konfirmasi presensi.');
+      showToast('info', 'Pengumuman Suara Aktif', 'Pengumuman suara disinkronkan ke seluruh perangkat Anda.');
     } else {
       SpeechService.cancel();
       showToast('info', 'Pengumuman Suara Nonaktif', 'Pengumuman suara otomatis dimatikan.');
@@ -79,14 +142,24 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
     const next = !chimeMuted;
     SoundService.setChimeMuted(next);
     setChimeMutedState(next);
-    showToast('info', next ? 'Nada Chime Dimatikan' : 'Nada Chime Diaktifkan', next ? 'Dering notifikasi dibisukan.' : 'Dering notifikasi berbunyi saat ada pesan baru.');
+    persistCloudVoicePrefs({ chime_enabled: !next });
+    showToast(
+      'info',
+      next ? 'Nada Chime Dimatikan' : 'Nada Chime Diaktifkan',
+      next ? 'Dering notifikasi dibisukan di akun Anda.' : 'Dering notifikasi berbunyi saat ada pesan baru.'
+    );
   };
 
   const handleToggleAttendanceSound = () => {
     const next = !attendanceSoundMuted;
     SoundService.setAttendanceSoundMuted(next);
     setAttendanceSoundMutedState(next);
-    showToast('info', next ? 'Suara Presensi Dimatikan' : 'Suara Presensi Diaktifkan', next ? 'Efek nada sukses presensi dibisukan.' : 'Efek nada sukses presensi berbunyi saat scan.');
+    persistCloudVoicePrefs({ attendance_sound_enabled: !next });
+    showToast(
+      'info',
+      next ? 'Suara Presensi Dimatikan' : 'Suara Presensi Diaktifkan',
+      next ? 'Efek nada sukses presensi dibisukan.' : 'Efek nada sukses presensi berbunyi saat scan.'
+    );
   };
 
   const handleChange = (key: keyof VoiceConfig, value: unknown) => {
@@ -113,6 +186,7 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
   const handleApplyPreset = (pitch: number, rate: number, label: string) => {
     const updated = SpeechService.updateConfig({ pitch, rate });
     setConfig(updated);
+    persistCloudVoicePrefs({ voice_enabled: updated.isEnabled, voice_config: updated }, true);
     showToast('success', `Preset ${label} Diterapkan`, `Pitch set ke ${pitch}, Kecepatan set ke ${rate}x`);
   };
 
@@ -126,6 +200,7 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
   const handleResetDefault = () => {
     const reset = SpeechService.resetToDefault();
     setConfig(reset);
+    persistCloudVoicePrefs({ voice_enabled: reset.isEnabled, voice_config: reset }, true);
     showToast('info', 'Pengaturan Suara Direset', 'Semua model suara dan teks ucapan telah kembali ke default.');
   };
 
@@ -150,7 +225,7 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
                 Pengumuman Suara
               </h3>
               <span className="px-1.5 py-0.5 text-[9px] sm:text-[10px] font-extrabold bg-emerald-100 text-emerald-800 rounded-md border border-emerald-300/60 leading-none">
-                🇮🇩 Indonesia
+                ID-ID
               </span>
             </div>
             <p className="text-[10px] sm:text-xs text-slate-600 font-medium leading-tight sm:leading-relaxed truncate sm:whitespace-normal">
@@ -289,12 +364,12 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
                 <select
                   value={config.selectedVoiceURI}
                   onChange={(e) => handleChange('selectedVoiceURI', e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 text-xs font-bold text-slate-800 rounded-xl outline-none ring-offset-1 focus:ring-2 focus:ring-emerald-500 transition-all"
+                  className="w-full min-h-11 p-2.5 bg-slate-50 border border-slate-300 text-base sm:text-xs font-bold text-slate-800 rounded-xl outline-none ring-offset-1 focus:ring-2 focus:ring-emerald-500 transition-all"
                 >
-                  <option value="DEFAULT_ID">🇮🇩 Otomatis (Bahasa Indonesia Standard)</option>
+                  <option value="DEFAULT_ID">Otomatis (Bahasa Indonesia Standard)</option>
                   {availableVoices.map((v) => (
                     <option key={v.voiceURI} value={v.voiceURI}>
-                      {v.name} ({v.lang}) {v.lang.includes('id') || v.name.toLowerCase().includes('indonesia') ? '⭐ [Bahasa Indonesia]' : ''}
+                      {v.name} ({v.lang}) {v.lang.includes('id') || v.name.toLowerCase().includes('indonesia') ? '[Bahasa Indonesia]' : ''}
                     </option>
                   ))}
                 </select>
@@ -317,37 +392,37 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
                   <button
                     type="button"
                     onClick={() => handleApplyPreset(1.0, 0.95, 'Standard')}
-                    className="p-1.5 bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 rounded-lg text-[10px] font-bold text-slate-700 hover:text-emerald-900 text-center transition-all cursor-pointer"
+                    className="min-h-10 p-1.5 bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 rounded-lg text-[11px] font-bold text-slate-700 hover:text-emerald-900 text-center transition-all cursor-pointer"
                   >
-                    🎯 Standard
+                    Standard
                   </button>
                   <button
                     type="button"
                     onClick={() => handleApplyPreset(1.25, 1.0, 'Wanita')}
-                    className="p-1.5 bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 rounded-lg text-[10px] font-bold text-slate-700 hover:text-emerald-900 text-center transition-all cursor-pointer"
+                    className="min-h-10 p-1.5 bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 rounded-lg text-[11px] font-bold text-slate-700 hover:text-emerald-900 text-center transition-all cursor-pointer"
                   >
-                    👩 Wanita
+                    Wanita
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleApplyPreset(1.38, 1.05, 'Anime / Aksen Jepang')}
-                    className="p-1.5 bg-pink-50/80 hover:bg-pink-100 border border-pink-200 hover:border-pink-300 rounded-lg text-[10px] font-bold text-pink-700 hover:text-pink-900 text-center transition-all cursor-pointer col-span-2 sm:col-span-1 shadow-2xs"
+                    onClick={() => handleApplyPreset(1.38, 1.05, 'Tinggi')}
+                    className="min-h-10 p-1.5 bg-pink-50/80 hover:bg-pink-100 border border-pink-200 hover:border-pink-300 rounded-lg text-[11px] font-bold text-pink-700 hover:text-pink-900 text-center transition-all cursor-pointer col-span-2 sm:col-span-1 shadow-2xs"
                   >
-                    🌸 Anime (Jepang)
+                    Tinggi (1.38)
                   </button>
                   <button
                     type="button"
                     onClick={() => handleApplyPreset(0.85, 0.9, 'Pria')}
-                    className="p-1.5 bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 rounded-lg text-[10px] font-bold text-slate-700 hover:text-emerald-900 text-center transition-all cursor-pointer"
+                    className="min-h-10 p-1.5 bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 rounded-lg text-[11px] font-bold text-slate-700 hover:text-emerald-900 text-center transition-all cursor-pointer"
                   >
-                    👨 Pria (Berat)
+                    Pria (Berat)
                   </button>
                   <button
                     type="button"
                     onClick={() => handleApplyPreset(1.0, 1.15, 'Cepat')}
-                    className="p-1.5 bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 rounded-lg text-[10px] font-bold text-slate-700 hover:text-emerald-900 text-center transition-all cursor-pointer"
+                    className="min-h-10 p-1.5 bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 rounded-lg text-[11px] font-bold text-slate-700 hover:text-emerald-900 text-center transition-all cursor-pointer"
                   >
-                    ⚡ Cepat (1.15x)
+                    Cepat (1.15x)
                   </button>
                 </div>
               </div>
@@ -410,7 +485,7 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between flex-wrap gap-1">
                     <span className="font-extrabold text-xs text-[#023246]">
-                      ✍️ Kustomisasi Teks Pengumuman Suara:
+                      Kustomisasi Teks Pengumuman Suara:
                     </span>
                     <span className="text-[10px] text-slate-500 font-medium">
                       Ketuk chip untuk menyisipkan variabel:
@@ -454,7 +529,7 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
                     onFocus={() => setLastFocusedField('welcomeTemplate')}
                     onChange={(e) => handleChange('welcomeTemplate', e.target.value)}
                     placeholder={DEFAULT_VOICE_CONFIG.welcomeTemplate}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-300 text-xs font-medium text-slate-800 rounded-xl outline-none ring-offset-1 focus:ring-2 focus:ring-emerald-500 transition-all"
+                    className="w-full min-h-11 p-2.5 bg-slate-50 border border-slate-300 text-base sm:text-xs font-medium text-slate-800 rounded-xl outline-none ring-offset-1 focus:ring-2 focus:ring-emerald-500 transition-all"
                   />
                 </div>
 
@@ -469,7 +544,7 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
                     onFocus={() => setLastFocusedField('checkInTemplate')}
                     onChange={(e) => handleChange('checkInTemplate', e.target.value)}
                     placeholder={DEFAULT_VOICE_CONFIG.checkInTemplate}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-300 text-xs font-medium text-slate-800 rounded-xl outline-none ring-offset-1 focus:ring-2 focus:ring-emerald-500 transition-all"
+                    className="w-full min-h-11 p-2.5 bg-slate-50 border border-slate-300 text-base sm:text-xs font-medium text-slate-800 rounded-xl outline-none ring-offset-1 focus:ring-2 focus:ring-emerald-500 transition-all"
                   />
                 </div>
 
@@ -484,7 +559,7 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
                     onFocus={() => setLastFocusedField('checkOutTemplate')}
                     onChange={(e) => handleChange('checkOutTemplate', e.target.value)}
                     placeholder={DEFAULT_VOICE_CONFIG.checkOutTemplate}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-300 text-xs font-medium text-slate-800 rounded-xl outline-none ring-offset-1 focus:ring-2 focus:ring-emerald-500 transition-all"
+                    className="w-full min-h-11 p-2.5 bg-slate-50 border border-slate-300 text-base sm:text-xs font-medium text-slate-800 rounded-xl outline-none ring-offset-1 focus:ring-2 focus:ring-emerald-500 transition-all"
                   />
                 </div>
               </div>
@@ -502,14 +577,27 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => {
+                  disabled={isSyncingCloud}
+                  onClick={async () => {
+                    const ok = await persistCloudVoicePrefs({
+                      voice_enabled: config.isEnabled,
+                      chime_enabled: !chimeMuted,
+                      attendance_sound_enabled: !attendanceSoundMuted,
+                      voice_config: config,
+                    });
                     handleTestVoice('WELCOME');
-                    showToast('success', 'Pengaturan Disimpan', 'Pengaturan teks & model pengumuman suara berhasil diperbarui.');
+                    if (ok) {
+                      showToast(
+                        'success',
+                        'Pengaturan Disimpan Global',
+                        'Pengaturan suara & audio berhasil disinkronkan antar perangkat.'
+                      );
+                    }
                   }}
-                  className="w-full xs:w-auto px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 active:scale-95"
+                  className="w-full xs:w-auto min-h-11 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 active:scale-95 disabled:opacity-50"
                 >
                   <Save className="w-3.5 h-3.5 text-white" />
-                  <span>Simpan & Tes Suara</span>
+                  <span>{isSyncingCloud ? 'Menyimpan...' : 'Simpan & Tes Suara'}</span>
                 </button>
               </div>
             </div>

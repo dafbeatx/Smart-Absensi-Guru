@@ -13,7 +13,7 @@ import { getTodayDateInJakarta } from './utils/time.utils';
 import { PointRewardCelebrationOverlay } from './components/ui/PointRewardCelebrationOverlay';
 import { CookieConsentBanner } from './components/ui/CookieConsentBanner';
 import { usePointRewardStore } from './store/usePointRewardStore';
-import { useSettingsStore } from './store/useSettingsStore';
+import { useSettingsStore, initSettingsRealtimeSync } from './store/useSettingsStore';
 import { useToastStore } from './store/useToastStore';
 import {
   BackNavigationService,
@@ -219,9 +219,13 @@ export const App: React.FC = () => {
     },
   ]);
 
-  // Initialize and synchronize dynamic application settings
+  // Initialize and synchronize dynamic application settings (including cross-device Realtime)
   useEffect(() => {
-    useSettingsStore.getState().loadSettings().catch(() => {});
+    useSettingsStore.getState().loadSettings(true).catch(() => {});
+    const stopSettingsSync = initSettingsRealtimeSync();
+    return () => {
+      stopSettingsSync();
+    };
   }, []);
 
   useEffect(() => {

@@ -47,6 +47,7 @@ import { CONSTANTS } from '../../../config/constants';
 import { useToastStore } from '../../../store/useToastStore';
 import { BiometricAttendanceModal } from '../../guru/components/BiometricAttendanceModal';
 import { NotificationPermissionBanner } from '../../../components/dashboard/NotificationPermissionBanner';
+import { NotificationService } from '../../../services/notification-permission.service';
 import { PWAInstallPrompt } from '../../../components/ui/PWAInstallPrompt';
 import { NotificationPreferencesModal } from '../../../components/dashboard/NotificationPreferencesModal';
 import { OfflineSyncIndicator } from '../../../components/ui/OfflineSyncIndicator';
@@ -132,7 +133,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
   useEffect(() => {
     const loadSettings = async () => {
       try {
-        const st = await ProviderFactory.getProvider().getSettings();
+        const st = await ProviderFactory.getProvider().getSettings(true);
         if (st) setSettings(st);
       } catch (err) {
         console.warn('Gagal memuat pengaturan:', err);
@@ -347,7 +348,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
         // Step 5: Sync Anonymous Complaints
         await fetchComplaintsCount();
 
-        // Step 6: Sync All Teacher Points History & Ledger
+        // Step 6: Sync All Teacher Points History & Ledger + Cloud Notification Preferences
+        if (user?.id) {
+          NotificationService.syncPreferencesFromCloud(user.id, token).catch(() => {});
+          NotificationService.syncPendingReads(user.id).catch(() => {});
+        }
         try {
           const ptLogs = await provider.getTeacherPointHistory('ALL', token);
           if (ptLogs && ptLogs.length > 0) {

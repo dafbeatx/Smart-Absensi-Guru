@@ -2,6 +2,7 @@ import { logger } from '../utils/logger.utils';
 import { getCurrentTimeInJakarta, getTodayDateInJakarta } from '../utils/time.utils';
 import { GroqAIService } from './groq-ai.service';
 import { APP_CONFIG } from '../config/app.config';
+import { buildAuthenticatedFetchOptions } from '../utils/api-auth.utils';
 
 export interface TelegramAttendancePayload {
   teacherName: string;
@@ -61,176 +62,66 @@ function escapeHtml(text: unknown): string {
 
 export class TelegramService {
   /**
-   * Retrieves the Telegram Bot Token from environment
+   * Bot Token never exists on the client bundle (strict Zero-Trust proxy only).
    */
   public static getBotToken(): string {
-    const metaEnv = typeof import.meta !== 'undefined' && import.meta.env ? (import.meta.env as Record<string, string | undefined>) : undefined;
-    const procEnv = typeof process !== 'undefined' && process.env ? process.env : undefined;
-
-    return (
-      metaEnv?.VITE_TELEGRAM_BOT_TOKEN ||
-      metaEnv?.TELEGRAM_BOT_TOKEN ||
-      procEnv?.VITE_TELEGRAM_BOT_TOKEN ||
-      procEnv?.TELEGRAM_BOT_TOKEN ||
-      ''
-    ).trim();
+    return '';
   }
 
   /**
-   * Retrieves the Telegram Target Chat ID from environment (supports VITE_TELEGRAM_CHAT_ID or TELEGRAM_CHAT_ID)
+   * Target Chat ID is resolved strictly on the server proxy.
    */
   public static getChatId(): string {
-    const metaEnv = typeof import.meta !== 'undefined' && import.meta.env ? (import.meta.env as Record<string, string | undefined>) : undefined;
-    const procEnv = typeof process !== 'undefined' && process.env ? process.env : undefined;
-
-    return (
-      metaEnv?.VITE_TELEGRAM_CHAT_ID ||
-      metaEnv?.TELEGRAM_CHAT_ID ||
-      procEnv?.VITE_TELEGRAM_CHAT_ID ||
-      procEnv?.TELEGRAM_CHAT_ID ||
-      ''
-    ).trim();
+    return '';
   }
 
   /**
-   * Checks whether the Telegram credentials are configured
+   * Serverless proxy /api/telegram handles Telegram credentials securely on the backend.
    */
   public static isConfigured(): boolean {
-    const token = this.getBotToken();
-    const chatId = this.getChatId();
-    return Boolean(token && chatId);
+    return typeof window !== 'undefined';
   }
 
   /**
-   * Sends raw message to Telegram chat via Telegram Bot API
+   * Sends message strictly via authenticated Serverless Webhook Proxy (/api/telegram).
    */
   public static async sendMessage(
     text: string,
     parseMode: 'HTML' | 'Markdown' = 'HTML',
     targetChatId?: string | number
   ): Promise<{ success: boolean; error?: string }> {
-    const chatId = targetChatId ? String(targetChatId).trim() : this.getChatId();
-
-    // 1. Secure Path: Forward through Serverless Webhook Proxy (/api/telegram)
-    // This keeps the Telegram Bot Token 100% on the server and hidden from browser DevTools
-    if (typeof window !== 'undefined') {
-      try {
-        const proxyRes = await fetch('/api/telegram', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'send_message',
-            text,
-            chatId: chatId || undefined,
-            parseMode,
-          }),
-        });
-        if (proxyRes.ok) {
-          const json = await proxyRes.json().catch(() => ({}));
-          if (json.success) {
-            return { success: true };
-          }
-        }
-      } catch {
-        // Fallback to direct client API if proxy is unavailable (e.g. local dev without vercel)
-      }
+    if (typeof window === 'undefined') {
+      return { success: false, error: 'SERVER_PROXY_ONLY' };
     }
 
-    const token = this.getBotToken();
-    if (!token || !chatId) {
-      logger.info('TelegramService', 'Telegram Bot Token / Chat ID belum diisi di .env. Notifikasi Telegram dilewati.');
-      return { success: false, error: 'NOT_CONFIGURED' };
-    }
-
-    // Telegram 4096 character limit safeguard: chunk message safely
-    const MAX_LEN = 3900;
-    if (text.length > MAX_LEN) {
-      const chunks: string[] = [];
-      let remaining = text;
-      while (remaining.length > 0) {
-        if (remaining.length <= MAX_LEN) {
-          chunks.push(remaining);
-          break;
-        }
-        let splitIdx = remaining.lastIndexOf('\n', MAX_LEN);
-        if (splitIdx === -1 || splitIdx < 1000) splitIdx = MAX_LEN;
-        chunks.push(remaining.slice(0, splitIdx));
-        remaining = remaining.slice(splitIdx).trimStart();
-      }
-
-      let allOk = true;
-      for (const chunk of chunks) {
-        const res = await this.sendSingleMessage(token, chatId, chunk, parseMode);
-        if (!res.success) allOk = false;
-      }
-      return { success: allOk };
-    }
-
-    return this.sendSingleMessage(token, chatId, text, parseMode);
-  }
-
-  private static async sendSingleMessage(
-    token: string,
-    chatId: string,
-    text: string,
-    parseMode: 'HTML' | 'Markdown' = 'HTML'
-  ): Promise<{ success: boolean; error?: string }> {
-    const endpoint = `https://api.telegram.org/bot${token}/sendMessage`;
+    const chatId = targetChatId ? String(targetChatId).trim() : '';
 
     try {
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          chat_id: chatId,
+      const proxyRes = await fetch(
+        '/api/telegram',
+        buildAuthenticatedFetchOptions('POST', {
+          action: 'send_message',
           text,
-          parse_mode: parseMode,
-          disable_web_page_preview: true,
-        }),
-      });
-
-      const resData = await response.json().catch(() => ({}));
-
-      if (!response.ok || !resData.ok) {
-        // Fallback: If Telegram failed to parse Markdown/HTML formatting, retry as plain text
-        if (parseMode) {
-          try {
-            const retryResponse = await fetch(endpoint, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                chat_id: chatId,
-                text,
-                disable_web_page_preview: true,
-              }),
-            });
-            const retryData = await retryResponse.json().catch(() => ({}));
-            if (retryResponse.ok && retryData.ok) {
-              logger.info('TelegramService', 'Pesan Telegram berhasil terkirim (fallback plain text) ke chat ID:', chatId);
-              return { success: true };
-            }
-          } catch {
-            // ignore retry fetch error
-          }
-        }
-
-        const errorMsg = resData.description || `HTTP ${response.status}`;
-        logger.warn('TelegramService', `Gagal mengirim pesan Telegram: ${errorMsg}`);
-        return { success: false, error: errorMsg };
+          chatId: chatId || undefined,
+          parseMode,
+        })
+      );
+      const json = await proxyRes.json().catch(() => ({}));
+      if (proxyRes.ok && json.success) {
+        return { success: true };
       }
-
-      logger.info('TelegramService', 'Pesan Telegram berhasil terkirim ke chat ID:', chatId);
-      return { success: true };
+      return {
+        success: false,
+        error: json.errorMessage || json.error || json.reason || `HTTP ${proxyRes.status}`,
+      };
     } catch (err: any) {
-      logger.warn('TelegramService', 'Kendala koneksi saat menghubungi Telegram Bot API:', err?.message || err);
+      logger.warn('TelegramService', 'Kendala koneksi proxy /api/telegram:', err?.message || err);
       return { success: false, error: err?.message || 'NETWORK_ERROR' };
     }
   }
 
   /**
-   * Sends photo directly to Telegram chat via Telegram Bot API (bypassing serverless functions to ensure zero weight on Vercel)
+   * Sends photo strictly via authenticated Serverless Proxy (/api/telegram).
    */
   public static async sendPhoto(
     photoBlob: Blob,
@@ -238,100 +129,49 @@ export class TelegramService {
     parseMode: 'HTML' | 'Markdown' = 'HTML',
     targetChatId?: string | number
   ): Promise<{ success: boolean; error?: string }> {
-    const chatId = targetChatId ? String(targetChatId).trim() : this.getChatId();
+    const chatId = targetChatId ? String(targetChatId).trim() : '';
 
     if (!photoBlob || photoBlob.size < 500) {
       logger.warn('TelegramService', 'Invalid or empty photoBlob provided to sendPhoto, fallback to text');
-      return this.sendMessage(caption, parseMode, chatId);
+      return this.sendMessage(caption, parseMode, chatId || undefined);
+    }
+
+    if (typeof window === 'undefined') {
+      return { success: false, error: 'SERVER_PROXY_ONLY' };
     }
 
     // Telegram Bot API caption hard limit is 1024 characters
     const safeCaption = caption.length > 1020 ? caption.slice(0, 1017) + '...' : caption;
 
-    // 1. Secure Path: Forward via Serverless Webhook Proxy (/api/telegram)
-    // Directly sends to Telegram cloud without touching Supabase (0 bytes Supabase egress/storage)
-    if (typeof window !== 'undefined') {
-      try {
-        const base64 = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as string);
-          reader.onerror = reject;
-          reader.readAsDataURL(photoBlob);
-        });
-
-        const proxyRes = await fetch('/api/telegram', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'send_photo',
-            photoBase64: base64,
-            caption: safeCaption,
-            chatId: chatId || undefined,
-            parseMode,
-          }),
-        });
-
-        if (proxyRes.ok) {
-          const json = await proxyRes.json().catch(() => ({}));
-          if (json.success) {
-            logger.info('TelegramService', 'Auto-capture photo presensi terkirim via serverless proxy');
-            return { success: true };
-          }
-        }
-      } catch {
-        // Fallback to direct client API if proxy is unreachable
-      }
-    }
-
-    const token = this.getBotToken();
-    if (!token || !chatId) {
-      logger.info('TelegramService', 'Telegram credentials not configured');
-      return { success: false, error: 'NOT_CONFIGURED' };
-    }
-
-    const endpoint = `https://api.telegram.org/bot${token}/sendPhoto`;
-
     try {
-      const formData = new FormData();
-      formData.append('chat_id', chatId);
-      formData.append('photo', photoBlob, 'attendance_capture.jpg');
-      formData.append('caption', safeCaption);
-      formData.append('parse_mode', parseMode);
-
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        body: formData,
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = reject;
+        reader.readAsDataURL(photoBlob);
       });
 
-      const resData = await response.json().catch(() => ({}));
+      const proxyRes = await fetch(
+        '/api/telegram',
+        buildAuthenticatedFetchOptions('POST', {
+          action: 'send_photo',
+          photoBase64: base64,
+          caption: safeCaption,
+          chatId: chatId || undefined,
+          parseMode,
+        })
+      );
 
-      if (!response.ok || !resData.ok) {
-        const errorMsg = resData.description || `HTTP ${response.status}`;
-
-        // If entity parsing failed, retry sendPhoto once with stripped plain text caption
-        if (parseMode && errorMsg.toLowerCase().includes('parse')) {
-          logger.warn('TelegramService', 'Telegram photo caption parse failed, retrying plain text caption...');
-          const retryFormData = new FormData();
-          retryFormData.append('chat_id', chatId);
-          retryFormData.append('photo', photoBlob, 'attendance_capture.jpg');
-          retryFormData.append('caption', safeCaption.replace(/<[^>]*>/g, ''));
-          const retryRes = await fetch(endpoint, { method: 'POST', body: retryFormData });
-          const retryData = await retryRes.json().catch(() => ({}));
-          if (retryRes.ok && retryData.ok) {
-            logger.info('TelegramService', 'Auto-capture photo presensi berhasil terkirim ke Telegram (retry plain text)');
-            return { success: true };
-          }
-        }
-
-        logger.warn('TelegramService', `Gagal mengirim photo ke Telegram (${errorMsg}), fallback ke pesan teks...`);
-        return this.sendMessage(safeCaption, parseMode, chatId);
+      const json = await proxyRes.json().catch(() => ({}));
+      if (proxyRes.ok && json.success) {
+        logger.info('TelegramService', 'Auto-capture photo presensi terkirim via serverless proxy');
+        return { success: true };
       }
-
-      logger.info('TelegramService', 'Auto-capture photo presensi berhasil terkirim ke Telegram');
-      return { success: true };
+      logger.warn('TelegramService', 'Gagal mengirim photo via proxy /api/telegram, fallback ke pesan teks...');
+      return this.sendMessage(safeCaption, parseMode, chatId || undefined);
     } catch (err: any) {
-      logger.warn('TelegramService', 'Error sending photo to Telegram, fallback text:', err?.message || err);
-      return this.sendMessage(caption, parseMode, chatId);
+      logger.warn('TelegramService', 'Error sending photo via /api/telegram, fallback text:', err?.message || err);
+      return this.sendMessage(safeCaption, parseMode, chatId || undefined);
     }
   }
 
@@ -587,15 +427,6 @@ export class TelegramService {
 
     // Interactive Technical Query via Groq AI Engine
     try {
-      const token = this.getBotToken();
-      if (token) {
-        fetch(`https://api.telegram.org/bot${token}/sendChatAction`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ chat_id: chatId, action: 'typing' }),
-        }).catch(() => {});
-      }
-
       const aiReply = await GroqAIService.answerTelegramAdminQuery(text, senderName);
       await this.sendMessage(aiReply, 'Markdown', chatId);
     } catch (err) {

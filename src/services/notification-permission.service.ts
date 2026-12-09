@@ -4,13 +4,20 @@
  */
 
 import { SoundService } from './audio.service';
+import { SpeechService } from './speech.service';
 import { pwaService } from './pwa.service';
 import { ProviderFactory } from '../providers/provider-factory';
 import { useAuthStore } from '../store/useAuthStore';
 import { getTodayDateInJakarta } from '../utils/time.utils';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { CONSTANTS } from '../config/constants';
-import type { SavePushSubscriptionResult } from '../types/database.types';
+import type { NotificationPreferences, SavePushSubscriptionResult } from '../types/database.types';
+import { buildAuthenticatedFetchOptions } from '../utils/api-auth.utils';
+import {
+  sanitizeNotificationActionUrl,
+  sanitizeNotificationText,
+  matchesNotificationAudience,
+} from '../utils/notification-sanitize.utils';
 
 /**
  * Helper: Konversi URL-safe base64 string ke Uint8Array untuk VAPID applicationServerKey
@@ -54,7 +61,7 @@ export interface AttendanceNotificationPayload {
   teacherName?: string;
   time?: string;
   userId?: string;
-  roleTarget?: 'ALL' | 'ADMIN' | 'GURU' | 'KEPSEK' | 'OPERATOR';
+  roleTarget?: 'ALL' | 'ADMIN' | 'GURU' | 'GURU_SMP' | 'GURU_SMA' | 'WALI_KELAS' | 'KEPSEK' | 'OPERATOR';
   actionType?: 'CORRECTION' | 'NAVIGATE_TAB' | 'INFO';
   actionDate?: string;
   actionTargetId?: string;
@@ -93,6 +100,54 @@ export class NotificationPermissionService {
       window.addEventListener('smart_absensi_logout', () => {
         this.clearMemoryCache();
       });
+      window.addEventListener('smart_absensi_prefs_updated', () => {
+        const authState = useAuthStore.getState();
+        if (authState.user?.id) {
+          this.syncPreferencesFromCloud(authState.user.id, authState.token || undefined).catch(() => {});
+        }
+      });
+
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.addEventListener('message', (event: MessageEvent) => {
+          const data = event?.data;
+          if (!data || typeof data !== 'object') return;
+          if (data.type === 'SAGA_PUSH_RECEIVED') {
+            window.dispatchEvent(new CustomEvent('smart_absensi_notifications_updated', { detail: data.payload }));
+            window.dispatchEvent(new CustomEvent('smart_absensi_notification_pushed', { detail: data.payload }));
+          } else if (data.type === 'SAGA_NOTIFICATION_CLICK') {
+            const safeUrl = sanitizeNotificationActionUrl(data.url, '/?tab=BERANDA');
+            window.dispatchEvent(
+              new CustomEvent('smart_absensi_navigate_from_notification', {
+                detail: {
+                  url: safeUrl,
+                  actionType: data.actionType || null,
+                  actionDate: data.actionDate || null,
+                  actionTargetId: data.actionTargetId || null,
+                },
+              })
+            );
+          }
+        });
+      }
+    }
+  }
+
+  public async syncPreferencesFromCloud(userId?: string, token?: string): Promise<NotificationPreferences | null> {
+    const authState = useAuthStore.getState();
+    const effectiveUserId = userId || authState.user?.id;
+    if (!effectiveUserId) return null;
+
+    try {
+      const provider = ProviderFactory.getProvider();
+      const prefs = await provider.getNotificationPreferences(effectiveUserId, token || authState.token || undefined);
+      if (prefs) {
+        SoundService.syncFromPreferences(prefs);
+        SpeechService.setUser(effectiveUserId);
+        SpeechService.applyRemotePreferences(prefs);
+      }
+      return prefs;
+    } catch {
+      return null;
     }
   }
 
@@ -353,34 +408,35 @@ export class NotificationPermissionService {
     }
 
     const readIds = this.getReadNotificationIds(userId);
+    const activeUser = useAuthStore.getState().user;
 
-    // Role-based Audience Isolation Filter:
-    return list.filter((n) => {
-      // 1. Direct user recipient
-      if (n.userId) {
-        if (userId && n.userId === userId) return true;
-        if (!userId && !userRole) return true; // unscoped test check
-        return false; // private notification for another user
-      }
-
-      // 2. Broadcast or role-targeted notification (no specific userId)
-      const targetRole = (n.roleTarget || 'ALL').toUpperCase().trim();
-      if (targetRole === 'ALL') return true;
-
-      if (userRole) {
-        const currentRole = userRole.toUpperCase().trim();
-        if (targetRole === currentRole) return true;
-        // Operator gets Admin level alerts
-        if (currentRole === 'OPERATOR' && targetRole === 'ADMIN') return true;
-        return false;
-      }
-
-      // If userRole not provided (unscoped test check)
-      return true;
-    }).map((n) => ({
-      ...n,
-      isRead: Boolean(n.isRead) || (n.id ? readIds.has(n.id) : false),
-    }));
+    // Role & Level Audience Isolation Filter:
+    return list
+      .filter((n) => {
+        if (!n || typeof n !== 'object') return false;
+        const effectiveRole = userRole || (userId && activeUser?.id === userId ? activeUser.role : undefined);
+        return matchesNotificationAudience(
+          {
+            userId: userId || '',
+            userRole: effectiveRole,
+            teachingAssignment: userId && activeUser?.id === userId ? activeUser.teaching_assignment : null,
+            position: userId && activeUser?.id === userId ? activeUser.position : null,
+          },
+          {
+            user_id: n.userId || null,
+            recipient_user_id: n.userId || null,
+            audience_role: n.roleTarget || 'ALL',
+            type: n.type || null,
+          }
+        );
+      })
+      .map((n) => ({
+        ...n,
+        title: sanitizeNotificationText(n.title),
+        body: sanitizeNotificationText(n.body),
+        actionUrl: n.actionUrl ? sanitizeNotificationActionUrl(n.actionUrl, '/?tab=BERANDA') : n.actionUrl,
+        isRead: Boolean(n.isRead) || (n.id ? readIds.has(n.id) : false),
+      }));
   }
 
   /**
@@ -411,6 +467,46 @@ export class NotificationPermissionService {
         }
       } catch (e) {
         console.warn('Failed to mark notifications read:', e);
+      }
+    }
+  }
+
+  /**
+   * Hapus item notifikasi tertentu dari cache memori dan semua key localStorage saat dihapus Admin/Kepsek
+   */
+  public removeNotificationFromCache(notificationId: string): void {
+    if (!notificationId) return;
+
+    const keptMem = memoryNotificationList.filter((item) => item.id !== notificationId);
+    memoryNotificationList.length = 0;
+    memoryNotificationList.push(...keptMem);
+
+    if (typeof localStorage !== 'undefined') {
+      try {
+        const keysToClean: string[] = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (key && key.startsWith('smart_absensi_notifications_cache')) {
+            keysToClean.push(key);
+          }
+        }
+        keysToClean.forEach((key) => {
+          try {
+            const raw = localStorage.getItem(key);
+            if (!raw) return;
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              localStorage.setItem(
+                key,
+                JSON.stringify(parsed.filter((item: any) => item?.id !== notificationId))
+              );
+            }
+          } catch {
+            // ignore corrupted key
+          }
+        });
+      } catch {
+        // ignore storage access errors
       }
     }
   }
@@ -679,37 +775,43 @@ export class NotificationPermissionService {
     }
 
     // 3. Kirim Native OS Browser Notification via Service Worker (Android & PWA Safe) dengan Fallback
+    const safeActionUrl = sanitizeNotificationActionUrl(payload.actionUrl, '/?tab=BERANDA');
+    const safeTitle = sanitizeNotificationText(payload.title, 120);
+    const safeBody = sanitizeNotificationText(payload.body, 500);
+
     if (this.isPermissionGranted() && typeof window !== 'undefined') {
       const origin = window.location.origin || '';
       const iconPath = origin ? `${origin}/school-logo.png` : '/school-logo.png';
       const badgePath = origin ? `${origin}/favicon.png` : '/favicon.png';
       const notificationOptions: NotificationOptions & { renotify?: boolean } = {
-        body: payload.body,
+        body: safeBody,
         icon: iconPath,
         badge: badgePath,
         tag: payload.id || `sag_notif_${payload.type || 'general'}`,
         renotify: payload.severity === 'CRITICAL',
         requireInteraction: payload.severity === 'CRITICAL',
         data: {
-          url: payload.actionUrl || '/?tab=BERANDA',
-          actionUrl: payload.actionUrl || '/?tab=BERANDA',
+          url: safeActionUrl,
+          action_url: safeActionUrl,
+          actionUrl: safeActionUrl,
           actionType: payload.actionType,
           actionDate: payload.actionDate,
+          actionTargetId: payload.actionTargetId,
         },
       };
 
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.ready
           .then((registration) => {
-            return registration.showNotification(payload.title, notificationOptions);
+            return registration.showNotification(safeTitle, notificationOptions);
           })
           .catch(() => {
             try {
-              const notification = new Notification(payload.title, notificationOptions);
+              const notification = new Notification(safeTitle, notificationOptions);
               notification.onclick = () => {
                 window.focus();
-                if (payload.actionUrl) {
-                  window.location.href = payload.actionUrl;
+                if (safeActionUrl) {
+                  window.location.href = safeActionUrl;
                 }
                 notification.close();
               };
@@ -719,11 +821,11 @@ export class NotificationPermissionService {
           });
       } else {
         try {
-          const notification = new Notification(payload.title, notificationOptions);
+          const notification = new Notification(safeTitle, notificationOptions);
           notification.onclick = () => {
             window.focus();
-            if (payload.actionUrl) {
-              window.location.href = payload.actionUrl;
+            if (safeActionUrl) {
+              window.location.href = safeActionUrl;
             }
             notification.close();
           };
@@ -857,18 +959,23 @@ export class NotificationPermissionService {
    * Mengirimkan notifikasi ke perangkat guru / admin / kepsek yang sedang offline/tertutup
    */
   public async triggerServerWebPush(params: {
-    targetRoles?: ('ADMIN' | 'KEPSEK' | 'GURU' | 'OPERATOR')[];
+    targetRoles?: ('ADMIN' | 'KEPSEK' | 'GURU' | 'GURU_SMP' | 'GURU_SMA' | 'WALI_KELAS' | 'OPERATOR' | 'ALL')[];
     targetUserId?: string;
     title: string;
     body: string;
     url?: string;
     actionUrl?: string;
     tag?: string;
+    idempotencyKey?: string;
     severity?: 'CRITICAL' | 'WARNING' | 'INFO';
     dedupeKey?: string;
   }): Promise<boolean> {
     if (typeof window === 'undefined') return false;
-    const dedupeKey = params.dedupeKey || params.tag || `${params.title}_${params.targetUserId || (params.targetRoles || []).join(',')}`;
+    const dedupeKey =
+      params.idempotencyKey ||
+      params.dedupeKey ||
+      params.tag ||
+      `${params.title}_${params.targetUserId || (params.targetRoles || []).join(',')}`;
     const now = Date.now();
     const lastTriggered = NotificationPermissionService.recentPushTags.get(dedupeKey);
     if (lastTriggered && now - lastTriggered < 5 * 60 * 1000) {
@@ -876,20 +983,18 @@ export class NotificationPermissionService {
     }
     NotificationPermissionService.recentPushTags.set(dedupeKey, now);
 
+    const sanitizedUrl = sanitizeNotificationActionUrl(params.actionUrl || params.url, '/');
     try {
-      const token = useAuthStore.getState().token;
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-      const res = await fetch('/api/send-push', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
+      const res = await fetch(
+        '/api/send-push',
+        buildAuthenticatedFetchOptions('POST', {
           ...params,
-          url: params.actionUrl || params.url,
-        }),
-      });
+          title: sanitizeNotificationText(params.title, 120),
+          body: sanitizeNotificationText(params.body, 500),
+          url: sanitizedUrl,
+          action_url: sanitizedUrl,
+        })
+      );
       return res.ok;
     } catch {
       return false;

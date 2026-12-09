@@ -11,6 +11,11 @@ import type {
   CounselingFilter,
 } from '../types/counseling.types';
 import type { IDataProvider, AutoAttendTeacherDTO, AutoAttendMode, ServerAutoCheckoutSummary } from './data-provider.interface';
+import {
+  sanitizeNotificationText,
+  sanitizeNotificationActionUrl,
+  matchesNotificationAudience,
+} from '../utils/notification-sanitize.utils';
 import type {
   UserProfile,
   AttendanceRecord,
@@ -1622,7 +1627,12 @@ export class MockProvider implements IDataProvider {
     return readsSet;
   }
 
-  public async getNotifications(userId: string, _token: string, userRole?: string): Promise<AppNotification[]> {
+  public async getNotifications(
+    userId: string,
+    _token: string,
+    userRole?: string,
+    _forceRefresh?: boolean
+  ): Promise<AppNotification[]> {
     const effectiveUserId = userId || useAuthStore.getState().user?.id || 'usr_uuid_1001';
     const key = `smart_absensi_notifications_${effectiveUserId}`;
     const saved = safeGetStorage(key);
@@ -1690,22 +1700,58 @@ export class MockProvider implements IDataProvider {
     const readIds = await this.getNotificationReads(effectiveUserId);
     const now = Date.now();
 
+    // Resolve user metadata for SMP/SMA/Wali Kelas targeting in mock/offline mode
+    const allUsers = await this.getAllUsers(_token || 'MOCK_TOKEN').catch(() => []);
+    const activeAuthUser = useAuthStore.getState().user;
+    const matchedProfile =
+      allUsers.find((u) => u.id === effectiveUserId) ||
+      (activeAuthUser?.id === effectiveUserId ? activeAuthUser : null);
+
+    let isHomeroomTeacher = false;
+    let homeroomClass: string | null = null;
+    try {
+      const rawHomerooms =
+        safeGetStorage('smart_absensi_homeroom_assignments') ||
+        safeGetStorage('smart_absensi_mock_homeroom_assignments');
+      if (rawHomerooms) {
+        const parsedHomerooms = JSON.parse(rawHomerooms);
+        if (Array.isArray(parsedHomerooms)) {
+          const match = parsedHomerooms.find(
+            (h: any) => h?.teacher_id === effectiveUserId && h?.is_active !== false
+          );
+          if (match) {
+            isHomeroomTeacher = true;
+            homeroomClass = match.class_name || null;
+          }
+        }
+      }
+    } catch (_) {}
+
+    if (!isHomeroomTeacher && matchedProfile?.position && /wali\s+kelas/i.test(matchedProfile.position)) {
+      isHomeroomTeacher = true;
+      homeroomClass = matchedProfile.position;
+    }
+
+    const audCtx = {
+      userId: effectiveUserId,
+      userRole: userRole || matchedProfile?.role,
+      teachingAssignment: matchedProfile?.teaching_assignment ?? null,
+      position: matchedProfile?.position ?? null,
+      isHomeroomTeacher,
+      homeroomClass,
+    };
+
     return items
       .filter((n) => {
         if (n.expires_at && new Date(n.expires_at).getTime() < now) return false;
-        // Check recipient_user_id or personal announcement targeting
-        if (n.recipient_user_id || (n.user_id && n.type === 'ANNOUNCEMENT')) {
-          const targetId = n.recipient_user_id || n.user_id;
-          if (targetId && targetId !== effectiveUserId) return false;
+        if (n.audience_role && n.audience_role !== 'ALL' && !userRole && !matchedProfile?.role) {
+          return false;
         }
-        if (n.audience_role && n.audience_role !== 'ALL') {
-          if (!userRole) return false;
-          return n.audience_role.toUpperCase().trim() === userRole.toUpperCase().trim();
-        }
-        return true;
+        return matchesNotificationAudience(audCtx, n);
       })
       .map((n) => ({
         ...n,
+        action_url: sanitizeNotificationActionUrl(n.action_url, '/'),
         is_read: readIds.has(n.id) || Boolean(n.is_read && n.user_id === effectiveUserId),
         sync_state: 'SYNCED',
       }));
@@ -1809,6 +1855,29 @@ export class MockProvider implements IDataProvider {
     _token?: string
   ): Promise<BroadcastResult> {
     const newId = `mock_notif_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const cleanTitle = sanitizeNotificationText(dto.title, 80);
+    const cleanMessage = sanitizeNotificationText(dto.message, 350);
+    const cleanActionUrl = sanitizeNotificationActionUrl(dto.action_url, '/');
+    const saved = safeGetStorage('smart_absensi_mock_broadcasts') || '[]';
+
+    let existingList: AppNotification[] = [];
+    try {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed)) existingList = parsed;
+    } catch (_) {}
+
+    if (dto.client_request_id) {
+      const dup = existingList.find((item) => item.dedupe_key === dto.client_request_id);
+      if (dup) {
+        return {
+          success: true,
+          notificationId: dup.id,
+          pushSent: true,
+          pushCount: 0,
+        };
+      }
+    }
+
     const notif: AppNotification = {
       id: newId,
       user_id: dto.recipient_user_id || null,
@@ -1817,19 +1886,18 @@ export class MockProvider implements IDataProvider {
       target_user_name: dto.target_user_name || null,
       type: 'ANNOUNCEMENT',
       severity: dto.severity || 'INFO',
-      title: dto.title.trim(),
-      message: dto.message.trim(),
-      action_url: dto.action_url || '/',
+      title: cleanTitle,
+      message: cleanMessage,
+      action_url: cleanActionUrl,
+      dedupe_key: dto.client_request_id,
       created_by: dto.created_by || null,
       is_read: false,
       created_at: new Date().toISOString(),
     };
 
-    const saved = safeGetStorage('smart_absensi_mock_broadcasts') || '[]';
     try {
-      const list = JSON.parse(saved);
-      list.unshift(notif);
-      safeSetStorage('smart_absensi_mock_broadcasts', JSON.stringify(list.slice(0, 50)));
+      existingList.unshift(notif);
+      safeSetStorage('smart_absensi_mock_broadcasts', JSON.stringify(existingList.slice(0, 50)));
     } catch (_) {}
 
     if (typeof window !== 'undefined') {
@@ -1852,10 +1920,32 @@ export class MockProvider implements IDataProvider {
     if (!saved) return [];
     try {
       const list = JSON.parse(saved);
-      return list.slice(0, limit);
+      return Array.isArray(list) ? list.slice(0, limit) : [];
     } catch {
       return [];
     }
+  }
+
+  public async deleteBroadcastAnnouncement(
+    notificationId: string,
+    _token?: string
+  ): Promise<boolean> {
+    if (!notificationId) return false;
+    const saved = safeGetStorage('smart_absensi_mock_broadcasts');
+    if (saved) {
+      try {
+        const list: AppNotification[] = JSON.parse(saved);
+        const filtered = Array.isArray(list) ? list.filter((item) => item.id !== notificationId) : [];
+        safeSetStorage('smart_absensi_mock_broadcasts', JSON.stringify(filtered));
+      } catch {
+        return false;
+      }
+    }
+    NotificationService.removeNotificationFromCache(notificationId);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('smart_absensi_notifications_updated'));
+    }
+    return true;
   }
 
   public async getNotificationPreferences(userId: string, _token?: string): Promise<NotificationPreferences | null> {
@@ -1924,33 +2014,50 @@ export class MockProvider implements IDataProvider {
         : userIdOrPrefs;
     const userId = prefs?.user_id || (typeof userIdOrPrefs === 'string' ? userIdOrPrefs : 'unknown');
     const key = `smart_absensi_notif_prefs_${userId}`;
+
+    let existing: Partial<NotificationPreferences> = {};
+    try {
+      const rawExisting = safeGetStorage(key);
+      if (rawExisting) existing = JSON.parse(rawExisting);
+    } catch (_) {}
+
+    const merged = { ...existing, ...prefs };
+    const resolvedAttendance = merged.attendance_enabled ?? merged.attendance_alerts ?? true;
+    const resolvedLeave = merged.leave_enabled ?? merged.leave_alerts ?? true;
+    const resolvedSchedule = merged.schedule_enabled ?? merged.event_alerts ?? true;
+    const resolvedQuietStart =
+      merged.quiet_hours_enabled === false ? null : merged.quiet_hours_start ?? '21:00';
+    const resolvedQuietEnd =
+      merged.quiet_hours_enabled === false ? null : merged.quiet_hours_end ?? '05:00';
+
     const toSave: NotificationPreferences = {
-      ...prefs,
+      ...merged,
       user_id: userId,
-      push_enabled: prefs?.push_enabled ?? true,
-      attendance_enabled: prefs?.attendance_alerts ?? prefs?.attendance_enabled ?? true,
-      leave_enabled: prefs?.leave_alerts ?? prefs?.leave_enabled ?? true,
-      schedule_enabled: prefs?.event_alerts ?? prefs?.schedule_enabled ?? true,
-      announcement_enabled: prefs?.announcement_enabled ?? true,
-      critical_enabled: prefs?.critical_enabled ?? true,
-      voice_enabled: prefs?.voice_enabled ?? true,
-      sound_enabled: prefs?.sound_enabled ?? true,
-      attendance_sound_enabled: prefs?.attendance_sound_enabled ?? true,
-      chime_enabled: prefs?.chime_enabled ?? true,
-      auto_greeting_enabled: prefs?.auto_greeting_enabled ?? false,
-      quiet_hours_enabled: prefs?.quiet_hours_enabled ?? false,
-      quiet_hours_start: prefs?.quiet_hours_start ?? '21:00',
-      quiet_hours_end: prefs?.quiet_hours_end ?? '05:00',
-      attendance_alerts: prefs?.attendance_alerts ?? prefs?.attendance_enabled ?? true,
-      leave_alerts: prefs?.leave_alerts ?? prefs?.leave_enabled ?? true,
-      event_alerts: prefs?.event_alerts ?? prefs?.schedule_enabled ?? true,
+      push_enabled: merged.push_enabled ?? true,
+      attendance_enabled: resolvedAttendance,
+      leave_enabled: resolvedLeave,
+      schedule_enabled: resolvedSchedule,
+      announcement_enabled: merged.announcement_enabled ?? true,
+      critical_enabled: merged.critical_enabled ?? true,
+      voice_enabled: merged.voice_enabled ?? true,
+      sound_enabled: merged.sound_enabled ?? true,
+      attendance_sound_enabled: merged.attendance_sound_enabled ?? true,
+      chime_enabled: merged.chime_enabled ?? true,
+      auto_greeting_enabled: merged.auto_greeting_enabled ?? false,
+      quiet_hours_enabled: Boolean(resolvedQuietStart && resolvedQuietEnd),
+      quiet_hours_start: resolvedQuietStart,
+      quiet_hours_end: resolvedQuietEnd,
+      attendance_alerts: resolvedAttendance,
+      leave_alerts: resolvedLeave,
+      event_alerts: resolvedSchedule,
+      voice_config: merged.voice_config ?? null,
       updated_at: new Date().toISOString(),
     };
     safeSetStorage(key, JSON.stringify(toSave));
     return toSave;
   }
 
-  public async getSettings(): Promise<SystemSettings> {
+  public async getSettings(_forceRefresh?: boolean): Promise<SystemSettings> {
     const defaults: SystemSettings = {
       app_name: 'Smart Absensi Guru',
       institution_name: 'SMP Terpadu Al-Ittihadiyah & SMA Terpadu As Salaam',
@@ -2101,7 +2208,7 @@ export class MockProvider implements IDataProvider {
     }
 
     const newUser: UserProfile = {
-      id: user.id || 'usr_mock_' + Date.now(),
+      id: user.id || `usr_mock_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       nip: user.nip ? user.nip.trim() : null,
       full_name: user.full_name || '',
       phone_number: user.phone_number || '',

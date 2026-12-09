@@ -1,100 +1,270 @@
-/**
- * Smart Absensi Guru - Web Push Notifications & Background Service Worker Handler
- * Handles Push Events from Google FCM / Apple APNs when browser or PWA is closed.
- */
+// public/sw-push-handler.js
+// Unified Web Push, Deep-Link Notification Click & Reminder Handler for Smart Absensi Guru (SAGA)
+// Imported automatically into dist/sw.js (Workbox) and public/sw.js (Dev/Fallback) with double-registration guard.
 
-// 1. Push Event Listener (Incoming Web Push from Server)
-self.addEventListener('push', (event) => {
-  const swOrigin = self.location.origin || '';
-  const resolveAssetUrl = (path, fallback) => {
-    const p = path || fallback;
-    if (!p) return `${swOrigin}/school-logo.png`;
-    if (p.startsWith('http://') || p.startsWith('https://')) return p;
-    return `${swOrigin}${p.startsWith('/') ? '' : '/'}${p}`;
-  };
+(function initSagaPushHandlers(swGlobal) {
+  if (swGlobal.__sagaPushHandlersInstalled) {
+    return;
+  }
+  swGlobal.__sagaPushHandlersInstalled = true;
 
-  let payload = {
-    title: '🔔 Smart Absensi Guru',
-    body: 'Pemberitahuan presensi atau warta sekolah baru tersedia.',
-    icon: '/school-logo.png',
-    badge: '/favicon.png',
-    tag: 'smart-absensi-push',
-    url: '/',
-  };
+  var DANGEROUS_URL_REGEX = /^(javascript|data|vbscript|file|blob)\s*:/i;
 
-  if (event.data) {
+  function sanitizeSwNavigationUrl(rawUrl) {
     try {
-      const data = event.data.json();
-      payload = { ...payload, ...data };
-    } catch {
-      payload.body = event.data.text() || payload.body;
+      var fallback = '/?tab=BERANDA';
+      if (!rawUrl || typeof rawUrl !== 'string') return fallback;
+
+      var cleaned = rawUrl.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+      if (!cleaned) return fallback;
+
+      var compact = cleaned.replace(/[\u0000-\u0020\u007F]/g, '');
+      if (DANGEROUS_URL_REGEX.test(compact)) return fallback;
+
+      var origin = swGlobal.location && swGlobal.location.origin ? swGlobal.location.origin : '';
+      if (origin && cleaned.indexOf(origin) === 0) {
+        cleaned = cleaned.slice(origin.length) || '/';
+      }
+
+      if (cleaned.charAt(0) !== '/' || cleaned.indexOf('//') === 0 || cleaned.indexOf('/\\') === 0) {
+        return fallback;
+      }
+
+      return cleaned;
+    } catch (_) {
+      return '/?tab=BERANDA';
     }
   }
 
-  const notificationOptions = {
-    body: payload.body,
-    icon: resolveAssetUrl(payload.icon, '/school-logo.png'),
-    badge: resolveAssetUrl(payload.badge, '/favicon.png'),
-    vibrate: [200, 100, 200, 100, 200],
-    tag: payload.tag || `push_${payload.eventType || 'general'}`,
-    renotify: payload.severity === 'CRITICAL',
-    requireInteraction: payload.severity === 'CRITICAL',
-    data: {
-      url: payload.url || '/',
-      dateOfArrival: Date.now(),
-    },
-    actions: [
-      { action: 'open_app', title: '📱 Buka Aplikasi' },
-      { action: 'close', title: 'Tutup' },
-    ],
-  };
-
-  event.waitUntil(
-    self.registration.showNotification(payload.title, notificationOptions)
-  );
-});
-
-// 2. Notification Click Listener (When user taps the notification banner in Android / iOS / Windows)
-self.addEventListener('notificationclick', (event) => {
-  event.notification.close();
-
-  if (event.action === 'close') {
-    return;
-  }
-
-  let targetUrl =
-    (event.notification.data && (event.notification.data.action_url || event.notification.data.url)) || '/';
-
-  if (event.action === 'open_leaves') {
-    targetUrl = '/?tab=LEAVES';
-  } else if (event.action === 'open_attendance') {
-    targetUrl = '/?tab=TEACHERS';
-  } else if (event.action === 'checkout_now') {
-    targetUrl = '/?action=checkout';
-  }
-
-  const sanitizedUrl = targetUrl.startsWith('/') ? targetUrl : `/${targetUrl.replace(/^https?:\/\/[^/]+/, '')}`;
-
-  event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-      // Focus and navigate existing open window if available
-      for (const client of clientList) {
-        if ('focus' in client) {
-          if ('navigate' in client && client.url !== sanitizedUrl) {
-            client.navigate(sanitizedUrl);
+  function resolveSwAssetUrl(rawAsset, fallbackPath) {
+    try {
+      var origin = swGlobal.location && swGlobal.location.origin ? swGlobal.location.origin : '';
+      if (rawAsset && typeof rawAsset === 'string') {
+        var trimmed = rawAsset.trim();
+        if (!DANGEROUS_URL_REGEX.test(trimmed)) {
+          if (trimmed.indexOf('https://') === 0 || trimmed.indexOf('http://') === 0) {
+            return trimmed;
           }
-          return client.focus();
+          if (trimmed.charAt(0) === '/') {
+            return origin ? origin + trimmed : trimmed;
+          }
         }
       }
-      // Open new window if app was closed
-      if (self.clients.openWindow) {
-        return self.clients.openWindow(sanitizedUrl);
-      }
-    })
-  );
-});
+      return origin ? origin + fallbackPath : fallbackPath;
+    } catch (_) {
+      return fallbackPath;
+    }
+  }
 
-// 3. Push Subscription Change Listener (Handled if browser rotates the push token)
-self.addEventListener('pushsubscriptionchange', (event) => {
-  console.log('[SW Push] Push subscription changed or refreshed by browser/OS');
-});
+  // Track scheduled local reminders per tag to avoid stacking duplicates
+  var activeReminderTimers = Object.create(null);
+
+  // 1. Incoming Web Push Handler (FCM / APNs)
+  swGlobal.addEventListener('push', function (event) {
+    var payload = {};
+    try {
+      if (event.data) {
+        payload = event.data.json();
+      }
+    } catch (_) {
+      try {
+        payload = { body: event.data ? event.data.text() : '' };
+      } catch (__) {
+        payload = {};
+      }
+    }
+
+    var title = (payload && typeof payload.title === 'string' && payload.title.trim()) || 'Smart Absensi Guru';
+    var body = (payload && typeof payload.body === 'string' && payload.body.trim()) || 'Ada pemberitahuan baru dari sekolah.';
+    var severity = payload && payload.severity ? String(payload.severity).toUpperCase() : 'INFO';
+    var isCritical = severity === 'CRITICAL';
+    var sanitizedUrl = sanitizeSwNavigationUrl(payload.action_url || payload.url || '/?tab=BERANDA');
+    var resolvedIcon = resolveSwAssetUrl(payload.icon, '/school-logo.png');
+    var resolvedBadge = resolveSwAssetUrl(payload.badge, '/favicon.png');
+
+    var safeActions = Array.isArray(payload.actions)
+      ? payload.actions.slice(0, 2).map(function (a) {
+          return {
+            action: String((a && a.action) || 'open_app'),
+            title: String((a && a.title) || 'Buka Aplikasi'),
+          };
+        })
+      : [
+          { action: 'open_app', title: 'Buka Aplikasi' },
+          { action: 'close', title: 'Tutup' },
+        ];
+
+    var options = {
+      body: body,
+      icon: resolvedIcon,
+      badge: resolvedBadge,
+      tag: payload.tag || 'saga_push_' + Date.now(),
+      renotify: isCritical,
+      requireInteraction: isCritical,
+      vibrate: isCritical ? [250, 100, 250, 100, 250] : [180, 90, 180],
+      data: {
+        url: sanitizedUrl,
+        action_url: sanitizedUrl,
+        actionType: payload.actionType || null,
+        actionDate: payload.actionDate || null,
+        actionTargetId: payload.actionTargetId || null,
+        severity: severity,
+        eventType: payload.eventType || 'SYSTEM',
+      },
+      actions: safeActions,
+    };
+
+    var showPromise = swGlobal.registration.showNotification(title, options).then(function () {
+      return swGlobal.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (clientList) {
+        for (var i = 0; i < clientList.length; i++) {
+          try {
+            clientList[i].postMessage({
+              type: 'SAGA_PUSH_RECEIVED',
+              payload: {
+                title: title,
+                body: body,
+                url: sanitizedUrl,
+                severity: severity,
+                eventType: payload.eventType || 'SYSTEM',
+              },
+            });
+          } catch (_) {
+            // ignore client messaging errors
+          }
+        }
+      });
+    });
+
+    event.waitUntil(showPromise);
+  });
+
+  // 2. Notification Click Handler (Deep-Link Focus & Zero Duplicate Tabs)
+  swGlobal.addEventListener('notificationclick', function (event) {
+    event.notification.close();
+
+    if (event.action === 'close') {
+      return;
+    }
+
+    var data = event.notification.data || {};
+    var rawUrl = data.action_url || data.url || '/?tab=BERANDA';
+    if (event.action === 'open_leaves') {
+      rawUrl = '/?tab=LEAVES';
+    } else if (event.action === 'open_attendance') {
+      rawUrl = '/?tab=TEACHERS';
+    } else if (event.action === 'checkout_now') {
+      rawUrl = '/?action=checkout';
+    }
+
+    var sanitizedPath = sanitizeSwNavigationUrl(rawUrl);
+    var origin = swGlobal.location && swGlobal.location.origin ? swGlobal.location.origin : '';
+    var targetHref = origin ? new URL(sanitizedPath, origin).href : sanitizedPath;
+
+    var clickPromise = swGlobal.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then(function (clientList) {
+        var matchingClient = null;
+        var fallbackClient = null;
+
+        for (var i = 0; i < clientList.length; i++) {
+          var client = clientList[i];
+          if (!client || !client.url) continue;
+          if (origin && client.url.indexOf(origin) !== 0) continue;
+
+          if (client.url === targetHref) {
+            matchingClient = client;
+            break;
+          }
+          if (!fallbackClient) {
+            fallbackClient = client;
+          }
+        }
+
+        var chosenClient = matchingClient || fallbackClient;
+        if (chosenClient) {
+          try {
+            chosenClient.postMessage({
+              type: 'SAGA_NOTIFICATION_CLICK',
+              url: sanitizedPath,
+              actionType: data.actionType || null,
+              actionDate: data.actionDate || null,
+              actionTargetId: data.actionTargetId || null,
+            });
+          } catch (_) {
+            // ignore
+          }
+
+          var focusPromise = 'focus' in chosenClient ? chosenClient.focus() : Promise.resolve(chosenClient);
+          if (chosenClient.url !== targetHref && 'navigate' in chosenClient) {
+            return Promise.resolve(chosenClient.navigate(targetHref))
+              .catch(function () {
+                return chosenClient;
+              })
+              .then(function () {
+                return focusPromise;
+              });
+          }
+          return focusPromise;
+        }
+
+        if (swGlobal.clients.openWindow) {
+          return swGlobal.clients.openWindow(targetHref);
+        }
+        return undefined;
+      });
+
+    event.waitUntil(clickPromise);
+  });
+
+  // 3. Scheduled Local Attendance Reminder Handler & SW Lifecycle Messages
+  swGlobal.addEventListener('message', function (event) {
+    var msg = event && event.data;
+    if (!msg || typeof msg !== 'object') return;
+
+    if (msg.type === 'SKIP_WAITING' && swGlobal.skipWaiting) {
+      swGlobal.skipWaiting();
+      return;
+    }
+
+    if (msg.type === 'SCHEDULE_ATTENDANCE_REMINDER') {
+      var tag = String(msg.tag || 'checkout-reminder');
+      var rawDelay = Number(msg.delayMs);
+      var delayMs = Number.isFinite(rawDelay) && rawDelay > 0 ? Math.min(rawDelay, 30000) : 0;
+
+      if (activeReminderTimers[tag]) {
+        clearTimeout(activeReminderTimers[tag]);
+      }
+
+      var title = typeof msg.title === 'string' && msg.title.trim() ? msg.title.trim() : 'Waktu Pulang Sekolah Tiba';
+      var body = typeof msg.body === 'string' && msg.body.trim()
+        ? msg.body.trim()
+        : 'Jangan lupa scan QR / Absen Pulang sebelum meninggalkan area sekolah.';
+      var safeUrl = sanitizeSwNavigationUrl(msg.url || '/?action=checkout');
+
+      var fireReminder = function () {
+        delete activeReminderTimers[tag];
+        swGlobal.registration
+          .showNotification(title, {
+            body: body,
+            icon: resolveSwAssetUrl('/school-logo.png', '/school-logo.png'),
+            badge: resolveSwAssetUrl('/favicon.png', '/favicon.png'),
+            vibrate: [200, 100, 200, 100, 200],
+            tag: tag,
+            requireInteraction: true,
+            data: { url: safeUrl, action_url: safeUrl },
+            actions: [
+              { action: 'checkout_now', title: 'Absen Pulang Sekarang' },
+              { action: 'close', title: 'Tutup' },
+            ],
+          })
+          .catch(function () {});
+      };
+
+      if (delayMs <= 1000) {
+        fireReminder();
+      } else {
+        activeReminderTimers[tag] = setTimeout(fireReminder, delayMs);
+      }
+    }
+  });
+})(self);

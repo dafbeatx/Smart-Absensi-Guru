@@ -141,7 +141,7 @@ export interface IDataProvider {
   getUserLeaves(userId: string, token: string): Promise<LeaveRequest[]>;
 
   // Notification API
-  getNotifications(userId: string, token: string, userRole?: string): Promise<AppNotification[]>;
+  getNotifications(userId: string, token: string, userRole?: string, forceRefresh?: boolean): Promise<AppNotification[]>;
   getNotificationReads(userId: string, token?: string): Promise<Set<string>>;
   markNotificationAsRead(
     dtoOrId: MarkNotificationDTO | string,
@@ -170,10 +170,15 @@ export interface IDataProvider {
     token?: string,
     limit?: number
   ): Promise<AppNotification[]>;
+  deleteBroadcastAnnouncement?(
+    notificationId: string,
+    token?: string
+  ): Promise<boolean>;
 
   // Settings API
-  getSettings(): Promise<SystemSettings>;
+  getSettings(forceRefresh?: boolean): Promise<SystemSettings>;
   updateSettings(settings: SystemSettings, token: string): Promise<boolean>;
+  subscribeToSettingsUpdates?(callback: (event: { key?: string; eventType: string }) => void): () => void;
 
   // User Management API (Admin)
   getAllUsers(token: string): Promise<UserProfile[]>;

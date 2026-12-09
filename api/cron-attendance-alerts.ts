@@ -2,12 +2,12 @@
 // Handles scheduled background push notifications & server-side Auto Check-Out Only
 // Runs automatically via Vercel Cron even when phone/browser is closed
 
-import crypto from 'node:crypto';
 import webpush from 'web-push';
 import {
   serverSupabase,
   authenticateUser,
   applyAuthCorsHeaders,
+  timingSafeSecretEquals,
 } from './_shared/session-auth.js';
 import { runAutoCheckout } from './_shared/auto-checkout.js';
 
@@ -16,82 +16,74 @@ const safeEnv: Record<string, string | undefined> =
     ? process.env
     : ((typeof import.meta !== 'undefined' && (import.meta as any)?.env) || {});
 
-// Setup VAPID keys
-const VAPID_PUBLIC_KEY =
-  safeEnv.VITE_VAPID_PUBLIC_KEY || safeEnv.VAPID_PUBLIC_KEY || 'BJxAOVY7XCFiipXVppN_IPu5rWUzXaLzhM33dytmGI6oQ0SES9Qspm3sTPYcz9euG1NhSOSZb8BHLShozXnotnI';
-const VAPID_PRIVATE_KEY = safeEnv.VAPID_PRIVATE_KEY || 'OBCW3DLo1qUpLq021YMbV0f-m-kwR_W40hzU47MY68E';
-const VAPID_SUBJECT = safeEnv.VAPID_SUBJECT || 'mailto:admin@sekolah.sch.id';
-
 let isVapidReady = false;
-try {
-  if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) {
-    webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
-    isVapidReady = true;
+function ensureVapidReady(): boolean {
+  if (isVapidReady) return true;
+  const publicKey = (safeEnv.VAPID_PUBLIC_KEY || safeEnv.VITE_VAPID_PUBLIC_KEY || '').trim();
+  const privateKey = (safeEnv.VAPID_PRIVATE_KEY || '').trim();
+  const subject = (safeEnv.VAPID_SUBJECT || 'mailto:admin@sekolah.sch.id').trim();
+
+  if (!publicKey || !privateKey) {
+    return false;
   }
-} catch (err) {
-  console.error('[CronPush] VAPID configuration error:', err);
+
+  try {
+    webpush.setVapidDetails(subject, publicKey, privateKey);
+    isVapidReady = true;
+    return true;
+  } catch (err) {
+    console.error('[CronPush] VAPID configuration error:', err);
+    return false;
+  }
 }
 
-function timingSafeBearerEquals(authHeader: string, expectedSecret: string): boolean {
-  const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-  if (!token || !expectedSecret) return false;
-  const bufA = crypto.createHash('sha256').update(token, 'utf8').digest();
-  const bufB = crypto.createHash('sha256').update(expectedSecret, 'utf8').digest();
-  return crypto.timingSafeEqual(bufA, bufB);
-}
-
-async function authorizeAutoCheckoutRequest(req: any): Promise<{ ok: true; via: string } | { ok: false; status: number; message: string }> {
+async function authorizeCronOrAdminRequest(
+  req: any
+): Promise<{ ok: true; via: string } | { ok: false; status: number; message: string }> {
   const authHeader = typeof req?.headers?.authorization === 'string' ? req.headers.authorization : '';
   const cronSecret = (safeEnv.CRON_SECRET || '').trim();
 
-  // 1. Authorized Vercel Cron via CRON_SECRET
-  if (cronSecret && authHeader && timingSafeBearerEquals(authHeader, cronSecret)) {
-    return { ok: true, via: 'cron_secret' };
+  // 1. Authorized Vercel Cron strictly via CRON_SECRET (constant-time)
+  if (cronSecret && /^Bearer\s+/i.test(authHeader)) {
+    const bearerToken = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (timingSafeSecretEquals(bearerToken, cronSecret)) {
+      return { ok: true, via: 'cron_secret' };
+    }
   }
 
-  // 2. Authorized ADMIN / OPERATOR session (e.g., manual trigger from Admin panel or verified test)
+  // 2. Authorized ADMIN / OPERATOR stateful session
   const auth = await authenticateUser(req);
   if (auth.ok) {
     const role = String(auth.role || auth.user?.role || '').toUpperCase().trim();
     if (role === 'ADMIN' || role === 'OPERATOR') {
       return { ok: true, via: `admin_session:${auth.userId}` };
     }
-    return { ok: false, status: 403, message: 'Akses ditolak: hanya Admin/Operator atau Cron Server yang diizinkan.' };
+    return {
+      ok: false,
+      status: 403,
+      message: 'Akses ditolak: hanya Admin/Operator atau Cron Server yang diizinkan.',
+    };
   }
 
-  // 3. If CRON_SECRET is not configured yet in deployment env, permit Vercel Cron signature headers
-  if (!cronSecret) {
-    const isVercelCronHeader = String(req?.headers?.['x-vercel-cron'] || '') === '1';
-    const userAgent = String(req?.headers?.['user-agent'] || '').toLowerCase();
-    if (isVercelCronHeader || userAgent.includes('vercel-cron')) {
-      return { ok: true, via: 'vercel_cron_header' };
-    }
-  }
-
-  return { ok: false, status: 401, message: 'Unauthorized auto-checkout request.' };
+  return { ok: false, status: 401, message: 'Unauthorized cron or auto-checkout request.' };
 }
 
 export default async function handler(req: any, res: any) {
-  const reqType = (req.query && req.query.type) || (req.body && req.body.type) || 'auto';
-
-  if (reqType === 'auto-checkout') {
-    applyAuthCorsHeaders(req, res, 'GET, POST, OPTIONS');
-  } else {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  }
+  applyAuthCorsHeaders(req, res, 'GET, POST, OPTIONS');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
 
+  const gate = await authorizeCronOrAdminRequest(req);
+  if (!gate.ok) {
+    return res.status(gate.status).json({ ok: false, errorMessage: gate.message });
+  }
+
+  const reqType = (req.query && req.query.type) || (req.body && req.body.type) || 'auto';
+
   // Dedicated route: Server-Side Auto Check-Out Only (Hanya Pulang)
   if (reqType === 'auto-checkout') {
-    const gate = await authorizeAutoCheckoutRequest(req);
-    if (!gate.ok) {
-      return res.status(gate.status).json({ ok: false, errorMessage: gate.message });
-    }
 
     try {
       const isAdminTriggered = gate.via.startsWith('admin_session:');
@@ -117,8 +109,8 @@ export default async function handler(req: any, res: any) {
     }
   }
 
-  if (!isVapidReady) {
-    return res.status(500).json({ error: 'VAPID keys not configured.' });
+  if (!ensureVapidReady()) {
+    return res.status(500).json({ ok: false, errorMessage: 'VAPID keys not configured.' });
   }
 
   // Calculate Jakarta Time (WIB, UTC+7)
@@ -142,6 +134,8 @@ export default async function handler(req: any, res: any) {
   let reminderFridayCheckoutTime = '11:00';
   let reminderCheckinEnabled = true;
   let reminderCheckoutEnabled = true;
+  const dailyLockKey = `cron_push_dispatch_lock_wib_${todayDateStr}`;
+  const alreadySentTags = new Set<string>();
 
   try {
     const { data: dbSettings } = await serverSupabase.from('system_settings').select('key, value');
@@ -157,6 +151,19 @@ export default async function handler(req: any, res: any) {
       if (map.reminder_friday_checkout_time) reminderFridayCheckoutTime = map.reminder_friday_checkout_time;
       else if (map.friday_checkout_start) reminderFridayCheckoutTime = map.friday_checkout_start;
       if (map.reminder_checkout_enabled !== undefined) reminderCheckoutEnabled = map.reminder_checkout_enabled !== 'false';
+
+      if (map[dailyLockKey]) {
+        try {
+          const parsedLock = JSON.parse(map[dailyLockKey]);
+          if (parsedLock && parsedLock.date === todayDateStr && Array.isArray(parsedLock.sentTags)) {
+            for (const t of parsedLock.sentTags) {
+              if (typeof t === 'string' && t) alreadySentTags.add(t);
+            }
+          }
+        } catch {
+          // Ignore corrupted lock value cleanly
+        }
+      }
     }
   } catch (err: any) {
     console.warn('[CronPush] Warning fetching system_settings:', err.message);
@@ -265,6 +272,20 @@ export default async function handler(req: any, res: any) {
     });
   }
 
+  // Filter anti-kirim ganda per hari WIB (Asia/Jakarta)
+  const pendingAlerts = alertsToSend.filter((a) => !alreadySentTags.has(a.tag));
+  if (pendingAlerts.length === 0) {
+    return res.status(200).json({
+      ok: true,
+      skippedDuplicateWib: true,
+      message: 'Seluruh notifikasi jadwal hari ini (WIB) sudah dikirim sebelumnya.',
+      alertsDispatched: [],
+      alreadySentTags: Array.from(alreadySentTags),
+      time: jakartaTimeStr,
+      date: todayDateStr,
+    });
+  }
+
   // Fetch all active push subscriptions
   const { data: subscriptions, error: subErr } = await serverSupabase
     .from('push_subscriptions')
@@ -274,15 +295,37 @@ export default async function handler(req: any, res: any) {
     return res.status(200).json({
       ok: true,
       message: 'Tidak ada perangkat terdaftar di push_subscriptions.',
-      alertsCount: alertsToSend.length,
+      alertsCount: pendingAlerts.length,
+      date: todayDateStr,
     });
+  }
+
+  // Kunci slot WIB hari ini di system_settings sebelum pengiriman paralel
+  const updatedSentTags = Array.from(
+    new Set([...alreadySentTags, ...pendingAlerts.map((a) => a.tag)])
+  );
+  try {
+    await serverSupabase.from('system_settings').upsert(
+      {
+        key: dailyLockKey,
+        value: JSON.stringify({
+          date: todayDateStr,
+          sentTags: updatedSentTags,
+          updatedAt: new Date().toISOString(),
+        }),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'key' }
+    );
+  } catch (lockErr: any) {
+    console.warn('[CronPush] Warning saving daily WIB dispatch lock:', lockErr?.message);
   }
 
   let totalSent = 0;
   let totalFailed = 0;
   const staleEndpoints: string[] = [];
 
-  for (const alert of alertsToSend) {
+  for (const alert of pendingAlerts) {
     const payload = JSON.stringify({
       title: alert.title,
       body: alert.body,
@@ -293,7 +336,7 @@ export default async function handler(req: any, res: any) {
       badge: '/pwa-192x192.png',
     });
 
-    await Promise.all(
+    await Promise.allSettled(
       subscriptions.map(async (sub: any) => {
         const pushSubscription = {
           endpoint: sub.endpoint,
@@ -323,7 +366,7 @@ export default async function handler(req: any, res: any) {
 
   return res.status(200).json({
     ok: true,
-    alertsDispatched: alertsToSend.map((a) => a.title),
+    alertsDispatched: pendingAlerts.map((a) => a.title),
     totalSent,
     totalFailed,
     cleanedStale: staleEndpoints.length,

@@ -36,7 +36,15 @@ export interface DeviceBindingCheckResult {
 }
 
 export type NotificationSeverity = 'INFO' | 'SUCCESS' | 'WARNING' | 'CRITICAL';
-export type NotificationAudience = 'ALL' | 'ADMIN' | 'KEPSEK' | 'GURU' | 'OPERATOR';
+export type NotificationAudience =
+  | 'ALL'
+  | 'ADMIN'
+  | 'KEPSEK'
+  | 'GURU'
+  | 'GURU_SMP'
+  | 'GURU_SMA'
+  | 'WALI_KELAS'
+  | 'OPERATOR';
 
 export type NotificationItemCategory =
   | 'OPERATIONAL_STATUS'
@@ -114,6 +122,7 @@ export interface BroadcastAnnouncementDTO {
   sender_name?: string;
   recipient_user_id?: string | null;
   target_user_name?: string | null;
+  client_request_id?: string;
 }
 
 export interface BroadcastResult {
@@ -723,6 +732,7 @@ export interface NotificationPreferences {
   attendance_policy_agreed_at?: string;
   reminder_checkin_time?: string;
   reminder_checkout_time?: string;
+  voice_config?: Record<string, any> | null;
   updated_at?: string;
 }
 

@@ -2,36 +2,16 @@
 // Handles secure, server-side Web Push subscription storage using Supabase Service-Role
 // Protects against unauthorized endpoint takeovers and client-side RLS 401 violations
 
-import { createClient } from '@supabase/supabase-js';
-
-const safeEnv: Record<string, string | undefined> =
-  typeof process !== 'undefined' && process?.env
-    ? process.env
-    : ((typeof import.meta !== 'undefined' && (import.meta as any)?.env) || {});
-
-const DEFAULT_SUPABASE_ANON_KEY =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZucHBmbWpzYnF4YnRpb3lwbmFwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzNzcyNDksImV4cCI6MjEwNDk1MzI0OX0.ewXX-KW3SMEF-KtOZ5P1MY5IpZSJQImDt5g9maTOWfE';
-
-const SUPABASE_SERVICE_ROLE_KEY =
-  safeEnv.SUPABASE_SERVICE_ROLE_KEY_TOREN2 ||
-  safeEnv.SUPABASE_SERVICE_ROLE_KEY ||
-  safeEnv.VITE_SUPABASE_ANON_KEY_TOREN2 ||
-  safeEnv.VITE_SUPABASE_ANON_KEY ||
-  DEFAULT_SUPABASE_ANON_KEY;
-
-const SUPABASE_URL =
-  safeEnv.VITE_SUPABASE_URL_TOREN2 ||
-  safeEnv.VITE_SUPABASE_URL ||
-  'https://fnppfmjsbqxbtioypnap.supabase.co';
-
-const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
-  auth: {
-    persistSession: false,
-    autoRefreshToken: false,
-  },
-});
-
-import { authenticateUser as authenticateSharedSession } from './_shared/session-auth.js';
+import {
+  serverSupabase,
+  authenticateUser as authenticateSharedSession,
+  applyAuthCorsHeaders,
+  isAuthorizedInternalPushRequest,
+} from './_shared/session-auth.js';
+import {
+  isNotificationsCloudRequest,
+  handleNotificationsCloud,
+} from './_shared/notifications-cloud.js';
 
 interface SubscriptionRequestBody {
   subscription?: {
@@ -45,79 +25,37 @@ interface SubscriptionRequestBody {
 }
 
 /**
- * Validates session token and returns the authenticated user's ID
+ * Validates server-verifiable session token or strict INTERNAL_PUSH_SECRET.
+ * Legacy bypass paths (SB_JWT_*, usr_*, mock_*, VAPID_PRIVATE_KEY) are permanently eliminated.
  */
 async function authenticateUser(req: any): Promise<{ userId: string; role: string } | null> {
-  const authHeader = req?.headers?.authorization || req?.headers?.['x-session-token'];
-  if (!authHeader) return null;
+  if (isAuthorizedInternalPushRequest(req)) {
+    return { userId: 'SYSTEM_INTERNAL', role: 'ADMIN' };
+  }
 
-  // 1. Validasi via Shared Stateful Session Authentication (saga_sess_)
   try {
     const sessionAuth = await authenticateSharedSession(req);
     if (sessionAuth && sessionAuth.ok) {
       return { userId: sessionAuth.userId, role: sessionAuth.role };
     }
   } catch {
-    // Abaikan jika tabel user_sessions belum siap atau terjadi fallback
-  }
-
-  const token = typeof authHeader === 'string' ? authHeader.replace(/^Bearer\s+/i, '').trim() : '';
-  if (!token) return null;
-
-  // 2. Format token internal/legacy: SB_JWT_<userId>_<timestamp> atau token khusus
-  // Contoh: SB_JWT_usr_guru_002_1789269893399
-  let candidateUserId: string | null = null;
-  if (token.startsWith('SB_JWT_')) {
-    const parts = token.split('_');
-    if (parts.length >= 4) {
-      const withoutPrefix = token.substring('SB_JWT_'.length);
-      const lastUnderscore = withoutPrefix.lastIndexOf('_');
-      if (lastUnderscore > 0) {
-        candidateUserId = withoutPrefix.substring(0, lastUnderscore);
-      }
-    }
-  } else if (token.startsWith('usr_')) {
-    candidateUserId = token;
-  }
-
-  // 3. Admin Secret Header
-  const expectedSecret = safeEnv.INTERNAL_PUSH_SECRET || safeEnv.VAPID_PRIVATE_KEY;
-  if (expectedSecret && token === expectedSecret) {
-    return { userId: 'SYSTEM_INTERNAL', role: 'ADMIN' };
-  }
-
-  if (!candidateUserId) return null;
-
-  // Verifikasi keabsahan user di PostgreSQL public.users
-  try {
-    const { data: user, error } = await supabase
-      .from('users')
-      .select('id, role, account_status')
-      .eq('id', candidateUserId)
-      .maybeSingle();
-
-    if (error || !user) {
-      return null;
-    }
-
-    if (user.account_status === 'LOCKED' || user.account_status === 'INACTIVE') {
-      return null;
-    }
-
-    return { userId: user.id, role: user.role };
-  } catch {
     return null;
   }
+
+  return null;
 }
 
 export default async function handler(req: any, res: any) {
-  // CORS configuration
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Internal-Secret');
+  applyAuthCorsHeaders(req, res, 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
+  }
+
+  // Delegate notifications, read-state, broadcasts, and preferences proxy actions cleanly
+  // while keeping Vercel Hobby <= 12 function limit.
+  if (isNotificationsCloudRequest(req)) {
+    return handleNotificationsCloud(req, res);
   }
 
   // 1. Verifikasi Autentikasi Pengguna
@@ -159,10 +97,10 @@ export default async function handler(req: any, res: any) {
 
     try {
       // 2A. Verifikasi Kepemilikan Endpoint
-      const { data: existingSub, error: checkError } = await supabase
+      const { data: existingSub, error: checkError } = await serverSupabase
         .from('push_subscriptions')
         .select('id, user_id')
-        .eq('endpoint', sub.endpoint)
+        .eq('endpoint', sub.endpoint.trim())
         .maybeSingle();
 
       if (checkError && checkError.code === '42P01') {
@@ -174,12 +112,26 @@ export default async function handler(req: any, res: any) {
         });
       }
 
-      // Jika endpoint sudah ada dan dimiliki user lain pada perangkat fisik yang sama,
-      // lakukan auto-rebind ke user yang saat ini sedang login dengan sesi aktif.
-      if (existingSub && existingSub.user_id !== currentUserId) {
-        console.info(
-          `[API push-subscriptions] Rebinding endpoint ${existingSub.id} from ${existingSub.user_id} to active user ${currentUserId}`
+      // Cegah endpoint hijacking: blokir (409 ENDPOINT_CONFLICT) bila dimiliki akun aktif lain
+      if (existingSub && existingSub.user_id !== currentUserId && currentUserId !== 'SYSTEM_INTERNAL') {
+        const { data: existingOwner } = await serverSupabase
+          .from('users')
+          .select('id, account_status')
+          .eq('id', existingSub.user_id)
+          .maybeSingle();
+
+        const ownerExplicitlyInactive = Boolean(
+          existingOwner && existingOwner.account_status && existingOwner.account_status !== 'ACTIVE'
         );
+
+        if (!ownerExplicitlyInactive) {
+          return res.status(409).json({
+            success: false,
+            persisted: false,
+            errorCode: 'ENDPOINT_CONFLICT',
+            errorMessage: 'Endpoint notifikasi perangkat ini sudah terdaftar pada akun pengguna aktif lain.',
+          });
+        }
       }
 
       // 2B. Simpan dengan Service-Role Key (Bypass RLS anonim secara aman dari server)
@@ -198,7 +150,7 @@ export default async function handler(req: any, res: any) {
         updated_at: nowIso,
       };
 
-      const { data, error: upsertError } = await supabase
+      const { data, error: upsertError } = await serverSupabase
         .from('push_subscriptions')
         .upsert(payload, { onConflict: 'endpoint' })
         .select('id, user_id, endpoint, updated_at')
@@ -248,7 +200,7 @@ export default async function handler(req: any, res: any) {
 
     try {
       // User hanya dapat menghapus subscription miliknya sendiri
-      let deleteQuery = supabase
+      let deleteQuery = serverSupabase
         .from('push_subscriptions')
         .delete()
         .eq('endpoint', endpointToDelete.trim());

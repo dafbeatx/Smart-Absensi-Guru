@@ -68,6 +68,7 @@ import { runBackNavigationTestSuite } from './__tests__/back-navigation.test';
 import { runGamePidTestSuite } from './__tests__/game-pid.test';
 import { runAutoAttendanceRuleTestSuite } from './__tests__/auto-attendance-rule.test';
 import { runWave2CSecurityTestSuite } from './__tests__/wave-2c-security.test';
+import { runBroadcastWaves2To4TestSuite } from './__tests__/broadcast-waves-2to4.test';
 export interface TestResultItem {
   testName: string;
   status: 'PASS' | 'FAIL';
@@ -179,6 +180,7 @@ export class MasterTestRunner {
       { name: 'Game PID & School Slice 3D Integration Engine (Phase 5.8)', fn: runGamePidTestSuite },
       { name: 'Auto Attendance Unabsented Rule Engine (Terlambat - 0 Poin)', fn: runAutoAttendanceRuleTestSuite },
       { name: 'Gelombang 2C Security, RLS & Document Verification Suite', fn: runWave2CSecurityTestSuite },
+      { name: 'Broadcast & Notification Waves 2–4 Feature & Sync Suite', fn: runBroadcastWaves2To4TestSuite },
     ];
 
     let totalPassed = 0;

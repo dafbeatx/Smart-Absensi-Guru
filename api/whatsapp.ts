@@ -1,6 +1,10 @@
 // Vercel Serverless Function for WhatsApp Group Attendance Notification
 // Zero-Trust Outbound Proxy: Protects WA_GATEWAY_URL and WA_GATEWAY_SECRET from browser exposure.
 // Privacy Policy: STRICTLY TEXT-ONLY. No hidden camera captures, selfie photos, or media blobs.
+import {
+  authenticateUser,
+  applyAuthCorsHeaders,
+} from './_shared/session-auth.js';
 
 export interface WhatsAppAttendancePayload {
   teacherName: string;
@@ -147,11 +151,9 @@ export function formatWhatsAppLeaveMessage(payload: WhatsAppLeavePayload): strin
 }
 
 export default async function handler(req: any, res: any) {
-  // CORS Preflight
+  applyAuthCorsHeaders(req, res, 'GET, POST, OPTIONS');
+
   if (req.method === 'OPTIONS') {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     return res.status(200).end();
   }
 
@@ -166,6 +168,16 @@ export default async function handler(req: any, res: any) {
 
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  // Enforce authenticated session before forwarding to WhatsApp gateway
+  const auth = await authenticateUser(req);
+  if (!auth.ok) {
+    return res.status(auth.status).json({
+      success: false,
+      errorCode: auth.errorCode,
+      errorMessage: auth.errorMessage,
+    });
   }
 
   const safeEnv: Record<string, string | undefined> =
@@ -185,6 +197,7 @@ export default async function handler(req: any, res: any) {
       body = {};
     }
   }
+  body = body && typeof body === 'object' ? body : {};
 
   // 1. Strict Privacy Guard: Strip any photo/image fields immediately
   if (body.photo || body.photoBlob || body.photoPromise || body.photoBase64 || body.image) {
@@ -196,6 +209,20 @@ export default async function handler(req: any, res: any) {
   }
 
   const action = body.action || 'send_attendance_notification';
+  const senderRole = String(auth.role || auth.user?.role || '').toUpperCase().trim();
+  if (
+    (action === 'send_raw_message' || action === 'test_connection') &&
+    senderRole !== 'ADMIN' &&
+    senderRole !== 'OPERATOR' &&
+    senderRole !== 'KEPSEK'
+  ) {
+    return res.status(403).json({
+      success: false,
+      errorCode: 'FORBIDDEN_ACTION',
+      errorMessage: 'Hanya Admin/Operator/Kepsek yang diizinkan menjalankan aksi ini.',
+    });
+  }
+
   const groupId = (body.groupId || targetGroupJid).trim();
 
   // If gateway is not configured, reply with ignored gracefully (fail-safe for local dev/testing)

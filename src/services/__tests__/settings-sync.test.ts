@@ -8,6 +8,9 @@ import { APP_CONFIG } from '../../config/app.config';
 import { ExcelReportGenerator, getDynamicBranding, type MultiSheetReportPayload } from '../../lib/excel-generator.lib';
 import { PdfStamperService } from '../../lib/pdf-stamper.lib';
 import { generateExcellenceCertificateHTML } from '../../lib/certificate-generator.lib';
+import { sanitizeSchoolCoordinates, getEffectiveAllowedRadius } from '../../utils/geofence.utils';
+import { SupabaseProvider } from '../../providers/supabase-provider.service';
+import { ProviderFactory } from '../../providers/provider-factory';
 
 export const runSettingsSyncTestSuite = async (): Promise<{
   passed: number;
@@ -199,6 +202,63 @@ export const runSettingsSyncTestSuite = async (): Promise<{
       'Cleanup & Reset: Pengaturan berhasil dikembalikan ke standar awal sistem',
       useSettingsStore.getState().settings.app_name === APP_CONFIG.APP_NAME
     );
+
+    // ── Test 10: Cross-device Geofence forceRefresh + Preserve Custom Radius < 500m
+    const customLngPreserved = sanitizeSchoolCoordinates(-6.613144, 106.815);
+    const legacyTypoFixed = sanitizeSchoolCoordinates(-6.613144, 106.812294);
+    assert(
+      'Geofence Sanitizer: Koordinat sah 106.815 dipertahankan, sedangkan typo legacy 106.812294 otomatis dikoreksi ke 106.684975',
+      customLngPreserved.lng === 106.815 && legacyTypoFixed.lng === 106.684975,
+      `customLng=${customLngPreserved.lng}, legacyFixed=${legacyTypoFixed.lng}`
+    );
+
+    const prevProv = ProviderFactory.getProvider();
+    try {
+      const sbProv = new SupabaseProvider();
+      let dbGeofenceRows = [
+        { key: 'geofence_lat', value: '-6.613144' },
+        { key: 'geofence_lng', value: '106.684975' },
+        { key: 'geofence_radius', value: '500' },
+      ];
+      (sbProv as any).client = {
+        from: (table: string) => ({
+          select: () => ({
+            then: (resolve: any) =>
+              resolve({ data: table === 'system_settings' ? dbGeofenceRows : [], error: null }),
+          }),
+        }),
+      };
+
+      const initialRemote = await sbProv.getSettings(true);
+      // Simulasi HP mengubah koordinat & radius ke 150m di Supabase setelah laptop sempat cache 5 menit
+      dbGeofenceRows = [
+        { key: 'geofence_lat', value: '-6.620123' },
+        { key: 'geofence_lng', value: '106.815432' },
+        { key: 'geofence_radius', value: '150' },
+      ];
+      const staleCached = await sbProv.getSettings(false);
+      const forcedFresh = await sbProv.getSettings(true);
+
+      ProviderFactory.setProvider(sbProv);
+      const storeSynced = await useSettingsStore.getState().loadSettings(true);
+
+      assert(
+        'Cross-Device Geofence Sync: loadSettings(true) & getSettings(true) mem-bypass cache 5 menit, menyinkronkan lat/lng baru dari HP, dan tidak memaksa radius 150m kembali ke 500m',
+        initialRemote.geofence_radius === 500 &&
+          staleCached.geofence_radius === 500 &&
+          forcedFresh.geofence_lat === -6.620123 &&
+          forcedFresh.geofence_lng === 106.815432 &&
+          forcedFresh.geofence_radius === 150 &&
+          storeSynced.geofence_lat === -6.620123 &&
+          storeSynced.geofence_lng === 106.815432 &&
+          storeSynced.geofence_radius === 150 &&
+          getEffectiveAllowedRadius(storeSynced.geofence_radius, 500) === 500,
+        `forced=${forcedFresh.geofence_lat},${forcedFresh.geofence_lng} r=${forcedFresh.geofence_radius}; store=${storeSynced.geofence_radius}`
+      );
+    } finally {
+      ProviderFactory.setProvider(prevProv);
+      await useSettingsStore.getState().loadSettings(true);
+    }
 
   } catch (err) {
     assert('Test Suite Execution: Gagal mengeksekusi test suite', false, String(err));
