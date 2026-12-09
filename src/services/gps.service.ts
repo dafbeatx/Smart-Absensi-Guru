@@ -70,6 +70,7 @@ export interface GetGPSPositionOptions {
   sampleWindowMs?: number;
   sampleIntervalMs?: number;
   hardTimeoutMs?: number;
+  forceFresh?: boolean;
   geolocationProvider?: GeolocationLike;
   nowFn?: () => number;
 }
@@ -102,6 +103,7 @@ interface TimestampSkewTracker {
 export class GPSService {
   private static cachedFix: CachedGPSFix | null = null;
   private static watchId: number | null = null;
+  private static watchHasError = false;
   private static backgroundWarmUpActive = false;
   private static activeWatchProvider: GeolocationLike | null = null;
   private static liveSubscribers = new Set<LivePositionListenerOptions>();
@@ -132,6 +134,7 @@ export class GPSService {
       }
     }
     this.watchId = null;
+    this.watchHasError = false;
     this.activeWatchProvider = null;
     this.cachedFix = null;
     this.recentWatchPool = [];
@@ -342,10 +345,14 @@ export class GPSService {
   private static ensureSharedWatcherRunning(geoProvider?: GeolocationLike): void {
     const geo = geoProvider ?? (typeof navigator !== 'undefined' ? navigator.geolocation : undefined);
     if (!geo) return;
-    if (this.watchId !== null) return;
+    if (this.watchId !== null) {
+      if (!this.watchHasError) return;
+      this.stopSharedWatcher();
+    }
 
     const settings = this.getGeofenceSettings();
     this.activeWatchProvider = geo;
+    this.watchHasError = false;
 
     try {
       this.watchId = geo.watchPosition(
@@ -442,15 +449,19 @@ export class GPSService {
 
           this.pendingSingleHighJump = null;
 
-          // 3. Track consecutive Android "Lokasi Perkiraan" (> 150m)
-          const approxThreshold = CONSTANTS.DEFAULTS.GPS_APPROXIMATE_ACCURACY_THRESHOLD_METERS || 150;
+          // 3. Track consecutive Android "Lokasi Perkiraan" (> approxThreshold)
+          // Never raise COARSE_APPROXIMATE on a single cold initial Wi-Fi/cell ping while GNSS locks.
+          const approxThreshold = CONSTANTS.DEFAULTS.GPS_APPROXIMATE_ACCURACY_THRESHOLD_METERS || 250;
           if (newCoords.accuracy > approxThreshold) {
             this.consecutiveCoarseCount += 1;
           } else {
             this.consecutiveCoarseCount = 0;
           }
 
-          const isApprox = this.consecutiveCoarseCount >= 2 || newCoords.accuracy > approxThreshold;
+          const isDramaticallyCoarse = newCoords.accuracy >= 800;
+          const isApprox =
+            newCoords.accuracy > approxThreshold &&
+            (this.consecutiveCoarseCount >= 2 || isDramaticallyCoarse);
           const enriched: GPSCoordinates = {
             ...newCoords,
             isApproximateLocation: isApprox,
@@ -464,8 +475,17 @@ export class GPSService {
             { ...enriched, timestamp: nowMs },
           ].slice(-6);
 
-          // Update cachedFix ONLY if it improves accuracy or previous fix expired (Safeguard #3)
-          this.updateCachedFixIfBetter(enriched, maxAge, nowMs);
+          // If a crisp accurate GNSS fix arrives while cachedFix held a coarse reading, replace cleanly
+          if (
+            this.cachedFix &&
+            (this.cachedFix.coords.isApproximateLocation || this.cachedFix.coords.accuracy > approxThreshold) &&
+            enriched.accuracy <= approxThreshold
+          ) {
+            this.cachedFix = { coords: enriched, timestamp: nowMs };
+          } else {
+            // Update cachedFix ONLY if it improves accuracy or previous fix expired (Safeguard #3)
+            this.updateCachedFixIfBetter(enriched, maxAge, nowMs);
+          }
 
           this.notifyLiveWatchSubscribers(
             enriched,
@@ -476,6 +496,7 @@ export class GPSService {
         },
         (err) => {
           logger.warn('GPSService', 'GPS watchPosition error:', err.message);
+          this.watchHasError = true;
           this.liveSubscribers.forEach((sub) => sub.onError?.(err.message));
         },
         {
@@ -493,11 +514,14 @@ export class GPSService {
     coords: GPSCoordinates,
     alert?: { type: 'COARSE_APPROXIMATE' | 'MOCK_DETECTED'; accuracy: number; error?: ErrorDefinition }
   ): void {
+    const approxThreshold = CONSTANTS.DEFAULTS.GPS_APPROXIMATE_ACCURACY_THRESHOLD_METERS || 250;
+    const isCurrentCoarseOnly =
+      this.consecutiveCoarseCount >= 2 && coords.accuracy > approxThreshold;
     const meta: LivePositionMeta = {
       rejectedOutliers: this.totalRejectedOutliers,
       staleFiltered: this.totalStaleFiltered,
       consecutiveCoarseCount: this.consecutiveCoarseCount,
-      isApproximateLocation: this.consecutiveCoarseCount >= 2,
+      isApproximateLocation: Boolean(coords.isApproximateLocation) || isCurrentCoarseOnly,
     };
 
     const settings = this.getGeofenceSettings();
@@ -526,6 +550,11 @@ export class GPSService {
    */
   public static subscribeLivePosition(options: LivePositionListenerOptions): () => void {
     this.liveSubscribers.add(options);
+    // Restart watcher if recovering from an error or lingering coarse streak (e.g. after toggling Precise ON)
+    if (!options.geolocationProvider && (this.watchHasError || this.consecutiveCoarseCount > 0)) {
+      this.consecutiveCoarseCount = 0;
+      this.stopSharedWatcher();
+    }
     this.ensureSharedWatcherRunning(options.geolocationProvider);
 
     return () => {
@@ -548,6 +577,7 @@ export class GPSService {
       }
     }
     this.watchId = null;
+    this.watchHasError = false;
     this.activeWatchProvider = null;
   }
 
@@ -611,11 +641,12 @@ export class GPSService {
     if (age <= 30000) {
       const acc = Math.round(this.cachedFix.coords.accuracy);
       const maxAcc = CONSTANTS.DEFAULTS.GPS_MAX_ALLOWED_ACCURACY_METERS || 50;
+      const approxThreshold = CONSTANTS.DEFAULTS.GPS_APPROXIMATE_ACCURACY_THRESHOLD_METERS || 250;
       if (acc <= CONSTANTS.DEFAULTS.GPS_CACHE_MIN_ACCURACY_METERS) {
         return { status: 'READY', text: `GPS Siap (${acc}m)`, accuracy: acc };
       } else if (acc <= maxAcc) {
         return { status: 'READY', text: `Sinyal Cukup (${acc}m)`, accuracy: acc };
-      } else if (acc > 150) {
+      } else if (acc > approxThreshold) {
         return { status: 'REFINING', text: `Lokasi Perkiraan (${acc}m) - Aktifkan Lokasi Akurat`, accuracy: acc };
       }
       return { status: 'REFINING', text: `Akurasi Lemah (${acc}m > ${maxAcc}m)...`, accuracy: acc };
@@ -748,18 +779,38 @@ export class GPSService {
     const hardTimeoutMs = options?.hardTimeoutMs ?? (CONSTANTS.DEFAULTS.GPS_HARD_TIMEOUT_MS || 10000);
     const nowFn = options?.nowFn ?? (() => Date.now());
     const useGlobalWatchPool = !options?.geolocationProvider;
+    const forceFresh = Boolean(options?.forceFresh);
+    const approxThreshold = CONSTANTS.DEFAULTS.GPS_APPROXIMATE_ACCURACY_THRESHOLD_METERS || 250;
+    const modeMaxAccuracy =
+      mode === 'QR_SCAN'
+        ? CONSTANTS.DEFAULTS.GPS_QR_MAX_ALLOWED_ACCURACY_METERS || 90
+        : mode === 'BIOMETRIC'
+        ? CONSTANTS.DEFAULTS.GPS_BIOMETRIC_MAX_ALLOWED_ACCURACY_METERS || 100
+        : CONSTANTS.DEFAULTS.GPS_CACHE_MIN_ACCURACY_METERS;
 
     const settings = this.getGeofenceSettings();
     const schoolLat = targetLat !== undefined ? targetLat : settings.lat;
     const schoolLng = targetLng !== undefined ? targetLng : settings.lng;
 
-    // 1. Check warm multi-sample watch pool if already converged with >= 2 fresh consistent samples
-    if (useGlobalWatchPool) {
+    // 0. If caller explicitly requested a fresh GPS measurement (e.g., "Cek Ulang GPS" after enabling Precise),
+    // clear stale coarse state and restart shared watchPosition so Android re-queries ACCESS_FINE_LOCATION.
+    if (useGlobalWatchPool && forceFresh) {
+      this.consecutiveCoarseCount = 0;
+      this.recentWatchPool = this.recentWatchPool.filter((s) => s.accuracy <= modeMaxAccuracy && !s.isMock);
+      if (this.cachedFix && (this.cachedFix.coords.isApproximateLocation || this.cachedFix.coords.accuracy > modeMaxAccuracy)) {
+        this.cachedFix = null;
+      }
+      this.stopSharedWatcher();
+      this.ensureSharedWatcherRunning();
+    }
+
+    // 1. Check warm multi-sample watch pool if already converged with >= 2 fresh consistent valid samples
+    if (useGlobalWatchPool && !forceFresh) {
       const now = nowFn();
       const freshPool = this.recentWatchPool.filter((s) => now - s.timestamp <= maxAgeMs && !s.isMock);
       if (freshPool.length >= 2) {
         const bestFromPool = selectBestGpsSample(freshPool);
-        if (bestFromPool && bestFromPool.accuracy <= CONSTANTS.DEFAULTS.GPS_CACHE_MIN_ACCURACY_METERS) {
+        if (bestFromPool && bestFromPool.accuracy <= modeMaxAccuracy) {
           const rawDist = calculateDistanceMeters(bestFromPool.latitude, bestFromPool.longitude, schoolLat, schoolLng);
           const comp = calculateCompensatedDistance(rawDist, bestFromPool.accuracy, bMax);
           return {
@@ -770,6 +821,7 @@ export class GPSService {
             sampleCount: freshPool.length,
             rejectedOutliers: this.totalRejectedOutliers,
             staleFiltered: this.totalStaleFiltered,
+            isApproximateLocation: bestFromPool.accuracy > approxThreshold,
           };
         }
       }
@@ -789,10 +841,14 @@ export class GPSService {
     const validSamples: Array<GPSCoordinates & { timestamp: number }> = [];
     let rejectedOutliers = 0;
     let staleFiltered = 0;
-    let coarseConsecutive = 0;
     let confirmedMockCoords: GPSCoordinates | null = null;
     let pendingHighJump: (GPSCoordinates & { timestamp: number }) | null = null;
     let lastError: unknown = null;
+
+    if (useGlobalWatchPool) {
+      // Ensure live watchPosition runs alongside one-shot sampling so GNSS hardware locks cleanly indoors
+      this.ensureSharedWatcherRunning(geo);
+    }
 
     const startTime = nowFn();
     const perSampleTimeoutMs = Math.max(50, Math.min(4500, Math.floor(hardTimeoutMs / 2)));
@@ -877,18 +933,22 @@ export class GPSService {
 
         pendingHighJump = null;
 
-        if (candidate.accuracy > (CONSTANTS.DEFAULTS.GPS_APPROXIMATE_ACCURACY_THRESHOLD_METERS || 150)) {
-          coarseConsecutive += 1;
-        } else {
-          coarseConsecutive = 0;
-        }
-
         validSamples.push({ ...candidate, timestamp: receivedAt });
 
         // Early convergence when >= 2 consistent samples achieved high precision
         const preciseCount = validSamples.filter((s) => s.accuracy <= 25).length;
         if (preciseCount >= 2 && validSamples.length >= Math.min(minSamples, 3)) {
           break;
+        }
+
+        // If real GNSS watchPosition already emitted crisp fixes during this acquisition window, merge & converge
+        if (useGlobalWatchPool) {
+          const freshLiveAccurate = this.recentWatchPool.filter(
+            (s) => s.timestamp >= startTime && !s.isMock && s.accuracy <= modeMaxAccuracy
+          );
+          if (freshLiveAccurate.length >= 2) {
+            break;
+          }
         }
 
         if (i < maxSamples - 1 && sampleIntervalMs > 0) {
@@ -907,7 +967,32 @@ export class GPSService {
       return confirmedMockCoords;
     }
 
-    const finalPool = validSamples;
+    // Merge fresh live watchPosition updates captured during this acquisition window (helps Android GNSS cold locks)
+    const watchWindowSamples = useGlobalWatchPool
+      ? this.recentWatchPool.filter((s) => s.timestamp >= startTime && !s.isMock)
+      : [];
+
+    // If Android's quick one-shot getCurrentPosition returned coarse network fixes rapidly while watchPosition
+    // is still locking GNSS satellites, wait briefly within sampleWindowMs for watchPosition convergence.
+    if (
+      useGlobalWatchPool &&
+      validSamples.every((s) => s.accuracy > modeMaxAccuracy) &&
+      watchWindowSamples.every((s) => s.accuracy > modeMaxAccuracy)
+    ) {
+      const waitDeadline = Math.min(startTime + sampleWindowMs, startTime + hardTimeoutMs - 250);
+      while (nowFn() < waitDeadline) {
+        const convergedWatch = this.recentWatchPool.find(
+          (s) => s.timestamp >= startTime && !s.isMock && s.accuracy <= modeMaxAccuracy
+        );
+        if (convergedWatch) {
+          watchWindowSamples.push(convergedWatch);
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 300));
+      }
+    }
+
+    const finalPool = [...validSamples, ...watchWindowSamples];
 
     if (finalPool.length === 0) {
       if (useGlobalWatchPool && this.cachedFix) {
@@ -928,8 +1013,9 @@ export class GPSService {
 
     const rawDist = calculateDistanceMeters(bestCluster.latitude, bestCluster.longitude, schoolLat, schoolLng);
     const comp = calculateCompensatedDistance(rawDist, bestCluster.accuracy, bMax);
-    const approxThreshold = CONSTANTS.DEFAULTS.GPS_APPROXIMATE_ACCURACY_THRESHOLD_METERS || 150;
-    const isApproximate = coarseConsecutive >= 2 || bestCluster.accuracy > approxThreshold;
+    // Classify approximate ONLY when the actual resolved bestCluster remains coarse (> approxThreshold),
+    // never letting transient warm-up pings poison an accurate locked sample.
+    const isApproximate = bestCluster.accuracy > approxThreshold;
 
     const finalCoords: GPSCoordinates = {
       ...bestCluster,
@@ -972,9 +1058,15 @@ export class GPSService {
       };
     }
 
-    // 2. Coarse / Android Approximate Location Check (> 150m repeated)
-    const approxLimit = CONSTANTS.DEFAULTS.GPS_APPROXIMATE_ACCURACY_THRESHOLD_METERS || 150;
-    if (coords.isApproximateLocation || coords.accuracy > approxLimit) {
+    // 2. Coarse / Android Approximate Location Check (> approxThreshold, e.g. > 250m)
+    // Ensure a sample with reliable fine accuracy (<= approxLimit) is never blocked by a stale isApproximateLocation flag
+    const approxLimit = CONSTANTS.DEFAULTS.GPS_APPROXIMATE_ACCURACY_THRESHOLD_METERS || 250;
+    const hasReliableFineAccuracy =
+      typeof coords.accuracy === 'number' &&
+      Number.isFinite(coords.accuracy) &&
+      coords.accuracy > 0 &&
+      coords.accuracy <= approxLimit;
+    if (coords.accuracy > approxLimit || (coords.isApproximateLocation && !hasReliableFineAccuracy)) {
       logger.warn('GPSService', `Geofence validation failed: Approximate/coarse GPS signal (${coords.accuracy}m > ${approxLimit}m)`);
       return {
         isValid: false,

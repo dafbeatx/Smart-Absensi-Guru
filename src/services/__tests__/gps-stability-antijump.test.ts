@@ -279,7 +279,7 @@ export const runGpsStabilityAntiJumpTestSuite = async (): Promise<{
       Math.abs(medianPick.latitude - -6.613144) < 0.0001
   );
 
-  // 7. Android Coarse / "Lokasi Perkiraan" Detection (> 150m repeated -> GPS_005)
+  // 7. Android Coarse / "Lokasi Perkiraan" Detection (> 250m -> GPS_005)
   let coarseNow = now;
   const approxGeo: GeolocationLike = {
     getCurrentPosition: (success) => {
@@ -301,7 +301,7 @@ export const runGpsStabilityAntiJumpTestSuite = async (): Promise<{
   });
   const approxValidation = GPSService.validateGeofenceRadius(approxCoords, 500, { mode: 'QR_SCAN' });
   assert(
-    'GPS 10: Repeated coarse readings (>150m) trigger approximate location guide GPS_005',
+    'GPS 10: Repeated coarse readings (>250m) trigger approximate location guide GPS_005',
     approxCoords.isApproximateLocation === true && !approxValidation.isValid && approxValidation.error?.code === 'GPS_005',
     `acc=${approxCoords.accuracy}, code=${approxValidation.error?.code}`
   );
@@ -329,6 +329,91 @@ export const runGpsStabilityAntiJumpTestSuite = async (): Promise<{
   assert(
     'GPS 11: Jump evaluator identifies coarse BTS spike (>50 m/s in <2s) & subscribeLivePosition clears watch cleanly on unmount',
     jumpCheck.isJump && jumpCheck.isCoarseJump && jumpCheck.withinSpikeWindow && clearedWatchId === 77
+  );
+
+  // 9. Mixed Warm-Up Readings: Accurate Fix Must Never Be Poisoned as "Lokasi Perkiraan"
+  GPSService.resetStateForTesting();
+  let mixedStep = 0;
+  let mixedNow = now;
+  const mixedWarmupGeo: GeolocationLike = {
+    getCurrentPosition: (success) => {
+      mixedStep += 1;
+      mixedNow += 300;
+      if (mixedStep <= 2) {
+        // First 2 cold samples are coarse network estimates (> 250m)
+        success(makeMockPosition(schoolLat, schoolLng, 290, mixedNow));
+        return;
+      }
+      // 3rd sample locks GNSS precisely (16m)
+      success(makeMockPosition(schoolLat, schoolLng, 16, mixedNow));
+    },
+    watchPosition: () => 1,
+    clearWatch: () => {},
+  };
+  const mixedResolved = await GPSService.getCurrentPosition(schoolLat, schoolLng, {
+    mode: 'QR_SCAN',
+    geolocationProvider: mixedWarmupGeo,
+    minSamples: 3,
+    maxSamples: 3,
+    sampleIntervalMs: 0,
+    sampleWindowMs: 1500,
+    hardTimeoutMs: 2500,
+    nowFn: () => mixedNow,
+  });
+  const mixedValidation = GPSService.validateGeofenceRadius(mixedResolved, 500, { mode: 'QR_SCAN' });
+  assert(
+    'GPS 12: Warm-up coarse pings before crisp GNSS lock do not poison precise fix as GPS_005',
+    mixedResolved.accuracy <= 20 && mixedResolved.isApproximateLocation === false && mixedValidation.isValid === true,
+    `acc=${mixedResolved.accuracy}, approx=${mixedResolved.isApproximateLocation}, err=${mixedValidation.error?.code}`
+  );
+
+  // 10. Indoor Attenuated Precise Signal (165m <= 250m) Reports Weak GPS_004, Not False GPS_005
+  const indoorAttenuatedValidation = GPSService.validateGeofenceRadius(
+    {
+      latitude: schoolLat,
+      longitude: schoolLng,
+      accuracy: 165,
+      distanceMeters: 25,
+      isApproximateLocation: false,
+    },
+    500,
+    { mode: 'QR_SCAN' }
+  );
+  assert(
+    'GPS 13: Indoor attenuated signal (165m <= 250m) triggers weak-signal GPS_004 instead of false Lokasi Perkiraan GPS_005',
+    !indoorAttenuatedValidation.isValid && indoorAttenuatedValidation.error?.code === 'GPS_004',
+    `code=${indoorAttenuatedValidation.error?.code}`
+  );
+
+  // 11. Live Watcher Single Initial Coarse Reading Does Not Emit False COARSE_APPROXIMATE & Recovers When GNSS Locks
+  GPSService.resetStateForTesting();
+  let watchCallback: PositionCallback | null = null;
+  const watchAlerts: string[] = [];
+  const watchSamples: number[] = [];
+  const liveRecoveryGeo: GeolocationLike = {
+    getCurrentPosition: () => {},
+    watchPosition: (success) => {
+      watchCallback = success;
+      return 88;
+    },
+    clearWatch: () => {},
+  };
+  const stopLiveRecovery = GPSService.subscribeLivePosition({
+    mode: 'QR_SCAN',
+    geolocationProvider: liveRecoveryGeo,
+    onUpdate: (c) => watchSamples.push(c.accuracy),
+    onSignalAlert: (a) => watchAlerts.push(a.type),
+  });
+  if (watchCallback) {
+    const cb = watchCallback as PositionCallback;
+    cb(makeMockPosition(schoolLat, schoolLng, 310, Date.now())); // single cold reading (<800m) -> no immediate panic alert
+    cb(makeMockPosition(schoolLat, schoolLng, 14, Date.now() + 200)); // crisp GNSS lock -> resets streak cleanly
+  }
+  stopLiveRecovery();
+  assert(
+    'GPS 14: Single cold coarse watcher frame followed by GNSS lock avoids false COARSE_APPROXIMATE alert',
+    watchSamples.length === 2 && watchAlerts.length === 0,
+    `samples=${watchSamples.join(',')}, alerts=${watchAlerts.join(',')}`
   );
 
   GPSService.resetStateForTesting();

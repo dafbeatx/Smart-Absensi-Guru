@@ -110,10 +110,11 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
       }
 
       const errCode = validation.error?.code;
+      const approxThreshold = CONSTANTS.DEFAULTS.GPS_APPROXIMATE_ACCURACY_THRESHOLD_METERS || 250;
       if (errCode === 'GPS_003') {
         setGpsSignalState('MOCK');
         setGpsError('Terdeteksi indikasi Fake GPS / lokasi tiruan. Matikan aplikasi pengubah lokasi terlebih dahulu.');
-      } else if (errCode === 'GPS_005' || activeCoords.isApproximateLocation || activeCoords.accuracy > 150) {
+      } else if (errCode === 'GPS_005' || activeCoords.isApproximateLocation || activeCoords.accuracy > approxThreshold) {
         setGpsSignalState('APPROXIMATE');
         setGpsError('HP Anda sedang memakai Lokasi Perkiraan. Aktifkan Lokasi Akurat (Precise), matikan Hemat Daya, dan bergeser sebentar ke dekat jendela atau teras.');
       } else if (errCode === 'GPS_004') {
@@ -129,7 +130,7 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
   );
 
   // Ambil lokasi GPS fisik guru dan cocokkan dengan geofence sekolah (Biometrik ketat B_max <= 25m)
-  const checkGPSLocation = useCallback(async () => {
+  const checkGPSLocation = useCallback(async (forceFresh = false) => {
     setIsLoadingGPS(true);
     setGpsError(null);
     setGpsSignalState('REFINING');
@@ -137,6 +138,7 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
       await GPSService.syncGeofenceSettings();
       let coords = await GPSService.getCurrentPosition(settings.geofence_lat, settings.geofence_lng, {
         mode: 'BIOMETRIC',
+        forceFresh,
       });
 
       const isInitialStrong = evaluateAndApplyBiometricGPS(coords);
@@ -153,6 +155,7 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
             minSamples: 2,
             maxSamples: 3,
             sampleWindowMs: 2500,
+            forceFresh: true,
           });
           coords = retryCoords;
           evaluateAndApplyBiometricGPS(retryCoords);
@@ -204,7 +207,11 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
         },
         onSignalAlert: (alert) => {
           if (!isMounted) return;
-          if (alert.type === 'COARSE_APPROXIMATE' && (!gpsCoordsRef.current || gpsCoordsRef.current.accuracy > 150)) {
+          const approxThreshold = CONSTANTS.DEFAULTS.GPS_APPROXIMATE_ACCURACY_THRESHOLD_METERS || 250;
+          if (
+            alert.type === 'COARSE_APPROXIMATE' &&
+            (!gpsCoordsRef.current || gpsCoordsRef.current.isApproximateLocation || gpsCoordsRef.current.accuracy > approxThreshold)
+          ) {
             setGpsSignalState('APPROXIMATE');
           }
         },
@@ -529,7 +536,7 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
                 </span>
                 <button
                   type="button"
-                  onClick={checkGPSLocation}
+                  onClick={() => checkGPSLocation(true)}
                   disabled={isLoadingGPS}
                   className="text-xs font-bold text-[#0D5C46] hover:underline cursor-pointer flex items-center gap-1 min-h-8 px-1"
                 >

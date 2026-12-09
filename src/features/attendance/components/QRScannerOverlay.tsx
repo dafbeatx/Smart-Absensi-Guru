@@ -114,40 +114,51 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
   const isProcessingRef = useRef(false);
   const handleScanSuccessRef = useRef<(_qrData: string) => void>(() => {});
 
-  const applyBestGPSFix = (candidate: GPSCoordinates) => {
-    if (candidate.isApproximateLocation || candidate.accuracy > (CONSTANTS.DEFAULTS.GPS_APPROXIMATE_ACCURACY_THRESHOLD_METERS || 150)) {
+  const applyBestGPSFix = (candidate: GPSCoordinates): GPSCoordinates => {
+    const approxThreshold = CONSTANTS.DEFAULTS.GPS_APPROXIMATE_ACCURACY_THRESHOLD_METERS || 250;
+    let nextActive: GPSCoordinates;
+
+    if (candidate.isMock) {
+      gpsCoordsRef.current = candidate;
+      setGpsCoords(candidate);
+      nextActive = candidate;
+    } else {
+      const current = gpsCoordsRef.current;
+      if (
+        !current ||
+        current.isMock ||
+        shouldReplaceWithBetterFix(current, candidate, CONSTANTS.DEFAULTS.GPS_SAMPLE_MAX_AGE_MS || 10000)
+      ) {
+        gpsCoordsRef.current = candidate;
+        setGpsCoords(candidate);
+        nextActive = candidate;
+      } else {
+        nextActive = current;
+      }
+    }
+
+    if (nextActive.isApproximateLocation || nextActive.accuracy > approxThreshold) {
       setGpsSignalNotice('COARSE_APPROXIMATE');
     } else {
       setGpsSignalNotice(null);
     }
 
-    if (candidate.isMock) {
-      gpsCoordsRef.current = candidate;
-      setGpsCoords(candidate);
-      return candidate;
-    }
-
-    const current = gpsCoordsRef.current;
-    if (
-      !current ||
-      current.isMock ||
-      shouldReplaceWithBetterFix(current, candidate, CONSTANTS.DEFAULTS.GPS_SAMPLE_MAX_AGE_MS || 10000)
-    ) {
-      gpsCoordsRef.current = candidate;
-      setGpsCoords(candidate);
-      return candidate;
-    }
-
-    return current;
+    return nextActive;
   };
 
-  const fetchGPSLocation = async () => {
+  const fetchGPSLocation = async (forceFresh = false) => {
     setIsCheckingGPS(true);
     setGpsError(null);
-    logger.info('QRScannerOverlay', 'Fetching GPS location...');
+    if (forceFresh) {
+      setGpsSignalNotice(null);
+    }
+    logger.info('QRScannerOverlay', 'Fetching GPS location...', { forceFresh });
     try {
       await GPSService.syncGeofenceSettings();
-      const coords = await GPSService.getCurrentPosition(undefined, undefined, { mode: 'QR_SCAN' });
+      const coords = await GPSService.getCurrentPosition(undefined, undefined, {
+        mode: 'QR_SCAN',
+        forceFresh,
+      });
       const best = applyBestGPSFix(coords);
       setIsCheckingGPS(false);
       logger.info('QRScannerOverlay', 'GPS location obtained:', best);
@@ -182,10 +193,11 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
       const stopLiveWatch = GPSService.subscribeLivePosition({
         mode: 'QR_SCAN',
         maxCompensationMeters: CONSTANTS.DEFAULTS.GPS_QR_MAX_COMPENSATION_METERS,
-        onUpdate: (coords, meta) => {
+        onUpdate: (coords) => {
           if (!isMounted) return;
-          applyBestGPSFix(coords);
-          if (meta.isApproximateLocation || coords.accuracy > (CONSTANTS.DEFAULTS.GPS_APPROXIMATE_ACCURACY_THRESHOLD_METERS || 150)) {
+          const activeCoords = applyBestGPSFix(coords);
+          const approxThreshold = CONSTANTS.DEFAULTS.GPS_APPROXIMATE_ACCURACY_THRESHOLD_METERS || 250;
+          if (activeCoords.isApproximateLocation || activeCoords.accuracy > approxThreshold) {
             setGpsSignalNotice('COARSE_APPROXIMATE');
           } else {
             setGpsSignalNotice(null);
@@ -194,13 +206,17 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
         },
         onSignalAlert: (alert) => {
           if (!isMounted) return;
-          if (alert.type === 'COARSE_APPROXIMATE') {
+          const approxThreshold = CONSTANTS.DEFAULTS.GPS_APPROXIMATE_ACCURACY_THRESHOLD_METERS || 250;
+          const current = gpsCoordsRef.current;
+          const hasValidAccurateCurrent =
+            current && !current.isMock && !current.isApproximateLocation && current.accuracy <= approxThreshold;
+          if (alert.type === 'COARSE_APPROXIMATE' && !hasValidAccurateCurrent) {
             setGpsSignalNotice('COARSE_APPROXIMATE');
           }
         },
       });
 
-      fetchGPSLocation();
+      fetchGPSLocation(false);
 
       // Dynamic import of html5-qrcode engine on demand
       import('html5-qrcode').then(({ Html5Qrcode }) => {
@@ -341,8 +357,19 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
             minSamples: 2,
             maxSamples: 3,
             sampleWindowMs: 2500,
+            forceFresh: retry === 0,
           });
           currentCoords = applyBestGPSFix(freshCoords);
+          if (
+            gpsCoordsRef.current &&
+            shouldReplaceWithBetterFix(
+              currentCoords,
+              gpsCoordsRef.current,
+              CONSTANTS.DEFAULTS.GPS_SAMPLE_MAX_AGE_MS || 10000
+            )
+          ) {
+            currentCoords = gpsCoordsRef.current;
+          }
           validation = GPSService.validateGeofenceRadius(currentCoords, effectiveAllowedRadius, qrValidateOptions);
           if (validation.isValid && currentCoords.accuracy <= retryAccuracyLimit) {
             logger.info('QRScannerOverlay', `Refined GPS fix achieved on retry ${retry + 1}:`, currentCoords);
@@ -386,7 +413,11 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
         setRejectionReason(
           'Absensi Ditolak! Terdeteksi penggunaan lokasi tiruan (Fake GPS). Harap matikan aplikasi pengubah lokasi terlebih dahulu lalu pindai ulang.'
         );
-      } else if (errorCode === 'GPS_005' || currentCoords.isApproximateLocation || currentCoords.accuracy > 150) {
+      } else if (
+        errorCode === 'GPS_005' ||
+        currentCoords.isApproximateLocation ||
+        currentCoords.accuracy > (CONSTANTS.DEFAULTS.GPS_APPROXIMATE_ACCURACY_THRESHOLD_METERS || 250)
+      ) {
         setRejectionReason(
           `Sinyal GPS HP Anda masih memakai Lokasi Perkiraan (akurasi sekitar ${Math.round(currentCoords.accuracy)} meter).\n\nSilakan aktifkan opsi Lokasi Akurat (Precise) pada izin lokasi HP, matikan mode Hemat Daya, dan bergeser sebentar ke dekat jendela atau teras sekolah.`
         );
@@ -723,7 +754,7 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
               <p>{gpsError}</p>
               <button
                 type="button"
-                onClick={fetchGPSLocation}
+                onClick={() => fetchGPSLocation(true)}
                 className="w-full h-11 px-4 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold rounded-xl text-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5"
               >
                 <SagaMapPinIcon className="w-4 h-4 shrink-0" />
@@ -771,7 +802,12 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
           )}
 
           {/* GPS accuracy warning */}
-          {!isRefiningGPS && !isCheckingGPS && (gpsSignalNotice === 'COARSE_APPROXIMATE' || (gpsCoords && gpsCoords.accuracy > 150)) && (
+          {!isRefiningGPS &&
+            !isCheckingGPS &&
+            (gpsSignalNotice === 'COARSE_APPROXIMATE' ||
+              (gpsCoords &&
+                (gpsCoords.isApproximateLocation ||
+                  gpsCoords.accuracy > (CONSTANTS.DEFAULTS.GPS_APPROXIMATE_ACCURACY_THRESHOLD_METERS || 250)))) && (
             <div className="bg-amber-950/70 border border-amber-500/30 text-amber-100 text-[11px] px-3 py-2 rounded-xl text-left flex items-start gap-2 mb-2">
               <SagaDeviceShieldIcon tone="dark" className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               <span>
@@ -817,7 +853,7 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={fetchGPSLocation}
+                    onClick={() => fetchGPSLocation(true)}
                     className="flex-1 h-11 bg-white/6 hover:bg-white/10 border border-white/12 text-slate-300 text-xs font-bold rounded-xl transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
                   >
                     <SagaRefreshSyncIcon tone="dark" className="w-4 h-4 shrink-0" />
@@ -1210,7 +1246,7 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
                       type="button"
                       onClick={() => {
                         setIsRejectionModalOpen(false);
-                        fetchGPSLocation();
+                        fetchGPSLocation(true);
                       }}
                       className="min-h-11 py-2.5 px-2 bg-slate-100 hover:bg-slate-200 text-slate-900 font-bold text-xs rounded-xl border border-slate-300 transition-colors cursor-pointer flex items-center justify-center gap-1.5 active:scale-95"
                     >
@@ -1232,7 +1268,7 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
                       type="button"
                       onClick={() => {
                         setIsRejectionModalOpen(false);
-                        fetchGPSLocation();
+                        fetchGPSLocation(true);
                       }}
                       className="min-h-11 py-2.5 px-2 bg-[#0D5C46] hover:bg-[#094736] text-white font-bold text-xs rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5 active:scale-95"
                     >

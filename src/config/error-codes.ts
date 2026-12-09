@@ -54,7 +54,7 @@ export const ERROR_CODES: Record<string, ErrorDefinition> = {
   },
   GPS_005: {
     code: 'GPS_005',
-    message: 'HP Anda sedang memakai Lokasi Perkiraan (akurasi > 150 meter).',
+    message: 'HP Anda sedang memakai Lokasi Perkiraan (akurasi > 250 meter).',
     solution: 'Aktifkan opsi Lokasi Akurat (Precise) di pengaturan izin lokasi HP, matikan Hemat Daya, lalu pindah sebentar ke dekat jendela atau teras.',
   },
 
