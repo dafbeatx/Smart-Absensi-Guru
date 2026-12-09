@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Button } from '../../../components/ui/Button';
 import { Modal } from '../../../components/ui/Modal';
 import { useToastStore } from '../../../store/useToastStore';
@@ -29,7 +29,7 @@ export const DutyScheduleManagement: React.FC = () => {
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>('');
   const [dutyNotes, setDutyNotes] = useState<string>('');
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
       const provider = ProviderFactory.getProvider();
@@ -48,11 +48,11 @@ export const DutyScheduleManagement: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [showToast]);
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [loadData]);
 
   // Filter schedules for the current selected day
   const daySchedules = schedules.filter((s) => Number(s.day_of_week) === Number(selectedDay));

@@ -139,7 +139,7 @@ export const AttendanceReportView: React.FC<AttendanceReportViewProps> = ({
             }
           }
         }
-      } catch (e) {}
+      } catch {}
     }
     return list;
   }, [leaveRequests]);

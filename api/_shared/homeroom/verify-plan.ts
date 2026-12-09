@@ -90,7 +90,7 @@ export default async function handler(req: any, res: any) {
         : 'Permintaan revisi rencana berhasil dikirimkan kepada siswa/orang tua.',
       result: rpcResult,
     });
-  } catch (err: any) {
+  } catch {
     return res.status(500).json({
       success: false,
       errorCode: 'INTERNAL_SERVER_ERROR',

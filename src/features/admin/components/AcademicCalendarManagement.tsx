@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Trash2 } from 'lucide-react';
 import { ProviderFactory } from '../../../providers/provider-factory';
 import { useToastStore } from '../../../store/useToastStore';
@@ -51,7 +51,7 @@ export const AcademicCalendarManagement: React.FC = () => {
   const [deletingHoliday, setDeletingHoliday] = useState<HolidayRecord | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const fetchHolidays = async () => {
+  const fetchHolidays = useCallback(async () => {
     setIsLoading(true);
     try {
       const provider = ProviderFactory.getProvider();
@@ -63,11 +63,11 @@ export const AcademicCalendarManagement: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [token, showToast]);
 
   useEffect(() => {
     fetchHolidays();
-  }, [token]);
+  }, [fetchHolidays]);
 
   const handleOpenAdd = (defaultDate?: string, defaultCategory: 'HOLIDAY' | 'SCHEDULE' = 'HOLIDAY') => {
     setEditingHoliday(null);

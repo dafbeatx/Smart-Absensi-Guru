@@ -96,7 +96,7 @@ export default async function handler(req: any, res: any) {
       fileName: doc.original_filename,
       expiresInSeconds: 900,
     });
-  } catch (err: any) {
+  } catch {
     return res.status(500).json({
       success: false,
       errorCode: 'INTERNAL_SERVER_ERROR',

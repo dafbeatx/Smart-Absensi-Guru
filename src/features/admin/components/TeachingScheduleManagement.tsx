@@ -7,12 +7,12 @@ import { SearchableSelect, type SelectOption } from '../../../components/ui/Sear
 import { useToastStore } from '../../../store/useToastStore';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { TeachingScheduleRepository } from '../../../repositories/TeachingScheduleRepository';
+import { SubjectManagementModal } from './SubjectManagementModal';
 import {
-  SubjectManagementModal,
   DEFAULT_SUBJECTS,
   SUBJECTS_STORAGE_KEY,
-} from './SubjectManagementModal';
-import type { SubjectItem } from './SubjectManagementModal';
+  type SubjectItem,
+} from '../utils/subject-management.utils';
 import {
   validateScheduleConflict,
   normalizeDayOfWeek,

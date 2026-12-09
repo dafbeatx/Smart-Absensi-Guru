@@ -52,11 +52,9 @@ export const CounselingRecordModal: React.FC<CounselingRecordModalProps> = ({
   counselorNpp,
   studentPresets = [],
 }) => {
-  if (!isOpen) return null;
-
   const isEdit = Boolean(editRecord);
 
-  // Form State
+  // Form State (declared unconditionally to satisfy React Hooks rules)
   const [studentName, setStudentName] = useState(editRecord?.student_name || '');
   const [studentNisn, setStudentNisn] = useState(editRecord?.student_nisn || '');
   const [className, setClassName] = useState(editRecord?.class_name || '7A');
@@ -85,6 +83,8 @@ export const CounselingRecordModal: React.FC<CounselingRecordModalProps> = ({
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  if (!isOpen) return null;
 
   // Auto-fill student if matching preset selected
   const handleSelectStudentPreset = (student: { id: string; name: string; class_name: string; nisn?: string | null }) => {

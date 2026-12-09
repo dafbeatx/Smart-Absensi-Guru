@@ -16,13 +16,28 @@ export interface ServerAudienceContext {
   scheduleClassNames?: string[];
 }
 
-const DANGEROUS_SCHEME_REGEX = /^(javascript|data|vbscript|file|blob)\s*:/i;
+const DANGEROUS_SCHEME_REGEX = /^(javascript|data|vbscript|file|blob):/i;
+
+function stripServerControlChars(input: string, preserveNewlines: boolean, stripWhitespace: boolean): string {
+  let out = '';
+  for (let i = 0; i < input.length; i++) {
+    const code = input.charCodeAt(i);
+    if (code === 127) continue;
+    if (code < 32) {
+      if (preserveNewlines && !stripWhitespace && (code === 10 || code === 13 || code === 9)) {
+        out += input[i];
+      }
+      continue;
+    }
+    if (stripWhitespace && code === 32) continue;
+    out += input[i];
+  }
+  return out;
+}
 
 export function sanitizeServerText(value: unknown, maxLength?: number): string {
   if (value === null || value === undefined) return '';
-  const cleaned = String(value)
-    .replace(/\u0000/g, '')
-    .replace(/[\u0001-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+  const cleaned = stripServerControlChars(String(value), true, false)
     .replace(/\r\n/g, '\n')
     .trim();
 
@@ -33,8 +48,8 @@ export function sanitizeServerText(value: unknown, maxLength?: number): string {
 }
 
 function normalizeUrlSchemeCheck(rawUrl: string): string {
-  const withoutControls = rawUrl.replace(/[\u0000-\u0020\u007F]/g, '');
-  return withoutControls
+  const withoutControls = stripServerControlChars(rawUrl, false, true);
+  const decoded = withoutControls
     .replace(/&#x([0-9a-f]+);?/gi, (_m, hex: string) => {
       const code = parseInt(hex, 16);
       return Number.isFinite(code) && code > 31 && code < 127 ? String.fromCharCode(code) : '';
@@ -42,8 +57,8 @@ function normalizeUrlSchemeCheck(rawUrl: string): string {
     .replace(/&#(\d+);?/g, (_m, dec: string) => {
       const code = parseInt(dec, 10);
       return Number.isFinite(code) && code > 31 && code < 127 ? String.fromCharCode(code) : '';
-    })
-    .replace(/[\u0000-\u0020\u007F]/g, '');
+    });
+  return stripServerControlChars(decoded, false, true);
 }
 
 export function isDangerousServerUrl(rawUrl?: string | null): boolean {
@@ -52,7 +67,7 @@ export function isDangerousServerUrl(rawUrl?: string | null): boolean {
   if (!compact) return false;
   if (DANGEROUS_SCHEME_REGEX.test(compact)) return true;
   try {
-    const decoded = decodeURIComponent(compact).replace(/[\u0000-\u0020\u007F]/g, '');
+    const decoded = stripServerControlChars(decodeURIComponent(compact), false, true);
     if (DANGEROUS_SCHEME_REGEX.test(decoded)) return true;
   } catch {
     // Ignore invalid percent-encoding
@@ -65,7 +80,7 @@ export function sanitizeServerActionUrl(rawUrl?: string | null, fallback = '/', 
     typeof fallback === 'string' && fallback.startsWith('/') && !fallback.startsWith('//') ? fallback : '/';
   if (!rawUrl || typeof rawUrl !== 'string') return safeFallback;
 
-  const trimmed = rawUrl.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+  const trimmed = stripServerControlChars(rawUrl, false, false).trim();
   if (!trimmed || isDangerousServerUrl(trimmed)) {
     return safeFallback;
   }
@@ -105,10 +120,10 @@ export function inferLevelsFromText(text?: string | null): Set<ServerNotificatio
   }
 
   const cleaned = upper.replace(/^(KELAS|KLS|ROMBEL)\s+/i, '').trim();
-  if (/\b(VII|VIII|IX)\b/.test(upper) || /(?:^|[\s\-,/])(7|8|9)(?:[A-Z0-9\-]*)(?=$|[\s,/])/i.test(cleaned)) {
+  if (/\b(VII|VIII|IX)\b/.test(upper) || /(?:^|[\s,/-])(7|8|9)(?:[A-Z0-9-]*)(?=$|[\s,/])/i.test(cleaned)) {
     levels.add('SMP');
   }
-  if (/\b(X|XI|XII)\b/.test(upper) || /(?:^|[\s\-,/])(10|11|12)(?:[A-Z0-9\-]*)(?=$|[\s,/])/i.test(cleaned)) {
+  if (/\b(X|XI|XII)\b/.test(upper) || /(?:^|[\s,/-])(10|11|12)(?:[A-Z0-9-]*)(?=$|[\s,/])/i.test(cleaned)) {
     levels.add('SMA');
   }
 

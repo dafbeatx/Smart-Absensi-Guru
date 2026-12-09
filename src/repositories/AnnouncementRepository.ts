@@ -66,7 +66,7 @@ function safeGetItem(key: string): string | null {
     if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
       return localStorage.getItem(key);
     }
-  } catch (_) {}
+  } catch {}
   return memoryStorage.get(key) ?? null;
 }
 
@@ -80,7 +80,7 @@ function safeSetItem(key: string, value: string): void {
       localStorage.setItem(key, value);
       return;
     }
-  } catch (_) {}
+  } catch {}
   memoryStorage.set(key, value);
 }
 
@@ -94,7 +94,7 @@ function safeRemoveItem(key: string): void {
       localStorage.removeItem(key);
       return;
     }
-  } catch (_) {}
+  } catch {}
   memoryStorage.delete(key);
 }
 
@@ -439,6 +439,6 @@ export class AnnouncementRepository {
       const current = this.getLocalBroadcastHistory();
       current.unshift(item);
       safeSetItem(HISTORY_KEY, JSON.stringify(current.slice(0, 50)));
-    } catch (_) {}
+    } catch {}
   }
 }

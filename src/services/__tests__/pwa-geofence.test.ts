@@ -47,7 +47,7 @@ export async function runPWAGeofenceTestSuite(): Promise<TestSuiteResult> {
   let scheduleSafe = true;
   try {
     pwaService.scheduleAttendanceReminder('Test', 'Body', 1000);
-  } catch (e) {
+  } catch {
     scheduleSafe = false;
   }
   assert('PWA Service - scheduleAttendanceReminder executes without error in non-browser env', scheduleSafe);
@@ -67,7 +67,7 @@ export async function runPWAGeofenceTestSuite(): Promise<TestSuiteResult> {
   try {
     NotificationService.scheduleCheckoutReminder('Guru Test', 'user-123');
     NotificationService.cancelScheduledCheckoutReminder();
-  } catch (e) {
+  } catch {
     notifScheduleSafe = false;
   }
   assert('NotificationService - scheduleCheckoutReminder and cancel execute safely', notifScheduleSafe);

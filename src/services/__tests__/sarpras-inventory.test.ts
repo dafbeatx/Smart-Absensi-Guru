@@ -5,7 +5,7 @@
  */
 
 import { isUserSarprasOfficer, canViewSarprasExecutive } from '../../features/sarpras/utils/sarpras-access.utils';
-import { getEffectiveQuickIcons, getEffectiveQuickIconSteps } from '../../features/guru/components/CustomizeQuickIconsModal';
+import { getEffectiveQuickIcons, getEffectiveQuickIconSteps } from '../../features/guru/utils/quick-icons.utils';
 import { InventorySarprasRepository } from '../../repositories/InventorySarprasRepository';
 import { MockProvider } from '../../providers/mock-provider.service';
 import { ProviderFactory } from '../../providers/provider-factory';

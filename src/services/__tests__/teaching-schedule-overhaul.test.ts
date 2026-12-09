@@ -369,7 +369,7 @@ export async function runTeachingScheduleOverhaulTestSuite(): Promise<{
       if (migrationExists) {
         sqlContent = fs.readFileSync(migrationPath, 'utf8');
       }
-    } catch (_) {}
+    } catch {}
   }
 
   assert(
@@ -410,7 +410,7 @@ export async function runTeachingScheduleOverhaulTestSuite(): Promise<{
       if (endpointExists) {
         endpointCode = fs.readFileSync(endpointPath, 'utf8');
       }
-    } catch (_) {}
+    } catch {}
   }
 
   assert(
@@ -447,7 +447,7 @@ export async function runTeachingScheduleOverhaulTestSuite(): Promise<{
         const scheduleColsMatch = providerCode.match(/const scheduleCols = ['"]([^'"]+)['"]/);
         selectedCols = scheduleColsMatch ? scheduleColsMatch[1] : '';
       }
-    } catch (_) {}
+    } catch {}
   }
   if (!selectedCols) {
     selectedCols = 'id, teacher_user_id, day_of_week, start_time, end_time, subject, class_name, room, academic_year, semester, is_active, notes, created_at, updated_at';

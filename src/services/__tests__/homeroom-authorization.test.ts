@@ -375,8 +375,6 @@ class MockHomeroomDatabase {
   }
 
   public createClient() {
-    const db = this;
-
     return {
       from: (table: string) => {
         let filters: Array<{ type: 'eq' | 'in'; col: string; val: any }> = [];
@@ -389,7 +387,7 @@ class MockHomeroomDatabase {
             if (table === 'user_sessions') {
               for (const f of filters) {
                 if (f.type === 'eq' && f.col === 'id') {
-                  const s = Object.values(db.sessions).find((sess: any) => sess.id === f.val);
+                  const s = Object.values(this.sessions).find((sess: any) => sess.id === f.val);
                   if (s) Object.assign(s, updates);
                 }
               }
@@ -399,7 +397,7 @@ class MockHomeroomDatabase {
           insert: (records: any) => {
             const arr = Array.isArray(records) ? records : [records];
             for (const r of arr) {
-              if (table === 'user_sessions') db.sessions[r.token_hash] = r;
+              if (table === 'user_sessions') this.sessions[r.token_hash] = r;
             }
             return queryObj;
           },
@@ -426,31 +424,31 @@ class MockHomeroomDatabase {
             let records: any[] = [];
 
             if (table === 'users') {
-              records = Object.values(db.users);
+              records = Object.values(this.users);
             } else if (table === 'user_sessions') {
-              records = Object.values(db.sessions).map((s) => ({
+              records = Object.values(this.sessions).map((s) => ({
                 ...s,
-                users: db.users[s.user_id] || null,
+                users: this.users[s.user_id] || null,
               }));
             } else if (table === 'homeroom_assignments') {
-              records = Object.values(db.homeroomAssignments);
+              records = Object.values(this.homeroomAssignments);
             } else if (table === 'students') {
-              records = Object.values(db.students);
+              records = Object.values(this.students);
             } else if (table === 'student_continuation_plans') {
-              records = Object.values(db.plans);
+              records = Object.values(this.plans);
             } else if (table === 'student_school_choices') {
-              records = Object.values(db.choices);
+              records = Object.values(this.choices);
             } else if (table === 'student_interests') {
-              records = Object.values(db.interests);
+              records = Object.values(this.interests);
             } else if (table === 'student_achievements') {
-              records = Object.values(db.achievements);
+              records = Object.values(this.achievements);
             } else if (table === 'student_documents') {
-              records = Object.values(db.documents).map((doc) => ({
+              records = Object.values(this.documents).map((doc) => ({
                 ...doc,
-                students: db.students[doc.student_id] || null,
+                students: this.students[doc.student_id] || null,
               }));
             } else if (table === 'student_verification_logs') {
-              records = Object.values(db.verificationLogs);
+              records = Object.values(this.verificationLogs);
             }
 
             // Apply filters
@@ -485,7 +483,7 @@ class MockHomeroomDatabase {
       rpc: async (functionName: string, args: any) => {
         if (functionName === 'rpc_verify_continuation_plan') {
           const { p_plan_id, p_verifier_user_id, p_decision, p_notes } = args;
-          const plan = db.plans[p_plan_id];
+          const plan = this.plans[p_plan_id];
           if (!plan) {
             return { data: null, error: { message: 'Rencana studi tidak ditemukan' } };
           }
@@ -497,7 +495,7 @@ class MockHomeroomDatabase {
           plan.revision_note = p_decision === 'needs_revision' ? p_notes : null;
 
           const logId = `log_${Date.now()}`;
-          db.verificationLogs[logId] = {
+          this.verificationLogs[logId] = {
             id: logId,
             continuation_plan_id: p_plan_id,
             verifier_user_id: p_verifier_user_id,

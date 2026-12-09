@@ -232,7 +232,7 @@ if (typeof window !== 'undefined') {
         if (parsed.app_name && typeof document !== 'undefined') {
           document.title = parsed.app_name;
         }
-      } catch (e) {
+      } catch {
         // ignore
       }
     }

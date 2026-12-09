@@ -5,46 +5,15 @@ import { useToastStore } from '../../store/useToastStore';
 import { evaluateAttendanceStatus } from '../../utils/time.utils';
 import { CONSTANTS } from '../../config/constants';
 import { ProviderFactory } from '../../providers/provider-factory';
-
-export const EWS_THRESHOLDS = {
-  COACHING_LATE_COUNT: 8, // >= 8x terlambat -> Perlu Pembinaan
-  HIGH_RISK_LATE_COUNT: 16, // >= 16x terlambat -> Risiko Tinggi
-  COACHING_UNEXCUSED_COUNT: 2, // >= 2x tanpa keterangan -> Perlu Pembinaan
-  HIGH_RISK_UNEXCUSED_COUNT: 4, // >= 4x tanpa keterangan -> Risiko Tinggi
-};
-
-export function evaluateEwsTeacherRisk(
-  lateCount: number,
-  unexcusedCount: number
-): 'HIGH' | 'MEDIUM' | null {
-  if (
-    lateCount >= EWS_THRESHOLDS.HIGH_RISK_LATE_COUNT ||
-    unexcusedCount >= EWS_THRESHOLDS.HIGH_RISK_UNEXCUSED_COUNT
-  ) {
-    return 'HIGH';
-  }
-  if (
-    lateCount >= EWS_THRESHOLDS.COACHING_LATE_COUNT ||
-    unexcusedCount >= EWS_THRESHOLDS.COACHING_UNEXCUSED_COUNT
-  ) {
-    return 'MEDIUM';
-  }
-  return null;
-}
+import {
+  evaluateEwsTeacherRisk,
+  type EwsAlertTeacher,
+} from '../../utils/early-warning.utils';
 
 export interface EarlyWarningSystemWidgetProps {
   teachers: UserProfile[];
   attendanceRecords: AttendanceRecord[];
   onOpenCorrectionModal?: (teacher?: UserProfile, date?: string) => void;
-}
-
-export interface EwsAlertTeacher {
-  teacher: UserProfile;
-  lateCount: number;
-  unexcusedCount: number;
-  totalAbsences: number;
-  riskLevel: 'HIGH' | 'MEDIUM';
-  lastLateDate?: string;
 }
 
 export const EarlyWarningSystemWidget: React.FC<EarlyWarningSystemWidgetProps> = ({

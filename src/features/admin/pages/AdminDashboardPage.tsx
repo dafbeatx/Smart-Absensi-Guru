@@ -211,6 +211,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
     ];
   });
 
+  const teachersRef = useRef<UserProfile[]>(teachers);
+  useEffect(() => {
+    teachersRef.current = teachers;
+  }, [teachers]);
+
   const [teachersSyncStatus, setTeachersSyncStatus] = useState<'LIVE_SERVER' | 'OFFLINE_CACHE' | 'ERROR_FALLBACK'>(() => {
     const saved = localStorage.getItem('smart_absensi_teachers');
     return saved ? 'OFFLINE_CACHE' : 'ERROR_FALLBACK';
@@ -256,7 +261,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
   };
 
   // Fetch admin's own today attendance from DB
-  const fetchMyAttendance = async () => {
+  const fetchMyAttendance = useCallback(async () => {
     if (!user) return;
     setIsLoadingMyAttendance(true);
     try {
@@ -269,7 +274,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
     } finally {
       setIsLoadingMyAttendance(false);
     }
-  };
+  }, [user]);
 
   // Ref to hold the latest backend sync function for cross-device sync hook
   const syncBackendRef = useRef<(() => void) | null>(null);
@@ -288,7 +293,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
 
   useEffect(() => {
     // 1. Instantly populate from local storage cache for instant UI rendering
-    let activeTeachersCache = teachers;
+    let activeTeachersCache = teachersRef.current;
     const cachedTeachers = localStorage.getItem('smart_absensi_teachers');
     if (cachedTeachers) {
       try {
@@ -460,7 +465,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
       window.removeEventListener('storage', handlePointsUpdated);
       window.removeEventListener('keydown', handleGlobalKeyDown);
     };
-  }, [user?.id, teachers.length]);
+  }, [user?.id, fetchMyAttendance]);
 
   // Cross-device sync: auto-refresh data when Admin returns to the app
   const handleCrossDeviceSync = useCallback(() => {

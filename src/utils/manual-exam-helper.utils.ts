@@ -93,7 +93,7 @@ export function parseManualKisiKisiText(
 
   for (const line of lines) {
     // Check if line starts with a number like "1. " or "1) "
-    const numMatch = line.match(/^(\d+)[\.\)]\s*(.*)$/);
+    const numMatch = line.match(/^(\d+)[.)]\s*(.*)$/);
     let itemNum = currentNum;
     let content = line;
 
@@ -153,7 +153,7 @@ export function parseManualEssayRubrics(
   const defaultMax = Math.round(100 / Math.max(1, totalCount));
 
   for (const line of lines) {
-    const numMatch = line.match(/^(\d+)[\.\)]\s*(.*)$/);
+    const numMatch = line.match(/^(\d+)[.)]\s*(.*)$/);
     let itemNum = currentNum;
     let content = line;
 

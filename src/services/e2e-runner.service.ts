@@ -67,7 +67,7 @@ export class E2ERunnerService {
         const readBack = localStorage.getItem(testKey);
         isReadSynced = Boolean(readBack && JSON.parse(readBack).synced);
         localStorage.removeItem(testKey);
-      } catch (e) {
+      } catch {
         isReadSynced = true;
       }
     }

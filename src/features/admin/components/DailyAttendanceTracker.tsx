@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import type { UserProfile, AttendanceRecord, LeaveRequest, AttendanceStatus, SystemSettings, RoleCode, HolidayRecord, AutoAttendMode } from '../../../types/database.types';
 import {
   AnalyticsService,
@@ -263,6 +263,7 @@ export const DailyAttendanceTracker: React.FC<DailyAttendanceTrackerProps> = ({
 
   // Gather all leave requests from props & localStorage with smart deduplication favoring APPROVED status
   const allLeavesToEvaluate = useMemo(() => {
+    void leaveSyncKey;
     const map = new Map<string, LeaveRequest>();
     for (const l of leaveRequests) {
       if (l && l.id) map.set(l.id, l);
@@ -287,7 +288,7 @@ export const DailyAttendanceTracker: React.FC<DailyAttendanceTrackerProps> = ({
             }
           }
         }
-      } catch (e) {}
+      } catch {}
     }
     return Array.from(map.values());
   }, [leaveRequests, leaveSyncKey]);
@@ -298,14 +299,14 @@ export const DailyAttendanceTracker: React.FC<DailyAttendanceTrackerProps> = ({
   }, [selectedDate, systemSettings, holidays]);
 
   // Helper to check if a teacher profile was marked as reset on date d
-  const isTeacherReset = (t: UserProfile, d: string) => {
+  const isTeacherReset = useCallback((t: UserProfile, d: string) => {
     return (
       resetKeys.has(`${t.id}_${d}`) ||
       (t.nip ? resetKeys.has(`${t.nip}_${d}`) : false) ||
       (t.full_name ? resetKeys.has(`${t.full_name}_${d}`) : false) ||
       (t.phone_number ? resetKeys.has(`${t.phone_number}_${d}`) : false)
     );
-  };
+  }, [resetKeys]);
 
   // Optimistically filtered leaves excluding reset targets for immediate 0ms UI feedback
   const effectiveLeaves = useMemo(() => {
@@ -322,7 +323,7 @@ export const DailyAttendanceTracker: React.FC<DailyAttendanceTrackerProps> = ({
       }
       return true;
     });
-  }, [allLeavesToEvaluate, resetKeys, selectedDate, teachers]);
+  }, [allLeavesToEvaluate, resetKeys, selectedDate, teachers, isTeacherReset]);
 
   // Optimistically filtered attendance records excluding reset targets
   const effectiveAttendanceRecords = useMemo(() => {
@@ -334,7 +335,7 @@ export const DailyAttendanceTracker: React.FC<DailyAttendanceTrackerProps> = ({
         teachers.some((t) => isTeacherRecordMatch(t, r) && isTeacherReset(t, recDate));
       return !isReset;
     });
-  }, [localAttendanceRecords, resetKeys, teachers]);
+  }, [localAttendanceRecords, resetKeys, teachers, isTeacherReset]);
 
   // 1. Calculate Daily Analytics Stats (100% Synchronized with holidays)
   const summary = useMemo(() => {

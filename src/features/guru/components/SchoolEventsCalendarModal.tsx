@@ -74,7 +74,7 @@ export const SchoolEventsCalendarModal: React.FC<SchoolEventsCalendarModalProps>
   // Helper to determine if item is an active schedule (tetap masuk) or official holiday (libur resmi)
   const isScheduleEvent = useCallback((item: HolidayRecord): boolean => {
     if (item.category_type === 'SCHEDULE') return true;
-    if (item.is_holiday === false) return false ? false : true;
+    if (item.is_holiday === false) return true;
     if (item.category_type === 'HOLIDAY' || item.is_holiday === true) return false;
     if (['RAPAT', 'UJIAN', 'UPACARA', 'WORKSHOP'].includes(item.type)) return true;
     if (['NATIONAL_HOLIDAY', 'SCHOOL_HOLIDAY', 'CUTI_BERSAMA'].includes(item.type)) return false;

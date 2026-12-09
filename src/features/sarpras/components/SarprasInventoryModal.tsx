@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Modal } from '../../../components/ui/Modal';
 import { Button } from '../../../components/ui/Button';
 import { useToastStore } from '../../../store/useToastStore';
@@ -75,7 +75,7 @@ export const SarprasInventoryModal: React.FC<SarprasInventoryModalProps> = ({
   // Delete confirmation
   const [deletingItem, setDeletingItem] = useState<InventorySarprasItem | null>(null);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
       const data = await InventorySarprasRepository.getAll();
@@ -86,7 +86,7 @@ export const SarprasInventoryModal: React.FC<SarprasInventoryModalProps> = ({
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [showToast]);
 
   useEffect(() => {
     if (isOpen) {
@@ -95,7 +95,7 @@ export const SarprasInventoryModal: React.FC<SarprasInventoryModalProps> = ({
       setFormStep(1);
       setEditingItemId(null);
     }
-  }, [isOpen]);
+  }, [isOpen, loadData]);
 
   const resetForm = () => {
     setRuanganPreset(InventorySarprasRepository.COMMON_ROOMS[0]);

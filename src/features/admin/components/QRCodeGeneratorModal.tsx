@@ -87,7 +87,7 @@ export const QRCodeGeneratorModal: React.FC<QRCodeGeneratorModalProps> = ({
         .then((url) => setQrDataUrl(url))
         .catch((err) => console.error('Failed to generate QR Code:', err));
     }
-  }, [isOpen, qrPayload]);
+  }, [isOpen, qrPayload, storeSettings.app_name, storeSettings.institution_name]);
 
   const handlePrintPoster = () => {
     const printWindow = window.open('', '_blank', 'width=800,height=900');

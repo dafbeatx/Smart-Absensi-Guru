@@ -39,7 +39,7 @@ export const runUsersPublicViewEgressTestSuite = async (): Promise<{
       if (migrationExists) {
         sqlContent = fs.readFileSync(migrationPath, 'utf8');
       }
-    } catch (_) {}
+    } catch {}
   }
 
   assert(

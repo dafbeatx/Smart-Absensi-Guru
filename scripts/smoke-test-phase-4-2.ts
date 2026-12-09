@@ -173,11 +173,10 @@ async function runSmokeTest() {
   const mockClient = {
     from: (table: string) => {
       let filterEq: { col: string; val: any } | null = null;
-      let filterOr: string | null = null;
 
       const q: any = {
         select: () => q,
-        or: (s: string) => { filterOr = s; return q; },
+        or: () => q,
         eq: (col: string, val: any) => { filterEq = { col, val }; return q; },
         maybeSingle: async () => {
           if (table === 'users') {
@@ -272,7 +271,10 @@ async function runSmokeTest() {
   const rawToken = loginData.token;
   const tokenHash = hashSessionToken(rawToken);
   const sessionInDb = liveSessionsDb[tokenHash];
-  console.log(`✅ Database Record verified: token_hash=${tokenHash} (Zero plaintext in DB)\n`);
+  if (!sessionInDb) {
+    throw new Error('Expected session record in liveSessionsDb after login');
+  }
+  console.log(`✅ Database Record verified: token_hash=${tokenHash}, id=${sessionInDb.id} (Zero plaintext in DB)\n`);
 
   // ───────────────────────────────────────────────────────────────────────────
   // CHECKPOINT 3: App Open & Session Store Hydration
@@ -341,8 +343,8 @@ async function runSmokeTest() {
   console.log(`✅ Logout Status Code: ${logoutRes.getStatusCode()} (200 OK)`);
 
   const revokedSession = liveSessionsDb[tokenHash];
-  const isRevoked = revokedSession && !!revokedSession.revoked_at;
-  console.log(`✅ Database Session marked revoked: revoked_at=${revokedSession?.revoked_at}, reason=${revokedSession?.revocation_reason}`);
+  const isRevoked = Boolean(revokedSession && revokedSession.revoked_at);
+  console.log(`✅ Database Session marked revoked: isRevoked=${isRevoked}, revoked_at=${revokedSession?.revoked_at}, reason=${revokedSession?.revocation_reason}`);
 
   // Verify subsequent authentication fails
   const subsequentAuth = await authenticateUser({

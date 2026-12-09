@@ -162,7 +162,7 @@ export default async function handler(req: any, res: any) {
         verificationLogs,
       },
     });
-  } catch (err: any) {
+  } catch {
     return res.status(500).json({
       success: false,
       errorCode: 'INTERNAL_SERVER_ERROR',

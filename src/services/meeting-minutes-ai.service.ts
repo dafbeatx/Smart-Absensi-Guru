@@ -178,7 +178,7 @@ HANYA kembalikan JSON valid, jangan tambahkan teks sambutan apa pun.`;
 
     for (const rawLine of rawLines) {
       // Strip leading bullet marks: -, *, •, 1., 2)
-      const cleanLine = rawLine.replace(/^[-*•–—]\s*/, '').replace(/^\d+[\.\)]\s*/, '').trim();
+      const cleanLine = rawLine.replace(/^[-*•–—]\s*/, '').replace(/^\d+[.)]\s*/, '').trim();
       if (!cleanLine) continue;
 
       const lower = cleanLine.toLowerCase();
@@ -191,20 +191,20 @@ HANYA kembalikan JSON valid, jangan tambahkan teks sambutan apa pun.`;
         let task = cleanLine;
 
         // Try extracting PIC
-        const picMatch = cleanLine.match(/(?:pic|pj|penanggung\s*jawab|oleh)[\s*:]+([^\,\;\.]+)/i);
+        const picMatch = cleanLine.match(/(?:pic|pj|penanggung\s*jawab|oleh)[\s*:]+([^,;.]+)/i);
         if (picMatch && picMatch[1]) {
           pic = picMatch[1].trim();
         }
 
         // Try extracting Deadline
-        const deadlineMatch = cleanLine.match(/(?:deadline|target|batas\s*waktu|maksimal|s\/d|tanggal)[\s*:]+([^\,\;\.]+)/i);
+        const deadlineMatch = cleanLine.match(/(?:deadline|target|batas\s*waktu|maksimal|s\/d|tanggal)[\s*:]+([^,;.]+)/i);
         if (deadlineMatch && deadlineMatch[1]) {
           deadline = deadlineMatch[1].trim();
         }
 
         // Clean task description from tags
-        task = task.replace(/(?:pic|pj|penanggung\s*jawab|oleh)[\s*:]+([^\,\;\.]+)/gi, '')
-          .replace(/(?:deadline|target|batas\s*waktu|maksimal)[\s*:]+([^\,\;\.]+)/gi, '')
+        task = task.replace(/(?:pic|pj|penanggung\s*jawab|oleh)[\s*:]+([^,;.]+)/gi, '')
+          .replace(/(?:deadline|target|batas\s*waktu|maksimal)[\s*:]+([^,;.]+)/gi, '')
           .trim()
           .replace(/^[-–—:,]\s*/, '')
           .trim();

@@ -57,6 +57,8 @@ export const GamePidModal: React.FC<GamePidModalProps> = ({
   user,
   totalPoints = 0,
 }) => {
+  const [selectedSubjectFilter, setSelectedSubjectFilter] = useState<'ALL' | 'BAHASA_ARAB' | 'PAI' | 'UMUM' | 'LITERASI'>('ALL');
+
   // Prevent background scroll on mobile Infinix Note 8
   useEffect(() => {
     if (isOpen) {
@@ -70,8 +72,6 @@ export const GamePidModal: React.FC<GamePidModalProps> = ({
   }, [isOpen]);
 
   if (!isOpen) return null;
-
-  const [selectedSubjectFilter, setSelectedSubjectFilter] = useState<'ALL' | 'BAHASA_ARAB' | 'PAI' | 'UMUM' | 'LITERASI'>('ALL');
 
   const subjectFilterOptions = [
     { id: 'ALL', label: 'Semua Mapel', icon: '🎯' },

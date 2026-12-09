@@ -766,7 +766,7 @@ export class MockProvider implements IDataProvider {
         if (parsed && parsed.user_id === userId && parsed.date === todayStr) {
           return parsed;
         }
-      } catch (e) {}
+      } catch {}
     }
 
     return null;
@@ -1161,7 +1161,7 @@ export class MockProvider implements IDataProvider {
         if (matched.full_name) idSet.add(matched.full_name);
         if (matched.phone_number) idSet.add(matched.phone_number);
       }
-    } catch (e) {}
+    } catch {}
     const idList = Array.from(idSet);
 
     // 2. Remove record from global history storage
@@ -1191,7 +1191,7 @@ export class MockProvider implements IDataProvider {
         if (idList.includes(parsed.user_id) && (parsed.date === date || parsed.date === todayStr)) {
           safeRemoveStorage('smart_absensi_today_attendance');
         }
-      } catch (e) {}
+      } catch {}
     }
 
     // 4. Remove any approved leave / koreksi for this user on this date
@@ -1206,7 +1206,7 @@ export class MockProvider implements IDataProvider {
           safeSetStorage('smart_absensi_leaves', JSON.stringify(leavesList));
         }
       }
-    } catch (e) {}
+    } catch {}
 
     // 5. Trigger real-time UI refresh events
     if (typeof window !== 'undefined') {
@@ -1445,7 +1445,7 @@ export class MockProvider implements IDataProvider {
           allRecords = JSON.parse(savedAll);
           if (!Array.isArray(allRecords)) allRecords = [];
         }
-      } catch (e) {
+      } catch {
         allRecords = [];
       }
 
@@ -1534,7 +1534,7 @@ export class MockProvider implements IDataProvider {
             dayRecords = JSON.parse(savedDay);
             if (!Array.isArray(dayRecords)) dayRecords = [];
           }
-        } catch (e) {
+        } catch {
           dayRecords = [];
         }
         const dayIdx = dayRecords.findIndex((r) => r.user_id === targetLeave.user_id);
@@ -1561,7 +1561,7 @@ export class MockProvider implements IDataProvider {
     if (savedNotifs) {
       try {
         notifs = JSON.parse(savedNotifs);
-      } catch (e) {
+      } catch {
         notifs = [];
       }
     }
@@ -1694,7 +1694,7 @@ export class MockProvider implements IDataProvider {
             }
           });
         }
-      } catch (_) {}
+      } catch {}
     }
 
     const readIds = await this.getNotificationReads(effectiveUserId);
@@ -1725,7 +1725,7 @@ export class MockProvider implements IDataProvider {
           }
         }
       }
-    } catch (_) {}
+    } catch {}
 
     if (!isHomeroomTeacher && matchedProfile?.position && /wali\s+kelas/i.test(matchedProfile.position)) {
       isHomeroomTeacher = true;
@@ -1864,7 +1864,7 @@ export class MockProvider implements IDataProvider {
     try {
       const parsed = JSON.parse(saved);
       if (Array.isArray(parsed)) existingList = parsed;
-    } catch (_) {}
+    } catch {}
 
     if (dto.client_request_id) {
       const dup = existingList.find((item) => item.dedupe_key === dto.client_request_id);
@@ -1898,7 +1898,7 @@ export class MockProvider implements IDataProvider {
     try {
       existingList.unshift(notif);
       safeSetStorage('smart_absensi_mock_broadcasts', JSON.stringify(existingList.slice(0, 50)));
-    } catch (_) {}
+    } catch {}
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('smart_absensi_notifications_updated'));
@@ -2019,7 +2019,7 @@ export class MockProvider implements IDataProvider {
     try {
       const rawExisting = safeGetStorage(key);
       if (rawExisting) existing = JSON.parse(rawExisting);
-    } catch (_) {}
+    } catch {}
 
     const merged = { ...existing, ...prefs };
     const resolvedAttendance = merged.attendance_enabled ?? merged.attendance_alerts ?? true;

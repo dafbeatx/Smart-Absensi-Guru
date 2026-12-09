@@ -22,7 +22,7 @@ export function normalizeAcademicYearString(raw?: string | null): string {
   if (!clean) return '';
 
   // 1. Direct standard pattern "YYYY/YYYY" or "YYYY-YYYY" or "YYYY - YYYY"
-  const fullMatch = clean.match(/\b(20\d\d)[\s\/\-_]+(20\d\d)\b/);
+  const fullMatch = clean.match(/\b(20\d\d)[\s/_-]+(20\d\d)\b/);
   if (fullMatch) {
     const startYear = parseInt(fullMatch[1], 10);
     const endYear = parseInt(fullMatch[2], 10);
@@ -33,7 +33,7 @@ export function normalizeAcademicYearString(raw?: string | null): string {
   }
 
   // 2. Short 2-digit format "26/27", "25/26", "24/25", "27/28"
-  const shortMatch = clean.match(/\b(\d{2})[\s\/\-_]+(\d{2})\b/);
+  const shortMatch = clean.match(/\b(\d{2})[\s/_-]+(\d{2})\b/);
   if (shortMatch) {
     const s = parseInt(shortMatch[1], 10);
     const e = parseInt(shortMatch[2], 10);
@@ -63,7 +63,7 @@ export function detectAcademicYearFromText(text?: string | null): string | null 
   if (!text || typeof text !== 'string') return null;
 
   // 4-digit span e.g. 2026/2027 or 2026-2027
-  const full = text.match(/\b(20\d\d)[\s\/\-_]+(20\d\d)\b/);
+  const full = text.match(/\b(20\d\d)[\s/_-]+(20\d\d)\b/);
   if (full) {
     const s = parseInt(full[1], 10);
     const e = parseInt(full[2], 10);
@@ -72,7 +72,7 @@ export function detectAcademicYearFromText(text?: string | null): string | null 
   }
 
   // Short 2-digit span e.g. 26/27
-  const shortSpan = text.match(/\b(\d{2})[\s\/\-_]+(\d{2})\b/);
+  const shortSpan = text.match(/\b(\d{2})[\s/_-]+(\d{2})\b/);
   if (shortSpan) {
     const s = parseInt(shortSpan[1], 10);
     const e = parseInt(shortSpan[2], 10);
@@ -189,7 +189,7 @@ export function isAcademicYearMatch(
   if (targetNorm === '2026/2027' || filterYear === '2026/2027') {
     const haystack = `${session.academic_year || ''} ${session.session_name || ''}`.toLowerCase();
     if (
-      /2026[\s\/\-_]+2027|\b26[\/\-_]27\b/.test(haystack) ||
+      /2026[\s/_-]+2027|\b26[/_-]27\b/.test(haystack) ||
       haystack.includes('2026/2027') ||
       haystack.includes('2026-2027') ||
       haystack.includes('26/27')
@@ -202,7 +202,7 @@ export function isAcademicYearMatch(
   if (targetNorm === '2025/2026' || filterYear === '2025/2026') {
     const haystack = `${session.academic_year || ''} ${session.session_name || ''}`.toLowerCase();
     if (
-      /2025[\s\/\-_]+2026|\b25[\/\-_]26\b/.test(haystack) ||
+      /2025[\s/_-]+2026|\b25[/_-]26\b/.test(haystack) ||
       haystack.includes('2025/2026') ||
       haystack.includes('2025-2026') ||
       haystack.includes('25/26')

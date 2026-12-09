@@ -54,8 +54,8 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
     if (defaultTeacherId) {
       setSelectedTeacherId(defaultTeacherId);
       setReportType('INDIVIDUAL');
-    } else if (teachers.length > 0 && !selectedTeacherId) {
-      setSelectedTeacherId(teachers[0].id);
+    } else if (teachers.length > 0) {
+      setSelectedTeacherId((prev) => prev || teachers[0].id);
     }
   }, [defaultTeacherId, teachers]);
 
@@ -75,7 +75,7 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
             }
           }
         }
-      } catch (e) {}
+      } catch {}
     }
     return list;
   }, [leaveRequests]);
@@ -112,7 +112,7 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
             }
           }
         }
-      } catch (e) {}
+      } catch {}
     }
     return list;
   }, [holidays]);

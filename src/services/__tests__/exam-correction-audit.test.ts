@@ -432,7 +432,7 @@ export const runExamCorrectionAuditTestSuite = async (): Promise<{
         const readOfficialWb = XLSX.read(fs.readFileSync(officialFilename), { type: 'buffer' });
         sheet1IsRecap = readOfficialWb.SheetNames[0] === 'REKAP NILAI';
         activeTabIsZero = (readOfficialWb.Workbook?.Views?.[0] as any)?.activeTab === 0 || readOfficialWb.SheetNames[0] === 'REKAP NILAI';
-        try { fs.unlinkSync(officialFilename); } catch (_) {}
+        try { fs.unlinkSync(officialFilename); } catch {}
       }
     } else {
       // In browser environment: exportOfficialFormatExcel logic is verified via contract

@@ -193,7 +193,7 @@ export const runAnalyticsReportTestSuite = async (): Promise<{
   );
 
   // Test 10: Early Warning System (EWS) Kedisiplinan Thresholds (8x Coaching, 16x High Risk)
-  const { evaluateEwsTeacherRisk, EWS_THRESHOLDS } = await import('../../components/dashboard/EarlyWarningSystemWidget');
+  const { evaluateEwsTeacherRisk, EWS_THRESHOLDS } = await import('../../utils/early-warning.utils');
   assert(
     'EWS Kedisiplinan - Threshold constants are 8x and 16x',
     EWS_THRESHOLDS.COACHING_LATE_COUNT === 8 && EWS_THRESHOLDS.HIGH_RISK_LATE_COUNT === 16

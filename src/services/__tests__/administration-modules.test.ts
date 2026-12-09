@@ -7,7 +7,7 @@ import { AdministrationRepository } from '../../repositories/AdministrationRepos
 import {
   DEFAULT_ADMINISTRATION_MODULES,
 } from '../../types/administration.types';
-import { ALL_QUICK_ICONS, sanitizeQuickIconIds } from '../../features/guru/components/CustomizeQuickIconsModal';
+import { ALL_QUICK_ICONS, sanitizeQuickIconIds } from '../../features/guru/utils/quick-icons.utils';
 
 export const runAdministrationModulesTestSuite = async (): Promise<{
   passed: number;

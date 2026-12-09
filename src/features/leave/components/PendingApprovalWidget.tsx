@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { Modal } from '../../../components/ui/Modal';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
@@ -16,6 +16,11 @@ export interface PendingApprovalWidgetProps {
 }
 
 type TabType = 'PENDING' | 'APPROVED' | 'REJECTED' | 'ALL';
+
+const isPendingStatus = (status?: string) =>
+  status === 'PENDING' || status === 'SUBMITTED' || status === 'UNDER_REVIEW' || !status;
+const isApprovedStatus = (status?: string) => status === 'APPROVED';
+const isRejectedStatus = (status?: string) => status === 'REJECTED';
 
 export const PendingApprovalWidget: React.FC<PendingApprovalWidgetProps> = ({
   requests = [],
@@ -41,7 +46,7 @@ export const PendingApprovalWidget: React.FC<PendingApprovalWidgetProps> = ({
     setLocalRequests(requests);
   }, [requests]);
 
-  const getTeacherInfo = (userId: string, req?: LeaveRequest) => {
+  const getTeacherInfo = useCallback((userId: string, req?: LeaveRequest) => {
     if (req?.user_name) return { name: req.user_name, nip: '', position: 'Guru / Staf' };
     if (req?.teacher_name) return { name: req.teacher_name, nip: '', position: 'Guru / Staf' };
 
@@ -78,7 +83,7 @@ export const PendingApprovalWidget: React.FC<PendingApprovalWidgetProps> = ({
             }
           }
         }
-      } catch (e) {}
+      } catch {}
 
       // 3. Search in localStorage 'smart_absensi_user'
       try {
@@ -93,7 +98,7 @@ export const PendingApprovalWidget: React.FC<PendingApprovalWidgetProps> = ({
             };
           }
         }
-      } catch (e) {}
+      } catch {}
     }
 
     // 4. Known mock ID dictionary (Handles test IDs like usr_guru_010, usr_1001, etc.)
@@ -128,17 +133,12 @@ export const PendingApprovalWidget: React.FC<PendingApprovalWidgetProps> = ({
     }
 
     return { name: userId, nip: '', position: 'Guru / Staf' };
-  };
+  }, [teachers]);
 
   // Valid requests (all localRequests without dropping unknown teachers)
   const validRequests = useMemo(() => {
     return localRequests;
   }, [localRequests]);
-
-  const isPendingStatus = (status?: string) =>
-    status === 'PENDING' || status === 'SUBMITTED' || status === 'UNDER_REVIEW' || !status;
-  const isApprovedStatus = (status?: string) => status === 'APPROVED';
-  const isRejectedStatus = (status?: string) => status === 'REJECTED';
 
   // Counts for tabs
   const pendingCount = validRequests.filter((r) => isPendingStatus(r.approval_status)).length;
@@ -165,7 +165,7 @@ export const PendingApprovalWidget: React.FC<PendingApprovalWidgetProps> = ({
       }
       return true;
     });
-  }, [validRequests, activeTab, searchQuery, teachers]);
+  }, [validRequests, activeTab, searchQuery, getTeacherInfo]);
 
   const handleOpenAction = (req: LeaveRequest, action: 'APPROVE' | 'REJECT') => {
     setSelectedRequest(req);

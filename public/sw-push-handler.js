@@ -10,15 +10,26 @@
 
   var DANGEROUS_URL_REGEX = /^(javascript|data|vbscript|file|blob)\s*:/i;
 
+  function stripSwControls(str, stripSpaces) {
+    var out = '';
+    for (var i = 0; i < str.length; i++) {
+      var code = str.charCodeAt(i);
+      if (code <= 31 || code === 127) continue;
+      if (stripSpaces && code === 32) continue;
+      out += str.charAt(i);
+    }
+    return out;
+  }
+
   function sanitizeSwNavigationUrl(rawUrl) {
     try {
       var fallback = '/?tab=BERANDA';
       if (!rawUrl || typeof rawUrl !== 'string') return fallback;
 
-      var cleaned = rawUrl.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+      var cleaned = stripSwControls(rawUrl, false).trim();
       if (!cleaned) return fallback;
 
-      var compact = cleaned.replace(/[\u0000-\u0020\u007F]/g, '');
+      var compact = stripSwControls(cleaned, true);
       if (DANGEROUS_URL_REGEX.test(compact)) return fallback;
 
       var origin = swGlobal.location && swGlobal.location.origin ? swGlobal.location.origin : '';
@@ -31,7 +42,7 @@
       }
 
       return cleaned;
-    } catch (_) {
+    } catch {
       return '/?tab=BERANDA';
     }
   }
@@ -51,7 +62,7 @@
         }
       }
       return origin ? origin + fallbackPath : fallbackPath;
-    } catch (_) {
+    } catch {
       return fallbackPath;
     }
   }
@@ -66,10 +77,10 @@
       if (event.data) {
         payload = event.data.json();
       }
-    } catch (_) {
+    } catch {
       try {
         payload = { body: event.data ? event.data.text() : '' };
-      } catch (__) {
+      } catch {
         payload = {};
       }
     }
@@ -128,7 +139,7 @@
                 eventType: payload.eventType || 'SYSTEM',
               },
             });
-          } catch (_) {
+          } catch {
             // ignore client messaging errors
           }
         }
@@ -190,7 +201,7 @@
               actionDate: data.actionDate || null,
               actionTargetId: data.actionTargetId || null,
             });
-          } catch (_) {
+          } catch {
             // ignore
           }
 

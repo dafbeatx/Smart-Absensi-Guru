@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
 import { useToastStore } from '../../../store/useToastStore';
@@ -72,6 +72,10 @@ export const ClassroomEmergencyModal: React.FC<ClassroomEmergencyModalProps> = (
   // Form states
   const [selectedCategory, setSelectedCategory] = useState<EmergencyCategory>('MEDIS_UKS');
   const [roomName, setRoomName] = useState<string>('');
+  const roomNameRef = useRef(roomName);
+  useEffect(() => {
+    roomNameRef.current = roomName;
+  }, [roomName]);
   const [className, setClassName] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -156,12 +160,12 @@ export const ClassroomEmergencyModal: React.FC<ClassroomEmergencyModalProps> = (
       setRoomName(detectedRoom);
       setClassName(matchedSlot.className || '');
       setIsAutoDetected(true);
-    } else if (todaySlots.length > 0 && !roomName) {
+    } else if (todaySlots.length > 0 && !roomNameRef.current) {
       const first = todaySlots[0];
       setRoomName(first.room || first.className || '');
       setClassName(first.className || '');
       setIsAutoDetected(false);
-    } else if (!roomName) {
+    } else if (!roomNameRef.current) {
       setRoomName('');
       setClassName('');
       setIsAutoDetected(false);

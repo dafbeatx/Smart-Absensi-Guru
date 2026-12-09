@@ -15,6 +15,11 @@ interface AttendanceRecapModalProps {
 
 type RecapStep = 0 | 1 | 2; // 0: Ringkasan, 1: Analisis, 2: Riwayat
 
+const RECAP_MONTH_NAMES = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+];
+
 export const AttendanceRecapModal: React.FC<AttendanceRecapModalProps> = ({
   isOpen,
   onClose,
@@ -30,11 +35,6 @@ export const AttendanceRecapModal: React.FC<AttendanceRecapModalProps> = ({
   const [selectedYear, setSelectedYear] = useState<number>(currentYear);
   const [activeStep, setActiveStep] = useState<RecapStep>(0);
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
-
-  const monthNames = [
-    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
-  ];
 
   // 1. Raw records for selected month & year
   const rawMonthRecords = useMemo(() => {
@@ -145,7 +145,7 @@ export const AttendanceRecapModal: React.FC<AttendanceRecapModalProps> = ({
       const attended = recordsInWeek.filter((r) => r.status === 'HADIR' || r.status === 'TERLAMBAT').length;
       return {
         name: w.name,
-        range: `${w.start}-${w.end} ${monthNames[selectedMonth - 1].substring(0, 3)}`,
+        range: `${w.start}-${w.end} ${RECAP_MONTH_NAMES[selectedMonth - 1].substring(0, 3)}`,
         attended,
         total: recordsInWeek.length || 5,
         ratio: Math.min(100, Math.round((attended / Math.max(recordsInWeek.length, 5)) * 100)),
@@ -166,7 +166,7 @@ export const AttendanceRecapModal: React.FC<AttendanceRecapModalProps> = ({
       checkInCount: checkInTimes.length,
       checkOutCount: checkOutTimes.length,
     };
-  }, [rawMonthRecords, selectedMonth, selectedYear, stats.hadir, stats.terlambat, monthNames]);
+  }, [rawMonthRecords, selectedMonth, selectedYear, stats.hadir, stats.terlambat]);
 
   if (!isOpen) return null;
 
@@ -271,7 +271,7 @@ export const AttendanceRecapModal: React.FC<AttendanceRecapModalProps> = ({
               onChange={(e) => setSelectedMonth(parseInt(e.target.value, 10))}
               className="text-xs font-bold text-slate-800 bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 outline-none cursor-pointer focus:ring-1 focus:ring-[#023246]"
             >
-              {monthNames.map((name, idx) => (
+              {RECAP_MONTH_NAMES.map((name, idx) => (
                 <option key={idx + 1} value={idx + 1}>
                   {name}
                 </option>
@@ -323,7 +323,7 @@ export const AttendanceRecapModal: React.FC<AttendanceRecapModalProps> = ({
                       Tingkat Kehadiran
                     </span>
                     <h4 className="text-xl font-black text-[#023246] mt-0.5">
-                      {monthNames[selectedMonth - 1]} {selectedYear}
+                      {RECAP_MONTH_NAMES[selectedMonth - 1]} {selectedYear}
                     </h4>
                   </div>
                   
@@ -574,7 +574,7 @@ export const AttendanceRecapModal: React.FC<AttendanceRecapModalProps> = ({
                   <span className="text-3xl block">📋</span>
                   <p className="text-xs font-bold text-slate-800">Tidak Ada Rekaman</p>
                   <p className="text-[11px] text-slate-400">
-                    Tidak ditemukan rekaman presensi pada kategori filter ini di bulan {monthNames[selectedMonth - 1]} {selectedYear}.
+                    Tidak ditemukan rekaman presensi pada kategori filter ini di bulan {RECAP_MONTH_NAMES[selectedMonth - 1]} {selectedYear}.
                   </p>
                 </div>
               ) : (

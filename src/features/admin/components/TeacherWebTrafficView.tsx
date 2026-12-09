@@ -82,6 +82,7 @@ export const TeacherWebTrafficView: React.FC<TeacherWebTrafficViewProps> = ({
 
   // Hitung Analitik Agregat Anonim
   const analytics = useMemo(() => {
+    void logs;
     return WebTrafficService.getAnalytics(
       {
         dateRange,
@@ -94,6 +95,7 @@ export const TeacherWebTrafficView: React.FC<TeacherWebTrafficViewProps> = ({
 
   // Log yang Difilter untuk Tabel
   const filteredLogs = useMemo(() => {
+    void logs;
     return WebTrafficService.getFilteredLogs({
       dateRange,
       category: selectedCategory,

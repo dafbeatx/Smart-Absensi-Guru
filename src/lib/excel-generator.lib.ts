@@ -687,7 +687,6 @@ export class ExcelReportGenerator {
                 let countI = 0;
                 let countS = 0;
                 let countD = 0;
-                let countC = 0;
                 let countA = 0;
 
                 const dayCells = monthDaysList.map((day) => {
@@ -736,7 +735,6 @@ export class ExcelReportGenerator {
                       return `<td><span class="matrix-cell-s" title="${escapeHtml(leave.reason)}">S</span></td>`;
                     }
                     if (leave.leave_type === 'CUTI') {
-                      countC++;
                       return `<td><span class="matrix-cell-c" title="${escapeHtml(leave.reason)}">C</span></td>`;
                     }
                     if (leave.leave_type === 'DINAS_LUAR') {

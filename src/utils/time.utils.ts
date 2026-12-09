@@ -608,7 +608,7 @@ export function isDateOffDay(
           effectiveHolidays = parsed;
         }
       }
-    } catch (e) {}
+    } catch {}
   }
 
   // 1. Check explicit holiday record first
@@ -648,7 +648,7 @@ export function isDateOffDay(
         if (parsed.saturday_is_holiday !== undefined) saturdayLibur = parsed.saturday_is_holiday;
         if (parsed.sunday_is_holiday !== undefined) sundayLibur = parsed.sunday_is_holiday;
       }
-    } catch (e) {}
+    } catch {}
   }
 
   if (dayOfWeek === 6 && saturdayLibur) {

@@ -51,7 +51,8 @@ const OralExamAssessmentModal = React.lazy(() =>
     default: m.OralExamAssessmentModal,
   }))
 );
-import { CustomizeQuickIconsModal, sanitizeQuickIconIds } from '../../guru/components/CustomizeQuickIconsModal';
+import { CustomizeQuickIconsModal } from '../../guru/components/CustomizeQuickIconsModal';
+import { sanitizeQuickIconIds } from '../../guru/utils/quick-icons.utils';
 import { SarprasInventoryModal } from '../../sarpras/components/SarprasInventoryModal';
 import { SurveyAnalyticsView } from '../../survey/components/SurveyAnalyticsView';
 import { DailySurveyReminderBanner } from '../../../components/survey/DailySurveyReminderBanner';
@@ -527,7 +528,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       mounted = false;
       window.removeEventListener(ORAL_EXAM_ASSIGNMENTS_CHANGED_EVENT, syncOralAssignments);
     };
-  }, [effectiveUser?.id, effectiveUser?.full_name, token]);
+  }, [effectiveUser, token]);
   const [isExamScheduleModalOpen, setIsExamScheduleModalOpen] = useState(false);
   const [isExamScheduleReadOnly, setIsExamScheduleReadOnly] = useState(false);
   const [examScheduleInitialTab, setExamScheduleInitialTab] = useState<'proctors' | 'subjects' | 'my_schedule' | 'ai_prompt' | 'form'>('proctors');
@@ -589,7 +590,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       window.removeEventListener('smart_absensi_teachers_updated', handleCommitteeChanged);
       window.removeEventListener('storage', handleStorage);
     };
-  }, [effectiveUser?.id, effectiveUser?.position, effectiveUser?.full_name, effectiveUser?.nip]);
+  }, [effectiveUser]);
 
   // Exam Period Active / Auto-Expire State (Toggle On-Off & Waktu Usai)
   const [examPeriodStatus, setExamPeriodStatus] = useState<ExamPeriodStatus | null>(null);
@@ -784,13 +785,12 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
 
   useEffect(() => {
     if (!effectiveUser?.id) return;
-    const allowSarpras = isUserSarprasOfficer(effectiveUser);
     try {
       const storedV3 = localStorage.getItem(`smart_absensi_quick_icons_v3_${effectiveUser.id}`);
       if (storedV3) {
         const parsed = JSON.parse(storedV3);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          setQuickIconIds(sanitizeQuickIconIds(parsed, allowSarpras, defaultHomeQuickIcons));
+          setQuickIconIds(sanitizeQuickIconIds(parsed, isSarprasOfficer, defaultHomeQuickIcons));
           return;
         }
       }
@@ -808,7 +808,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
               list.splice(1, 0, 'oral_exam');
             }
           }
-          const sanitized = sanitizeQuickIconIds(list, allowSarpras, defaultHomeQuickIcons);
+          const sanitized = sanitizeQuickIconIds(list, isSarprasOfficer, defaultHomeQuickIcons);
           try {
             localStorage.setItem(`smart_absensi_quick_icons_v3_${effectiveUser.id}`, JSON.stringify(sanitized));
           } catch {}
@@ -819,7 +819,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     } catch {
       // ignore
     }
-    const sanitizedDefault = sanitizeQuickIconIds(defaultHomeQuickIcons, allowSarpras, defaultHomeQuickIcons);
+    const sanitizedDefault = sanitizeQuickIconIds(defaultHomeQuickIcons, isSarprasOfficer, defaultHomeQuickIcons);
     setQuickIconIds(sanitizedDefault);
     try {
       localStorage.setItem(`smart_absensi_quick_icons_v3_${effectiveUser.id}`, JSON.stringify(sanitizedDefault));
@@ -1213,7 +1213,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     }
   }, [effectiveUser?.id, effectiveUser?.full_name, isTodayOff.isOff, settings.institution_name]);
 
-  const loadUserLeaves = async () => {
+  const loadUserLeaves = useCallback(async () => {
     if (!effectiveUser) return;
     setIsLoadingLeaves(true);
     try {
@@ -1224,9 +1224,9 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     } finally {
       setIsLoadingLeaves(false);
     }
-  };
+  }, [effectiveUser, token]);
 
-  const loadUserComplaints = async () => {
+  const loadUserComplaints = useCallback(async () => {
     if (!effectiveUser) return;
     setIsLoadingComplaints(true);
     try {
@@ -1237,9 +1237,9 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     } finally {
       setIsLoadingComplaints(false);
     }
-  };
+  }, [effectiveUser, token]);
 
-  const checkDeviceStatus = async () => {
+  const checkDeviceStatus = useCallback(async () => {
     if (!effectiveUser) return;
     try {
       const isEnrolled = BiometricService.isEnrolled(effectiveUser.id);
@@ -1254,7 +1254,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     } catch (err) {
       console.warn('Failed to check device binding or biometric status:', err);
     }
-  };
+  }, [effectiveUser, deviceUUID, token]);
 
   // Tawarkan aktivasi biometrik HP hanya SETELAH guru absen hari ini (zero interruption pre-check-in)
   useEffect(() => {
@@ -1336,10 +1336,11 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       window.removeEventListener('storage', handleComplaintUpdate);
       window.removeEventListener('storage', checkDeviceStatus);
     };
-  }, [effectiveUser?.id]);
+  }, [effectiveUser?.id, checkDeviceStatus, loadUserComplaints, loadUserLeaves, showToast]);
 
-  // Ref to hold the latest loadAllData function for cross-device sync hook
+  // Ref to hold the latest loadAllData and correction-modal opener for event listeners
   const loadAllDataRef = useRef<(() => void) | null>(null);
+  const handleOpenCorrectionModalRef = useRef<(targetDate?: string) => void>(() => {});
 
   // Load Settings, Today Attendance, Holidays, Monthly History, Notifications, & Device Binding
   useEffect(() => {
@@ -1370,7 +1371,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
         if (matched && matched.avatar_url && matched.avatar_url !== effectiveUser.avatar_url) {
           useAuthStore.getState().updateUserProfile({ avatar_url: matched.avatar_url });
         }
-      } catch (e) {
+      } catch {
         // ignore profile sync warning
       }
 
@@ -2080,7 +2081,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
           }
         }
         if (detail?.actionType === 'CORRECTION') {
-          handleOpenCorrectionModal(detail.actionDate);
+          handleOpenCorrectionModalRef.current(detail.actionDate);
         }
       } catch {
         // ignore URL parse error
@@ -2119,7 +2120,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       window.removeEventListener('smart_absensi_leave_updated', handleScannedEvent);
       window.removeEventListener('storage', handleTeachersInstantSync);
     };
-  }, [effectiveUser?.id, token, selectedMonth, selectedYear, deviceUUID]);
+  }, [effectiveUser, token, selectedMonth, selectedYear, deviceUUID, isPreviewMode]);
 
   // Cross-device sync: auto-refresh data when user returns to the app from another device/tab
   const handleCrossDeviceSync = useCallback(() => {
@@ -2148,7 +2149,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     return () => {
       window.removeEventListener(TEACHING_SCHEDULES_UPDATED_EVENT, handleSchedulesUpdated);
     };
-  }, [effectiveUser?.id, effectiveUser?.full_name, token]);
+  }, [effectiveUser, token]);
 
   // Real-time Classroom Emergency Alerts (SOS UKS & Piket) Listener
   useEffect(() => {
@@ -2494,6 +2495,10 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       setIsCorrectionModalOpen(true);
     }
   };
+
+  useEffect(() => {
+    handleOpenCorrectionModalRef.current = handleOpenCorrectionModal;
+  });
 
   const handleMarkAllNotificationsRead = async () => {
     try {

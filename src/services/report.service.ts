@@ -30,7 +30,7 @@ export class ReportService {
             }
           }
         }
-      } catch (e) {}
+      } catch {}
     }
 
     const workingDaysInfo = getMonthWorkingDays(month, year, true, null, allHolidays);
@@ -58,7 +58,7 @@ export class ReportService {
             }
           }
         }
-      } catch (e) {}
+      } catch {}
     }
 
     let totalPresent = 0;

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import type {
   StudentPlanDetail,
   VerifyPlanDTO,
@@ -41,17 +41,7 @@ export const StudentPlanDetailDrawer: React.FC<StudentPlanDetailDrawerProps> = (
     (typeof window !== 'undefined' ? localStorage.getItem('smart_absensi_token') : null) ||
     'mock_token';
 
-  useEffect(() => {
-    if (isOpen && studentId) {
-      loadDetail(studentId);
-    } else {
-      setDetail(null);
-      setError(null);
-      setActiveTab('CHOICES');
-    }
-  }, [isOpen, studentId]);
-
-  const loadDetail = async (id: string) => {
+  const loadDetail = useCallback(async (id: string) => {
     setLoading(true);
     setError(null);
     try {
@@ -62,7 +52,17 @@ export const StudentPlanDetailDrawer: React.FC<StudentPlanDetailDrawerProps> = (
     } finally {
       setLoading(false);
     }
-  };
+  }, [effectiveToken]);
+
+  useEffect(() => {
+    if (isOpen && studentId) {
+      loadDetail(studentId);
+    } else {
+      setDetail(null);
+      setError(null);
+      setActiveTab('CHOICES');
+    }
+  }, [isOpen, studentId, loadDetail]);
 
   const handleOpenVerifyModal = (mode: 'verified' | 'needs_revision') => {
     setVerifyMode(mode);

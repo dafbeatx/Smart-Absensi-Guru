@@ -2020,7 +2020,7 @@ export class SupabaseProvider implements IDataProvider {
         .from('attendance')
         .delete()
         .in('id', attIdsToDelete);
-    } catch (e) {}
+    } catch {}
 
     // Also cancel/delete any approved leave / koreksi absen for this teacher on this date
     try {
@@ -2030,7 +2030,7 @@ export class SupabaseProvider implements IDataProvider {
         .in('user_id', idList)
         .lte('start_date', date)
         .gte('end_date', date);
-    } catch (e) {}
+    } catch {}
 
     try {
       await this.client
@@ -2039,7 +2039,7 @@ export class SupabaseProvider implements IDataProvider {
         .in('user_id', idList)
         .lte('start_date', date)
         .gte('end_date', date);
-    } catch (e) {}
+    } catch {}
 
     // 3. Clear local storage cache for all aliases
     const todayStr = getTodayDateInJakarta();
@@ -2056,7 +2056,7 @@ export class SupabaseProvider implements IDataProvider {
           if (idList.includes(parsed.user_id) && (parsed.date === date || parsed.date === todayStr)) {
             localStorage.removeItem('smart_absensi_today_attendance');
           }
-        } catch (e) {}
+        } catch {}
       }
 
       // Also clean smart_absensi_leaves from localStorage
@@ -2071,7 +2071,7 @@ export class SupabaseProvider implements IDataProvider {
             localStorage.setItem('smart_absensi_leaves', JSON.stringify(filtered));
           }
         }
-      } catch (e) {}
+      } catch {}
 
       // 4. Trigger real-time UI refresh events
       window.dispatchEvent(new Event('smart_absensi_scanned'));
@@ -2506,7 +2506,7 @@ export class SupabaseProvider implements IDataProvider {
             localStorage.setItem('smart_absensi_leaves', JSON.stringify(updated));
           }
         }
-      } catch (e) {}
+      } catch {}
 
       window.dispatchEvent(new Event('smart_absensi_leave_updated'));
       window.dispatchEvent(new Event('smart_absensi_leaves_updated'));

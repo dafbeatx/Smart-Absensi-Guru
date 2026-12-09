@@ -30,7 +30,6 @@ app.use(express.json());
 
 // Global Bot State
 let sock = null;
-let currentQrRaw = null;
 let currentQrDataUrl = null;
 let isConnected = false;
 let botUser = null;
@@ -64,7 +63,6 @@ async function initWhatsApp() {
     const { connection, lastDisconnect, qr } = update;
 
     if (qr) {
-      currentQrRaw = qr;
       try {
         currentQrDataUrl = await QRCode.toDataURL(qr, { scale: 8, margin: 2 });
       } catch (err) {
@@ -88,7 +86,6 @@ async function initWhatsApp() {
       }
     } else if (connection === 'open') {
       isConnected = true;
-      currentQrRaw = null;
       currentQrDataUrl = null;
       botUser = sock.user;
       lastConnectionError = null;

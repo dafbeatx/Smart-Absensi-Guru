@@ -112,6 +112,7 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
   } | null>(null);
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const isProcessingRef = useRef(false);
+  const handleScanSuccessRef = useRef<(_qrData: string) => void>(() => {});
 
   const applyBestGPSFix = (candidate: GPSCoordinates) => {
     if (candidate.isApproximateLocation || candidate.accuracy > (CONSTANTS.DEFAULTS.GPS_APPROXIMATE_ACCURACY_THRESHOLD_METERS || 150)) {
@@ -215,7 +216,7 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
           { facingMode: "environment" },
           config,
           (decodedText) => {
-            handleScanSuccess(decodedText);
+            handleScanSuccessRef.current(decodedText);
           },
           () => {}
         ).catch((err) => {
@@ -535,6 +536,10 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
     // Buka Radar Pengecekan Lokasi Modern
     setIsRadarModalOpen(true);
   };
+
+  useEffect(() => {
+    handleScanSuccessRef.current = handleScanSuccess;
+  });
 
   const handleRadarLockGreen = () => {
     // Saat status radar berubah ke HIJAU: picu efek audio suara sukses & notifikasi

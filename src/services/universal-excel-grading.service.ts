@@ -695,7 +695,7 @@ export class UniversalExcelGradingService {
           foundEssay = c;
         }
         // 4. Sub-butir esai (Soal E-1..Soal E-5, E1..E5)
-        else if (/^(soal\s*e[\-_]?\d+|e\d+)$/i.test(val)) {
+        else if (/^(soal\s*e[-_]?\d+|e\d+)$/i.test(val)) {
           foundSubEssays.push(c);
         }
         // 5. Total Skor / Nilai Ujian / Nilai Tunggal
@@ -711,7 +711,7 @@ export class UniversalExcelGradingService {
           foundAsas = c;
         }
         // 8. Nilai Akhir Rapor Semester (gabungan)
-        else if (/(nilai\s*akhir|^na$|^skor\s*akhir|rata[\s\-]*rata\s*semester)/i.test(val)) {
+        else if (/(nilai\s*akhir|^na$|^skor\s*akhir|rata[\s-]*rata\s*semester)/i.test(val)) {
           foundSemesterNa = c;
         }
         // 9. Kelas / Rombel
@@ -800,7 +800,7 @@ export class UniversalExcelGradingService {
 
         // A. Format 1 sel: "Mata Pelajaran : Informatika" atau "Mapel: Matematika" (Wajib ada pemisah titik dua/strip)
         const inlineMatch = cellStr.match(
-          /^(?:mata\s*pelajaran|mata\s*uji|mata\s*diklat|mapel)\s*[:\-]\s*([a-zA-Z0-9\s().&'/\\-]+)$/i
+          /^(?:mata\s*pelajaran|mata\s*uji|mata\s*diklat|mapel)\s*[:-]\s*([a-zA-Z0-9\s().&'/\\-]+)$/i
         );
         if (inlineMatch && inlineMatch[1] && inlineMatch[1].trim() && inlineMatch[1].trim() !== '0') {
           const val = inlineMatch[1].trim();
@@ -938,7 +938,7 @@ export class UniversalExcelGradingService {
 
         // A. Format 1 sel: "Guru Pengampu : Dafa Maulana" atau "Nama Guru: ..." (Wajib ada pemisah titik dua/strip)
         const inlineMatch = cellStr.match(
-          /^(?:guru\s*pengampu|guru\s*mata\s*pelajaran|guru\s*mapel|nama\s*guru|guru|pengajar|pendidik)\s*[:\-]\s*([a-zA-Z\s.,'`-]+)$/i
+          /^(?:guru\s*pengampu|guru\s*mata\s*pelajaran|guru\s*mapel|nama\s*guru|guru|pengajar|pendidik)\s*[:-]\s*([a-zA-Z\s.,'`-]+)$/i
         );
         if (inlineMatch && inlineMatch[1]) {
           const val = this.cleanTeacherName(inlineMatch[1]);

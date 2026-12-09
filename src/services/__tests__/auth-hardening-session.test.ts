@@ -134,8 +134,6 @@ class MockAuthDatabase {
   }
 
   public createClient() {
-    const db = this;
-
     return {
       from: (table: string) => {
         let selectedFilterOr: string | null = null;
@@ -161,13 +159,13 @@ class MockAuthDatabase {
                   const match = part.match(/^([^.]+)\.eq\.(.*)$/);
                   if (match) {
                     const [, field, val] = match;
-                    const found = Object.values(db.users).find((u) => u[field] === val);
+                    const found = Object.values(this.users).find((u) => u[field] === val);
                     if (found) return { data: { ...found }, error: null };
                   }
                 }
               }
               if (selectedFilterEq) {
-                const found = Object.values(db.users).find(
+                const found = Object.values(this.users).find(
                   (u) => u[selectedFilterEq!.col] === selectedFilterEq!.val
                 );
                 return { data: found ? { ...found } : null, error: null };
@@ -177,9 +175,9 @@ class MockAuthDatabase {
 
             if (table === 'user_sessions') {
               if (selectedFilterEq && selectedFilterEq.col === 'token_hash') {
-                const session = db.sessions[selectedFilterEq.val];
+                const session = this.sessions[selectedFilterEq.val];
                 if (!session) return { data: null, error: null };
-                const user = db.users[session.user_id];
+                const user = this.users[session.user_id];
                 return {
                   data: {
                     ...session,
@@ -203,7 +201,7 @@ class MockAuthDatabase {
                 revocation_reason: null,
                 ...record,
               };
-              db.sessions[record.token_hash] = newSession;
+              this.sessions[record.token_hash] = newSession;
               return { data: newSession, error: null };
             }
             return { data: record, error: null };
@@ -217,7 +215,7 @@ class MockAuthDatabase {
               if (execPromise) return execPromise;
               if (table === 'users') {
                 const updatedRows: any[] = [];
-                for (const user of Object.values(db.users)) {
+                for (const user of Object.values(this.users)) {
                   if (filters.every((fn) => fn(user))) {
                     Object.assign(user, updates);
                     updatedRows.push({ id: user.id });
@@ -232,7 +230,7 @@ class MockAuthDatabase {
 
               if (table === 'user_sessions') {
                 const updatedRows: any[] = [];
-                for (const session of Object.values(db.sessions)) {
+                for (const session of Object.values(this.sessions)) {
                   if (filters.every((fn) => fn(session))) {
                     Object.assign(session, updates);
                     updatedRows.push({ id: session.id });

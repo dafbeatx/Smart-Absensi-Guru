@@ -24,7 +24,24 @@ export interface NotificationTargetCandidate {
   payload?: Record<string, any> | null;
 }
 
-const DANGEROUS_SCHEME_REGEX = /^(javascript|data|vbscript|file|blob)\s*:/i;
+const DANGEROUS_SCHEME_REGEX = /^(javascript|data|vbscript|file|blob):/i;
+
+function stripControlChars(input: string, preserveNewlines: boolean, stripWhitespace: boolean): string {
+  let out = '';
+  for (let i = 0; i < input.length; i++) {
+    const code = input.charCodeAt(i);
+    if (code === 127) continue;
+    if (code < 32) {
+      if (preserveNewlines && !stripWhitespace && (code === 10 || code === 13 || code === 9)) {
+        out += input[i];
+      }
+      continue;
+    }
+    if (stripWhitespace && code === 32) continue;
+    out += input[i];
+  }
+  return out;
+}
 
 /**
  * Strips null bytes and unsafe ASCII control characters from plain-text notification fields
@@ -32,9 +49,7 @@ const DANGEROUS_SCHEME_REGEX = /^(javascript|data|vbscript|file|blob)\s*:/i;
  */
 export function sanitizeNotificationText(value: unknown, maxLength?: number): string {
   if (value === null || value === undefined) return '';
-  const cleaned = String(value)
-    .replace(/\u0000/g, '')
-    .replace(/[\u0001-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+  const cleaned = stripControlChars(String(value), true, false)
     .replace(/\r\n/g, '\n')
     .trim();
 
@@ -49,7 +64,7 @@ export function sanitizeNotificationText(value: unknown, maxLength?: number): st
  * before checking for dangerous executable URL schemes.
  */
 function normalizeUrlForSchemeCheck(rawUrl: string): string {
-  const withoutControls = rawUrl.replace(/[\u0000-\u0020\u007F]/g, '');
+  const withoutControls = stripControlChars(rawUrl, false, true);
   const decodedBasic = withoutControls
     .replace(/&#x([0-9a-f]+);?/gi, (_m, hex: string) => {
       const code = parseInt(hex, 16);
@@ -59,7 +74,7 @@ function normalizeUrlForSchemeCheck(rawUrl: string): string {
       const code = parseInt(dec, 10);
       return Number.isFinite(code) && code > 31 && code < 127 ? String.fromCharCode(code) : '';
     });
-  return decodedBasic.replace(/[\u0000-\u0020\u007F]/g, '');
+  return stripControlChars(decodedBasic, false, true);
 }
 
 /**
@@ -71,7 +86,7 @@ export function isDangerousUrlScheme(rawUrl?: string | null): boolean {
   if (!compact) return false;
   if (DANGEROUS_SCHEME_REGEX.test(compact)) return true;
   try {
-    const decodedUri = decodeURIComponent(compact).replace(/[\u0000-\u0020\u007F]/g, '');
+    const decodedUri = stripControlChars(decodeURIComponent(compact), false, true);
     if (DANGEROUS_SCHEME_REGEX.test(decodedUri)) return true;
   } catch {
     // Ignore malformed URI encoding and continue strict validation
@@ -90,7 +105,7 @@ export function sanitizeNotificationActionUrl(rawUrl?: string | null, fallback =
 
   if (!rawUrl || typeof rawUrl !== 'string') return safeFallback;
 
-  const trimmed = rawUrl.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+  const trimmed = stripControlChars(rawUrl, false, false).trim();
   if (!trimmed) return safeFallback;
 
   if (isDangerousUrlScheme(trimmed)) {
@@ -128,7 +143,7 @@ export function validateCustomActionUrlInput(rawUrl?: string | null): {
     return { valid: true, sanitized: '/' };
   }
 
-  const trimmed = rawUrl.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+  const trimmed = stripControlChars(rawUrl, false, false).trim();
   if (isDangerousUrlScheme(trimmed)) {
     return {
       valid: false,
@@ -176,10 +191,10 @@ export function inferLevelsFromClassOrText(text?: string | null): Set<Notificati
   }
 
   const cleaned = upper.replace(/^(KELAS|KLS|ROMBEL)\s+/i, '').trim();
-  if (/\b(VII|VIII|IX)\b/.test(upper) || /(?:^|[\s\-,/])(7|8|9)(?:[A-Z0-9\-]*)(?=$|[\s,/])/i.test(cleaned)) {
+  if (/\b(VII|VIII|IX)\b/.test(upper) || /(?:^|[\s,/-])(7|8|9)(?:[A-Z0-9-]*)(?=$|[\s,/])/i.test(cleaned)) {
     levels.add('SMP');
   }
-  if (/\b(X|XI|XII)\b/.test(upper) || /(?:^|[\s\-,/])(10|11|12)(?:[A-Z0-9\-]*)(?=$|[\s,/])/i.test(cleaned)) {
+  if (/\b(X|XI|XII)\b/.test(upper) || /(?:^|[\s,/-])(10|11|12)(?:[A-Z0-9-]*)(?=$|[\s,/])/i.test(cleaned)) {
     levels.add('SMA');
   }
 

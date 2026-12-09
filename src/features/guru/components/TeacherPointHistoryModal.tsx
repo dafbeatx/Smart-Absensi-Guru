@@ -226,7 +226,7 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
       if (dateB !== dateA) return dateB - dateA;
       return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
     });
-  }, [pointHistory, selectedPeriod, fallbackPoints, teacher?.id, teacherName, octoberVerifiedPoints, augustVerifiedPoints]);
+  }, [pointHistory, selectedPeriod, teacher?.id, teacherName, octoberVerifiedPoints, augustVerifiedPoints]);
 
   // 2. Hitung total saldo poin untuk periode yang dipilih (reset ke 0 pada tanggal 1 awal bulan)
   const calculatedTotal = useMemo(() => {

@@ -255,14 +255,14 @@ Balas HANYA dengan JSON sesuai struktur ini:
     const mcqQuestions: McqQuestionItem[] = [];
 
     // Regex to detect questions: e.g. "1. " or "1) " or "No. 1 "
-    const questionBlocks = mcqPart.split(/(?:^|\n)\s*(?:\d+[\.\)]|No\.\s*\d+)\s*/i).filter((b) => b.trim().length > 0);
+    const questionBlocks = mcqPart.split(/(?:^|\n)\s*(?:\d+[.)]|No\.\s*\d+)\s*/i).filter((b) => b.trim().length > 0);
 
     questionBlocks.forEach((block, index) => {
       // Find options A, B, C, D
-      const optARegex = /(?:^|\n|\s+)(?:[A|a][\.\)]|\([A|a]\))\s*/;
-      const optBRegex = /(?:^|\n|\s+)(?:[B|b][\.\)]|\([B|b]\))\s*/;
-      const optCRegex = /(?:^|\n|\s+)(?:[C|c][\.\)]|\([C|c]\))\s*/;
-      const optDRegex = /(?:^|\n|\s+)(?:[D|d][\.\)]|\([D|d]\))\s*/;
+      const optARegex = /(?:^|\n|\s+)(?:[A|a][.)]|\([A|a]\))\s*/;
+      const optBRegex = /(?:^|\n|\s+)(?:[B|b][.)]|\([B|b]\))\s*/;
+      const optCRegex = /(?:^|\n|\s+)(?:[C|c][.)]|\([C|c]\))\s*/;
+      const optDRegex = /(?:^|\n|\s+)(?:[D|d][.)]|\([D|d]\))\s*/;
 
       const posA = block.search(optARegex);
       const posB = block.search(optBRegex);
@@ -307,7 +307,7 @@ Balas HANYA dengan JSON sesuai struktur ini:
 
     const essayQuestions: EssayQuestionItem[] = [];
     if (essayPart && essayPart.trim()) {
-      const essayBlocks = essayPart.split(/(?:^|\n)\s*(?:\d+[\.\)]|No\.\s*\d+)\s*/i).filter((b) => b.trim().length > 0);
+      const essayBlocks = essayPart.split(/(?:^|\n)\s*(?:\d+[.)]|No\.\s*\d+)\s*/i).filter((b) => b.trim().length > 0);
       essayBlocks.forEach((eb, eIdx) => {
         const cleanEq = eb.trim();
         if (cleanEq.length > 3) {

@@ -243,7 +243,7 @@ export class ExamScheduleAIGeneratorService {
       if (!line) continue;
 
       // Match "<Subject>: P1 = ..." or "<Subject>: P6 = ..." or "<Subject> - Ruang 6 = ..." or "<Subject>: R6: ..."
-      const match = line.match(/^([^:\-\n]+)[:\-]\s*((?:(?:P|R|Ruang\s*)\d+)\s*[:=].+)$/i);
+      const match = line.match(/^([^:\n-]+)[:-]\s*((?:(?:P|R|Ruang\s*)\d+)\s*[:=].+)$/i);
       if (!match) continue;
 
       const subjectName = match[1].trim();
@@ -297,7 +297,7 @@ export class ExamScheduleAIGeneratorService {
    * e.g. "Sesi 1: 08.00 - 09.30", "Sesi 2: 10:00 - 11:00", etc.
    */
   public static parseSessionTimesFromPrompt(prompt: string): SessionTimeSlot[] {
-    const sessionRegex = /(?:sesi|session)\s*(\d+)\s*[:=\-]\s*(\d{1,2}[:.]\d{2})\s*(?:-|s\/?d|sampai)\s*(\d{1,2}[:.]\d{2})/gi;
+    const sessionRegex = /(?:sesi|session)\s*(\d+)\s*[:=-]\s*(\d{1,2}[:.]\d{2})\s*(?:-|s\/?d|sampai)\s*(\d{1,2}[:.]\d{2})/gi;
     const slots: SessionTimeSlot[] = [];
     let m: RegExpExecArray | null;
     while ((m = sessionRegex.exec(prompt || '')) !== null) {
@@ -347,7 +347,7 @@ export class ExamScheduleAIGeneratorService {
       if (!line) continue;
 
       const dayMatch = line.match(
-        /^[*\-•\s]*(senin|selasa|rabu|kamis|jum['’]?at|sabtu)\b(?:[^:\n]*?)[:=\-]\s*(\d+)\s*(?:sesi|mata\s*pelajaran|mapel)?(?:\s*\((.*?)\))?/i
+        /^[*\s•-]*(senin|selasa|rabu|kamis|jum['’]?at|sabtu)\b(?:[^:\n]*?)[:=-]\s*(\d+)\s*(?:sesi|mata\s*pelajaran|mapel)?(?:\s*\((.*?)\))?/i
       );
 
       if (dayMatch) {
@@ -364,7 +364,7 @@ export class ExamScheduleAIGeneratorService {
           const rawItems = parenContent.split(/[,;]/);
           const subjs: string[] = [];
           for (const item of rawItems) {
-            const cleanItem = item.replace(/^\s*\d+[\.\)]\s*/, '').trim();
+            const cleanItem = item.replace(/^\s*\d+[.)]\s*/, '').trim();
             if (cleanItem) subjs.push(cleanItem);
           }
           if (subjs.length > 0) {
@@ -404,7 +404,7 @@ export class ExamScheduleAIGeneratorService {
       // Strip common Indonesian academic titles to match conversational mentions
       const cleanName = t.full_name
         .replace(/(drs\.|dra\.|dr\.|ir\.|h\.|hj\.|m\.pd|s\.pd|s\.si|s\.kom|s\.ag|s\.mat|s\.e|g\.r)/gi, '')
-        .replace(/[,\.]/g, ' ')
+        .replace(/[,.]/g, ' ')
         .trim()
         .toLowerCase();
 
@@ -667,7 +667,7 @@ Catatan Penting: Jika userPrompt TIDAK menyebutkan guru, pengawas, mengawas, pik
     });
 
     // Pattern 1: Multi-day lists or conjunctions
-    const multiDayPattern = /(?:(?:senin|selasa|rabu|kamis|jum['’]?at|sabtu)(?:,\s*|\s+dan\s+|\s+))+\s*[:=\-]?\s*(?:masing-masing\s+|terdiri\s+dari\s+|memiliki\s+|sebanyak\s+|ada\s+)?(\d+)\s*(?:sesi|mata\s*pelajaran|mapel|mata\s*pel)/gi;
+    const multiDayPattern = /(?:(?:senin|selasa|rabu|kamis|jum['’]?at|sabtu)(?:,\s*|\s+dan\s+|\s+))+\s*[:=-]?\s*(?:masing-masing\s+|terdiri\s+dari\s+|memiliki\s+|sebanyak\s+|ada\s+)?(\d+)\s*(?:sesi|mata\s*pelajaran|mapel|mata\s*pel)/gi;
     let mm: RegExpExecArray | null;
     while ((mm = multiDayPattern.exec(text)) !== null) {
       const fullMatch = mm[0];
@@ -683,7 +683,7 @@ Catatan Penting: Jika userPrompt TIDAK menyebutkan guru, pengawas, mengawas, pik
 
     // Pattern 2: Single day with count (supports bullet points, colons, and dates in between)
     // e.g. "* Senin, 28 September 2026: 2 sesi", "Rabu 3 mata pelajaran", "Kamis: 3 sesi", "Senin 2 mapel"
-    const singleDayPattern = /\b(senin|selasa|rabu|kamis|jum['’]?at|sabtu)\b(?:[^:\n]*?)[:=\-]?\s*(?:terdiri\s+dari\s+|memiliki\s+|hanya\s+|cukup\s+|sebanyak\s+)?(\d+)\s*(?:sesi|mata\s*pelajaran|mapel|mata\s*pel)/gi;
+    const singleDayPattern = /\b(senin|selasa|rabu|kamis|jum['’]?at|sabtu)\b(?:[^:\n]*?)[:=-]?\s*(?:terdiri\s+dari\s+|memiliki\s+|hanya\s+|cukup\s+|sebanyak\s+)?(\d+)\s*(?:sesi|mata\s*pelajaran|mapel|mata\s*pel)/gi;
     let sm: RegExpExecArray | null;
     while ((sm = singleDayPattern.exec(text)) !== null) {
       const dayKey = sm[1].toLowerCase().replace(/['’]/g, '');
@@ -949,7 +949,7 @@ Catatan Penting: Jika userPrompt TIDAK menyebutkan guru, pengawas, mengawas, pik
           if (!t.full_name) return;
           const cleanName = t.full_name
             .replace(/(drs\.|dra\.|dr\.|ir\.|h\.|hj\.|m\.pd|s\.pd|s\.si|s\.kom|s\.ag|s\.mat|s\.e|g\.r)/gi, '')
-            .replace(/[,\.]/g, ' ')
+            .replace(/[,.]/g, ' ')
             .trim()
             .toLowerCase();
           if (cleanName.length >= 4 && text.includes(cleanName)) {

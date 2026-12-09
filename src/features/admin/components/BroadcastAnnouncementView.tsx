@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   Megaphone,
   ArrowLeft,
@@ -90,17 +90,7 @@ export const BroadcastAnnouncementView: React.FC<BroadcastAnnouncementViewProps>
     return () => clearInterval(interval);
   }, []);
 
-  // Fetch users directory on mount
-  useEffect(() => {
-    loadUsers();
-  }, [token]);
-
-  // Fetch history on mount
-  useEffect(() => {
-    loadHistory();
-  }, [token]);
-
-  const loadUsers = async () => {
+  const loadUsers = useCallback(async () => {
     setIsLoadingUsers(true);
     try {
       const provider = ProviderFactory.getProvider();
@@ -115,7 +105,7 @@ export const BroadcastAnnouncementView: React.FC<BroadcastAnnouncementViewProps>
         try {
           const cached = localStorage.getItem('smart_absensi_teachers');
           if (cached) users = JSON.parse(cached);
-        } catch (_) {}
+        } catch {}
       }
 
       // Sort users: KEPSEK first, then ADMIN/OPERATOR, then GURU, and alphabetical by full_name
@@ -133,9 +123,9 @@ export const BroadcastAnnouncementView: React.FC<BroadcastAnnouncementViewProps>
     } finally {
       setIsLoadingUsers(false);
     }
-  };
+  }, [token]);
 
-  const loadHistory = async () => {
+  const loadHistory = useCallback(async () => {
     setIsLoadingHistory(true);
     try {
       const items = await AnnouncementRepository.getBroadcastHistory(token || undefined, 15);
@@ -145,7 +135,17 @@ export const BroadcastAnnouncementView: React.FC<BroadcastAnnouncementViewProps>
     } finally {
       setIsLoadingHistory(false);
     }
-  };
+  }, [token]);
+
+  // Fetch users directory on mount
+  useEffect(() => {
+    loadUsers();
+  }, [loadUsers]);
+
+  // Fetch history on mount
+  useEffect(() => {
+    loadHistory();
+  }, [loadHistory]);
 
   const isDuplicate = useMemo(() => {
     if (!title.trim() || !message.trim()) return false;
