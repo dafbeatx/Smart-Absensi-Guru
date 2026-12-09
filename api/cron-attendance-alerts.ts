@@ -10,6 +10,7 @@ import {
   timingSafeSecretEquals,
 } from './_shared/session-auth.js';
 import { runAutoCheckout } from './_shared/auto-checkout.js';
+import { fetchServerSchoolWeather, formatWeatherPushNote } from './_shared/weather.js';
 
 const safeEnv: Record<string, string | undefined> =
   typeof process !== 'undefined' && process?.env
@@ -134,6 +135,8 @@ export default async function handler(req: any, res: any) {
   let reminderFridayCheckoutTime = '11:00';
   let reminderCheckinEnabled = true;
   let reminderCheckoutEnabled = true;
+  let schoolLatRaw: unknown;
+  let schoolLngRaw: unknown;
   const dailyLockKey = `cron_push_dispatch_lock_wib_${todayDateStr}`;
   const alreadySentTags = new Set<string>();
 
@@ -144,6 +147,8 @@ export default async function handler(req: any, res: any) {
       dbSettings.forEach((item) => {
         if (item.key && item.value) map[item.key] = item.value;
       });
+      if (map.geofence_lat) schoolLatRaw = map.geofence_lat;
+      if (map.geofence_lng) schoolLngRaw = map.geofence_lng;
       if (map.reminder_checkin_time) reminderCheckinTime = map.reminder_checkin_time;
       if (map.reminder_checkin_enabled !== undefined) reminderCheckinEnabled = map.reminder_checkin_enabled !== 'false';
       if (map.reminder_checkout_time) reminderCheckoutTime = map.reminder_checkout_time;
@@ -180,10 +185,27 @@ export default async function handler(req: any, res: any) {
   const isFriday = dayName === 'Fri';
   const [checkinH] = reminderCheckinTime.split(':').map((n) => parseInt(n, 10));
   const morningSlotHour = isNaN(checkinH) ? 6 : checkinH;
+  const targetCheckoutTimeStr = isFriday ? reminderFridayCheckoutTime : reminderCheckoutTime;
+  const [checkoutTargetH] = targetCheckoutTimeStr.split(':').map((n) => parseInt(n, 10));
+  const targetHour = isNaN(checkoutTargetH) ? (isFriday ? 11 : 13) : checkoutTargetH;
+
+  const isMorningSlot = reqType === 'morning' || curH === morningSlotHour;
+  const isCheckoutSlot = reqType === 'checkout' || curH === targetHour;
+  const needsMorningWeather = !isWeekend && isMorningSlot && reqType !== 'checkout' && reminderCheckinEnabled;
+  const needsCheckoutWeather = !isWeekend && isCheckoutSlot && reqType !== 'morning' && reminderCheckoutEnabled;
+
+  const schoolWeather =
+    needsMorningWeather || needsCheckoutWeather
+      ? await fetchServerSchoolWeather(
+          schoolLatRaw,
+          schoolLngRaw,
+          needsCheckoutWeather && !needsMorningWeather ? 'CHECKOUT' : 'MORNING',
+          targetHour
+        ).catch(() => null)
+      : null;
 
   // 1. 💰 PENGINGAT HARI GAJIAN BULANAN (H-3, H-2, H-1, HARI H TANGGAL 10)
   // Hanya dikirimkan 1x per hari pada slot pagi (bukan slot checkout kepulangan siang)
-  const isMorningSlot = reqType === 'morning' || curH === morningSlotHour;
   if (isMorningSlot && reqType !== 'checkout') {
     if (dayOfMonth === 7) {
       alertsToSend.push({
@@ -218,25 +240,26 @@ export default async function handler(req: any, res: any) {
 
   // 2. ⏰ PENGINGAT PRESENSI MASUK PAGI (Hari Kerja, Pagi)
   if (!isWeekend && isMorningSlot && reqType !== 'checkout' && reminderCheckinEnabled) {
+    const morningWeatherNote = formatWeatherPushNote(schoolWeather, 'MORNING');
     alertsToSend.push({
-      title: '⏰ Pengingat Presensi Masuk Pagi',
-      body: `Selamat pagi Bapak/Ibu Guru! Pengingat presensi masuk (${reminderCheckinTime} WIB). Jangan lupa melakukan presensi masuk sebelum jam pembelajaran dimulai.`,
+      title: schoolWeather?.isRainLikely
+        ? '⏰ Pengingat Masuk Pagi • Sedia Payung'
+        : '⏰ Pengingat Presensi Masuk Pagi',
+      body: `Selamat pagi Bapak/Ibu Guru! Pengingat presensi masuk (${reminderCheckinTime} WIB). Jangan lupa melakukan presensi masuk sebelum jam pembelajaran dimulai.${morningWeatherNote}`,
       tag: `checkin_morning_${todayDateStr}`,
       url: '/?tab=BERANDA',
     });
   }
 
   // 3. 🔔 PENGINGAT PRESENSI PULANG (Hari Kerja, Siang - Standar 13.00 WIB / Jumat 11.00 WIB)
-  const targetCheckoutTimeStr = isFriday ? reminderFridayCheckoutTime : reminderCheckoutTime;
-  const [checkoutTargetH] = targetCheckoutTimeStr.split(':').map((n) => parseInt(n, 10));
-  const targetHour = isNaN(checkoutTargetH) ? (isFriday ? 11 : 13) : checkoutTargetH;
-  const isCheckoutSlot = reqType === 'checkout' || curH === targetHour;
-
   if (!isWeekend && isCheckoutSlot && reqType !== 'morning' && reminderCheckoutEnabled) {
     const departureTime = `${targetCheckoutTimeStr.replace(':', '.')} WIB`;
+    const checkoutWeatherNote = formatWeatherPushNote(schoolWeather, 'CHECKOUT');
     alertsToSend.push({
-      title: '🔔 Waktu Pulang Sekolah Tiba!',
-      body: `Bapak/Ibu Guru, jam kepulangan resmi (${departureTime}) telah tiba. Jangan lupa scan QR / Absen Pulang sebelum meninggalkan area sekolah.`,
+      title: schoolWeather?.isRainLikely
+        ? '🔔 Waktunya Pulang • Waspada Hujan'
+        : '🔔 Waktu Pulang Sekolah Tiba!',
+      body: `Bapak/Ibu Guru, jam kepulangan resmi (${departureTime}) telah tiba. Jangan lupa scan QR / Absen Pulang sebelum meninggalkan area sekolah.${checkoutWeatherNote}`,
       tag: `checkout_afternoon_${todayDateStr}`,
       url: '/?tab=BERANDA',
     });

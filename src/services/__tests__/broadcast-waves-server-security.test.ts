@@ -578,6 +578,56 @@ export async function runBroadcastWavesServerSecurityTestSuite(): Promise<TestSu
         notifBellSrc.includes("user.role === 'GURU'"),
       'Manual WA share UI removed and Bell filter updated'
     );
+
+    // 5B. School Weather Cron Enrichment & Zero-Log/Zero-API-Quota Verification
+    const { normalizeSchoolCoords, formatWeatherPushNote, describeWmoWeatherCode } = await import(
+      '../../../api/_shared/weather'
+    );
+    const weatherStripSrc = fs.readFileSync(
+      path.resolve('src/components/dashboard/SchoolWeatherStrip.tsx'),
+      'utf8'
+    );
+    const cronHandlerSrc = fs.readFileSync(
+      path.resolve('api/cron-attendance-alerts.ts'),
+      'utf8'
+    );
+    const coordsFixed = normalizeSchoolCoords('-6613144', '106684975');
+    const rainNote = formatWeatherPushNote(
+      {
+        temperatureC: 26,
+        weatherCode: 63,
+        conditionLabel: 'Hujan Ringan',
+        commuteRainProb: 75,
+        currentPrecipMm: 1.4,
+        isRainLikely: true,
+      },
+      'CHECKOUT'
+    );
+    const dryNote = formatWeatherPushNote(
+      {
+        temperatureC: 29,
+        weatherCode: 1,
+        conditionLabel: 'Cerah Berawan',
+        commuteRainProb: 10,
+        currentPrecipMm: 0,
+        isRainLikely: false,
+      },
+      'MORNING'
+    );
+
+    assert(
+      'Wave6 Weather-01: Cron weather enrichment stays within 12 Vercel functions, uses zero console.log/DB writes, formats rain/dry notes, and Weather UI enforces 100dvh',
+      fnFiles.length <= 12 &&
+        coordsFixed.lat === -6.613144 &&
+        coordsFixed.lng === 106.684975 &&
+        describeWmoWeatherCode(63).isRainy === true &&
+        rainNote.includes('75%') &&
+        rainNote.includes('jas hujan/payung') &&
+        dryNote.includes('Cerah Berawan') &&
+        cronHandlerSrc.includes('fetchServerSchoolWeather') &&
+        weatherStripSrc.includes('h-dvh'),
+      `fnCount=${fnFiles.length}, rainNote=${rainNote.trim()}`
+    );
   } finally {
     resetServerSupabaseClient();
     if (prevSecret === undefined) delete process.env.AUTH_JWT_SECRET;

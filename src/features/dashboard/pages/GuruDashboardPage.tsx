@@ -109,6 +109,7 @@ import {
 } from '../../../components/ui/SagaServiceIcons';
 import { GuruDashboardHeader } from '../components/GuruDashboardHeader';
 import { GuruAttendanceHeroCard } from '../components/GuruAttendanceHeroCard';
+import { SchoolWeatherStrip } from '../../../components/dashboard/SchoolWeatherStrip';
 import { GuruQuickMenuGrid } from '../components/GuruQuickMenuGrid';
 import { GuruTodayScheduleCard } from '../components/GuruTodayScheduleCard';
 import { GuruTopRankWidget } from '../components/GuruTopRankWidget';
@@ -3707,6 +3708,13 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                 />
               );
             })()}
+
+            {/* 1.5 Strip Prakiraan Cuaca Area Sekolah (Zero-Egress Open-Meteo + 45m Cache) */}
+            <SchoolWeatherStrip
+              geofenceLat={settings.geofence_lat}
+              geofenceLng={settings.geofence_lng}
+              institutionName={settings.institution_name}
+            />
 
             {/* 2. Kisi Menu 8 Layanan Utama (4x2 Gaya Gojek) */}
             <GuruQuickMenuGrid

@@ -124,6 +124,7 @@ import { TeacherLocationModal } from '../../guru/components/TeacherLocationModal
 import { TeacherExcellenceCertificateModal } from '../../guru/components/TeacherExcellenceCertificateModal';
 import { TeacherDisciplineBadgeModal } from '../../guru/components/TeacherDisciplineBadgeModal';
 import { NotificationPermissionBanner } from '../../../components/dashboard/NotificationPermissionBanner';
+import { SchoolWeatherStrip } from '../../../components/dashboard/SchoolWeatherStrip';
 import { NotificationPreferencesModal } from '../../../components/dashboard/NotificationPreferencesModal';
 import { VoiceSettingsCard } from '../../../components/dashboard/VoiceSettingsCard';
 import { DailySurveyReminderBanner } from '../../../components/survey/DailySurveyReminderBanner';
@@ -1427,6 +1428,9 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
               onOpenLocation={() => setIsLocationModalOpen(true)}
               onOpenTeacherBoard={() => setIsTeacherBoardOpen(true)}
             />
+
+            {/* 1.5 Strip Prakiraan Cuaca Area Sekolah */}
+            <SchoolWeatherStrip />
 
             {/* 2. Kisi 8 Layanan Utama Kepsek (4x2 Gaya Gojek Identik Guru) */}
             <GuruQuickMenuGrid

@@ -2,6 +2,7 @@ import React, { useMemo, useState, useEffect } from 'react';
 import type { UserProfile, LeaveRequest, AttendanceRecord } from '../../types/database.types';
 import { PendingApprovalWidget } from '../../features/leave/components/PendingApprovalWidget';
 import { NotificationPermissionBanner } from './NotificationPermissionBanner';
+import { SchoolWeatherStrip } from './SchoolWeatherStrip';
 import { EarlyWarningSystemWidget } from './EarlyWarningSystemWidget';
 import { ExecutiveSurveySummaryWidget } from './ExecutiveSurveySummaryWidget';
 import { DailySurveyReminderBanner } from '../survey/DailySurveyReminderBanner';
@@ -266,6 +267,13 @@ export const ExecutiveDashboardOverview: React.FC<ExecutiveDashboardOverviewProp
 
       {/* Real-time Web Push Notification Permission Banner for Admin & Kepsek */}
       <NotificationPermissionBanner />
+
+      {/* Strip Prakiraan Cuaca Area Sekolah (Zero-Egress Open-Meteo + 45m Cache) */}
+      <SchoolWeatherStrip
+        geofenceLat={systemSettings?.geofence_lat}
+        geofenceLng={systemSettings?.geofence_lng}
+        institutionName={systemSettings?.institution_name}
+      />
 
       {/* ── 2.1 EARLY WARNING SYSTEM (EWS) KEDISIPLINAN & SECURITY VERIFICATION ── */}
       <EarlyWarningSystemWidget
