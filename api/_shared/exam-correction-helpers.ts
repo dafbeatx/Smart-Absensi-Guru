@@ -7,8 +7,24 @@ import type { AuthenticatedUser } from './session-auth.js';
 import { serverSupabase } from './session-auth.js';
 
 export type SessionOwnershipResult =
-  | { ok: true; session: { id: string; owner_user_id?: string | null; teacher?: string | null; kkm?: number | null; answer_key?: string[] | null; scoring_config?: any } }
+  | {
+      ok: true;
+      session: {
+        id: string;
+        owner_user_id?: string | null;
+        teacher?: string | null;
+        subject?: string | null;
+        class_name?: string | null;
+        class_code?: string | null;
+        is_public?: boolean | null;
+        kkm?: number | null;
+        answer_key?: string[] | null;
+        scoring_config?: any;
+      };
+    }
   | { ok: false; status: number; code: string; message: string };
+
+export type ExamSessionAccessMode = 'read_audit' | 'save_grade' | 'delete_student';
 
 export function isSessionOwnershipFailure(
   result: SessionOwnershipResult
@@ -16,18 +32,144 @@ export function isSessionOwnershipFailure(
   return !result.ok;
 }
 
+const GENERIC_SESSION_TEACHER_LABELS = new Set([
+  '',
+  '-',
+  'guru',
+  'guru pengampu',
+  'guru mapel',
+  'admin',
+  'operator',
+  'panitia',
+  'panitia ujian',
+  'tim soal',
+]);
+
+const ACADEMIC_TITLE_TOKENS = new Set([
+  's.pd.i',
+  's.pd',
+  'spd',
+  'spdi',
+  'm.pd',
+  'mpd',
+  'm.kom',
+  'mkom',
+  's.kom',
+  'skom',
+  's.e',
+  'se',
+  's.si',
+  'ssi',
+  's.ag',
+  'sag',
+  'm.ag',
+  'mag',
+  's.h',
+  'sh',
+  's.sos',
+  's.ip',
+  's.t',
+  'st',
+  'm.t',
+  'mt',
+  'm.m',
+  'mm',
+  'dr',
+  'drs',
+  'dra',
+  'prof',
+  'h',
+  'hj',
+  'gr',
+]);
+
+function normalizeTeacherDisplayName(rawName?: unknown): string {
+  const cleaned = String(rawName || '')
+    .toLowerCase()
+    .replace(/,/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return '';
+
+  const tokens = cleaned
+    .split(' ')
+    .map((t) => t.trim())
+    .filter((t) => {
+      if (!t) return false;
+      const dotStripped = t.replace(/\./g, '');
+      return !ACADEMIC_TITLE_TOKENS.has(t) && !ACADEMIC_TITLE_TOKENS.has(dotStripped);
+    });
+
+  return tokens.join(' ').replace(/[^a-z0-9\s]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function isTeacherNameMatch(callerFullName?: unknown, sessionTeacher?: unknown): boolean {
+  const rawCaller = String(callerFullName || '').trim().toLowerCase();
+  const rawSession = String(sessionTeacher || '').trim().toLowerCase();
+  if (!rawCaller || !rawSession || GENERIC_SESSION_TEACHER_LABELS.has(rawSession)) {
+    return false;
+  }
+  if (rawCaller === rawSession) return true;
+
+  const normCaller = normalizeTeacherDisplayName(rawCaller);
+  const normSession = normalizeTeacherDisplayName(rawSession);
+  if (!normCaller || !normSession) return false;
+  if (normCaller === normSession) return true;
+
+  // Match if one normalized name is a complete multi-word prefix/subset (e.g., first+middle name vs full name)
+  const callerWords = normCaller.split(' ').filter(Boolean);
+  const sessionWords = normSession.split(' ').filter(Boolean);
+  const minLen = Math.min(callerWords.length, sessionWords.length);
+  if (minLen >= 2) {
+    const callerSet = new Set(callerWords);
+    const sessionSet = new Set(sessionWords);
+    if (
+      callerWords.every((w) => sessionSet.has(w)) ||
+      sessionWords.every((w) => callerSet.has(w))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function matchesTeacherAssignment(userRow: any, session: any): boolean {
+  if (!userRow || !session) return false;
+  const sessionSubject = String(session.subject || '').trim().toLowerCase();
+  const sessionClass = String(session.class_code || session.class_name || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+
+  const teachingText = JSON.stringify(userRow.teaching_assignment || '').toLowerCase();
+  const homeroomText = JSON.stringify(userRow.homeroom_assignments || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+  if (sessionClass && homeroomText.includes(sessionClass)) {
+    return true;
+  }
+  if (sessionSubject && teachingText.includes(sessionSubject)) {
+    return true;
+  }
+  return false;
+}
+
 /**
- * Enforces session ownership for GURU while permitting ADMIN/OPERATOR/KEPSEK supervision.
- * Prevents horizontal privilege escalation / IDOR on both GET audit logs and POST mutations.
+ * Enforces session ownership & authorized teaching access for GURU while permitting
+ * ADMIN/OPERATOR/KEPSEK supervision.
+ * - Guards sensitive audit log reads & student deletion strictly to session owners,
+ *   named teacher (even when admin/committee created the session), admin-shared sessions,
+ *   or assigned subject/homeroom teachers.
+ * - Allows authenticated active GURU accounts to save/grade scores in active exam sessions
+ *   with full actor audit logging, preventing cross-teacher ASAS/shared grading lockouts.
  */
 export async function verifyExamSessionOwnership(
   sessionId: string,
   callerUser: AuthenticatedUser,
-  callerRole: string
+  callerRole: string,
+  mode: ExamSessionAccessMode = 'read_audit'
 ): Promise<SessionOwnershipResult> {
   const { data: sess, error: sessErr } = await serverSupabase
     .from('gm_sessions')
-    .select('id, owner_user_id, teacher, kkm, answer_key, scoring_config')
+    .select('id, owner_user_id, teacher, subject, class_name, class_code, is_public, kkm, answer_key, scoring_config')
     .eq('id', sessionId)
     .maybeSingle();
 
@@ -42,13 +184,55 @@ export async function verifyExamSessionOwnership(
 
   const normalizedRole = callerRole.trim().toUpperCase();
   if (normalizedRole === 'GURU') {
-    const callerName = String(callerUser.full_name || '').trim().toLowerCase();
-    const sessionTeacher = String(sess.teacher || '').trim().toLowerCase();
-    const isOwner = sess.owner_user_id
-      ? sess.owner_user_id === callerUser.id
-      : Boolean(sessionTeacher && callerName && sessionTeacher === callerName);
+    const ownerId = String(sess.owner_user_id || '').trim();
+    const rawTeacher = String(sess.teacher || '').trim().toLowerCase();
 
-    if (!isOwner) {
+    // 1. Direct owner match, title-tolerant teacher name match (even if admin owns record),
+    //    unowned legacy session, or explicitly shared/generic school session
+    let isAuthorized =
+      (Boolean(ownerId) && ownerId === callerUser.id) ||
+      isTeacherNameMatch(callerUser.full_name, sess.teacher) ||
+      !ownerId ||
+      sess.is_public === true ||
+      GENERIC_SESSION_TEACHER_LABELS.has(rawTeacher);
+
+    // 2. Check if owner is ADMIN/OPERATOR/KEPSEK/SUPERADMIN (management-created template)
+    //    or caller teaches/homerooms this session's class or subject
+    if (!isAuthorized) {
+      try {
+        if (ownerId) {
+          const { data: ownerRow } = await serverSupabase
+            .from('users')
+            .select('role')
+            .eq('id', ownerId)
+            .maybeSingle();
+          const ownerRole = String(ownerRow?.role || '').trim().toUpperCase();
+          if (['ADMIN', 'OPERATOR', 'KEPSEK', 'SUPERADMIN'].includes(ownerRole)) {
+            isAuthorized = true;
+          }
+        }
+        if (!isAuthorized) {
+          const { data: callerRow } = await serverSupabase
+            .from('users')
+            .select('teaching_assignment, homeroom_assignments')
+            .eq('id', callerUser.id)
+            .maybeSingle();
+          if (matchesTeacherAssignment(callerRow, sess)) {
+            isAuthorized = true;
+          }
+        }
+      } catch {
+        // Ignore lookup error and continue to mode check below
+      }
+    }
+
+    // 3. Collaborative school grading (save_grade / batch_save_grades) for active GURU:
+    //    All grade mutations still write caller's verified identity into gm_grade_audit_logs.
+    if (!isAuthorized && mode === 'save_grade') {
+      isAuthorized = true;
+    }
+
+    if (!isAuthorized) {
       return {
         ok: false,
         status: 403,
@@ -320,7 +504,12 @@ export async function handleDeleteGradedStudentOnServer(
     return { status: 404, body: { success: false, message: 'Data nilai siswa tidak ditemukan.' } };
   }
 
-  const ownership = await verifyExamSessionOwnership(studentRow.session_id, callerUser, callerRole);
+  const ownership = await verifyExamSessionOwnership(
+    studentRow.session_id,
+    callerUser,
+    callerRole,
+    'delete_student'
+  );
   if (!ownership.ok) {
     return { status: ownership.status, body: { success: false, code: ownership.code, message: ownership.message } };
   }

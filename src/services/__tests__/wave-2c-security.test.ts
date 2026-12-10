@@ -443,6 +443,33 @@ export async function runWave2CSecurityTestSuite(): Promise<TestSuiteResult> {
       `Status=${kepsekOralSaveCall.getStatus()}, msg=${kepsekOralSaveCall.getJson()?.errorMessage || kepsekOralSaveCall.getJson()?.message}`
     );
 
+    const guruCollabSaveCall = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${guruBToken}` },
+      body: {
+        action: 'save_grade',
+        session_id: 'sess_guru_a',
+        source: 'MANUAL_ENTRY',
+        data: {
+          student_user_id: 'std_guru_collab_1',
+          name: 'PUTRI',
+          mcq_answers: {},
+          essay_scores: [],
+          final_score: 88,
+          mcq_score: 88,
+          essay_score: 0,
+        },
+      },
+    });
+    await examCorrectionHandler(guruCollabSaveCall.req, guruCollabSaveCall.res);
+    assert(
+      'Wave 2C-05e: POST /api/exam-correction permits active authenticated GURU to save student grades (never blocks shared/admin sessions)',
+      guruCollabSaveCall.getStatus() === 200 &&
+        guruCollabSaveCall.getJson()?.success === true &&
+        guruCollabSaveCall.getJson()?.result?.final_score === 88,
+      `Status=${guruCollabSaveCall.getStatus()}, msg=${guruCollabSaveCall.getJson()?.message}`
+    );
+
     // 6. Server-controlled exam settings mutations & committee authorization
     const nonCommScheduleSave = createMockReqRes({
       method: 'POST',

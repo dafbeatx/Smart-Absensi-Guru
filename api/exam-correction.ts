@@ -78,7 +78,12 @@ export default async function handler(req: any, res: any) {
       return res.status(400).json({ success: false, message: 'Parameter session_id wajib diisi.' });
     }
 
-    const ownership = await verifyExamSessionOwnership(String(session_id), callerUser, callerRole);
+    const ownership = await verifyExamSessionOwnership(
+      String(session_id),
+      callerUser,
+      callerRole,
+      'read_audit'
+    );
     if (isSessionOwnershipFailure(ownership)) {
       return res.status(ownership.status).json({
         success: false,
@@ -141,8 +146,14 @@ export default async function handler(req: any, res: any) {
       return res.status(400).json({ success: false, message: 'Field session_id wajib disertakan.' });
     }
 
-    // Enforce session existence & GURU ownership verification
-    const ownership = await verifyExamSessionOwnership(String(session_id), callerUser, callerRole);
+    // Enforce session existence & authorized grading access
+    const accessMode = action === 'save_grade' || action === 'batch_save_grades' ? 'save_grade' : 'read_audit';
+    const ownership = await verifyExamSessionOwnership(
+      String(session_id),
+      callerUser,
+      callerRole,
+      accessMode
+    );
     if (isSessionOwnershipFailure(ownership)) {
       return res.status(ownership.status).json({
         success: false,
