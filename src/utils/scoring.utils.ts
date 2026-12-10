@@ -6,7 +6,8 @@ import {
   type StudentCalculationResult,
 } from '../types/database.types';
 
-export const VALID_OPTIONS = new Set(['A', 'B', 'C', 'D', 'E']);
+export const DEFAULT_PG_OPTIONS: readonly ['A', 'B', 'C', 'D'] = ['A', 'B', 'C', 'D'];
+export const VALID_OPTIONS = new Set<string>(DEFAULT_PG_OPTIONS);
 
 /**
  * Normalizes a single answer-key cell/token:
@@ -81,7 +82,7 @@ export interface AnswerKeyValidationResult {
  * Validates and inspects answer key input strictly.
  * - Enforces contiguous question numbers without gaps (e.g. 1, 2, 4 is rejected).
  * - Enforces uniqueness of question numbers (no duplicate definitions like 1.A and 1.B).
- * - Validates options strictly against A, B, C, D, E, multi-key (A/B, A/B*), or bonus (*).
+ * - Validates options strictly against A, B, C, D, multi-key (A/B, A/B*), or bonus (*).
  */
 export function validateAnswerKey(input: string): AnswerKeyValidationResult {
   if (!input || !input.trim()) {
@@ -139,7 +140,7 @@ export function validateAnswerKey(input: string): AnswerKeyValidationResult {
 
     if (invalidOptions.length > 0) {
       const invList = invalidOptions.map((o) => `Soal #${o.num}: '${o.value}'`).join(', ');
-      errors.push(`Pilihan jawaban tidak valid (hanya A-E, multi-kunci A/B, atau bonus * yang diperbolehkan): ${invList}.`);
+      errors.push(`Pilihan jawaban tidak valid (hanya A-D, multi-kunci A/B, atau bonus * yang diperbolehkan): ${invList}.`);
     }
 
     const nums = Array.from(numberedMap.keys()).sort((a, b) => a - b);
@@ -209,7 +210,7 @@ export function validateAnswerKey(input: string): AnswerKeyValidationResult {
 
   // Strategy 3: Continuous string — "ABCDABCD"
   const compact = normalized.toUpperCase().replace(/\s+/g, '');
-  if (compact.length > 0 && /^[A-E*]+$/.test(compact)) {
+  if (compact.length > 0 && /^[A-D*]+$/.test(compact)) {
     const chars = compact.split('');
     return {
       isValid: true,
@@ -372,7 +373,7 @@ export function getLpsLabel(lps: number): string {
  *
  * @param answerKey List of correct answers per question, e.g. ['A', 'B', 'C', 'D', ...]
  * @param targetScore Score between 0 and 100
- * @param availableOptions List of available choices, e.g. ['A', 'B', 'C', 'D'] or ['A', 'B', 'C', 'D', 'E']
+ * @param availableOptions List of available choices, defaults to ['A', 'B', 'C', 'D']
  * @returns Record<number, string> mapping question number (1-based) to selected option
  */
 export function generateAutoPgAnswers(

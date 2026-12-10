@@ -261,7 +261,7 @@ export class UniversalExcelGradingService {
 
         // 3. Abaikan baris jika hanya memuat huruf kunci jawaban pilihan ganda (misal baris kunci tanpa nama 'KUNCI')
         const nonBlank = rowData.filter((x: any) => x !== '' && x !== undefined);
-        if (nonBlank.length > 5 && nonBlank.every((x: any) => typeof x === 'string' && /^[A-E]$/i.test(x.trim()))) {
+        if (nonBlank.length > 5 && nonBlank.every((x: any) => typeof x === 'string' && /^[A-D]$/i.test(x.trim()))) {
           continue;
         }
 

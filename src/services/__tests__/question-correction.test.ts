@@ -64,17 +64,18 @@ export const runQuestionCorrectionTestSuite = async (): Promise<{
   };
 
   try {
-    // ── Test 1: parseAnswerKey dengan format bernomor (dot & parenthesis)
-    const r1 = parseAnswerKey('1.A 2.B 3.C 4.D 5.E');
+    // ── Test 1: parseAnswerKey dengan format bernomor (dot & parenthesis) & penolakan opsi E
+    const r1 = parseAnswerKey('1.A 2.B 3.C 4.D 5.A');
     const r2 = parseAnswerKey('1) A 2) B 3) C 4) D');
+    const invalidE = validateAnswerKey('1.A 2.B 3.C 4.D 5.E');
     assert(
-      'Parser Kunci: Mem-parsing format bernomor titik dan kurung akurat',
-      r1.length === 5 && r1[0] === 'A' && r1[4] === 'E' && r2.length === 4 && r2[3] === 'D',
-      `Hasil: ${r1.join(',')} dan ${r2.join(',')}`
+      'Parser Kunci: Mem-parsing format bernomor titik dan kurung (A-D) serta menolak opsi E',
+      r1.length === 5 && r1[0] === 'A' && r1[4] === 'A' && r2.length === 4 && r2[3] === 'D' && !invalidE.isValid,
+      `Hasil: ${r1.join(',')} dan ${r2.join(',')}, validE=${invalidE.isValid}`
     );
 
     // ── Test 2: parseAnswerKey dengan format spasi, koma, dan karakter beruntun
-    const r3 = parseAnswerKey('A B C D E');
+    const r3 = parseAnswerKey('A B C D A');
     const r4 = parseAnswerKey('A, B, C, D');
     const r5 = parseAnswerKey('ABCDABCD');
     assert(
@@ -380,8 +381,8 @@ export const runQuestionCorrectionTestSuite = async (): Promise<{
 
     // ── Test 19: Kalkulasi Ujian Pilihan Ganda Murni (essayCount = 0 / 100% PG)
     const pgOnlyCalc = calculateStudentResult(
-      ['A', 'B', 'C', 'D', 'E'],
-      { 1: 'A', 2: 'B', 3: 'C', 4: 'D', 5: 'E' },
+      ['A', 'B', 'C', 'D', 'A'],
+      { 1: 'A', 2: 'B', 3: 'C', 4: 'D', 5: 'A' },
       [0, 0, 0, 0, 0],
       {
         pgWeight: 1.0,
@@ -398,8 +399,8 @@ export const runQuestionCorrectionTestSuite = async (): Promise<{
 
     // ── Test 20: Ujian PG Murni dengan Skor Parsial (4/5 = 80%)
     const pgOnlyPartial = calculateStudentResult(
-      ['A', 'B', 'C', 'D', 'E'],
-      { 1: 'A', 2: 'B', 3: 'C', 4: 'D', 5: 'A' },
+      ['A', 'B', 'C', 'D', 'A'],
+      { 1: 'A', 2: 'B', 3: 'C', 4: 'D', 5: 'B' },
       [0, 0, 0, 0, 0],
       {
         pgWeight: 1.0,
@@ -496,13 +497,13 @@ export const runQuestionCorrectionTestSuite = async (): Promise<{
       `calc0: Benar ${calc0.correct}, calcOver: Benar ${calcOver.correct}`
     );
 
-    // ── Test 27: generateAutoPgAnswers - SMA 5 Pilihan (A-E)
-    const sampleKeySMA = ['A', 'E', 'C', 'D', 'B', 'E', 'A', 'C', 'B', 'D'];
-    const autoSMA = generateAutoPgAnswers(sampleKeySMA, 70, ['A', 'B', 'C', 'D', 'E']);
+    // ── Test 27: generateAutoPgAnswers - Default Global 4 Pilihan (A-D) termasuk jenjang SMA
+    const sampleKeySMA = ['A', 'D', 'C', 'D', 'B', 'A', 'A', 'C', 'B', 'D'];
+    const autoSMA = generateAutoPgAnswers(sampleKeySMA, 70);
     const calcSMA = calculateStudentResult(sampleKeySMA, autoSMA, [], { pgWeight: 1, essayWeight: 0, essayMaxScore: 0, essayCount: 0 });
-    const allValidSMA = Object.values(autoSMA).every((opt) => ['A', 'B', 'C', 'D', 'E'].includes(opt));
+    const allValidSMA = Object.values(autoSMA).every((opt) => ['A', 'B', 'C', 'D'].includes(opt));
     assert(
-      'Auto PG 04: Nilai manual 70 pada soal SMA (opsi A-E) menghasilkan 7 Benar, 3 Salah dengan opsi A-E valid',
+      'Auto PG 04: Nilai manual 70 pada soal SMA (default global opsi A-D) menghasilkan 7 Benar, 3 Salah dengan opsi A-D valid',
       calcSMA.correct === 7 && calcSMA.wrong === 3 && calcSMA.score === 70 && allValidSMA,
       `calcSMA: Benar ${calcSMA.correct}, Salah ${calcSMA.wrong}, Skor ${calcSMA.score}, Valid Opsi: ${allValidSMA}`
     );
@@ -730,7 +731,7 @@ export const runQuestionCorrectionTestSuite = async (): Promise<{
     const multiKeys = parseAnswerKey('1.A/B 2.C/D* 3.* 4.BONUS 5.D');
     const multiCalcB = calculateStudentResult(
       multiKeys,
-      { 1: 'B', 2: 'D', 3: 'E', 4: 'A', 5: 'D' },
+      { 1: 'B', 2: 'D', 3: 'C', 4: 'A', 5: 'D' },
       [],
       { pgWeight: 1, essayWeight: 0, essayCount: 0, essayMaxScore: 0 }
     );
@@ -747,7 +748,7 @@ export const runQuestionCorrectionTestSuite = async (): Promise<{
         isAnswerKeyMatch('A', 'A/B') &&
         isAnswerKeyMatch('B', 'A/B') &&
         !isAnswerKeyMatch('C', 'A/B') &&
-        isAnswerKeyMatch('E', '*') &&
+        isAnswerKeyMatch('D', '*') &&
         multiCalcB.correct === 5 &&
         multiCalcB.finalScore === 100 &&
         multiCalcPartial.correct === 3 &&

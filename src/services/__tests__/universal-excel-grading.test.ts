@@ -251,7 +251,7 @@ export async function runUniversalExcelGradingTestSuite(): Promise<TestSuiteResu
         academic_year: '2026/2027',
         semester: 'Ganjil',
         kkm: 70,
-        answer_key: ['A', 'B', 'C', 'D', 'E'],
+        answer_key: ['A', 'B', 'C', 'D', 'A'],
         student_list: ['Siti Nurhaliza'],
       });
 

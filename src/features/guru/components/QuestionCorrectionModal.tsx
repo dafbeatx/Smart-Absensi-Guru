@@ -54,6 +54,7 @@ import { ExamCorrectionRepository } from '../../../repositories/ExamCorrectionRe
 import { StudentRepository } from '../../../repositories/StudentRepository';
 import { AdministrationRepository, AVAILABLE_ACADEMIC_YEARS } from '../../../repositories/AdministrationRepository';
 import {
+  DEFAULT_PG_OPTIONS,
   parseAnswerKey,
   calculateStudentResult,
   getScoreLabel,
@@ -603,12 +604,8 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
 
   const previewNewKeys = useMemo(() => parseAnswerKey(keyInput), [keyInput]);
 
-  // Options: A, B, C, D (and E if SMA)
-  const currentLevel = activeSession
-    ? resolveSchoolLevel(activeSession.class_name, activeSession.school_level)
-    : resolveSchoolLevel(selectedClass);
-  const isSMA = currentLevel === 'SMA';
-  const availableOptions = isSMA ? ['A', 'B', 'C', 'D', 'E'] : ['A', 'B', 'C', 'D'];
+  // Global default PG options: strictly A, B, C, D only
+  const availableOptions = [...DEFAULT_PG_OPTIONS];
 
   // Calculate live score
   const calculation = useMemo(() => {
@@ -2601,7 +2598,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                     <span>
                       Terdeteksi: <strong className="text-teal-700">{parseAnswerKey(quickKeyInput).length}</strong> butir soal PG
                     </span>
-                    <span className="text-[10px] text-slate-400">A-E, A/B ganda, * bonus</span>
+                    <span className="text-[10px] text-slate-400">A-D, A/B ganda, * bonus</span>
                   </div>
                 </div>
               )}
@@ -2841,7 +2838,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                   />
                   <div className="flex items-center justify-between text-[11px] text-slate-500 mt-1">
                     <span>Terdeteksi: <strong className="text-teal-700">{parseAnswerKey(editKeyInput).length}</strong> butir soal PG</span>
-                    <span className="text-[10px] text-slate-400">A-E, A/B ganda, * bonus</span>
+                    <span className="text-[10px] text-slate-400">A-D, A/B ganda, * bonus</span>
                   </div>
                 </div>
               )}

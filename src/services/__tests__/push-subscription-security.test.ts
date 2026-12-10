@@ -421,7 +421,7 @@ export async function runPushSubscriptionSecurityTestSuite(): Promise<TestSuiteR
       subject: 'Informatika & Cyber Security',
       class_name: '9A',
       school_level: 'SMP',
-      answer_key: ['A', 'B', 'C', 'D', 'E'],
+      answer_key: ['A', 'B', 'C', 'D', 'A'],
       student_list: ['Ahmad Fauzi', 'Budi Santoso', 'Citra Dewi'],
       kkm: 75,
       academic_year: '2025/2026',

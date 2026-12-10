@@ -313,7 +313,7 @@ export function extractFromDocxBytes(bytes: Uint8Array): ExtractedRawContent {
     }
 
     if (currentQ > 0) {
-      const optMatch = line.match(/^([A-Ea-e])\s*[.)]\s+(.+)/);
+      const optMatch = line.match(/^([A-Da-d])\s*[.)]\s+(.+)/);
       if (optMatch) {
         totalOptsForQ++;
         if (boldFlags[i]) {
@@ -976,7 +976,7 @@ function extractKeysFromTables(tables: ExtractedRawTable[]): {
           if (qNum < 1 || qNum > 80) continue;
 
           // Ignore Essay/Uraian key rows that happen to have numbered questions >= 31 after PG stopped
-          // unless normalized to A-E / multi-key / bonus
+          // unless normalized to A-D / multi-key / bonus
           const norm = normalizeAnswerKeySpec(ansRaw);
           if (norm) {
             keysMap[qNum] = norm;
@@ -998,7 +998,7 @@ function extractKeysFromTables(tables: ExtractedRawTable[]): {
           let matchedInlineCell = false;
           for (const cell of row) {
             const cellMatches = Array.from(
-              cell.matchAll(/(?:^|\s)(\d{1,2})\s*[.:)\-\s]\s*([A-E](?:\s*[/|+]\s*[A-E])*\*?|\*)\b/gi)
+              cell.matchAll(/(?:^|\s)(\d{1,2})\s*[.:)\-\s]\s*([A-D](?:\s*[/|+]\s*[A-D])*\*?|\*)\b/gi)
             );
             if (cellMatches.length > 0 && cell.length < 40) {
               for (const m of cellMatches) {
@@ -1022,7 +1022,7 @@ function extractKeysFromTables(tables: ExtractedRawTable[]): {
             if (qNum < 1 || qNum > 80) continue;
             const valCell = row[c + 1].trim();
             // Reject Essay numbers or sentences
-            if (valCell.length > 14 && !/^\s*[A-E]\s*[/|]\s*[A-E]/i.test(valCell)) continue;
+            if (valCell.length > 14 && !/^\s*[A-D]\s*[/|]\s*[A-D]/i.test(valCell)) continue;
             const norm = normalizeAnswerKeySpec(valCell);
             if (norm) {
               keysMap[qNum] = norm;
@@ -1122,7 +1122,7 @@ function extractKeysFromKeySectionText(paragraphs: string[]): Record<number, str
     .replace(/\s*([/|+])\s*/g, '$1');
 
   const numberedMatches = blockText.matchAll(
-    /(?:^|\s)(\d{1,2})\s*[.:\-)\s]\s*([A-E](?:[/|+][A-E])*\*?|\*|BONUS)\b/gi
+    /(?:^|\s)(\d{1,2})\s*[.:\-)\s]\s*([A-D](?:[/|+][A-D])*\*?|\*|BONUS)\b/gi
   );
   for (const m of numberedMatches) {
     const num = parseInt(m[1], 10);
@@ -1188,7 +1188,7 @@ function extractInlineMarkersAndMcqQuestions(
     if (inEssaySection || inKeySection) continue;
 
     // Detect explicit inline key marker like "(Kunci: B)" or "Jawaban: C"
-    const inlineTag = line.match(/(?:kunci|jawaban)\s*[:=]\s*([A-E](?:\s*[/|+]\s*[A-E])?|\*)\b/i);
+    const inlineTag = line.match(/(?:kunci|jawaban)\s*[:=]\s*([A-D](?:\s*[/|+]\s*[A-D])?|\*)\b/i);
     if (inlineTag && currentQ) {
       const norm = normalizeAnswerKeySpec(inlineTag[1]);
       if (norm) inlineKeyMap[currentQ.number] = norm;
@@ -1211,7 +1211,7 @@ function extractInlineMarkersAndMcqQuestions(
 
     if (currentQ) {
       // Handle one or multiple options per line: e.g., "a. Teks  b. Teks" or "A. Teks*"
-      const optRegex = /(?:^|\s)([A-Ea-e])\s*[.)]\s+([^]*?)(?=(?:\s+[A-Ea-e]\s*[.)]\s+)|$)/g;
+      const optRegex = /(?:^|\s)([A-Da-d])\s*[.)]\s+([^]*?)(?=(?:\s+[A-Da-d]\s*[.)]\s+)|$)/g;
       let matchedAnyOpt = false;
       let om: RegExpExecArray | null;
       while ((om = optRegex.exec(line)) !== null) {
@@ -1665,7 +1665,7 @@ export async function solveMcqKeysWithAi(
   for (let i = 0; i < filtered.length; i += batchSize) {
     const batch = filtered.slice(i, i + batchSize);
     const promptLines = batch.map((q) => {
-      const opts = ['A', 'B', 'C', 'D', 'E']
+      const opts = ['A', 'B', 'C', 'D']
         .filter((k) => Boolean(q.options[k]))
         .map((k) => `${k}. ${q.options[k]}`)
         .join(' | ');
@@ -1683,7 +1683,7 @@ export async function solveMcqKeysWithAi(
             {
               role: 'system',
               content:
-                'Anda asisten ahli pembuat kunci jawaban ujian sekolah Indonesia. Jawab HANYA dengan JSON objek valid berbentuk {"keys":{"1":"A","2":"C"}} tanpa penjelasan tambahan.',
+                'Anda asisten ahli pembuat kunci jawaban ujian sekolah Indonesia. Jawab HANYA dengan JSON objek valid berbentuk {"keys":{"1":"A","2":"C"}} menggunakan huruf A, B, C, atau D saja tanpa penjelasan tambahan.',
             },
             {
               role: 'user',
