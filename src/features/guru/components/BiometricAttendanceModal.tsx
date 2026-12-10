@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { Lock } from 'lucide-react';
 import { Modal } from '../../../components/ui/Modal';
 import { Button } from '../../../components/ui/Button';
 import {
@@ -19,7 +20,8 @@ import { AttendanceRepository } from '../../../repositories/AttendanceRepository
 import { SoundService } from '../../../services/audio.service';
 import { SpeechService } from '../../../services/speech.service';
 import { CONSTANTS } from '../../../config/constants';
-import { getEffectiveAllowedRadius, shouldReplaceWithBetterFix } from '../../../utils/geofence.utils';
+import { getBiometricAllowedRadius, shouldReplaceWithBetterFix } from '../../../utils/geofence.utils';
+import type { BiometricPointsGateResult } from '../../../utils/biometric-gate.utils';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { logger } from '../../../utils/logger.utils';
 import { NotificationService } from '../../../services/notification-permission.service';
@@ -34,6 +36,7 @@ export interface BiometricAttendanceModalProps {
   settings: SystemSettings;
   user: UserProfile;
   onSwitchToQR?: () => void;
+  biometricGate?: BiometricPointsGateResult;
 }
 
 export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> = ({
@@ -43,6 +46,7 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
   settings,
   user,
   onSwitchToQR,
+  biometricGate,
 }) => {
   const { token, deviceUUID } = useAuthStore();
 
@@ -76,7 +80,9 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
     isCheckIn: boolean;
   } | null>(null);
 
-  const effectiveAllowedRadius = Math.max(getEffectiveAllowedRadius(settings.geofence_radius, 500), 500);
+  const isBiometricLocked = Boolean(biometricGate && !biometricGate.isUnlocked);
+  // Radius ketat 50-100m khusus Sidik Jari HP (tidak memakai buffer 500m poster pintu)
+  const effectiveAllowedRadius = getBiometricAllowedRadius(settings.geofence_radius);
 
   const evaluateAndApplyBiometricGPS = useCallback(
     (candidate: GPSCoordinates) => {
@@ -360,6 +366,11 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
    */
   const handleEnrollBiometric = async () => {
     if (!user?.id) return;
+    if (isBiometricLocked && biometricGate) {
+      setBioError(biometricGate.lockReason);
+      SoundService.play('ERROR');
+      return;
+    }
 
     if (!isInsideGeofence || !gpsCoords) {
       setBioError(`Absensi ditolak! Posisi Anda terdeteksi berada di luar area sekolah (${gpsCoords?.distanceMeters || 0}m > ${effectiveAllowedRadius}m).`);
@@ -394,6 +405,11 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
    */
   const handleTriggerBiometricAttendance = async () => {
     if (!user?.id) return;
+    if (isBiometricLocked && biometricGate) {
+      setBioError(biometricGate.lockReason);
+      SoundService.play('ERROR');
+      return;
+    }
 
     if (!isInsideGeofence || !gpsCoords) {
       setBioError(`Absensi ditolak! Posisi Anda terdeteksi berada di luar area sekolah (${gpsCoords?.distanceMeters || 0}m > ${effectiveAllowedRadius}m).`);
@@ -451,8 +467,65 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
         mobileFullscreen
       >
       <div className="space-y-4 text-slate-800">
-        {/* State 1: Presensi Sukses */}
-        {attendanceSuccess ? (
+        {/* State 0: Fitur Sidik Jari Terkunci (< 200 Poin Bulan Berjalan WIB) */}
+        {isBiometricLocked && biometricGate ? (
+          <div className="py-4 space-y-4">
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+              <div className="flex items-start gap-3">
+                <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 flex items-center justify-center shrink-0">
+                  <Lock className="w-5 h-5" />
+                </div>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900">
+                      Fitur Sidik Jari Terkunci
+                    </h3>
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-200 tabular-nums">
+                      {biometricGate.currentPoints} / {biometricGate.requiredPoints} Poin
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Untuk menjaga ketertiban bersama, fitur Sidik Jari HP hanya terbuka setelah mencapai{' '}
+                    <strong className="text-slate-900">{biometricGate.requiredPoints} poin</strong> pada bulan ini ({biometricGate.currentMonthWib} WIB). Silakan lakukan{' '}
+                    <strong className="text-[#0D5C46]">Scan QR di sekolah</strong> untuk mengumpulkan poin.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-[11px] font-semibold text-slate-600 tabular-nums">
+                  <span>Progres Bulan Ini</span>
+                  <span>{biometricGate.progressPct}% ({biometricGate.remainingPoints} poin lagi)</span>
+                </div>
+                <div className="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden">
+                  <div
+                    className="h-full bg-[#0D5C46] rounded-full transition-all"
+                    style={{ width: `${biometricGate.progressPct}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {onSwitchToQR && (
+                <Button
+                  variant="primary"
+                  onClick={onSwitchToQR}
+                  className="w-full min-h-12 py-3 text-xs font-bold bg-[#0D5C46] hover:bg-[#094736]"
+                >
+                  Buka Scan QR Sekolah
+                </Button>
+              )}
+              <Button
+                variant="secondary"
+                onClick={handleModalClose}
+                className="w-full min-h-12 py-3 text-xs font-bold"
+              >
+                Tutup
+              </Button>
+            </div>
+          </div>
+        ) : attendanceSuccess ? (
           <div className="text-center py-5 space-y-4">
             <div className="w-16 h-16 rounded-3xl bg-[#0D5C46] text-white flex items-center justify-center mx-auto shadow-sm">
               <SagaCheckBadgeIcon tone="dark" className="w-9 h-9" />

@@ -1,6 +1,7 @@
 import { QRValidationService } from './qr-validation.service';
 import { GPSService } from './gps.service';
 import type { GPSCoordinates } from './gps.service';
+import { getBiometricAllowedRadius } from '../utils/geofence.utils';
 import { AttendanceRepository } from '../repositories/AttendanceRepository';
 import { indexedDBService } from './indexed-db.service';
 import { getErrorDefinition } from '../config/error-codes';
@@ -209,7 +210,8 @@ export class AttendanceEngine {
         }
       }
 
-      const gpsResult = GPSService.validateGeofenceRadius(gpsCoords, geofenceSettings.radius, {
+      const bioRadius = getBiometricAllowedRadius(geofenceSettings.radius);
+      const gpsResult = GPSService.validateGeofenceRadius(gpsCoords, bioRadius, {
         mode: 'BIOMETRIC',
         maxAllowedAccuracy: 100,
         maxCompensationMeters: 25,

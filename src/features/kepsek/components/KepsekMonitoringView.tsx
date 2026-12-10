@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock,
+  Lock,
   RefreshCw,
   UserCheck,
   UserX,
@@ -23,6 +24,7 @@ import {
   type ExecutiveTimeRangeOption,
 } from '../../../utils/executive-analytics.utils';
 import { formatTimeForInput, getTodayDateInJakarta, isDateOffDay } from '../../../utils/time.utils';
+import type { BiometricPointsGateResult } from '../../../utils/biometric-gate.utils';
 import { VerifiedBadge } from '../../../components/ui/VerifiedBadge';
 import {
   SagaEmptyListIllustration,
@@ -66,6 +68,7 @@ export interface KepsekMonitoringViewProps {
   onRefreshLeaves: () => void;
   onOpenScanner?: () => void;
   onOpenBiometric: () => void;
+  biometricGate?: BiometricPointsGateResult;
   onOpenLocation: () => void;
   onOpenTeachers: () => void;
   onOpenSurveyAnalytics: () => void;
@@ -98,6 +101,7 @@ export const KepsekMonitoringView: React.FC<KepsekMonitoringViewProps> = ({
   onRefreshLeaves,
   onOpenScanner,
   onOpenBiometric,
+  biometricGate,
   onOpenLocation,
   onOpenTeachers,
   onOpenSurveyAnalytics,
@@ -746,10 +750,27 @@ export const KepsekMonitoringView: React.FC<KepsekMonitoringViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenBiometric}
-                className="min-h-12 px-3 py-2.5 rounded-xl bg-[#0D5C46] hover:bg-[#094736] text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                className={`min-h-12 px-3 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                  biometricGate && !biometricGate.isUnlocked
+                    ? 'bg-slate-200 hover:bg-slate-300 text-slate-800 border border-slate-300'
+                    : 'bg-[#0D5C46] hover:bg-[#094736] text-white'
+                }`}
+                title={
+                  biometricGate && !biometricGate.isUnlocked
+                    ? `Sidik Jari terkunci (${biometricGate.currentPoints}/${biometricGate.requiredPoints} poin bulan ini)`
+                    : 'Presensi Cepat Sidik Jari HP'
+                }
               >
-                <SagaFingerprintIcon tone="dark" className="w-5 h-5 shrink-0" />
-                <span>Sidik Jari HP</span>
+                {biometricGate && !biometricGate.isUnlocked ? (
+                  <Lock className="w-4 h-4 shrink-0 text-amber-600" />
+                ) : (
+                  <SagaFingerprintIcon tone="dark" className="w-5 h-5 shrink-0" />
+                )}
+                <span>
+                  {biometricGate && !biometricGate.isUnlocked
+                    ? `Terkunci (${biometricGate.currentPoints}/${biometricGate.requiredPoints})`
+                    : 'Sidik Jari HP'}
+                </span>
               </button>
               {onOpenScanner && (
                 <button

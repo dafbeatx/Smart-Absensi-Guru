@@ -42,6 +42,24 @@ export const getEffectiveAllowedRadius = (
   return Math.min(Math.max(raw, MIN_RADIUS), MAX_RADIUS);
 };
 
+export const BIOMETRIC_MIN_RADIUS_METERS = 50;
+export const BIOMETRIC_MAX_RADIUS_METERS = 100;
+
+/**
+ * STRICT BIOMETRIC RADIUS HELPER (50m - 100m, NO 500m QR Door Poster Buffer)
+ * Prevents near-school teachers from clocking in from home using Fingerprint once unlocked at >= 200 pts.
+ */
+export const getBiometricAllowedRadius = (configuredRadius: number | undefined | null): number => {
+  const raw =
+    typeof configuredRadius === 'number' && Number.isFinite(configuredRadius) && configuredRadius > 0
+      ? configuredRadius
+      : BIOMETRIC_MAX_RADIUS_METERS;
+  return Math.min(
+    Math.max(Math.round(raw), BIOMETRIC_MIN_RADIUS_METERS),
+    BIOMETRIC_MAX_RADIUS_METERS
+  );
+};
+
 /**
  * Auto-sanitizes raw GPS coordinate inputs, fixing non-decimal representations
  * (e.g. -6613144 -> -6.613144, 106684975 -> 106.684975) per protocol.

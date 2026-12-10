@@ -1,5 +1,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
+import { Lock } from 'lucide-react';
 import type { UserProfile, LeaveRequest, AttendanceRecord } from '../../types/database.types';
+import type { BiometricPointsGateResult } from '../../utils/biometric-gate.utils';
 import { PendingApprovalWidget } from '../../features/leave/components/PendingApprovalWidget';
 import { NotificationPermissionBanner } from './NotificationPermissionBanner';
 import { SchoolWeatherStrip } from './SchoolWeatherStrip';
@@ -30,6 +32,7 @@ export interface ExecutiveDashboardOverviewProps {
   onOpenCorrectionModal?: (teacher?: UserProfile, date?: string) => void;
   onOpenTestRunner?: () => void;
   onNavigateTab?: (tabId: string) => void;
+  biometricGate?: BiometricPointsGateResult;
 }
 
 export const ExecutiveDashboardOverview: React.FC<ExecutiveDashboardOverviewProps> = ({
@@ -45,7 +48,9 @@ export const ExecutiveDashboardOverview: React.FC<ExecutiveDashboardOverviewProp
   onOpenCorrectionModal,
   onOpenTestRunner,
   onNavigateTab,
+  biometricGate,
 }) => {
+  const isBioLocked = Boolean(biometricGate && !biometricGate.isUnlocked);
   const todayStr = useMemo(() => getTodayDateInJakarta(), []);
   const [checkinEnd, setCheckinEnd] = useState<string>(CONSTANTS.DEFAULTS.WORK_CHECKIN_END);
   const [systemSettings, setSystemSettings] = useState<any>(null);
@@ -180,10 +185,25 @@ export const ExecutiveDashboardOverview: React.FC<ExecutiveDashboardOverviewProp
           {onOpenBiometric && (
             <button
               onClick={onOpenBiometric}
-              className="px-3 py-1.5 sm:px-3.5 sm:py-2 bg-[#023246] hover:bg-[#0D7A5F] text-white text-xs font-bold rounded-xl shadow-2xs transition-all flex items-center gap-1 shrink-0 cursor-pointer active:scale-95"
-              title="Presensi Cepat Menggunakan Sidik Jari HP"
+              className={`px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs font-bold rounded-xl shadow-2xs transition-all flex items-center gap-1.5 shrink-0 cursor-pointer active:scale-95 ${
+                isBioLocked
+                  ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300'
+                  : 'bg-[#023246] hover:bg-[#0D7A5F] text-white'
+              }`}
+              title={
+                isBioLocked && biometricGate
+                  ? biometricGate.lockReason
+                  : 'Presensi Cepat Menggunakan Sidik Jari HP'
+              }
             >
-              <span>👆</span> Absen Sidik Jari
+              {isBioLocked && biometricGate ? (
+                <>
+                  <Lock className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                  <span>Sidik Jari ({biometricGate.currentPoints}/{biometricGate.requiredPoints})</span>
+                </>
+              ) : (
+                <span>👆 Absen Sidik Jari</span>
+              )}
             </button>
           )}
           {onOpenScanner && (

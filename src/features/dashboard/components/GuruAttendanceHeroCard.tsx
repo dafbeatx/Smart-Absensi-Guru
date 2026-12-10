@@ -1,4 +1,5 @@
 import React from 'react';
+import { Lock } from 'lucide-react';
 import {
   SagaAttendanceStatusIcon,
   type SagaAttendanceStatusVariant,
@@ -19,6 +20,9 @@ export interface GuruAttendanceHeroCardProps {
   thirdActionLabel?: string;
   thirdActionIcon?: React.ReactNode;
   thirdActionBadge?: number;
+  isBiometricLocked?: boolean;
+  biometricCurrentPoints?: number;
+  biometricRequiredPoints?: number;
   onScanQr: () => void;
   onBiometric: () => void;
   onLeave: () => void;
@@ -37,6 +41,9 @@ export const GuruAttendanceHeroCard: React.FC<GuruAttendanceHeroCardProps> = ({
   thirdActionLabel = 'Izin / Sakit',
   thirdActionIcon,
   thirdActionBadge = 0,
+  isBiometricLocked = false,
+  biometricCurrentPoints = 0,
+  biometricRequiredPoints = 200,
   onScanQr,
   onBiometric,
   onLeave,
@@ -119,8 +126,24 @@ export const GuruAttendanceHeroCard: React.FC<GuruAttendanceHeroCardProps> = ({
         <button
           type="button"
           onClick={onBiometric}
-          className="min-h-13 rounded-xl px-2 py-2.5 saga-btn-hero-action border border-white/15 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 font-bold text-xs sm:text-sm transition-colors cursor-pointer"
+          title={
+            isBiometricLocked
+              ? `Sidik Jari terkunci (${biometricCurrentPoints}/${biometricRequiredPoints} poin bulan ini)`
+              : 'Presensi via Sidik Jari HP'
+          }
+          className={`relative min-h-13 rounded-xl px-2 py-2.5 saga-btn-hero-action border border-white/15 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 font-bold text-xs sm:text-sm transition-colors cursor-pointer ${
+            isBiometricLocked ? 'opacity-80' : ''
+          }`}
         >
+          {isBiometricLocked && (
+            <span
+              aria-label={`Terkunci, poin ${biometricCurrentPoints} dari ${biometricRequiredPoints}`}
+              className="absolute -top-1.5 -right-1 px-1.5 h-5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-bold flex items-center gap-0.5 ring-2 ring-[#0D5C46] tabular-nums"
+            >
+              <Lock className="w-2.5 h-2.5 shrink-0" />
+              <span>{biometricCurrentPoints}/{biometricRequiredPoints}</span>
+            </span>
+          )}
           <SagaFingerprintIcon tone="dark" className="w-6.5 h-6.5 shrink-0" />
           <span className="whitespace-nowrap">Sidik Jari</span>
         </button>

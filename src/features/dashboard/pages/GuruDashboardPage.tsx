@@ -62,7 +62,7 @@ import {
 } from '../../../services/research-survey.service';
 import { isUserSarprasOfficer } from '../../sarpras/utils/sarpras-access.utils';
 import { PermissionGuardService } from '../../../services/permission-guard.service';
-import { ArrowLeft, ArrowRight, ChevronRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronRight, Lock } from 'lucide-react';
 import {
   SagaAdminHubIcon,
   SagaAppDownloadIcon,
@@ -175,6 +175,7 @@ import {
   type DisciplinePeriodType,
 } from '../../../utils/teacher-appreciation.utils';
 import { getSafeInitialTeacherPointLogs } from '../../../utils/teacher-point-seed.utils';
+import { evaluateBiometricPointsGate } from '../../../utils/biometric-gate.utils';
 import { TeacherDisciplineBadgeModal } from '../../guru/components/TeacherDisciplineBadgeModal';
 import { TeacherPointHistoryModal } from '../../guru/components/TeacherPointHistoryModal';
 import { TopDisciplineCelebrationModal } from '../../guru/components/TopDisciplineCelebrationModal';
@@ -1168,6 +1169,17 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
   // Check if today is a non-working day (Weekend or Holiday)
   const isTodayOff = isDateOffDay(new Date(), settings, todayHoliday ? [todayHoliday] : allHolidays);
 
+  // Syarat keamanan & keadilan Sidik Jari: minimal 200 poin pada bulan berjalan (WIB) untuk semua role
+  const myBiometricPointGate = useMemo(
+    () =>
+      evaluateBiometricPointsGate({
+        userId: effectiveUser?.id,
+        pointLogs: pointHistory,
+        secondaryPointLogs: allTeacherPointLogs,
+      }),
+    [effectiveUser?.id, pointHistory, allTeacherPointLogs]
+  );
+
   const allowOverrideScanForHome = settings.auto_attendance_allow_override_scan !== false;
   const hasCheckedInToday = Boolean(
     todayAttendance?.check_in_time &&
@@ -1257,9 +1269,16 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     }
   }, [effectiveUser, deviceUUID, token]);
 
-  // Tawarkan aktivasi biometrik HP hanya SETELAH guru absen hari ini (zero interruption pre-check-in)
+  // Tawarkan aktivasi biometrik HP hanya SETELAH guru absen hari ini & memenuhi syarat 200 poin bulan berjalan
   useEffect(() => {
-    if (!effectiveUser?.id || isPreviewMode || isBioEnrolled || isTodayOff.isOff || !hasCheckedInToday) {
+    if (
+      !effectiveUser?.id ||
+      isPreviewMode ||
+      isBioEnrolled ||
+      isTodayOff.isOff ||
+      !hasCheckedInToday ||
+      !myBiometricPointGate.isUnlocked
+    ) {
       return;
     }
     const todayStr = getTodayDateInJakarta();
@@ -1283,7 +1302,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [effectiveUser?.id, isPreviewMode, isBioEnrolled, isTodayOff.isOff, hasCheckedInToday]);
+  }, [effectiveUser?.id, isPreviewMode, isBioEnrolled, isTodayOff.isOff, hasCheckedInToday, myBiometricPointGate.isUnlocked]);
 
   const handleCloseBiometricPrompt = () => {
     if (effectiveUser?.id) {
@@ -3379,6 +3398,9 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
           settings={settings}
           isTodayOff={Boolean(isTodayOff?.isOff)}
           userId={effectiveUser?.id}
+          isBiometricLocked={!myBiometricPointGate.isUnlocked}
+          biometricCurrentPoints={myBiometricPointGate.currentPoints}
+          biometricRequiredPoints={myBiometricPointGate.requiredPoints}
           onOpenBiometric={handleOpenBiometricModal}
           onOpenScanner={handleOpenScannerClick}
           onOpenPolicyModal={() => setIsPolicyModalOpen(true)}
@@ -3705,6 +3727,9 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                   onLeave={handleOpenLeaveModal}
                   onOpenLocation={() => setIsLocationModalOpen(true)}
                   onOpenTeacherBoard={() => setIsTeacherBoardOpen(true)}
+                  isBiometricLocked={!myBiometricPointGate.isUnlocked}
+                  biometricCurrentPoints={myBiometricPointGate.currentPoints}
+                  biometricRequiredPoints={myBiometricPointGate.requiredPoints}
                 />
               );
             })()}
@@ -3918,12 +3943,35 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                     type="button"
                     onClick={handleOpenBiometricModal}
                     className="group flex flex-col items-center justify-start text-center cursor-pointer p-1 min-w-0"
+                    title={
+                      myBiometricPointGate.isUnlocked
+                        ? 'Presensi Cepat Sidik Jari HP'
+                        : `Sidik Jari terkunci (${myBiometricPointGate.currentPoints}/${myBiometricPointGate.requiredPoints} poin bulan ini)`
+                    }
                   >
-                    <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-white border border-slate-200 shadow-2xs flex items-center justify-center group-active:scale-95 transition-transform shrink-0">
-                      <SagaFingerprintIcon className="w-8 h-8" />
+                    <div
+                      className={`relative w-13 h-13 sm:w-14 sm:h-14 rounded-2xl border shadow-2xs flex items-center justify-center group-active:scale-95 transition-transform shrink-0 ${
+                        myBiometricPointGate.isUnlocked
+                          ? 'bg-white border-slate-200'
+                          : 'bg-slate-100 border-amber-200'
+                      }`}
+                    >
+                      <SagaFingerprintIcon
+                        className={`w-8 h-8 ${myBiometricPointGate.isUnlocked ? '' : 'opacity-45 grayscale'}`}
+                      />
+                      {!myBiometricPointGate.isUnlocked && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-amber-500 text-white flex items-center justify-center shadow-xs border-2 border-white"
+                        >
+                          <Lock className="w-2.5 h-2.5" />
+                        </span>
+                      )}
                     </div>
                     <span className="text-xs font-semibold text-[#0F172A] mt-1.5 leading-tight text-center line-clamp-2 w-full">
-                      Sidik Jari
+                      {myBiometricPointGate.isUnlocked
+                        ? 'Sidik Jari'
+                        : `Terkunci (${myBiometricPointGate.currentPoints}/${myBiometricPointGate.requiredPoints})`}
                     </span>
                   </button>
 
@@ -5455,28 +5503,60 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                     <SagaFingerprintIcon className="w-5 h-5 text-[#0D5C46] shrink-0" />
                     <span>Sidik Jari HP Guru (Biometrik)</span>
                   </span>
-                  <span className={`px-2.5 py-0.5 text-[11px] font-bold rounded-full border shrink-0 inline-flex items-center gap-1 ${
-                    isBioEnrolled ? 'bg-emerald-100 text-emerald-900 border-emerald-300' : 'bg-slate-200 text-slate-700 border-slate-300'
-                  }`}>
-                    {isBioEnrolled && <SagaCheckBadgeIcon className="w-3.5 h-3.5 shrink-0" />}
-                    <span>{isBioEnrolled ? 'TERDAFTAR DI HP INI' : 'BELUM TERDAFTAR'}</span>
+                  <span
+                    className={`px-2.5 py-0.5 text-[11px] font-bold rounded-full border shrink-0 inline-flex items-center gap-1 ${
+                      !myBiometricPointGate.isUnlocked
+                        ? 'bg-amber-50 text-amber-900 border-amber-300'
+                        : isBioEnrolled
+                          ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                          : 'bg-slate-200 text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    {!myBiometricPointGate.isUnlocked ? (
+                      <Lock className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      isBioEnrolled && <SagaCheckBadgeIcon className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span>
+                      {!myBiometricPointGate.isUnlocked
+                        ? `TERKUNCI (${myBiometricPointGate.currentPoints}/${myBiometricPointGate.requiredPoints} POIN)`
+                        : isBioEnrolled
+                          ? 'TERDAFTAR DI HP INI'
+                          : 'BELUM TERDAFTAR'}
+                    </span>
                   </span>
                 </div>
 
                 <p className="text-xs text-slate-600 font-medium leading-relaxed bg-white p-3 rounded-xl border border-slate-200">
-                  {isBioEnrolled
-                    ? 'Sensor sidik jari HP Anda aktif dan siap digunakan untuk presensi masuk & pulang saat berada di area sekolah.'
-                    : 'Daftarkan sidik jari HP ini agar Anda bisa langsung absen dengan menyentuh sensor fingerprint HP tanpa perlu scan QR.'}
+                  {!myBiometricPointGate.isUnlocked
+                    ? myBiometricPointGate.lockReason
+                    : isBioEnrolled
+                      ? 'Sensor sidik jari HP Anda aktif dan siap digunakan untuk presensi masuk & pulang saat berada di area sekolah (maksimal 100m).'
+                      : 'Daftarkan sidik jari HP ini agar Anda bisa langsung absen dengan menyentuh sensor fingerprint HP saat berada di area sekolah.'}
                 </p>
 
                 <div className="flex justify-end gap-2 pt-0.5">
                   <button
                     type="button"
                     onClick={handleOpenBiometricModal}
-                    className="min-h-11 px-3.5 bg-[#0D5C46] hover:bg-[#094736] text-white font-bold text-xs rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+                    className={`min-h-11 px-3.5 font-bold text-xs rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 ${
+                      myBiometricPointGate.isUnlocked
+                        ? 'bg-[#0D5C46] hover:bg-[#094736] text-white'
+                        : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300'
+                    }`}
                   >
-                    <SagaFingerprintIcon tone="dark" className="w-4 h-4 shrink-0" />
-                    <span>{isBioEnrolled ? 'Uji Coba Sidik Jari' : 'Daftarkan Sidik Jari'}</span>
+                    {myBiometricPointGate.isUnlocked ? (
+                      <SagaFingerprintIcon tone="dark" className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <Lock className="w-4 h-4 shrink-0 text-amber-700" />
+                    )}
+                    <span>
+                      {!myBiometricPointGate.isUnlocked
+                        ? `Terkunci (${myBiometricPointGate.currentPoints}/${myBiometricPointGate.requiredPoints} Poin)`
+                        : isBioEnrolled
+                          ? 'Uji Coba Sidik Jari'
+                          : 'Daftarkan Sidik Jari'}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -6090,6 +6170,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
         onClose={() => setIsAttendanceChoiceModalOpen(false)}
         onSelectBiometric={handleOpenBiometricModal}
         onSelectQrScan={handleOpenScannerClick}
+        biometricGate={myBiometricPointGate}
       />
 
       {/* Modal Pemblokiran Presensi & Panduan Perizinan Perangkat Transparan (Anti Hide Error) */}
@@ -6108,7 +6189,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
 
       {/* Modal Ajakan Pendaftaran Sidik Jari Saat Absensi Baru Dibuka */}
       <BiometricEnrollmentPromptModal
-        isOpen={isBiometricPromptOpen}
+        isOpen={isBiometricPromptOpen && myBiometricPointGate.isUnlocked}
         onClose={handleCloseBiometricPrompt}
         onSuccess={handleBiometricEnrollmentSuccess}
         user={effectiveUser}
@@ -6120,6 +6201,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
         onClose={() => setIsBiometricModalOpen(false)}
         settings={settings}
         user={effectiveUser}
+        biometricGate={myBiometricPointGate}
         onSwitchToQR={() => {
           setIsBiometricModalOpen(false);
           onOpenScanner?.();

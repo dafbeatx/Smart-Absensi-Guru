@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Lock } from 'lucide-react';
 import {
   SagaClockStatusIcon,
   SagaDeviceShieldIcon,
@@ -18,6 +18,9 @@ export interface CheckoutReminderBannerProps {
   settings: SystemSettings | null;
   isTodayOff: boolean;
   userId?: string;
+  isBiometricLocked?: boolean;
+  biometricCurrentPoints?: number;
+  biometricRequiredPoints?: number;
   onOpenBiometric: () => void;
   onOpenScanner: () => void;
   onOpenPolicyModal: () => void;
@@ -28,6 +31,9 @@ export const CheckoutReminderBanner: React.FC<CheckoutReminderBannerProps> = ({
   settings,
   isTodayOff,
   userId,
+  isBiometricLocked = false,
+  biometricCurrentPoints = 0,
+  biometricRequiredPoints = 200,
   onOpenBiometric,
   onOpenScanner,
   onOpenPolicyModal,
@@ -144,11 +150,23 @@ export const CheckoutReminderBanner: React.FC<CheckoutReminderBannerProps> = ({
           <button
             type="button"
             onClick={onOpenBiometric}
-            className="flex-1 sm:flex-initial min-h-11 px-4 rounded-xl bg-[#0D5C46] hover:bg-[#094736] active:scale-[0.98] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-            title="Presensi Pulang Cepat via Sidik Jari HP"
+            className={`flex-1 sm:flex-initial min-h-11 px-4 rounded-xl active:scale-[0.98] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+              isBiometricLocked
+                ? 'bg-slate-200 hover:bg-slate-300 text-slate-700 border border-slate-300'
+                : 'bg-[#0D5C46] hover:bg-[#094736] text-white'
+            }`}
+            title={
+              isBiometricLocked
+                ? `Sidik Jari terkunci (${biometricCurrentPoints}/${biometricRequiredPoints} poin bulan ini)`
+                : 'Presensi Pulang Cepat via Sidik Jari HP'
+            }
           >
-            <SagaFingerprintIcon tone="dark" className="w-4 h-4 shrink-0" />
-            <span>Sidik Jari</span>
+            {isBiometricLocked ? (
+              <Lock className="w-4 h-4 shrink-0 text-amber-600" />
+            ) : (
+              <SagaFingerprintIcon tone="dark" className="w-4 h-4 shrink-0" />
+            )}
+            <span>{isBiometricLocked ? `Terkunci (${biometricCurrentPoints}/${biometricRequiredPoints})` : 'Sidik Jari'}</span>
           </button>
 
           <button

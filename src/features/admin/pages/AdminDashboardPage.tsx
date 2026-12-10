@@ -1,6 +1,7 @@
 import { BimtekManagementView } from '../../bimtek/components/BimtekManagementView';
 import { CounselingManagementView } from '../../counseling/components/CounselingManagementView';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { Fingerprint, Lock } from 'lucide-react';
 import {
   usePageModalBackStack,
   useTabBackNavigation,
@@ -40,6 +41,7 @@ import { SystemHealthDashboardView } from '../components/SystemHealthDashboardVi
 import { isDevTestModeEnabled } from '../../../utils/dev-test.utils';
 import { isDateOffDay, getTodayDateInJakarta } from '../../../utils/time.utils';
 import { getSafeInitialTeacherPointLogs } from '../../../utils/teacher-point-seed.utils';
+import { evaluateBiometricPointsGate } from '../../../utils/biometric-gate.utils';
 import type { UserProfile, LeaveRequest, AttendanceRecord, SystemSettings, TeacherPointLog } from '../../../types/database.types';
 import { useCrossDeviceSync } from '../../../hooks/useCrossDeviceSync';
 import { useLiveAttendanceSync } from '../../../hooks/useLiveAttendanceSync';
@@ -107,9 +109,21 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
   const [isPreferencesModalOpen, setIsPreferencesModalOpen] = useState(false);
 
   // Buku besar poin seluruh guru tersinkronisasi
+  const [myPointLogs, setMyPointLogs] = useState<TeacherPointLog[]>([]);
   const [allTeacherPointLogs, setAllTeacherPointLogs] = useState<TeacherPointLog[]>(() => {
     return getSafeInitialTeacherPointLogs();
   });
+
+  // Syarat keamanan & keadilan Sidik Jari: minimal 200 poin pada bulan berjalan (WIB) untuk semua role
+  const adminBiometricGate = useMemo(
+    () =>
+      evaluateBiometricPointsGate({
+        userId: user?.id,
+        pointLogs: myPointLogs,
+        secondaryPointLogs: allTeacherPointLogs,
+      }),
+    [user?.id, myPointLogs, allTeacherPointLogs]
+  );
 
   const handleCloseQuestionCorrectionModal = useCallback(() => {
     setIsQuestionCorrectionModalOpen(false);
@@ -362,12 +376,18 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
           }
         }
         try {
-          const ptLogs = await provider.getTeacherPointHistory('ALL', token);
+          const [ptLogs, ownLogs] = await Promise.all([
+            provider.getTeacherPointHistory('ALL', token),
+            user?.id ? provider.getTeacherPointHistory(user.id, token) : Promise.resolve([]),
+          ]);
           if (ptLogs && ptLogs.length > 0) {
             setAllTeacherPointLogs(ptLogs);
             try {
               localStorage.setItem('smart_absensi_teacher_point_history', JSON.stringify(ptLogs));
             } catch {}
+          }
+          if (ownLogs && ownLogs.length > 0) {
+            setMyPointLogs(ownLogs);
           }
         } catch (err) {
           console.warn('Failed to sync teacher points history in admin:', err);
@@ -421,12 +441,21 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
     const handlePointsUpdated = async () => {
       try {
         const token = useAuthStore.getState().token || '';
-        const ptLogs = await ProviderFactory.getProvider().getTeacherPointHistory('ALL', token);
+        const currentUserId = useAuthStore.getState().user?.id;
+        const [ptLogs, ownLogs] = await Promise.all([
+          ProviderFactory.getProvider().getTeacherPointHistory('ALL', token),
+          currentUserId
+            ? ProviderFactory.getProvider().getTeacherPointHistory(currentUserId, token)
+            : Promise.resolve([]),
+        ]);
         if (ptLogs && ptLogs.length > 0) {
           setAllTeacherPointLogs(ptLogs);
           try {
             localStorage.setItem('smart_absensi_teacher_point_history', JSON.stringify(ptLogs));
           } catch {}
+        }
+        if (ownLogs && ownLogs.length > 0) {
+          setMyPointLogs(ownLogs);
         }
       } catch (err) {
         console.warn('Failed to refresh point history in admin:', err);
@@ -766,6 +795,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
               attendanceRecords={attendanceRecords}
               onOpenScanner={onOpenScanner}
               onOpenBiometric={() => setIsBiometricModalOpen(true)}
+        biometricGate={adminBiometricGate}
               onSwitchToGuruView={onSwitchToGuruView}
               onOpenQrGenerator={() => setIsQrGeneratorOpen(true)}
               onOpenCorrectionModal={() => setIsCorrectionModalOpen(true)}
@@ -946,10 +976,27 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
                   <button
                     type="button"
                     onClick={() => setIsBiometricModalOpen(true)}
-                    className="px-4 py-2 bg-[#023246] hover:bg-[#0D7A5F] text-white text-xs sm:text-sm font-bold rounded-xl shadow-md transition-all flex items-center gap-2 cursor-pointer active:scale-95"
+                    className={`min-h-11 px-4 py-2 text-xs sm:text-sm font-bold rounded-xl shadow-md transition-all flex items-center gap-2 cursor-pointer active:scale-95 ${
+                      adminBiometricGate.isUnlocked
+                        ? 'bg-[#023246] hover:bg-[#0D7A5F] text-white'
+                        : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 shadow-xs'
+                    }`}
+                    title={
+                      adminBiometricGate.isUnlocked
+                        ? 'Presensi Cepat Sidik Jari HP'
+                        : `Sidik Jari terkunci (${adminBiometricGate.currentPoints}/${adminBiometricGate.requiredPoints} poin bulan ini)`
+                    }
                   >
-                    <span>👆</span>
-                    <span>Absen Sidik Jari HP</span>
+                    {adminBiometricGate.isUnlocked ? (
+                      <Fingerprint className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <Lock className="w-4 h-4 shrink-0 text-amber-700" />
+                    )}
+                    <span>
+                      {adminBiometricGate.isUnlocked
+                        ? 'Absen Sidik Jari HP'
+                        : `Sidik Jari Terkunci (${adminBiometricGate.currentPoints}/${adminBiometricGate.requiredPoints})`}
+                    </span>
                   </button>
                   {onOpenScanner && (
                     <Button variant="outline" onClick={onOpenScanner} className="flex items-center gap-2">
@@ -1185,6 +1232,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
           onClose={() => setIsBiometricModalOpen(false)}
           settings={settings}
           user={user}
+          biometricGate={adminBiometricGate}
           onSwitchToQR={() => {
             setIsBiometricModalOpen(false);
             onOpenScanner?.();

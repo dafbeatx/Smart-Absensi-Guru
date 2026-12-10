@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { ArrowLeft, AlertTriangle, RefreshCw } from 'lucide-react';
+import { ArrowLeft, AlertTriangle, Lock, RefreshCw } from 'lucide-react';
 import {
   usePageModalBackStack,
   useTabBackNavigation,
@@ -47,6 +47,7 @@ import {
   type TeacherLeaderboardItem,
 } from '../../../utils/teacher-appreciation.utils';
 import { getSafeInitialTeacherPointLogs } from '../../../utils/teacher-point-seed.utils';
+import { evaluateBiometricPointsGate } from '../../../utils/biometric-gate.utils';
 import { computeExecutiveDailySummary } from '../../../utils/executive-analytics.utils';
 import { useCrossDeviceSync } from '../../../hooks/useCrossDeviceSync';
 import { useLiveAttendanceSync } from '../../../hooks/useLiveAttendanceSync';
@@ -264,8 +265,20 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
   }, [user?.avatar_url, user?.id]);
 
   // Leaderboard Poin & Juara 1 Apresiasi
+  const [myPointLogs, setMyPointLogs] = useState<TeacherPointLog[]>([]);
   const [allTeacherPointLogs, setAllTeacherPointLogs] = useState<TeacherPointLog[]>(() =>
     getSafeInitialTeacherPointLogs()
+  );
+
+  // Syarat keamanan & keadilan Sidik Jari: minimal 200 poin pada bulan berjalan (WIB) untuk semua role
+  const kepsekBiometricGate = useMemo(
+    () =>
+      evaluateBiometricPointsGate({
+        userId: user?.id,
+        pointLogs: myPointLogs,
+        secondaryPointLogs: allTeacherPointLogs,
+      }),
+    [user?.id, myPointLogs, allTeacherPointLogs]
   );
   const [championTeacher, setChampionTeacher] = useState<TeacherLeaderboardItem | null>(null);
   const [savedChampionReward, setSavedChampionReward] = useState<string | null>(null);
@@ -471,12 +484,21 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
     const fetchPointLogs = async () => {
       try {
         const authTkn = useAuthStore.getState().token || undefined;
-        const logs = await ProviderFactory.getProvider().getTeacherPointHistory('ALL', authTkn);
+        const currentUserId = useAuthStore.getState().user?.id;
+        const [logs, ownLogs] = await Promise.all([
+          ProviderFactory.getProvider().getTeacherPointHistory('ALL', authTkn),
+          currentUserId
+            ? ProviderFactory.getProvider().getTeacherPointHistory(currentUserId, authTkn)
+            : Promise.resolve([]),
+        ]);
         if (logs && logs.length > 0) {
           setAllTeacherPointLogs(logs);
           try {
             localStorage.setItem('smart_absensi_teacher_point_history', JSON.stringify(logs));
           } catch {}
+        }
+        if (ownLogs && ownLogs.length > 0) {
+          setMyPointLogs(ownLogs);
         }
       } catch (err) {
         console.warn('Gagal memuat buku besar poin guru:', err);
@@ -485,7 +507,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
     fetchPointLogs();
     window.addEventListener('smart_absensi_points_updated', fetchPointLogs);
     return () => window.removeEventListener('smart_absensi_points_updated', fetchPointLogs);
-  }, []);
+  }, [user?.id]);
 
   // Deep-link event listener for Survey Analytics
   useEffect(() => {
@@ -1420,6 +1442,9 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
               thirdActionBadge={pendingRequests.length}
               onScanQr={handleOpenScannerClick}
               onBiometric={handleOpenBiometricModal}
+              isBiometricLocked={!kepsekBiometricGate.isUnlocked}
+              biometricCurrentPoints={kepsekBiometricGate.currentPoints}
+              biometricRequiredPoints={kepsekBiometricGate.requiredPoints}
               onLeave={() => {
                 setMonitoringSubTab('APPROVALS');
                 setActiveTab('RIWAYAT');
@@ -1600,12 +1625,35 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
                     type="button"
                     onClick={handleOpenBiometricModal}
                     className="group flex flex-col items-center justify-start text-center cursor-pointer p-1 min-w-0"
+                    title={
+                      kepsekBiometricGate.isUnlocked
+                        ? 'Presensi Cepat Sidik Jari HP'
+                        : `Sidik Jari terkunci (${kepsekBiometricGate.currentPoints}/${kepsekBiometricGate.requiredPoints} poin bulan ini)`
+                    }
                   >
-                    <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-white border border-slate-200 shadow-2xs flex items-center justify-center group-active:scale-95 transition-transform shrink-0">
-                      <SagaFingerprintIcon className="w-8 h-8" />
+                    <div
+                      className={`relative w-13 h-13 sm:w-14 sm:h-14 rounded-2xl border shadow-2xs flex items-center justify-center group-active:scale-95 transition-transform shrink-0 ${
+                        kepsekBiometricGate.isUnlocked
+                          ? 'bg-white border-slate-200'
+                          : 'bg-slate-100 border-amber-200'
+                      }`}
+                    >
+                      <SagaFingerprintIcon
+                        className={`w-8 h-8 ${kepsekBiometricGate.isUnlocked ? '' : 'opacity-45 grayscale'}`}
+                      />
+                      {!kepsekBiometricGate.isUnlocked && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-amber-500 text-white flex items-center justify-center shadow-xs border-2 border-white"
+                        >
+                          <Lock className="w-2.5 h-2.5" />
+                        </span>
+                      )}
                     </div>
                     <span className="text-xs font-semibold text-[#0F172A] mt-1.5 leading-tight text-center line-clamp-2 w-full">
-                      Sidik Jari
+                      {kepsekBiometricGate.isUnlocked
+                        ? 'Sidik Jari'
+                        : `Terkunci (${kepsekBiometricGate.currentPoints}/${kepsekBiometricGate.requiredPoints})`}
                     </span>
                   </button>
 
@@ -1787,6 +1835,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
             onRefreshLeaves={fetchPendingRequests}
             onOpenScanner={handleOpenScannerClick}
             onOpenBiometric={handleOpenBiometricModal}
+            biometricGate={kepsekBiometricGate}
             onOpenLocation={() => setIsLocationModalOpen(true)}
             onOpenTeachers={() => openBerandaLayer('TEACHERS', 'RIWAYAT')}
             onOpenSurveyAnalytics={() => openBerandaLayer('SURVEY_RESEARCH', 'RIWAYAT')}
@@ -2028,23 +2077,51 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
                     <span>Sidik Jari HP (Biometrik)</span>
                   </span>
                   <span
-                    className={`px-2.5 py-0.5 text-[11px] font-bold rounded-full border shrink-0 ${
-                      isBioEnrolled
-                        ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                        : 'bg-slate-200 text-slate-700 border-slate-300'
+                    className={`px-2.5 py-0.5 text-[11px] font-bold rounded-full border shrink-0 inline-flex items-center gap-1 ${
+                      !kepsekBiometricGate.isUnlocked
+                        ? 'bg-amber-50 text-amber-900 border-amber-300'
+                        : isBioEnrolled
+                          ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                          : 'bg-slate-200 text-slate-700 border-slate-300'
                     }`}
                   >
-                    {isBioEnrolled ? 'TERDAFTAR' : 'BELUM TERDAFTAR'}
+                    {!kepsekBiometricGate.isUnlocked && <Lock className="w-3.5 h-3.5 shrink-0" />}
+                    <span>
+                      {!kepsekBiometricGate.isUnlocked
+                        ? `TERKUNCI (${kepsekBiometricGate.currentPoints}/${kepsekBiometricGate.requiredPoints} POIN)`
+                        : isBioEnrolled
+                          ? 'TERDAFTAR'
+                          : 'BELUM TERDAFTAR'}
+                    </span>
                   </span>
                 </div>
+                {!kepsekBiometricGate.isUnlocked && (
+                  <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-2.5 font-medium leading-relaxed">
+                    {kepsekBiometricGate.lockReason}
+                  </p>
+                )}
                 <div className="flex justify-end">
                   <button
                     type="button"
                     onClick={handleOpenBiometricModal}
-                    className="min-h-11 px-3.5 bg-[#0D5C46] hover:bg-[#094736] text-white font-bold text-xs rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+                    className={`min-h-11 px-3.5 font-bold text-xs rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 ${
+                      kepsekBiometricGate.isUnlocked
+                        ? 'bg-[#0D5C46] hover:bg-[#094736] text-white'
+                        : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300'
+                    }`}
                   >
-                    <SagaFingerprintIcon tone="dark" className="w-4 h-4 shrink-0" />
-                    <span>{isBioEnrolled ? 'Uji Coba Sidik Jari' : 'Daftarkan Sidik Jari'}</span>
+                    {kepsekBiometricGate.isUnlocked ? (
+                      <SagaFingerprintIcon tone="dark" className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <Lock className="w-4 h-4 shrink-0 text-amber-700" />
+                    )}
+                    <span>
+                      {!kepsekBiometricGate.isUnlocked
+                        ? `Terkunci (${kepsekBiometricGate.currentPoints}/${kepsekBiometricGate.requiredPoints} Poin)`
+                        : isBioEnrolled
+                          ? 'Uji Coba Sidik Jari'
+                          : 'Daftarkan Sidik Jari'}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -2225,6 +2302,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
         onClose={() => setIsAttendanceChoiceModalOpen(false)}
         onSelectBiometric={handleOpenBiometricModal}
         onSelectQrScan={handleOpenScannerClick}
+        biometricGate={kepsekBiometricGate}
       />
 
       <AttendancePermissionBlockedModal
@@ -2244,6 +2322,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
           onClose={() => setIsBiometricModalOpen(false)}
           settings={settings}
           user={user}
+          biometricGate={kepsekBiometricGate}
           onSwitchToQR={() => {
             setIsBiometricModalOpen(false);
             handleOpenScannerClick();

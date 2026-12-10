@@ -14,6 +14,7 @@ import { runPWAGeofenceTestSuite } from './__tests__/pwa-geofence.test';
 import { runMobileUIE2ETestSuite } from './__tests__/mobile-ui-e2e.test';
 import { runGeocodingTestSuite } from './__tests__/geocoding.test';
 import { runBiometricAttendanceTestSuite } from './__tests__/biometric-attendance.test';
+import { runBiometric200GateTestSuite } from './__tests__/biometric-200-gate.test';
 import { runPermissionGuardTestSuite } from './__tests__/permission-guard.test';
 import { runNotificationVoiceOverhaulTestSuite } from './__tests__/notification-voice-overhaul.test';
 import { runTeacherPointsTestSuite } from './__tests__/teacher-points.test';
@@ -128,6 +129,7 @@ export class MasterTestRunner {
       { name: 'Automated End-to-End (E2E) Mobile UI & QA', fn: runMobileUIE2ETestSuite },
       { name: 'Reverse Geocoding & OpenStreetMap Engine', fn: runGeocodingTestSuite },
       { name: 'Geofenced Biometric Fingerprint Attendance Engine', fn: runBiometricAttendanceTestSuite },
+      { name: 'Biometric 200-Point Monthly Lock & Strict Radius', fn: runBiometric200GateTestSuite },
       { name: 'Permission Guard & Attendance Blocking Engine', fn: runPermissionGuardTestSuite },
       { name: 'Notification & Voice Overhaul System', fn: runNotificationVoiceOverhaulTestSuite },
       { name: 'Teacher Points & Gamification Ledger Engine', fn: runTeacherPointsTestSuite },

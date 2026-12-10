@@ -110,7 +110,15 @@ import type {
 import type { OralExamAssignment, OralExamSession } from '../types/oral-exam.types';
 import type { MeetingMinute } from '../types/meeting-minutes.types';
 import { CONSTANTS } from '../config/constants';
-import { calculateDistanceMeters, evaluateServerGeofenceGate, getEffectiveAllowedRadius, sanitizeCoordinate, sanitizeSchoolCoordinates } from '../utils/geofence.utils';
+import {
+  calculateDistanceMeters,
+  evaluateServerGeofenceGate,
+  getBiometricAllowedRadius,
+  getEffectiveAllowedRadius,
+  sanitizeCoordinate,
+  sanitizeSchoolCoordinates,
+} from '../utils/geofence.utils';
+import { evaluateBiometricPointsGate } from '../utils/biometric-gate.utils';
 import { logger } from '../utils/logger.utils';
 import { detectNativeContainer } from '../utils/device.utils';
 import { convertToWebP } from '../utils/image.utils';
@@ -890,7 +898,8 @@ export class SupabaseProvider implements IDataProvider {
       schoolCoords.lng
     );
 
-    // Use shared effective radius — buffer radius minimal 500m per geofence protocol
+    // QR Poster memakai buffer keamanan pintu sekolah 500m; Sidik Jari HP dikunci ketat 50-100m
+    // agar guru yang rumahnya dekat sekolah tetap harus berada di area gedung sekolah.
     const allowedRadius = getEffectiveAllowedRadius(settings.geofence_radius, 500);
     const isOfflineSync = dto.attendance_source === 'OFFLINE_SYNC' || dto.token?.startsWith('SYNC_');
     const isDoorPosterQR = Boolean(
@@ -902,11 +911,13 @@ export class SupabaseProvider implements IDataProvider {
         dto.qr_seed.startsWith('SAG_TEST_SEED')
       )
     );
-    const effectiveAllowedRadius = Math.max(allowedRadius, 500);
     const isBiometricAttempt =
       dto.verification_method === 'BIOMETRIC_GPS' ||
       dto.attendance_source === 'BIOMETRIC' ||
       Boolean(dto.qr_seed?.startsWith('BIOMETRIC_'));
+    const effectiveAllowedRadius = isBiometricAttempt
+      ? getBiometricAllowedRadius(settings.geofence_radius)
+      : Math.max(allowedRadius, 500);
 
     const serverGate = evaluateServerGeofenceGate({
       rawDistanceMeters: distanceMeters,
@@ -1056,6 +1067,20 @@ export class SupabaseProvider implements IDataProvider {
       throw new Error(
         'Akun guru tidak ditemukan di database. Pastikan akun Anda sudah terdaftar di sistem dan tidak sedang dalam Mode Preview. Hubungi Admin jika masalah berlanjut.'
       );
+    }
+
+    // Syarat wajib pembuka fitur Sidik Jari: minimal 200 poin pada bulan kalender berjalan WIB (semua role)
+    if (isBiometricAttempt && !isOfflineSync && dto.token && !dto.token.startsWith('DEV_')) {
+      const pointLogs = await this.getTeacherPointHistory(userId, dto.token).catch(() => []);
+      const bioGate = evaluateBiometricPointsGate({ userId, pointLogs });
+      if (!bioGate.isUnlocked) {
+        logger.warn('SupabaseProvider', 'Biometric attendance blocked by 200-point WIB gate', {
+          userId,
+          currentPoints: bioGate.currentPoints,
+          requiredPoints: bioGate.requiredPoints,
+        });
+        throw new Error(bioGate.lockReason);
+      }
     }
 
     const attId = `att_${userId}_${todayStr}`;
