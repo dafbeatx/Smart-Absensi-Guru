@@ -5839,10 +5839,7 @@
         if (this.radarRaf) { cancelAnimationFrame(this.radarRaf); this.radarRaf = null; }
         if (this.clockTimer) { clearInterval(this.clockTimer); this.clockTimer = null; }
         if (this.bioTimer) { clearInterval(this.bioTimer); this.bioTimer = null; }
-        if (this.camStream) {
-          try { this.camStream.getTracks().forEach((t) => t.stop()); } catch (e) {}
-          this.camStream = null;
-        }
+        if (this.camStream) { try { this.camStream.getTracks().forEach((t) => t.stop()); } catch (e) {} this.camStream = null; }
       },
 
       openModal() {
@@ -5855,166 +5852,18 @@
       mount(container, allowClose, roomId) {
         this.stopAll();
         const activeRoom = roomId || '2026';
-        container.classList.remove('hidden');
-        container.innerHTML =
-          '<header class="bg-[#0E5A42] text-white px-4 py-3 flex items-center justify-between shrink-0 gap-2">' +
-          '<div class="min-w-0">' +
-          '<div class="text-[10px] font-bold uppercase tracking-wider text-emerald-200 flex items-center gap-1.5">' +
-          '<span>Smart Absensi Guru</span><span>·</span><span id="sbx-clock" class="tabular-nums font-mono">07:00:00 WIB</span>' +
-          '</div>' +
-          '<h1 class="text-sm font-extrabold truncate">Simulasi Harian Live · SAGA-' + activeRoom + '</h1></div>' +
-          (allowClose ? '<button type="button" id="sbx-close" class="min-h-9 px-3 rounded-lg bg-white/15 text-xs font-bold cursor-pointer shrink-0">Tutup</button>' : '<span class="px-2 py-1 rounded-lg bg-white/15 text-[10px] font-bold shrink-0">Live Demo</span>') +
-          '</header>' +
-
-          '<main class="flex-1 overflow-y-auto p-3.5 space-y-3 max-w-md w-full mx-auto">' +
-
-          // Card 1: Teacher Status & Identity
-          '<section class="p-3.5 rounded-2xl bg-white border border-[#DCDAD0] space-y-2.5">' +
-          '<div class="flex items-center justify-between gap-2">' +
-          '<div class="text-xs font-extrabold text-[#0F2530]">Status Hari Ini: <span id="sbx-status-pill" class="px-2 py-0.5 rounded-md bg-[#FBF3E4] text-[#B86B11] text-[10px] font-extrabold">BELUM ABSEN</span></div>' +
-          '<div class="text-[11px] font-extrabold text-[#0E5A42] tabular-nums"><span id="sbx-pts-val">190</span> / 200 Poin</div>' +
-          '</div>' +
-          '<div class="h-1.5 w-full rounded-full bg-[#ECEAE2] overflow-hidden"><div id="sbx-pts-bar" class="h-full bg-[#0E5A42] rounded-full transition-all duration-500" style="width:95%"></div></div>' +
-          '<div class="grid grid-cols-1 gap-2 pt-0.5">' +
-          '<input id="sbx-name" type="text" placeholder="Nama Lengkap Anda (mis: Siti Aminah, S.Pd)" class="w-full h-10 px-3 rounded-xl border border-[#DCDAD0] text-xs font-bold text-[#0F2530]" />' +
-          '<input id="sbx-school" type="text" placeholder="Asal Sekolah (mis: SMP Bumi Sejahtera)" class="w-full h-10 px-3 rounded-xl border border-[#DCDAD0] text-xs font-semibold text-[#0F2530]" />' +
-          '</div>' +
-          '<div class="grid grid-cols-2 gap-1.5 text-xs font-extrabold">' +
-          '<button type="button" id="sbx-type-in" class="min-h-10 rounded-xl bg-[#0E5A42] text-white cursor-pointer">Absen Masuk</button>' +
-          '<button type="button" id="sbx-type-out" class="min-h-10 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] text-[#0F2530] cursor-pointer">Absen Pulang</button>' +
-          '</div></section>' +
-
-          // Card 2: Real GPS Radar
-          '<section class="p-3 rounded-2xl bg-white border border-[#DCDAD0] flex items-center gap-3">' +
-          '<canvas id="sbx-radar-cv" width="88" height="88" class="w-[74px] h-[74px] rounded-xl bg-[#0F2530] shrink-0"></canvas>' +
-          '<div class="min-w-0 flex-1 space-y-1">' +
-          '<div class="flex items-center justify-between gap-1">' +
-          '<span class="text-[10px] font-bold uppercase tracking-wider text-[#0E5A42]">Radar GPS Geofence</span>' +
-          '<button type="button" id="sbx-gps-refresh" class="px-2 py-0.5 rounded bg-[#F6F5F0] border border-[#DCDAD0] text-[10px] font-bold text-[#0F2530] cursor-pointer">Segarkan</button>' +
-          '</div>' +
-          '<div id="sbx-gps-coords" class="text-[11px] font-mono font-bold text-[#0F2530] truncate tabular-nums">Mengunci satelit GPS HP...</div>' +
-          '<div id="sbx-gps-meta" class="text-[10px] text-[#4A606B] truncate">Sanitasi Desimal &amp; Anti-Fake GPS aktif</div>' +
-          '</div></section>' +
-
-          // Card 3: Real Daily Scanner / Fingerprint Stage
-          '<section id="sbx-action-card" class="p-3.5 rounded-2xl bg-white border border-[#DCDAD0] space-y-3">' +
-          '<div class="grid grid-cols-2 gap-2 text-xs font-extrabold">' +
-          '<button type="button" id="sbx-m-qr" class="min-h-10 rounded-xl bg-[#0E5A42] text-white cursor-pointer">Kamera Scan QR</button>' +
-          '<button type="button" id="sbx-m-bio" class="min-h-10 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] text-[#0F2530] cursor-pointer">Sidik Jari HP</button>' +
-          '</div>' +
-
-          // Sub-view A: Real Camera QR Viewfinder
-          '<div id="sbx-qr-stage" class="space-y-2.5">' +
-          '<div id="sbx-cam-wrap" class="relative rounded-2xl overflow-hidden bg-[#0F2530] aspect-[4/3] flex items-center justify-center border border-[#123344]">' +
-          '<video id="sbx-cam-video" playsinline muted class="hidden w-full h-full object-cover"></video>' +
-          '<canvas id="sbx-cam-buf" class="hidden"></canvas>' +
-          '<div id="sbx-cam-placeholder" class="text-center p-4 space-y-2 text-white">' +
-          '<div class="text-xs font-extrabold">Pemindai QR Poster Sekolah</div>' +
-          '<p class="text-[11px] text-white/75 leading-relaxed">Ketuk tombol di bawah lalu arahkan kamera HP ke Poster QR di layar proyektor seperti absensi harian.</p>' +
-          '<button type="button" id="sbx-cam-start" class="min-h-11 px-4 rounded-xl bg-[#0E5A42] hover:bg-[#0B4734] text-white text-xs font-extrabold cursor-pointer shadow">Buka Kamera Scan QR</button>' +
-          '</div>' +
-          '<div id="sbx-reticle" class="hidden pointer-events-none absolute inset-0 flex flex-col items-center justify-center">' +
-          '<div class="w-44 h-44 rounded-2xl border-2 border-emerald-400 shadow-[0_0_0_9999px_rgba(15,37,48,0.45)] relative overflow-hidden">' +
-          '<div class="absolute inset-x-2 h-0.5 bg-emerald-400 top-1/2 animate-pulse"></div></div>' +
-          '<span class="mt-2 px-2.5 py-0.5 rounded-full bg-[#0F2530]/85 text-[10px] font-bold text-emerald-300">Arahkan ke QR di Layar Proyektor...</span>' +
-          '</div></div>' +
-          '<button type="button" id="sbx-qr-instant" class="w-full min-h-10 px-3 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] hover:bg-[#ECEAE0] text-[11px] font-extrabold text-[#0F2530] cursor-pointer">Kamera Belum Siap? Gunakan Scan Poster Demo Sekali Ketuk</button>' +
-          '</div>' +
-
-          // Sub-view B: Tactile Biometric Pad
-          '<div id="sbx-bio-stage" class="hidden text-center space-y-2.5 py-2">' +
-          '<button type="button" id="sbx-bio-pad" class="mx-auto w-28 h-28 rounded-full bg-[#F6F5F0] border-4 border-[#123344] flex flex-col items-center justify-center gap-1 cursor-pointer select-none touch-none active:scale-95 transition-transform relative">' +
-          '<svg class="w-12 h-12 text-[#123344]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 008 11a4 4 0 118 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0015.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 008 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4"/></svg>' +
-          '<span id="sbx-bio-pct" class="text-[10px] font-extrabold text-[#0E5A42] tabular-nums">Ketuk / Tahan</span></button>' +
-          '<p class="text-[11px] text-[#4A606B]">Tekan &amp; tahan ikon sidik jari ~1 detik untuk verifikasi biometrik perangkat.</p>' +
-          '</div>' +
-
-          '<label class="flex items-center justify-between pt-1 border-t border-[#ECEAE2] text-[11px] font-semibold text-[#0F2530] cursor-pointer">' +
-          '<span>Uji Mode Sinyal WiFi Mati (Antrean Offline)</span>' +
-          '<input id="sbx-offline" type="checkbox" class="w-4 h-4 accent-[#B86B11]" /></label>' +
-          '</section>' +
-
-          // Step log & Official Daily Receipt
-          '<section id="sbx-log" class="hidden p-3.5 rounded-2xl bg-white border border-[#DCDAD0] space-y-1.5 text-[11px] text-[#0F2530]"></section>' +
-          '<section id="sbx-receipt" class="hidden p-4 rounded-2xl bg-[#E8F3EE] border-2 border-[#0E5A42] space-y-2 text-center"></section>' +
-          '<div id="sbx-conn-pill" class="text-[10px] font-semibold text-[#4A606B] text-center pb-2">Menghubungkan jalur live ke proyektor (SAGA-' + activeRoom + ')...</div>' +
-          '</main>';
-
-        if (allowClose) {
-          document.getElementById('sbx-close')?.addEventListener('click', () => {
-            this.stopAll();
-            container.classList.add('hidden');
-          });
-        }
-
-        // 1. Live WIB Clock
-        const clockEl = document.getElementById('sbx-clock');
-        const tickClock = () => {
-          if (clockEl) {
-            clockEl.textContent = new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) + ' WIB';
-          }
+        const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        let state = {
+          loggedIn: false, tab: 'BERANDA', name: '', school: '', npp: '081234567890',
+          checkInTime: null, checkInMethod: null, checkOutTime: null, checkOutMethod: null,
+          points: 190, offlineMode: false, unreadNotifs: 1,
         };
-        tickClock();
-        this.clockTimer = setInterval(tickClock, 1000);
+        try { const saved = sessionStorage.getItem('saga_sbx_user_' + activeRoom); if (saved) state = { ...state, ...JSON.parse(saved) }; } catch (e) {}
+        const persist = () => { try { sessionStorage.setItem('saga_sbx_user_' + activeRoom, JSON.stringify(state)); } catch (e) {} };
 
-        // 2. Live GPS Geolocation & Animated Radar Canvas
-        const gpsState = { lat: -6.613144, lng: 106.684975, acc: 16, real: false };
-        const coordsEl = document.getElementById('sbx-gps-coords');
-        const metaEl = document.getElementById('sbx-gps-meta');
-        const queryGps = () => {
-          if (!navigator.geolocation) {
-            if (coordsEl) coordsEl.textContent = '-6.613144, 106.684975 (±16 m)';
-            if (metaEl) metaEl.textContent = 'Koordinat Acara Terverifikasi · Anti-Fake GPS Aman';
-            return;
-          }
-          if (coordsEl) coordsEl.textContent = 'Mencari koordinat GPS perangkat...';
-          navigator.geolocation.getCurrentPosition(
-            (pos) => {
-              gpsState.lat = pos.coords.latitude;
-              gpsState.lng = pos.coords.longitude;
-              gpsState.acc = Math.max(3, Math.round(pos.coords.accuracy || 12));
-              gpsState.real = true;
-              if (coordsEl) coordsEl.textContent = gpsState.lat.toFixed(6) + ', ' + gpsState.lng.toFixed(6) + ' (±' + gpsState.acc + ' m)';
-              if (metaEl) metaEl.textContent = 'GPS Asli HP Terkunci · Lolos Uji Anti-Fake GPS';
-            },
-            () => {
-              gpsState.real = false;
-              if (coordsEl) coordsEl.textContent = '-6.613144, 106.684975 (±16 m)';
-              if (metaEl) metaEl.textContent = 'Izin lokasi dimatikan · Pakai Titik Lokasi Acara';
-            },
-            { enableHighAccuracy: true, timeout: 5500, maximumAge: 15000 }
-          );
-        };
-        queryGps();
-        document.getElementById('sbx-gps-refresh')?.addEventListener('click', queryGps);
-
-        const radarCv = document.getElementById('sbx-radar-cv');
-        const radarCtx = radarCv ? radarCv.getContext('2d') : null;
-        let radarAng = 0;
-        const drawRadar = () => {
-          if (radarCtx && radarCv) {
-            const w = radarCv.width, h = radarCv.height, cx = w / 2, cy = h / 2;
-            radarCtx.clearRect(0, 0, w, h);
-            radarCtx.strokeStyle = 'rgba(44,201,143,0.3)';
-            radarCtx.lineWidth = 1;
-            [14, 26, 38].forEach((r) => { radarCtx.beginPath(); radarCtx.arc(cx, cy, r, 0, Math.PI * 2); radarCtx.stroke(); });
-            radarCtx.fillStyle = 'rgba(44,201,143,0.16)';
-            radarCtx.beginPath(); radarCtx.moveTo(cx, cy); radarCtx.arc(cx, cy, 38, radarAng, radarAng + 0.65); radarCtx.closePath(); radarCtx.fill();
-            radarCtx.fillStyle = '#F2B766';
-            radarCtx.beginPath(); radarCtx.arc(cx, cy, 3.5, 0, Math.PI * 2); radarCtx.fill();
-            radarCtx.fillStyle = '#2CC98F';
-            radarCtx.beginPath(); radarCtx.arc(cx + (gpsState.real ? 10 : 7), cy - 8, 4.5, 0, Math.PI * 2); radarCtx.fill();
-            radarAng = (radarAng + 0.045) % (Math.PI * 2);
-          }
-          if (this.clockTimer) this.radarRaf = requestAnimationFrame(drawRadar);
-        };
-        drawRadar();
-
-        // 3. Realtime P2P + Local Bridge
         const bc = window.BroadcastChannel ? new BroadcastChannel('saga_pres_' + activeRoom) : null;
         let peerConn = null;
         const pendingMsgs = [];
-        const connPill = document.getElementById('sbx-conn-pill');
         const dispatchMsg = (msg) => {
           try { bc?.postMessage(msg); } catch (e) {}
           try { localStorage.setItem('saga_pres_msg_' + activeRoom, JSON.stringify({ ...msg, _t: Date.now() })); } catch (e) {}
@@ -6031,7 +5880,8 @@
                 const c = p.connect('sagahost-' + activeRoom, { reliable: true });
                 c.on('open', () => {
                   peerConn = c;
-                  if (connPill) connPill.textContent = 'Terhubung Live ke Layar Proyektor (SAGA-' + activeRoom + ')';
+                  const stLbl = document.getElementById('sbx-p2p-badge');
+                  if (stLbl) stLbl.textContent = 'Terhubung Live Proyektor';
                   while (pendingMsgs.length) { const next = pendingMsgs.shift(); try { c.send(next); } catch (e) {} }
                 });
                 c.on('close', () => { peerConn = null; if (tries < 6) { tries += 1; setTimeout(dial, 2200); } });
@@ -6042,247 +5892,336 @@
           };
           if (window.Peer) setupPeer();
           else { const ps = document.createElement('script'); ps.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'; ps.onload = setupPeer; document.head.appendChild(ps); }
-        } else if (connPill) {
-          connPill.textContent = 'Mode Lokal Proyektor Siap (SAGA-' + activeRoom + ')';
         }
 
-        // 4. Mode & Type toggles
-        let attType = 'MASUK';
-        let method = 'QR';
-        let isSubmitting = false;
-        const btnIn = document.getElementById('sbx-type-in');
-        const btnOut = document.getElementById('sbx-type-out');
-        btnIn?.addEventListener('click', () => {
-          attType = 'MASUK';
-          btnIn.className = 'min-h-10 rounded-xl bg-[#0E5A42] text-white cursor-pointer';
-          btnOut.className = 'min-h-10 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] text-[#0F2530] cursor-pointer';
-        });
-        btnOut?.addEventListener('click', () => {
-          attType = 'PULANG';
-          btnOut.className = 'min-h-10 rounded-xl bg-[#B86B11] text-white cursor-pointer';
-          btnIn.className = 'min-h-10 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] text-[#0F2530] cursor-pointer';
-        });
+        const gpsState = { lat: -6.613144, lng: 106.684975, acc: 14, real: false };
+        if (navigator.geolocation) {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              gpsState.lat = pos.coords.latitude; gpsState.lng = pos.coords.longitude;
+              gpsState.acc = Math.max(3, Math.round(pos.coords.accuracy || 12)); gpsState.real = true;
+              const t = document.getElementById('sbx-gps-hero-text');
+              if (t) t.textContent = 'Lokasi Siap (' + gpsState.lat.toFixed(4) + ', ' + gpsState.lng.toFixed(4) + ' ±' + gpsState.acc + 'm)';
+            },
+            () => {},
+            { enableHighAccuracy: true, timeout: 5500, maximumAge: 15000 }
+          );
+        }
+
+        const getGreeting = () => {
+          const h = Number(new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', hour12: false })) || 8;
+          return h < 11 ? 'Selamat Pagi' : h < 15 ? 'Selamat Siang' : h < 18 ? 'Selamat Sore' : 'Selamat Malam';
+        };
+        const getWibTimeDots = () => new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).replace(/:/g, '.') + ' WIB';
+        const getWibDateLabel = () => new Date().toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
+        container.classList.remove('hidden');
 
         const stopCamOnly = () => {
           if (this.scanRaf) { cancelAnimationFrame(this.scanRaf); this.scanRaf = null; }
+          if (this.bioTimer) { clearInterval(this.bioTimer); this.bioTimer = null; }
           if (this.camStream) { try { this.camStream.getTracks().forEach((t) => t.stop()); } catch (e) {} this.camStream = null; }
-          document.getElementById('sbx-cam-video')?.classList.add('hidden');
-          document.getElementById('sbx-reticle')?.classList.add('hidden');
-          document.getElementById('sbx-cam-placeholder')?.classList.remove('hidden');
         };
 
-        const btnQr = document.getElementById('sbx-m-qr');
-        const btnBio = document.getElementById('sbx-m-bio');
-        const qrStage = document.getElementById('sbx-qr-stage');
-        const bioStage = document.getElementById('sbx-bio-stage');
-        btnQr?.addEventListener('click', () => {
-          method = 'QR';
-          btnQr.className = 'min-h-10 rounded-xl bg-[#0E5A42] text-white cursor-pointer';
-          btnBio.className = 'min-h-10 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] text-[#0F2530] cursor-pointer';
-          qrStage?.classList.remove('hidden');
-          bioStage?.classList.add('hidden');
-        });
-        btnBio?.addEventListener('click', () => {
-          method = 'BIO';
-          stopCamOnly();
-          btnBio.className = 'min-h-10 rounded-xl bg-[#123344] text-white cursor-pointer';
-          btnQr.className = 'min-h-10 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] text-[#0F2530] cursor-pointer';
-          bioStage?.classList.remove('hidden');
-          qrStage?.classList.add('hidden');
-        });
+        const renderScreen = () => {
+          this.stopAll();
+          if (!state.loggedIn) renderLogin();
+          else renderDashboard();
+        };
 
-        // 5. Execution Pipeline & Receipt Builder
-        const executeAttendance = (sourceNote) => {
-          if (isSubmitting) return;
-          isSubmitting = true;
-          stopCamOnly();
-          const nama = (document.getElementById('sbx-name')?.value || '').trim() || 'Guru Tamu Pengimbasan';
-          const school = (document.getElementById('sbx-school')?.value || '').trim() || 'Gugus Belajar Ciampea';
-          const off = Boolean(document.getElementById('sbx-offline')?.checked);
-          const log = document.getElementById('sbx-log');
-          const receipt = document.getElementById('sbx-receipt');
-          const actionCard = document.getElementById('sbx-action-card');
-          if (!log || !receipt) return;
-          if (actionCard) actionCard.classList.add('hidden');
-          receipt.classList.add('hidden');
-          log.classList.remove('hidden');
+        const renderLogin = () => {
+          container.innerHTML =
+            '<div class="min-h-dvh w-full bg-white sm:bg-slate-100 flex flex-col justify-start sm:justify-center items-center p-0 sm:p-4 overflow-y-auto">' +
+            (allowClose ? '<button type="button" id="sbx-close-top" class="fixed top-3 right-3 z-20 min-h-9 px-3 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer shadow">Tutup Demo</button>' : '') +
+            '<div class="w-full min-h-dvh sm:min-h-0 sm:max-w-md bg-white px-5 py-6 sm:p-8 sm:rounded-3xl sm:border sm:border-slate-200 sm:shadow-xl flex flex-col justify-between sm:justify-start gap-5">' +
+            '<div class="w-full max-w-md mx-auto space-y-5">' +
+            '<div class="text-center space-y-2 pt-2 sm:pt-0">' +
+            '<div class="w-16 h-16 bg-white p-1.5 rounded-2xl mx-auto flex items-center justify-center shadow-lg border border-slate-200 ring-4 ring-emerald-50">' +
+            '<img src="https://smart-absensi-guru-eight.vercel.app/school-logo.png" alt="Logo" class="w-full h-full object-contain rounded-xl" onerror="this.style.display=\'none\';this.nextElementSibling.classList.remove(\'hidden\')" />' +
+            '<span class="hidden text-lg font-black text-[#0D5C46]">SAGA</span></div>' +
+            '<h1 class="text-2xl font-black text-slate-900 tracking-tight uppercase">SMART ABSENSI GURU</h1>' +
+            '<p class="text-xs font-semibold text-slate-600">SMP Terpadu Al-Ittihadiyah · Gugus Belajar Ciampea</p>' +
+            '<div><span class="inline-block px-2.5 py-0.5 bg-emerald-50 text-[#0D5C46] font-mono text-[10px] font-bold rounded-full border border-emerald-200">Live Demo · Ruang SAGA-' + activeRoom + '</span></div>' +
+            '</div>' +
+            '<div id="sbx-login-err" class="hidden p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold"></div>' +
+            '<form id="sbx-login-form" class="space-y-3.5 text-left">' +
+            '<div class="space-y-1"><label for="sbx-in-name" class="block text-xs font-bold text-slate-700">Nama Lengkap Guru (Untuk Profil Demo)</label>' +
+            '<input id="sbx-in-name" type="text" value="' + esc(state.name) + '" placeholder="Contoh: Ibu Siti Aminah, S.Pd" required class="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-900 focus:outline-none focus:border-[#0D5C46]" /></div>' +
+            '<div class="space-y-1"><label for="sbx-in-school" class="block text-xs font-bold text-slate-700">Asal Sekolah / Instansi</label>' +
+            '<input id="sbx-in-school" type="text" value="' + esc(state.school) + '" placeholder="Contoh: SMP Bumi Sejahtera Ciampea" required class="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-900 focus:outline-none focus:border-[#0D5C46]" /></div>' +
+            '<div class="space-y-1"><label for="sbx-in-npp" class="block text-xs font-bold text-slate-700">Nomor WhatsApp / NPP</label>' +
+            '<input id="sbx-in-npp" type="tel" inputmode="tel" value="' + esc(state.npp || '081234567890') + '" placeholder="Contoh: 081234567890 atau NPP" required class="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-900 focus:outline-none focus:border-[#0D5C46]" /></div>' +
+            '<div class="space-y-1"><label for="sbx-in-pin" class="block text-xs font-bold text-slate-700">PIN 6-Digit</label>' +
+            '<div class="relative">' +
+            '<input id="sbx-in-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="••••••" required class="w-full h-11 pl-3.5 pr-11 rounded-xl border border-slate-300 bg-white text-sm font-bold tracking-widest text-slate-900 focus:outline-none focus:border-[#0D5C46]" />' +
+            '<button type="button" id="sbx-toggle-pin" aria-label="Lihat angka PIN" class="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer text-xs font-bold">Lihat</button></div>' +
+            '<p class="text-[11px] text-slate-500">Masukkan PIN default standar demo: <strong class="font-mono text-[#0D5C46]">123456</strong></p></div>' +
+            '<button type="submit" class="w-full h-12 rounded-xl bg-[#0D5C46] hover:bg-[#094736] text-white text-sm font-extrabold cursor-pointer shadow-sm transition-colors">MASUK KE APLIKASI</button>' +
+            '</form></div>' +
+            '<div class="w-full max-w-md mx-auto text-center pt-3 border-t border-slate-100">' +
+            '<p class="text-xs text-slate-500">Lupa PIN demo? <strong class="text-[#0D5C46]">Gunakan PIN default 123456.</strong></p></div></div></div>';
 
-          const gpsLabel = gpsState.lat.toFixed(4) + ', ' + gpsState.lng.toFixed(4) + ' (±' + gpsState.acc + 'm)';
-          const nowWib = new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
-          const rawInt = String(Math.round(gpsState.lat * 1000000));
-          const steps = [
-            '1/5 ' + sourceNote + ' -> Identitas ' + nama + ' valid',
-            '2/5 Sanitasi GPS (' + rawInt + ' -> ' + gpsState.lat.toFixed(6) + ') · Anti-Fake GPS LOLOS',
-            '3/5 Validasi Duplikasi Harian (' + attType + ') LOLOS',
-            off ? '4/5 Sinyal Terputus -> Masuk Antrean Offline IndexedDB' : '4/5 Sinkron PostgreSQL Cloud (' + nowWib + ' WIB)',
-            '5/5 SELESAI! Poin Disiplin +10 · Mengirim bukti ke layar proyektor...',
-          ];
-          log.innerHTML = '';
-          let i = 0;
-          const nextStep = () => {
-            if (i >= steps.length) {
-              AudioEngine.playCloudSync();
-              try { navigator.vibrate?.([35, 45, 55]); } catch (e) {}
-              const pill = document.getElementById('sbx-status-pill');
-              const ptsVal = document.getElementById('sbx-pts-val');
-              const ptsBar = document.getElementById('sbx-pts-bar');
-              if (pill) {
-                pill.textContent = attType === 'PULANG' ? 'SUDAH PULANG' : 'HADIR HARI INI';
-                pill.className = 'px-2 py-0.5 rounded-md bg-[#E8F3EE] text-[#0E5A42] text-[10px] font-extrabold';
-              }
-              if (ptsVal) ptsVal.textContent = '200';
-              if (ptsBar) ptsBar.style.width = '100%';
-
-              const entry = {
-                id: 'sbx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-                name: nama,
-                school,
-                attType,
-                method,
-                gpsLabel: off ? 'Offline IndexedDB Queue' : gpsLabel,
-                offline: off,
-                timeWib: nowWib,
-              };
-              dispatchMsg({ type: 'SANDBOX_CHECKIN', entry });
-
-              const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-              receipt.innerHTML =
-                '<div class="text-[11px] font-extrabold uppercase tracking-wider text-[#0E5A42]">Bukti Presensi ' + attType + ' Berhasil</div>' +
-                '<div class="text-base font-extrabold text-[#0F2530]">' + esc(nama) + '</div>' +
-                '<div class="text-xs font-semibold text-[#4A606B]">' + esc(school) + '</div>' +
-                '<div class="grid grid-cols-2 gap-1.5 text-[11px] pt-1 text-left">' +
-                '<div class="p-2 rounded-xl bg-white border border-[#DCDAD0]"><strong>Jam:</strong> ' + nowWib + ' WIB</div>' +
-                '<div class="p-2 rounded-xl bg-white border border-[#DCDAD0]"><strong>Metode:</strong> ' + (method === 'BIO' ? 'Sidik Jari HP' : 'Kamera QR 500m') + '</div>' +
-                '<div class="col-span-2 p-2 rounded-xl bg-white border border-[#DCDAD0] font-mono text-[10px]"><strong>Lokasi:</strong> ' + esc(gpsLabel) + (gpsState.real ? ' (GPS Asli)' : ' (Simulasi)') + '</div>' +
-                '</div>' +
-                '<div class="text-xs font-extrabold text-[#0E5A42] pt-1">Nama Anda sudah tampil di layar proyektor! (+10 Poin Disiplin)</div>' +
-                '<button type="button" id="sbx-retry-btn" class="w-full min-h-10 rounded-xl bg-[#0F2530] text-white text-xs font-bold cursor-pointer mt-1">Coba Metode Lain / Ulangi</button>';
-              receipt.classList.remove('hidden');
-              document.getElementById('sbx-retry-btn')?.addEventListener('click', () => {
-                receipt.classList.add('hidden');
-                log.classList.add('hidden');
-                if (actionCard) actionCard.classList.remove('hidden');
-                isSubmitting = false;
-              });
-              isSubmitting = false;
+          document.getElementById('sbx-close-top')?.addEventListener('click', () => { this.stopAll(); container.classList.add('hidden'); });
+          const pinInput = document.getElementById('sbx-in-pin');
+          const togglePinBtn = document.getElementById('sbx-toggle-pin');
+          togglePinBtn?.addEventListener('click', () => {
+            if (!pinInput) return;
+            const show = pinInput.type === 'password';
+            pinInput.type = show ? 'text' : 'password';
+            togglePinBtn.textContent = show ? 'Tutup' : 'Lihat';
+          });
+          pinInput?.addEventListener('input', () => { pinInput.value = pinInput.value.replace(/\D/g, '').slice(0, 6); });
+          document.getElementById('sbx-login-form')?.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const nm = (document.getElementById('sbx-in-name')?.value || '').trim();
+            const sc = (document.getElementById('sbx-in-school')?.value || '').trim();
+            const npp = (document.getElementById('sbx-in-npp')?.value || '').trim() || '081234567890';
+            const pinVal = (pinInput?.value || '').trim();
+            const errBox = document.getElementById('sbx-login-err');
+            if (!nm || !sc) {
+              if (errBox) { errBox.textContent = 'Kendala Login: Nama lengkap dan asal sekolah wajib diisi.'; errBox.classList.remove('hidden'); }
               return;
             }
-            const row = document.createElement('div');
-            row.className = i === 4 ? 'font-extrabold text-[#0E5A42]' : 'font-semibold text-[#0F2530]';
-            row.textContent = steps[i];
-            log.appendChild(row);
-            AudioEngine.playQrBeep();
-            i += 1;
-            setTimeout(nextStep, 300);
+            if (pinVal !== '123456') {
+              if (errBox) { errBox.textContent = 'Kendala Login: PIN tidak cocok. Untuk demo pengimbasan, masukkan PIN default 123456.'; errBox.classList.remove('hidden'); }
+              return;
+            }
+            state.loggedIn = true; state.name = nm; state.school = sc; state.npp = npp; state.tab = 'BERANDA';
+            persist();
+            AudioEngine.playCloudSync();
+            renderScreen();
+          });
+        };
+
+        const renderDashboard = () => {
+          const initial = (state.name || 'G').trim().charAt(0).toUpperCase();
+          const hasIn = Boolean(state.checkInTime);
+          const hasOut = Boolean(state.checkOutTime);
+          const headline = hasIn && hasOut ? 'Presensi Hari Ini Lengkap'
+            : hasIn ? 'Sudah Absen Masuk (' + state.checkInTime + ')'
+            : 'Anda Belum Absen Masuk';
+          const hint = hasIn && hasOut ? 'Terima kasih atas dedikasi Anda hari ini.'
+            : hasIn ? 'Siap Absen Pulang kapan saja saat simulasi.'
+            : 'Jadwal normal masuk pukul 07:00 WIB.';
+          const gpsStr = gpsState.lat.toFixed(4) + ', ' + gpsState.lng.toFixed(4) + ' (±' + gpsState.acc + 'm)';
+
+          let bodyHtml = '';
+          if (state.tab === 'BERANDA') {
+            bodyHtml =
+              '<section class="bg-[#0D5C46] text-white rounded-2xl p-4 sm:p-5 border border-[#094736] shadow-sm space-y-3.5 text-left">' +
+              '<div class="flex items-start justify-between gap-3">' +
+              '<div class="min-w-0 flex-1"><h2 class="text-base sm:text-lg font-bold text-white leading-snug">' + esc(headline) + '</h2>' +
+              '<p class="text-xs text-emerald-100 leading-relaxed mt-0.5">' + esc(hint) + '</p></div>' +
+              '<div class="text-right shrink-0"><p id="sbx-hero-clock" class="text-sm sm:text-base font-bold text-white tabular-nums leading-snug">' + getWibTimeDots() + '</p>' +
+              '<p class="text-[11px] font-medium text-emerald-100 mt-0.5 flex items-center justify-end gap-1.5">' +
+              '<span class="w-2 h-2 rounded-full ' + (state.offlineMode ? 'bg-amber-300' : 'bg-emerald-300') + '"></span>' +
+              '<span>' + (state.offlineMode ? 'Offline' : 'Online') + '</span></p></div></div>' +
+              '<div class="bg-[#094736] rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs text-emerald-50">' +
+              '<button type="button" id="sbx-btn-radar" class="min-w-0 flex-1 text-left flex items-center gap-1.5 hover:underline cursor-pointer">' +
+              '<span>📍</span><span id="sbx-gps-hero-text" class="truncate font-medium">Lokasi Siap (' + esc(gpsStr) + ')</span></button>' +
+              '<span id="sbx-p2p-badge" class="text-[10px] font-bold px-2 py-0.5 rounded bg-white/10 text-emerald-100 shrink-0">SAGA-' + activeRoom + '</span></div>' +
+              '<div class="grid grid-cols-3 gap-2">' +
+              '<button type="button" id="sbx-act-qr" class="min-h-14 rounded-xl px-2 py-2.5 bg-white/10 hover:bg-white/20 border border-white/15 flex flex-col items-center justify-center gap-1 font-bold text-xs cursor-pointer transition-colors"><span class="text-base leading-none">📷</span><span>Scan QR</span></button>' +
+              '<button type="button" id="sbx-act-bio" class="relative min-h-14 rounded-xl px-2 py-2.5 bg-white/10 hover:bg-white/20 border border-white/15 flex flex-col items-center justify-center gap-1 font-bold text-xs cursor-pointer transition-colors"><span class="absolute -top-1.5 -right-1 px-1.5 h-4 rounded-full bg-amber-400 text-slate-950 text-[9px] font-extrabold flex items-center tabular-nums">' + state.points + '/200</span><span class="text-base leading-none">👆</span><span>Sidik Jari</span></button>' +
+              '<button type="button" id="sbx-act-net" class="min-h-14 rounded-xl px-2 py-2.5 bg-white/10 hover:bg-white/20 border border-white/15 flex flex-col items-center justify-center gap-1 font-bold text-xs cursor-pointer transition-colors"><span class="text-base leading-none">' + (state.offlineMode ? '📴' : '📶') + '</span><span>' + (state.offlineMode ? 'Offline' : 'Sinyal OK') + '</span></button>' +
+              '</div></section>' +
+              '<section class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 text-left">' +
+              '<div class="flex items-center justify-between"><h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Catatan Presensi Hari Ini</h3><span class="text-[11px] font-extrabold text-[#0D5C46] tabular-nums">' + state.points + ' Poin Disiplin</span></div>' +
+              '<div class="grid grid-cols-2 gap-2.5">' +
+              '<div class="p-3 rounded-xl ' + (hasIn ? 'bg-emerald-50 border border-emerald-200' : 'bg-slate-50 border border-slate-200') + '"><div class="text-[10px] font-bold uppercase text-slate-500">Jam Masuk</div><div class="text-base font-extrabold text-[#0F172A] tabular-nums mt-0.5">' + (state.checkInTime || '--:--:--') + '</div><div class="text-[10px] font-semibold ' + (hasIn ? 'text-[#0D5C46]' : 'text-slate-400') + ' mt-0.5">' + (state.checkInMethod || 'Belum absen') + '</div></div>' +
+              '<div class="p-3 rounded-xl ' + (hasOut ? 'bg-amber-50 border border-amber-200' : 'bg-slate-50 border border-slate-200') + '"><div class="text-[10px] font-bold uppercase text-slate-500">Jam Pulang</div><div class="text-base font-extrabold text-[#0F172A] tabular-nums mt-0.5">' + (state.checkOutTime || '--:--:--') + '</div><div class="text-[10px] font-semibold ' + (hasOut ? 'text-amber-700' : 'text-slate-400') + ' mt-0.5">' + (state.checkOutMethod || 'Belum pulang') + '</div></div>' +
+              '</div></section>' +
+              '<div class="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-xs text-slate-700 text-left"><strong class="text-[#0D5C46]">Mode Demo Pengimbasan:</strong> Menu lain disembunyikan agar fokus pada alur absensi harian. Setiap Scan QR / Sidik Jari Anda otomatis tampil di layar proyektor!</div>';
+          } else {
+            bodyHtml =
+              '<section class="bg-white p-5 rounded-2xl border border-slate-200 space-y-4">' +
+              '<div class="text-center space-y-2 pb-4 border-b border-slate-100">' +
+              '<div class="w-20 h-20 rounded-full bg-emerald-50 text-[#0D5C46] font-extrabold text-3xl flex items-center justify-center mx-auto border-2 border-emerald-200">' + esc(initial) + '</div>' +
+              '<div><h2 class="font-bold text-[#0F172A] text-lg">' + esc(state.name) + '</h2><p class="text-xs text-slate-600 font-medium">Guru Pengajar · ' + esc(state.school) + '</p>' +
+              '<div class="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-100 border border-slate-200 text-slate-800 font-bold text-xs font-mono">WA/NPP: ' + esc(state.npp) + '</div></div></div>' +
+              '<div class="grid grid-cols-2 gap-2.5 text-left">' +
+              '<div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><div class="text-[10px] font-bold text-slate-500 uppercase">Poin Disiplin</div><div class="text-lg font-extrabold text-[#0D5C46] tabular-nums">' + state.points + ' Poin</div></div>' +
+              '<div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><div class="text-[10px] font-bold text-slate-500 uppercase">Status Akun</div><div class="text-sm font-extrabold text-slate-900 mt-0.5">Terverifikasi Demo</div></div></div>' +
+              '<button type="button" id="sbx-logout-btn" class="w-full min-h-11 rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-extrabold cursor-pointer">Keluar dari Akun</button></section>';
+          }
+
+          container.innerHTML =
+            '<div class="min-h-dvh w-full bg-[#F8FAFC] flex flex-col overflow-hidden">' +
+            '<header class="bg-white border-b border-slate-200 sticky top-0 z-20 shrink-0"><div class="w-full max-w-md mx-auto px-4 py-3 flex items-center justify-between gap-2.5">' +
+            '<div class="flex items-center gap-3 min-w-0 flex-1">' +
+            '<button type="button" id="sbx-hdr-avatar" class="w-11 h-11 rounded-full border border-slate-200 bg-[#0D5C46] text-white flex items-center justify-center font-bold text-sm shrink-0 cursor-pointer">' + esc(initial) + '</button>' +
+            '<div class="min-w-0 flex-1 text-left"><h1 class="text-sm font-bold text-[#0F172A] leading-tight truncate">' + getGreeting() + ', ' + esc(state.name) + ' ✓</h1>' +
+            '<p class="text-[11px] text-slate-600 leading-tight truncate mt-0.5">' + esc(state.school) + ' • ' + getWibDateLabel() + '</p></div></div>' +
+            '<div class="flex items-center gap-1.5 shrink-0">' +
+            (allowClose ? '<button type="button" id="sbx-close-dash" class="min-h-9 px-2.5 rounded-xl bg-slate-100 text-slate-800 text-[11px] font-bold cursor-pointer">Tutup</button>' : '') +
+            '<button type="button" id="sbx-btn-notif" aria-label="Notifikasi" class="relative w-10 h-10 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer"><span>🔔</span>' +
+            (state.unreadNotifs > 0 ? '<span class="absolute -top-0.5 -right-0.5 min-w-5 h-5 px-1 rounded-full bg-[#DC2626] text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white">' + state.unreadNotifs + '</span>' : '') +
+            '</button></div></div></header>' +
+            '<main class="flex-1 overflow-y-auto"><div class="w-full max-w-md mx-auto px-4 pt-4 pb-24 space-y-4">' + bodyHtml + '</div></main>' +
+            '<nav aria-label="Navigasi Demo Absensi" class="bg-white border-t border-slate-200 shrink-0 z-20"><div class="w-full max-w-md mx-auto px-6 h-16 flex items-center justify-around relative">' +
+            '<button type="button" id="sbx-nav-home" class="flex flex-col items-center justify-center gap-0.5 min-w-16 py-1 cursor-pointer ' + (state.tab === 'BERANDA' ? 'text-[#0D5C46] font-extrabold' : 'text-slate-500 font-semibold') + '"><span class="text-lg leading-none">🏠</span><span class="text-[11px]">Beranda</span></button>' +
+            '<button type="button" id="sbx-nav-absen" class="-mt-6 w-14 h-14 rounded-full bg-[#0D5C46] hover:bg-[#094736] text-white shadow-lg ring-4 ring-white flex flex-col items-center justify-center cursor-pointer active:scale-95 transition-transform"><span class="text-lg leading-none">📲</span><span class="text-[9px] font-extrabold">Absen</span></button>' +
+            '<button type="button" id="sbx-nav-prof" class="flex flex-col items-center justify-center gap-0.5 min-w-16 py-1 cursor-pointer ' + (state.tab === 'PROFIL' ? 'text-[#0D5C46] font-extrabold' : 'text-slate-500 font-semibold') + '"><span class="text-lg leading-none">👤</span><span class="text-[11px]">Profil</span></button>' +
+            '</div></nav><div id="sbx-sheet-overlay" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center"></div></div>';
+
+          const clk = document.getElementById('sbx-hero-clock');
+          this.clockTimer = setInterval(() => { if (clk) clk.textContent = getWibTimeDots(); }, 1000);
+          document.getElementById('sbx-close-dash')?.addEventListener('click', () => { this.stopAll(); container.classList.add('hidden'); });
+          document.getElementById('sbx-hdr-avatar')?.addEventListener('click', () => { state.tab = 'PROFIL'; persist(); renderScreen(); });
+          document.getElementById('sbx-nav-home')?.addEventListener('click', () => { state.tab = 'BERANDA'; persist(); renderScreen(); });
+          document.getElementById('sbx-nav-prof')?.addEventListener('click', () => { state.tab = 'PROFIL'; persist(); renderScreen(); });
+          document.getElementById('sbx-logout-btn')?.addEventListener('click', () => { state.loggedIn = false; state.checkInTime = null; state.checkOutTime = null; persist(); renderScreen(); });
+          document.getElementById('sbx-act-net')?.addEventListener('click', () => { state.offlineMode = !state.offlineMode; persist(); renderScreen(); });
+          document.getElementById('sbx-btn-notif')?.addEventListener('click', () => { state.unreadNotifs = 0; persist(); showToast('Notifikasi Demo: Semua status presensi sinkron.'); renderScreen(); });
+
+          const openSheet = (innerHtml, onMount) => {
+            const ov = document.getElementById('sbx-sheet-overlay');
+            if (!ov) return;
+            ov.innerHTML = '<div class="w-full h-dvh sm:h-auto sm:max-h-[90dvh] sm:max-w-md bg-white sm:rounded-3xl flex flex-col overflow-hidden">' + innerHtml + '</div>';
+            ov.classList.remove('hidden');
+            ov.querySelector('#sbx-sheet-close')?.addEventListener('click', () => { stopCamOnly(); ov.classList.add('hidden'); });
+            if (onMount) onMount(ov);
           };
-          nextStep();
-        };
 
-        // 6. Real Camera QR Scanner (BarcodeDetector + jsQR fallback)
-        const ensureJsQr = () => new Promise((resolve) => {
-          if (window.jsQR) return resolve(window.jsQR);
-          const s = document.createElement('script');
-          s.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js';
-          s.onload = () => resolve(window.jsQR || null);
-          s.onerror = () => resolve(null);
-          document.head.appendChild(s);
-        });
+          const commitAttendance = (method, sourceLabel) => {
+            stopCamOnly();
+            const attType = state.checkInTime && !state.checkOutTime ? 'PULANG' : 'MASUK';
+            const nowWib = new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+            const gpsLabel = gpsState.lat.toFixed(4) + ', ' + gpsState.lng.toFixed(4) + ' (±' + gpsState.acc + 'm)';
 
-        document.getElementById('sbx-cam-start')?.addEventListener('click', async () => {
-          const vid = document.getElementById('sbx-cam-video');
-          const ph = document.getElementById('sbx-cam-placeholder');
-          const ret = document.getElementById('sbx-reticle');
-          const buf = document.getElementById('sbx-cam-buf');
-          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            executeAttendance('Poster QR Sekolah 500m (Simulasi)');
-            return;
-          }
-          try {
-            this.camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
-            if (vid) {
-              vid.srcObject = this.camStream;
-              await vid.play();
-              vid.classList.remove('hidden');
-            }
-            ph?.classList.add('hidden');
-            ret?.classList.remove('hidden');
-
-            const detector = window.BarcodeDetector ? new window.BarcodeDetector({ formats: ['qr_code'] }) : null;
-            const jsQrFn = detector ? null : await ensureJsQr();
-            const bufCtx = buf ? buf.getContext('2d', { willReadFrequently: true }) : null;
-            let lastCheck = 0;
-            const scanLoop = async (now) => {
-              if (!this.camStream) return;
-              if (now - lastCheck >= 130 && vid && vid.readyState >= 2) {
-                lastCheck = now;
-                let decoded = '';
-                try {
-                  if (detector) {
-                    const codes = await detector.detect(vid);
-                    if (codes && codes.length) decoded = codes[0].rawValue || '';
-                  } else if (jsQrFn && buf && bufCtx) {
-                    buf.width = 320;
-                    buf.height = Math.round((vid.videoHeight / Math.max(1, vid.videoWidth)) * 320) || 240;
-                    bufCtx.drawImage(vid, 0, 0, buf.width, buf.height);
-                    const img = bufCtx.getImageData(0, 0, buf.width, buf.height);
-                    const code = jsQrFn(img.data, img.width, img.height);
-                    if (code && code.data) decoded = code.data;
+            openSheet(
+              '<div class="p-4 border-b border-slate-200 flex items-center justify-between"><h3 class="text-sm font-extrabold text-slate-900">Mesin Verifikasi Presensi (5 Tahap)</h3><button type="button" id="sbx-sheet-close" class="px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-bold cursor-pointer">Tutup</button></div>' +
+              '<div class="p-4 flex-1 overflow-y-auto space-y-3 text-left"><div id="sbx-step-rows" class="space-y-2 text-xs text-slate-700"></div><div id="sbx-receipt-box" class="hidden p-4 rounded-2xl bg-emerald-50 border-2 border-[#0D5C46] text-center space-y-1.5"></div></div>',
+              (ov) => {
+                const stepsBox = ov.querySelector('#sbx-step-rows');
+                const recBox = ov.querySelector('#sbx-receipt-box');
+                const steps = [
+                  '1/5 ' + sourceLabel + ' · Guru: ' + state.name,
+                  '2/5 Sanitasi GPS: ' + Math.round(gpsState.lat * 1000000) + ' -> ' + gpsState.lat.toFixed(6) + ' (Anti-Fake GPS LOLOS)',
+                  '3/5 Validasi Duplikasi Harian (' + attType + ') LOLOS',
+                  state.offlineMode ? '4/5 Sinyal Offline -> Simpan Antrean IndexedDB Lokal' : '4/5 Sinkron PostgreSQL Cloud (' + nowWib + ' WIB)',
+                  '5/5 SELESAI! +10 Poin Disiplin · Mengirim ke layar proyektor...',
+                ];
+                let idx = 0;
+                const tick = () => {
+                  if (idx >= steps.length) {
+                    AudioEngine.playCloudSync();
+                    try { navigator.vibrate?.([35, 45, 55]); } catch (e) {}
+                    if (attType === 'MASUK') { state.checkInTime = nowWib + ' WIB'; state.checkInMethod = method === 'BIO' ? 'Sidik Jari HP' : 'Kamera QR 500m'; }
+                    else { state.checkOutTime = nowWib + ' WIB'; state.checkOutMethod = method === 'BIO' ? 'Sidik Jari HP' : 'Kamera QR 500m'; }
+                    state.points = Math.min(250, state.points + 10);
+                    state.unreadNotifs += 1;
+                    persist();
+                    dispatchMsg({ type: 'SANDBOX_CHECKIN', entry: { id: 'sbx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), name: state.name, school: state.school, attType, method, gpsLabel: state.offlineMode ? 'Offline IndexedDB Queue' : gpsLabel, offline: state.offlineMode, timeWib: nowWib } });
+                    if (recBox) {
+                      recBox.innerHTML = '<div class="text-xs font-extrabold uppercase text-[#0D5C46]">Presensi ' + attType + ' Berhasil!</div><div class="text-sm font-extrabold text-slate-900">' + esc(state.name) + '</div><div class="text-[11px] font-mono text-slate-600">' + nowWib + ' WIB · ' + esc(gpsLabel) + '</div><div class="text-xs font-bold text-[#0D5C46] pt-1">Nama Anda sudah tampil di layar proyektor! (+10 Poin)</div><button type="button" id="sbx-done-home" class="mt-2 w-full min-h-11 rounded-xl bg-[#0D5C46] text-white text-xs font-extrabold cursor-pointer">Kembali ke Beranda</button>';
+                      recBox.classList.remove('hidden');
+                      recBox.querySelector('#sbx-done-home')?.addEventListener('click', () => { ov.classList.add('hidden'); state.tab = 'BERANDA'; renderScreen(); });
+                    }
+                    return;
                   }
-                } catch (e) {}
-                if (decoded && /saga|smart-absensi|sandbox=|http/i.test(decoded)) {
+                  const d = document.createElement('div');
+                  d.className = 'p-2.5 rounded-xl border ' + (idx === 4 ? 'bg-emerald-50 border-emerald-200 font-extrabold text-[#0D5C46]' : 'bg-slate-50 border-slate-200 font-semibold');
+                  d.textContent = steps[idx];
+                  stepsBox?.appendChild(d);
                   AudioEngine.playQrBeep();
-                  try { navigator.vibrate?.(60); } catch (e) {}
-                  executeAttendance('QR Poster Terpindai Kamera');
-                  return;
-                }
+                  idx += 1;
+                  setTimeout(tick, 320);
+                };
+                tick();
               }
-              this.scanRaf = requestAnimationFrame(scanLoop);
-            };
-            this.scanRaf = requestAnimationFrame(scanLoop);
-          } catch (err) {
-            showToast('Izin kamera belum aktif; gunakan tombol Scan Poster Demo.', 'ochre');
-          }
-        });
+            );
+          };
 
-        document.getElementById('sbx-qr-instant')?.addEventListener('click', () => {
-          executeAttendance('Poster QR Sekolah (500m)');
-        });
+          const openQrScannerSheet = () => {
+            openSheet(
+              '<div class="p-4 border-b border-slate-200 flex items-center justify-between"><h3 class="text-sm font-extrabold text-slate-900">Scan Barcode / QR Code Sekolah</h3><button type="button" id="sbx-sheet-close" class="px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-bold cursor-pointer">Tutup</button></div>' +
+              '<div class="p-4 flex-1 flex flex-col justify-between gap-3 bg-slate-950 text-white"><div class="relative flex-1 rounded-2xl overflow-hidden bg-slate-900 flex items-center justify-center min-h-[280px] border border-slate-800"><video id="sbx-cam-video" playsinline muted class="w-full h-full object-cover"></video><canvas id="sbx-cam-buf" class="hidden"></canvas><div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center"><div class="w-48 h-48 rounded-2xl border-2 border-emerald-400 shadow-[0_0_0_9999px_rgba(2,6,23,0.55)]"></div><span id="sbx-cam-msg" class="mt-3 px-3 py-1 rounded-full bg-slate-900/90 text-[11px] font-bold text-emerald-300">Menyalakan kamera belakang HP...</span></div></div>' +
+              '<button type="button" id="sbx-qr-instant" class="w-full min-h-12 rounded-xl bg-[#0D5C46] hover:bg-[#094736] text-white text-xs font-extrabold cursor-pointer">Ambil Scan Poster QR Demo (Tanpa Kamera / Uji Cepat)</button></div>',
+              async (ov) => {
+                ov.querySelector('#sbx-qr-instant')?.addEventListener('click', () => commitAttendance('QR', 'Poster QR Pintu Sekolah (500m)'));
+                const vid = ov.querySelector('#sbx-cam-video'); const buf = ov.querySelector('#sbx-cam-buf'); const msg = ov.querySelector('#sbx-cam-msg');
+                if (!navigator.mediaDevices?.getUserMedia) { if (msg) msg.textContent = 'Kamera tidak tersedia — gunakan tombol hijau di bawah.'; return; }
+                try {
+                  this.camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+                  if (vid) { vid.srcObject = this.camStream; await vid.play(); }
+                  if (msg) msg.textContent = 'Arahkan ke QR Poster di layar proyektor...';
+                  const ensureJsQr = () => new Promise((res) => { if (window.jsQR) return res(window.jsQR); const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js'; s.onload = () => res(window.jsQR || null); s.onerror = () => res(null); document.head.appendChild(s); });
+                  const detector = window.BarcodeDetector ? new window.BarcodeDetector({ formats: ['qr_code'] }) : null;
+                  const jsQrFn = detector ? null : await ensureJsQr();
+                  const bCtx = buf ? buf.getContext('2d', { willReadFrequently: true }) : null;
+                  let lastT = 0;
+                  const scan = async (now) => {
+                    if (!this.camStream) return;
+                    if (now - lastT >= 130 && vid && vid.readyState >= 2) {
+                      lastT = now; let raw = '';
+                      try {
+                        if (detector) { const codes = await detector.detect(vid); if (codes?.length) raw = codes[0].rawValue || ''; }
+                        else if (jsQrFn && buf && bCtx) { buf.width = 320; buf.height = Math.round((vid.videoHeight / Math.max(1, vid.videoWidth)) * 320) || 240; bCtx.drawImage(vid, 0, 0, buf.width, buf.height); const img = bCtx.getImageData(0, 0, buf.width, buf.height); const c = jsQrFn(img.data, img.width, img.height); if (c?.data) raw = c.data; }
+                      } catch (e) {}
+                      if (raw && /saga|smart-absensi|sandbox=|http/i.test(raw)) { AudioEngine.playQrBeep(); try { navigator.vibrate?.(60); } catch (e) {} commitAttendance('QR', 'Kamera QR Poster Terverifikasi'); return; }
+                    }
+                    this.scanRaf = requestAnimationFrame(scan);
+                  };
+                  this.scanRaf = requestAnimationFrame(scan);
+                } catch (e) { if (msg) msg.textContent = 'Izin kamera ditolak — ketuk tombol hijau di bawah.'; }
+              }
+            );
+          };
 
-        // 7. Tactile Biometric Pad
-        const bioPad = document.getElementById('sbx-bio-pad');
-        const bioPct = document.getElementById('sbx-bio-pct');
-        let bioProgress = 0;
-        const startBioScan = () => {
-          if (this.bioTimer || isSubmitting) return;
-          bioProgress = 12;
-          if (bioPct) bioPct.textContent = '12%';
-          this.bioTimer = setInterval(() => {
-            bioProgress += 22;
-            if (bioProgress >= 100) {
-              clearInterval(this.bioTimer);
-              this.bioTimer = null;
-              if (bioPct) bioPct.textContent = 'Cocok!';
-              try { navigator.vibrate?.(50); } catch (e) {}
-              executeAttendance('Sidik Jari Biometrik HP');
-            } else if (bioPct) {
-              bioPct.textContent = bioProgress + '%';
-            }
-          }, 140);
+          const openBioSheet = () => {
+            openSheet(
+              '<div class="p-4 border-b border-slate-200 flex items-center justify-between"><h3 class="text-sm font-extrabold text-slate-900">Presensi Sidik Jari HP (Biometrik)</h3><button type="button" id="sbx-sheet-close" class="px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-bold cursor-pointer">Tutup</button></div>' +
+              '<div class="p-6 flex-1 flex flex-col items-center justify-center text-center space-y-4"><p class="text-xs text-slate-600">Tempelkan jari pada ikon sensor di bawah ini dalam radius lokasi <strong>' + esc(gpsStr) + '</strong>:</p>' +
+              '<button type="button" id="sbx-bio-sensor" class="w-32 h-32 rounded-full bg-emerald-50 border-4 border-[#0D5C46] flex flex-col items-center justify-center gap-1 cursor-pointer select-none touch-none active:scale-95 transition-transform"><span class="text-3xl">👆</span><span id="sbx-bio-status" class="text-xs font-extrabold text-[#0D5C46] tabular-nums">Ketuk / Tahan</span></button>' +
+              '<div class="text-[11px] text-slate-500">Poin Anda: <strong class="text-[#0D5C46]">' + state.points + ' Poin</strong> (Terbuka untuk Demo)</div></div>',
+              (ov) => {
+                const pad = ov.querySelector('#sbx-bio-sensor'); const st = ov.querySelector('#sbx-bio-status'); let pct = 0;
+                const go = () => {
+                  if (this.bioTimer) return; pct = 15; if (st) st.textContent = '15%';
+                  this.bioTimer = setInterval(() => { pct += 25; if (pct >= 100) { clearInterval(this.bioTimer); this.bioTimer = null; if (st) st.textContent = 'Cocok!'; try { navigator.vibrate?.(50); } catch (e) {} commitAttendance('BIO', 'Sidik Jari Biometrik HP'); } else if (st) st.textContent = pct + '%'; }, 130);
+                };
+                pad?.addEventListener('pointerdown', go); pad?.addEventListener('click', go);
+              }
+            );
+          };
+
+          const openMethodChoiceSheet = () => {
+            openSheet(
+              '<div class="p-4 border-b border-slate-200 flex items-center justify-between"><h3 class="text-sm font-extrabold text-slate-900">Pilih Metode Presensi</h3><button type="button" id="sbx-sheet-close" class="px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-bold cursor-pointer">Tutup</button></div>' +
+              '<div class="p-4 space-y-3 text-left"><p class="text-xs text-slate-600">Pilih cara verifikasi kehadiran Anda hari ini (terlindungi validasi GPS sekolah):</p>' +
+              '<button type="button" id="sbx-ch-bio" class="w-full text-left p-4 rounded-2xl border border-slate-200 hover:border-[#0D5C46] bg-white flex items-start gap-3 cursor-pointer"><div class="w-11 h-11 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center text-xl shrink-0">👆</div><div><div class="text-sm font-bold text-slate-900">Absen Sidik Jari HP</div><div class="text-xs text-slate-600 mt-0.5">Verifikasi instan menempelkan jari pada sensor perangkat.</div></div></button>' +
+              '<button type="button" id="sbx-ch-qr" class="w-full text-left p-4 rounded-2xl border border-slate-200 hover:border-[#0D5C46] bg-white flex items-start gap-3 cursor-pointer"><div class="w-11 h-11 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center text-xl shrink-0">📷</div><div><div class="text-sm font-bold text-slate-900">Scan Barcode / QR Code</div><div class="text-xs text-slate-600 mt-0.5">Pindai poster QR resmi gerbang / papan absensi sekolah.</div></div></button></div>',
+              (ov) => { ov.querySelector('#sbx-ch-bio')?.addEventListener('click', openBioSheet); ov.querySelector('#sbx-ch-qr')?.addEventListener('click', openQrScannerSheet); }
+            );
+          };
+
+          const openRadarSheet = () => {
+            openSheet(
+              '<div class="p-4 border-b border-slate-200 flex items-center justify-between"><h3 class="text-sm font-extrabold text-slate-900">Verifikasi Radar GPS Sekolah</h3><button type="button" id="sbx-sheet-close" class="px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-bold cursor-pointer">Tutup</button></div>' +
+              '<div class="p-5 flex-1 flex flex-col items-center justify-center text-center space-y-3"><canvas id="sbx-radar-cv" width="140" height="140" class="w-36 h-36 rounded-2xl bg-[#0F2530]"></canvas><div class="text-xs font-mono font-bold text-slate-900">' + esc(gpsStr) + '</div><div class="text-xs text-slate-600">' + (gpsState.real ? 'Koordinat GPS asli perangkat Anda berhasil dikunci.' : 'Menggunakan titik koordinat acuan acara (izin GPS browser nonaktif).') + '</div></div>',
+              (ov) => {
+                const cv = ov.querySelector('#sbx-radar-cv'); const ctx = cv ? cv.getContext('2d') : null; let ang = 0;
+                const draw = () => {
+                  if (!ov.classList.contains('hidden') && ctx && cv) {
+                    const w = cv.width, h = cv.height, cx = w / 2, cy = h / 2; ctx.clearRect(0, 0, w, h); ctx.strokeStyle = 'rgba(44,201,143,0.35)';
+                    [20, 40, 60].forEach((r) => { ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); });
+                    ctx.fillStyle = 'rgba(44,201,143,0.18)'; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, 60, ang, ang + 0.7); ctx.closePath(); ctx.fill();
+                    ctx.fillStyle = '#F2B766'; ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = '#2CC98F'; ctx.beginPath(); ctx.arc(cx + 16, cy - 14, 6, 0, Math.PI * 2); ctx.fill();
+                    ang = (ang + 0.05) % (Math.PI * 2); this.radarRaf = requestAnimationFrame(draw);
+                  }
+                };
+                draw();
+              }
+            );
+          };
+
+          document.getElementById('sbx-act-qr')?.addEventListener('click', openQrScannerSheet);
+          document.getElementById('sbx-act-bio')?.addEventListener('click', openBioSheet);
+          document.getElementById('sbx-nav-absen')?.addEventListener('click', openMethodChoiceSheet);
+          document.getElementById('sbx-btn-radar')?.addEventListener('click', openRadarSheet);
         };
-        const cancelBioScan = () => {
-          if (this.bioTimer) {
-            clearInterval(this.bioTimer);
-            this.bioTimer = null;
-            if (bioPct && !isSubmitting) bioPct.textContent = 'Ketuk / Tahan';
-          }
-        };
-        bioPad?.addEventListener('pointerdown', startBioScan);
-        bioPad?.addEventListener('pointerup', () => {
-          if (bioProgress > 0 && bioProgress < 100 && !this.bioTimer) return;
-          if (bioProgress < 35) startBioScan();
-        });
-        bioPad?.addEventListener('pointerleave', cancelBioScan);
-        bioPad?.addEventListener('click', () => { if (!this.bioTimer && !isSubmitting) startBioScan(); });
+        renderScreen();
       },
     };
     window.SandboxSimulator = SandboxSimulator;
