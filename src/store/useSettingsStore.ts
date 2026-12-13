@@ -257,11 +257,12 @@ export function initSettingsRealtimeSync(): () => void {
   if (typeof window === 'undefined') return () => {};
   if (realtimeSyncCleanup) return realtimeSyncCleanup;
 
+  const SETTINGS_VISIBILITY_THROTTLE_MS = 900000; // 15 minutes cooldown to protect system_settings egress
   const triggerRemoteRefresh = (bypassThrottle = false) => {
     const now = Date.now();
-    if (!bypassThrottle && now - lastCrossDeviceSyncMs < 3000) return;
+    if (!bypassThrottle && now - lastCrossDeviceSyncMs < SETTINGS_VISIBILITY_THROTTLE_MS) return;
     lastCrossDeviceSyncMs = now;
-    void useSettingsStore.getState().loadSettings(true);
+    void useSettingsStore.getState().loadSettings(bypassThrottle);
   };
 
   let unsubscribeProvider: (() => void) | undefined;
@@ -281,20 +282,18 @@ export function initSettingsRealtimeSync(): () => void {
       triggerRemoteRefresh(false);
     }
   };
-  const handleFocusOrOnline = () => {
+  const handleOnline = () => {
     triggerRemoteRefresh(false);
   };
 
-  window.addEventListener('focus', handleFocusOrOnline);
-  window.addEventListener('online', handleFocusOrOnline);
+  window.addEventListener('online', handleOnline);
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', handleVisibility);
   }
 
   const cleanup = () => {
     if (unsubscribeProvider) unsubscribeProvider();
-    window.removeEventListener('focus', handleFocusOrOnline);
-    window.removeEventListener('online', handleFocusOrOnline);
+    window.removeEventListener('online', handleOnline);
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', handleVisibility);
     }

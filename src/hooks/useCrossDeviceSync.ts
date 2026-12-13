@@ -37,7 +37,7 @@ export interface UseCrossDeviceSyncOptions {
  */
 export function useCrossDeviceSync({
   onSync,
-  cooldownMs = 180000,
+  cooldownMs = 600000,
   enabled = true,
 }: UseCrossDeviceSyncOptions): void {
   const lastSyncRef = useRef<number>(0);

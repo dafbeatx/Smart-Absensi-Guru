@@ -164,17 +164,34 @@ async function fetchAllCloudOralSessions(academicYear?: string): Promise<{ sessi
   const sessionMap = new Map<string, any>();
   let tableAvailable = true;
 
+  const ORAL_EXAM_COLS =
+    'id, template_type, subject_scope, criteria_labels, group_id, title, academic_year, semester, examiner_user_id, examiner_name, examiner_npp, room_number, class_name, exam_date, total_questions, students, created_at, updated_at';
+
   try {
     let query = serverSupabase
       .from('oral_exam_sessions')
-      .select('*')
+      .select(ORAL_EXAM_COLS)
       .order('updated_at', { ascending: false });
 
     if (academicYear) {
       query = query.eq('academic_year', academicYear);
     }
 
-    const { data, error } = await query;
+    let { data, error } = await query.limit(100);
+    if (error && isMissingColumnError(error, 'criteria_labels')) {
+      let fallbackQuery = serverSupabase
+        .from('oral_exam_sessions')
+        .select(
+          'id, template_type, subject_scope, group_id, title, academic_year, semester, examiner_user_id, examiner_name, examiner_npp, room_number, class_name, exam_date, total_questions, students, created_at, updated_at'
+        )
+        .order('updated_at', { ascending: false });
+      if (academicYear) {
+        fallbackQuery = fallbackQuery.eq('academic_year', academicYear);
+      }
+      const fbRes = await fallbackQuery.limit(100);
+      data = fbRes.data as any;
+      error = fbRes.error;
+    }
     if (error) {
       if (isMissingTableError(error)) {
         tableAvailable = false;

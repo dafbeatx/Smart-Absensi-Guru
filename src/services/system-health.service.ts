@@ -1,4 +1,4 @@
-import { ProviderFactory } from '../providers/provider-factory';
+﻿import { ProviderFactory } from '../providers/provider-factory';
 import { SupabaseProvider } from '../providers/supabase-provider.service';
 import { indexedDBService } from './indexed-db.service';
 import { GroqAIService } from './groq-ai.service';
@@ -627,7 +627,7 @@ export class SystemHealthService {
         const client = provider.getClient();
         const { data, error } = await client
           .from('usage_snapshots')
-          .select('*')
+          .select('id, captured_at, project_ref, egress_gb, egress_limit_gb, egress_percentage, storage_gb, database_size_mb, total_users, total_monthly_attendance, total_pending_leaves, health_score, health_status, recorded_by, notes')
           .order('captured_at', { ascending: false })
           .limit(limit);
         if (!error && data) {
@@ -640,3 +640,4 @@ export class SystemHealthService {
     return [];
   }
 }
+

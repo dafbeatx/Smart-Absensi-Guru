@@ -225,7 +225,7 @@ async function handleSessionAction(req: any, res: any) {
     });
   }
 
-  const auth = await authenticateUser(req);
+  const auth = await authenticateUser(req, { includeAvatar: true });
   if (!auth.ok) {
     if (
       auth.errorCode === 'AUTH_SESSION_REVOKED' ||

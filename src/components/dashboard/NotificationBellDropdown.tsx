@@ -85,15 +85,19 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
   useEffect(() => {
     syncReadIdsFromService();
 
+    const handleStorageReadSync = (e: StorageEvent) => {
+      if (e.key && !e.key.includes('notif')) return;
+      syncReadIdsFromService();
+    };
     window.addEventListener('smart_absensi_notifications_read_updated', syncReadIdsFromService);
-    window.addEventListener('storage', syncReadIdsFromService);
+    window.addEventListener('storage', handleStorageReadSync);
     return () => {
       window.removeEventListener('smart_absensi_notifications_read_updated', syncReadIdsFromService);
-      window.removeEventListener('storage', syncReadIdsFromService);
+      window.removeEventListener('storage', handleStorageReadSync);
     };
   }, [syncReadIdsFromService]);
 
-  const loadNotifications = useCallback(async () => {
+  const loadNotifications = useCallback(async (forceRefresh = false) => {
     if (!user) return;
     setIsLoading(true);
 
@@ -254,11 +258,11 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
         const sysSettings = useSettingsStore.getState().settings || (await provider.getSettings().catch(() => null));
         const offCheck = isDateOffDay(new Date(), sysSettings);
 
-        const todayLeaves: LeaveRequest[] = await provider.getAllLeaves(authToken).catch(() => []);
         const isLeadershipRole =
           user.role === 'ADMIN' || user.role === 'OPERATOR' || user.role === 'KEPSEK';
 
         if (isLeadershipRole) {
+          const todayLeaves: LeaveRequest[] = await provider.getAllLeaves(authToken).catch(() => []);
           const absentedUserIds = new Set(todayAttendanceList.map((a) => a.user_id));
           const excusedUserIds = new Set(
             todayLeaves
@@ -296,12 +300,9 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
             });
           }
 
-          // 3. LEAVE REQUESTS WAITING APPROVAL
-          const pendingLeaves: LeaveRequest[] = await provider
-            .getPendingLeaves(authToken)
-            .catch(() => []);
-          const activePendingLeaves = pendingLeaves.filter(
-            (l) => l.approval_status === 'PENDING'
+          // 3. LEAVE REQUESTS WAITING APPROVAL (derived from already fetched todayLeaves to avoid redundant DB query)
+          const activePendingLeaves = todayLeaves.filter(
+            (l) => l.approval_status === 'PENDING' || (l as any).status === 'PENDING'
           );
 
           if (activePendingLeaves.length > 0) {
@@ -378,8 +379,8 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
         });
       });
 
-      // 5. DB System Notifications from Provider (Cloud - forced fresh on realtime/open)
-      const dbNotifs = await provider.getNotifications(user.id, authToken, user.role, true).catch(() => []);
+      // 5. DB System Notifications from Provider (uses L1 TTL cache unless realtime push forces refresh)
+      const dbNotifs = await provider.getNotifications(user.id, authToken, user.role, forceRefresh).catch(() => []);
       if (Array.isArray(dbNotifs)) {
         dbNotifs.forEach((dbItem) => {
           if (!dbItem || !dbItem.id) return;
@@ -470,33 +471,33 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
     }
   }, [user, token]);
 
-  // Setup relaxed periodic fallback (5 min) & real-time event listeners
+  // Setup relaxed periodic fallback (15 min) & real-time event listeners
   useEffect(() => {
-    loadNotifications();
+    loadNotifications(false);
 
-    // Relaxed fallback timer every 5 minutes (300,000ms), active only when document is visible
+    // Relaxed fallback timer every 15 minutes (900,000ms), active only when document is visible
     const interval = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        loadNotifications();
+        loadNotifications(false);
       }
-    }, 300000);
+    }, 900000);
 
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     const handleRealtimeUpdate = () => {
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
-        loadNotifications();
-      }, 1000);
+        loadNotifications(true);
+      }, 2000);
     };
 
     let lastVisibilitySync = Date.now();
     const handleVisibilityChange = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         const now = Date.now();
-        // Cooldown: at least 5 minutes (300,000ms) between visibility refetches
-        if (now - lastVisibilitySync > 300000) {
+        // Cooldown: at least 10 minutes (600,000ms) between visibility refetches
+        if (now - lastVisibilitySync > 600000) {
           lastVisibilitySync = now;
-          loadNotifications();
+          loadNotifications(false);
         }
       }
     };

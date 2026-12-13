@@ -140,8 +140,25 @@ export default async function handler(req: any, res: any) {
   const dailyLockKey = `cron_push_dispatch_lock_wib_${todayDateStr}`;
   const alreadySentTags = new Set<string>();
 
+  const cronSettingKeys = [
+    'geofence_lat',
+    'geofence_lng',
+    'reminder_checkin_time',
+    'reminder_checkin_enabled',
+    'reminder_checkout_time',
+    'work_checkout_start',
+    'reminder_friday_checkout_time',
+    'friday_checkout_start',
+    'reminder_checkout_enabled',
+    dailyLockKey,
+  ];
+
   try {
-    const { data: dbSettings } = await serverSupabase.from('system_settings').select('key, value');
+    const settingsQuery: any = serverSupabase.from('system_settings').select('key, value');
+    const { data: dbSettings } =
+      typeof settingsQuery.in === 'function'
+        ? await settingsQuery.in('key', cronSettingKeys)
+        : await settingsQuery;
     if (dbSettings && Array.isArray(dbSettings)) {
       const map: Record<string, string> = {};
       dbSettings.forEach((item) => {

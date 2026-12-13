@@ -382,7 +382,21 @@ export function hashSessionToken(rawToken: string): string {
 /**
  * Extracts and verifies the stateful session token from request headers or cookies
  */
-export async function authenticateUser(req: any): Promise<AuthContext> {
+export interface AuthenticateUserOptions {
+  /** Only fetch avatar_url when caller returns full user profile (e.g. /api/auth/login?action=session) */
+  includeAvatar?: boolean;
+}
+
+const SESSION_LAST_SEEN_THROTTLE_MS = 30 * 60 * 1000; // Update last_seen_at max once per 30m to save Log Ingestion
+
+export async function authenticateUser(req: any, options?: AuthenticateUserOptions): Promise<AuthContext> {
+  const includeAvatar = options?.includeAvatar === true;
+  const userSelectWithPin = includeAvatar
+    ? 'id, nip, full_name, role, position, account_status, avatar_url, phone_number, must_change_pin'
+    : 'id, nip, full_name, role, position, account_status, phone_number, must_change_pin';
+  const userSelectBase = includeAvatar
+    ? 'id, nip, full_name, role, position, account_status, avatar_url, phone_number'
+    : 'id, nip, full_name, role, position, account_status, phone_number';
   const rawToken = extractSessionToken(req);
   if (!rawToken) {
     return {
@@ -419,14 +433,14 @@ export async function authenticateUser(req: any): Promise<AuthContext> {
     try {
       let userQuery = await serverSupabase
         .from('users')
-        .select('id, nip, full_name, role, position, account_status, avatar_url, phone_number, must_change_pin')
+        .select(userSelectWithPin)
         .eq('id', hmacRes.sub)
         .maybeSingle();
 
       if (userQuery.error && String(userQuery.error.message || '').includes('must_change_pin')) {
         userQuery = await serverSupabase
           .from('users')
-          .select('id, nip, full_name, role, position, account_status, avatar_url, phone_number')
+          .select(userSelectBase)
           .eq('id', hmacRes.sub)
           .maybeSingle();
       }
@@ -472,14 +486,14 @@ export async function authenticateUser(req: any): Promise<AuthContext> {
   try {
     let { data: session, error } = await serverSupabase
       .from('user_sessions')
-      .select('id, user_id, device_uuid, expires_at, revoked_at, users:user_id(id, nip, full_name, role, position, account_status, avatar_url, phone_number, must_change_pin)')
+      .select(`id, user_id, device_uuid, expires_at, revoked_at, last_seen_at, users:user_id(${userSelectWithPin})`)
       .eq('token_hash', tokenHash)
       .maybeSingle();
 
     if (error || !session) {
       const { data: directSess } = await serverSupabase
         .from('user_sessions')
-        .select('id, user_id, device_uuid, expires_at, revoked_at')
+        .select('id, user_id, device_uuid, expires_at, revoked_at, last_seen_at')
         .eq('token_hash', tokenHash)
         .maybeSingle();
       if (directSess) {
@@ -519,7 +533,7 @@ export async function authenticateUser(req: any): Promise<AuthContext> {
     if (!user && session.user_id) {
       let userQuery = await serverSupabase
         .from('users')
-        .select('id, nip, full_name, role, position, account_status, avatar_url, phone_number, must_change_pin')
+        .select(userSelectWithPin)
         .eq('id', session.user_id)
         .maybeSingle();
 
@@ -527,7 +541,7 @@ export async function authenticateUser(req: any): Promise<AuthContext> {
       if (userQuery.error && String(userQuery.error.message || '').includes('must_change_pin')) {
         userQuery = await serverSupabase
           .from('users')
-          .select('id, nip, full_name, role, position, account_status, avatar_url, phone_number')
+          .select(userSelectBase)
           .eq('id', session.user_id)
           .maybeSingle();
       }
@@ -554,16 +568,21 @@ export async function authenticateUser(req: any): Promise<AuthContext> {
       };
     }
 
-    // Perbarui last_seen_at secara asynchronous (fire-and-forget)
-    try {
-      Promise.resolve(
-        serverSupabase
-          .from('user_sessions')
-          .update({ last_seen_at: now.toISOString() })
-          .eq('id', session.id)
-      ).catch(() => {});
-    } catch {
-      // ignore background update error
+    // Perbarui last_seen_at maksimal sekali per 30 menit (hemat Supabase Log Ingestion & write IOPS)
+    const lastSeenMs = session.last_seen_at ? new Date(session.last_seen_at).getTime() : 0;
+    const shouldTouchLastSeen =
+      !lastSeenMs || Number.isNaN(lastSeenMs) || now.getTime() - lastSeenMs >= SESSION_LAST_SEEN_THROTTLE_MS;
+    if (shouldTouchLastSeen) {
+      try {
+        Promise.resolve(
+          serverSupabase
+            .from('user_sessions')
+            .update({ last_seen_at: now.toISOString() })
+            .eq('id', session.id)
+        ).catch(() => {});
+      } catch {
+        // ignore background update error
+      }
     }
 
     return {

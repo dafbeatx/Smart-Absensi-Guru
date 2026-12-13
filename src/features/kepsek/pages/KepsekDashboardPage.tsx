@@ -432,17 +432,20 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
 
   // Load settings
   useEffect(() => {
-    const loadSettings = async () => {
+    const loadSettings = async (force = false) => {
       try {
-        const st = await ProviderFactory.getProvider().getSettings(true);
+        const st = await ProviderFactory.getProvider().getSettings(force);
         if (st) setSettings(st);
       } catch (err) {
         console.warn('Gagal memuat pengaturan kepsek:', err);
       }
     };
-    loadSettings();
-    window.addEventListener('smart_absensi_settings_updated', loadSettings);
-    return () => window.removeEventListener('smart_absensi_settings_updated', loadSettings);
+    void loadSettings(false);
+    const handleSettingsUpdated = () => {
+      void loadSettings(true);
+    };
+    window.addEventListener('smart_absensi_settings_updated', handleSettingsUpdated);
+    return () => window.removeEventListener('smart_absensi_settings_updated', handleSettingsUpdated);
   }, []);
 
   // Live GPS health check (Matching Guru Hero Card)
@@ -786,9 +789,18 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
     window.addEventListener('smart_absensi_notifications_updated', handleNotifEvent);
     window.addEventListener('smart_absensi_notifications_read_updated', handleNotifEvent);
     window.addEventListener('smart_absensi_notification_pushed', handleNotifEvent);
-    window.addEventListener('storage', handleSyncTeachers);
-    window.addEventListener('storage', handleLeaveUpdated);
-    window.addEventListener('storage', handleComplaintsUpdated);
+    const handleStorageKeyFiltered = (e: StorageEvent) => {
+      if (!e.key) {
+        handleSyncTeachers();
+        handleLeaveUpdated();
+        handleComplaintsUpdated();
+        return;
+      }
+      if (e.key.includes('teachers')) handleSyncTeachers();
+      if (e.key.includes('leave')) handleLeaveUpdated();
+      if (e.key.includes('complaint')) handleComplaintsUpdated();
+    };
+    window.addEventListener('storage', handleStorageKeyFiltered);
 
     return () => {
       if (scanDebounceTimer) clearTimeout(scanDebounceTimer);
@@ -803,9 +815,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
       window.removeEventListener('smart_absensi_notifications_updated', handleNotifEvent);
       window.removeEventListener('smart_absensi_notifications_read_updated', handleNotifEvent);
       window.removeEventListener('smart_absensi_notification_pushed', handleNotifEvent);
-      window.removeEventListener('storage', handleSyncTeachers);
-      window.removeEventListener('storage', handleLeaveUpdated);
-      window.removeEventListener('storage', handleComplaintsUpdated);
+      window.removeEventListener('storage', handleStorageKeyFiltered);
     };
   }, [
     user?.id,
@@ -819,13 +829,13 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
 
   useCrossDeviceSync({
     onSync: handleManualRefresh,
-    cooldownMs: 180000,
+    cooldownMs: 600000,
     enabled: !!user?.id,
   });
 
   useLiveAttendanceSync({
     onSync: handleManualRefresh,
-    heartbeatIntervalMs: 600000,
+    heartbeatIntervalMs: 900000,
     enabled: !!user?.id,
   });
 

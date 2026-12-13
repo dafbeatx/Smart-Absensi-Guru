@@ -376,16 +376,18 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
           }
         }
         try {
-          const [ptLogs, ownLogs] = await Promise.all([
-            provider.getTeacherPointHistory('ALL', token),
-            user?.id ? provider.getTeacherPointHistory(user.id, token) : Promise.resolve([]),
-          ]);
+          const ptLogs = await provider.getTeacherPointHistory('ALL', token);
           if (ptLogs && ptLogs.length > 0) {
             setAllTeacherPointLogs(ptLogs);
             try {
               localStorage.setItem('smart_absensi_teacher_point_history', JSON.stringify(ptLogs));
             } catch {}
           }
+          const ownLogs = user?.id
+            ? ptLogs.length > 0
+              ? ptLogs.filter((l) => l.user_id === user.id)
+              : await provider.getTeacherPointHistory(user.id, token)
+            : [];
           if (ownLogs && ownLogs.length > 0) {
             setMyPointLogs(ownLogs);
           }
@@ -442,24 +444,35 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
       try {
         const token = useAuthStore.getState().token || '';
         const currentUserId = useAuthStore.getState().user?.id;
-        const [ptLogs, ownLogs] = await Promise.all([
-          ProviderFactory.getProvider().getTeacherPointHistory('ALL', token),
-          currentUserId
-            ? ProviderFactory.getProvider().getTeacherPointHistory(currentUserId, token)
-            : Promise.resolve([]),
-        ]);
+        const ptLogs = await ProviderFactory.getProvider().getTeacherPointHistory('ALL', token);
         if (ptLogs && ptLogs.length > 0) {
           setAllTeacherPointLogs(ptLogs);
           try {
             localStorage.setItem('smart_absensi_teacher_point_history', JSON.stringify(ptLogs));
           } catch {}
         }
+        const ownLogs = currentUserId
+          ? ptLogs.length > 0
+            ? ptLogs.filter((l) => l.user_id === currentUserId)
+            : await ProviderFactory.getProvider().getTeacherPointHistory(currentUserId, token)
+          : [];
         if (ownLogs && ownLogs.length > 0) {
           setMyPointLogs(ownLogs);
         }
       } catch (err) {
         console.warn('Failed to refresh point history in admin:', err);
       }
+    };
+
+    const handleStorageKeyFiltered = (e: StorageEvent) => {
+      if (!e.key) {
+        handleComplaintsUpdated();
+        handleLeaveUpdated();
+        return;
+      }
+      if (e.key.includes('complaint')) handleComplaintsUpdated();
+      if (e.key.includes('leave')) handleLeaveUpdated();
+      if (e.key.includes('point_history')) void handlePointsUpdated();
     };
 
     window.addEventListener('smart_absensi_scanned', handleScannedEvent);
@@ -469,9 +482,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
     window.addEventListener('smart_absensi_teachers_updated', handleTeachersUpdatedEvent);
     window.addEventListener('smart_absensi_complaints_updated', handleComplaintsUpdated);
     window.addEventListener('smart_absensi_points_updated', handlePointsUpdated);
-    window.addEventListener('storage', handleComplaintsUpdated);
-    window.addEventListener('storage', handleLeaveUpdated);
-    window.addEventListener('storage', handlePointsUpdated);
+    window.addEventListener('storage', handleStorageKeyFiltered);
 
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -492,9 +503,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
       window.removeEventListener('smart_absensi_teachers_updated', handleTeachersUpdatedEvent);
       window.removeEventListener('smart_absensi_complaints_updated', handleComplaintsUpdated);
       window.removeEventListener('smart_absensi_points_updated', handlePointsUpdated);
-      window.removeEventListener('storage', handleComplaintsUpdated);
-      window.removeEventListener('storage', handleLeaveUpdated);
-      window.removeEventListener('storage', handlePointsUpdated);
+      window.removeEventListener('storage', handleStorageKeyFiltered);
       window.removeEventListener('keydown', handleGlobalKeyDown);
     };
   }, [user?.id, fetchMyAttendance]);
@@ -508,20 +517,19 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
 
   useCrossDeviceSync({
     onSync: handleCrossDeviceSync,
-    cooldownMs: 180000,
+    cooldownMs: 600000,
     enabled: !!user?.id,
   });
 
-  // Real-time Supabase channel & heartbeat live tracking sync
+  // Real-time Supabase channel & heartbeat live tracking sync (no redundant complaints query per attendance tick)
   const handleLiveAttendanceSync = useCallback(() => {
     fetchAttendanceRecords();
     fetchPendingRequests();
-    fetchComplaintsCount();
   }, []);
 
   useLiveAttendanceSync({
     onSync: handleLiveAttendanceSync,
-    heartbeatIntervalMs: 600000,
+    heartbeatIntervalMs: 900000,
     enabled: !!user?.id,
   });
 

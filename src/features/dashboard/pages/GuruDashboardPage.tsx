@@ -1344,17 +1344,24 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     window.addEventListener('smart_absensi_leave_updated', handleLeaveUpdate);
     window.addEventListener('smart_absensi_complaints_updated', handleComplaintUpdate);
     window.addEventListener('smart_absensi_device_reset', handleDeviceReset);
-    window.addEventListener('storage', handleLeaveUpdate);
-    window.addEventListener('storage', handleComplaintUpdate);
-    window.addEventListener('storage', checkDeviceStatus);
+    const handleStorageKeyFiltered = (e: StorageEvent) => {
+      if (!e.key) {
+        handleLeaveUpdate();
+        handleComplaintUpdate();
+        checkDeviceStatus();
+        return;
+      }
+      if (e.key.includes('leave')) handleLeaveUpdate();
+      if (e.key.includes('complaint')) handleComplaintUpdate();
+      if (e.key.includes('device')) checkDeviceStatus();
+    };
+    window.addEventListener('storage', handleStorageKeyFiltered);
 
     return () => {
       window.removeEventListener('smart_absensi_leave_updated', handleLeaveUpdate);
       window.removeEventListener('smart_absensi_complaints_updated', handleComplaintUpdate);
       window.removeEventListener('smart_absensi_device_reset', handleDeviceReset);
-      window.removeEventListener('storage', handleLeaveUpdate);
-      window.removeEventListener('storage', handleComplaintUpdate);
-      window.removeEventListener('storage', checkDeviceStatus);
+      window.removeEventListener('storage', handleStorageKeyFiltered);
     };
   }, [effectiveUser?.id, checkDeviceStatus, loadUserComplaints, loadUserLeaves, showToast]);
 
@@ -2122,7 +2129,12 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     window.addEventListener('smart_absensi_settings_updated', handleScannedEvent);
     window.addEventListener('smart_absensi_leaves_updated', handleScannedEvent);
     window.addEventListener('smart_absensi_leave_updated', handleScannedEvent);
-    window.addEventListener('storage', handleTeachersInstantSync);
+    const handleTeachersStorage = (e: StorageEvent) => {
+      if (!e.key || e.key.includes('teachers')) {
+        handleTeachersInstantSync();
+      }
+    };
+    window.addEventListener('storage', handleTeachersStorage);
     return () => {
       if (debounceTimer) clearTimeout(debounceTimer);
       unsubNotifRealtime();
@@ -2139,7 +2151,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       window.removeEventListener('smart_absensi_settings_updated', handleScannedEvent);
       window.removeEventListener('smart_absensi_leaves_updated', handleScannedEvent);
       window.removeEventListener('smart_absensi_leave_updated', handleScannedEvent);
-      window.removeEventListener('storage', handleTeachersInstantSync);
+      window.removeEventListener('storage', handleTeachersStorage);
     };
   }, [effectiveUser, token, selectedMonth, selectedYear, deviceUUID, isPreviewMode]);
 
@@ -2185,8 +2197,13 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       });
     };
 
+    const handleEmergencyStorage = (e: StorageEvent) => {
+      if (!e.key || e.key.includes('emergencies')) {
+        handleEmergencyUpdated();
+      }
+    };
     window.addEventListener(EMERGENCY_UPDATED_EVENT, handleEmergencyUpdated);
-    window.addEventListener('storage', handleEmergencyUpdated);
+    window.addEventListener('storage', handleEmergencyStorage);
 
     // Initial load
     EmergencyRepository.getActiveAlerts(token || undefined).then((activeSos) => {
@@ -2195,13 +2212,13 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
 
     return () => {
       window.removeEventListener(EMERGENCY_UPDATED_EVENT, handleEmergencyUpdated);
-      window.removeEventListener('storage', handleEmergencyUpdated);
+      window.removeEventListener('storage', handleEmergencyStorage);
     };
   }, [token]);
 
   useCrossDeviceSync({
     onSync: handleCrossDeviceSync,
-    cooldownMs: 180000,
+    cooldownMs: 600000,
     enabled: !isPreviewMode && !!effectiveUser?.id,
   });
 

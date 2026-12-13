@@ -352,8 +352,12 @@ export const OralExamAssessmentModal: React.FC<OralExamAssessmentModalProps> = (
     const handleSessionsChanged = () => {
       loadSessions();
     };
+    let lastOralVisibilitySyncMs = Date.now();
     const handleVisibilityOrOnline = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastOralVisibilitySyncMs < 300000) return;
+      lastOralVisibilitySyncMs = now;
       loadSessions();
       loadAssignments();
     };

@@ -125,18 +125,30 @@ export const MeetingMinutesView: React.FC<MeetingMinutesViewProps> = ({
     // Initialize realtime Supabase listener
     const unsubRealtime = MeetingMinutesRepository.initRealtimeSubscription();
 
+    let lastFocusSyncMs = Date.now();
     const handleUpdate = () => refreshMinutes();
-    const handleFocus = () => syncData(true);
+    const handleStorage = (e: StorageEvent) => {
+      if (!e.key || e.key.includes('meeting_minutes')) {
+        handleUpdate();
+      }
+    };
+    const handleFocus = () => {
+      const now = Date.now();
+      if (now - lastFocusSyncMs >= 300000) {
+        lastFocusSyncMs = now;
+        void syncData(true);
+      }
+    };
 
     window.addEventListener(MEETING_MINUTES_UPDATED_EVENT, handleUpdate);
-    window.addEventListener('storage', handleUpdate);
+    window.addEventListener('storage', handleStorage);
     window.addEventListener('focus', handleFocus);
 
     return () => {
       isMounted = false;
       unsubRealtime();
       window.removeEventListener(MEETING_MINUTES_UPDATED_EVENT, handleUpdate);
-      window.removeEventListener('storage', handleUpdate);
+      window.removeEventListener('storage', handleStorage);
       window.removeEventListener('focus', handleFocus);
     };
   }, [refreshMinutes]);

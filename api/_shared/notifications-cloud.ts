@@ -81,7 +81,26 @@ function formatNormalizedPreferences(userId: string, data: any) {
   };
 }
 
+const NOTIF_SELECT_COLS =
+  'id, user_id, recipient_user_id, audience_role, title, message, type, severity, action_url, action_type, action_date, action_target_id, payload, dedupe_key, revision, is_read, expires_at, resolved_at, created_by, created_at';
+
+const AUDIENCE_CACHE_TTL_MS = 5 * 60 * 1000;
+const audienceCacheByClient = new WeakMap<
+  object,
+  Map<string, { data: ServerAudienceContext; expiresAt: number }>
+>();
+
 async function loadServerAudienceContext(userId: string, role: string): Promise<ServerAudienceContext> {
+  const cacheKey = `${userId}::${role}`;
+  const clientObj = serverSupabase as unknown as object;
+  let clientCache = audienceCacheByClient.get(clientObj);
+  if (clientCache) {
+    const cached = clientCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data;
+    }
+  }
+
   const [userRes, homeroomRes, schedRes] = await Promise.all([
     serverSupabase
       .from('users')
@@ -102,7 +121,7 @@ async function loadServerAudienceContext(userId: string, role: string): Promise<
   const homerooms = (homeroomRes.data || []).map((h: any) => h.class_name).filter(Boolean);
   const schedClasses = (schedRes.data || []).map((s: any) => s.class_name).filter(Boolean);
 
-  return {
+  const ctx: ServerAudienceContext = {
     userId,
     userRole: role || userRes.data?.role,
     teachingAssignment: userRes.data?.teaching_assignment ?? null,
@@ -111,6 +130,13 @@ async function loadServerAudienceContext(userId: string, role: string): Promise<
     homeroomClass: homerooms[0] || null,
     scheduleClassNames: [...homerooms, ...schedClasses],
   };
+
+  if (!clientCache) {
+    clientCache = new Map();
+    audienceCacheByClient.set(clientObj, clientCache);
+  }
+  clientCache.set(cacheKey, { data: ctx, expiresAt: Date.now() + AUDIENCE_CACHE_TTL_MS });
+  return ctx;
 }
 
 export function isNotificationsCloudRequest(req: any): boolean {
@@ -154,7 +180,7 @@ export async function handleNotificationsCloud(req: any, res: any) {
           .limit(200),
         serverSupabase
           .from('notifications')
-          .select('*')
+          .select(NOTIF_SELECT_COLS)
           .gte('created_at', thirtyDaysAgo)
           .order('created_at', { ascending: false })
           .limit(60),
@@ -278,7 +304,7 @@ export async function handleNotificationsCloud(req: any, res: any) {
 
       const { data, error } = await serverSupabase
         .from('notifications')
-        .select('*')
+        .select(NOTIF_SELECT_COLS)
         .eq('type', 'ANNOUNCEMENT')
         .order('created_at', { ascending: false })
         .limit(limit);
@@ -599,7 +625,7 @@ export async function handleNotificationsCloud(req: any, res: any) {
       let upsertRes = await serverSupabase
         .from('notification_preferences')
         .upsert(mergedRow, { onConflict: 'user_id' })
-        .select('*')
+        .select(PREFS_EXTENDED_COLUMNS)
         .single();
 
       if (upsertRes.error && upsertRes.error.code === '42703') {
@@ -607,7 +633,7 @@ export async function handleNotificationsCloud(req: any, res: any) {
         upsertRes = await serverSupabase
           .from('notification_preferences')
           .upsert(mergedRow, { onConflict: 'user_id' })
-          .select('*')
+          .select(PREFS_BASE_COLUMNS)
           .single();
       }
 

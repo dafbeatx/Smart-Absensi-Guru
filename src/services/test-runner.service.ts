@@ -1,4 +1,4 @@
-/**
+﻿/**
  * SMART ABSENSI GURU - MASTER TEST RUNNER SERVICE
  * Centralized test executor aggregating all 5 system test suites.
  */
@@ -71,6 +71,7 @@ import { runAutoAttendanceRuleTestSuite } from './__tests__/auto-attendance-rule
 import { runWave2CSecurityTestSuite } from './__tests__/wave-2c-security.test';
 import { runBroadcastWaves2To4TestSuite } from './__tests__/broadcast-waves-2to4.test';
 import { runWeatherFeatureTestSuite } from './__tests__/weather-feature.test';
+import { runSupabaseEgressLogGuardTestSuite } from './__tests__/supabase-egress-log-guard.test';
 export interface TestResultItem {
   testName: string;
   status: 'PASS' | 'FAIL';
@@ -105,7 +106,7 @@ export interface TestProgressInfo {
 
 export class MasterTestRunner {
   public static async runAll(onProgress?: (progress: TestProgressInfo) => void): Promise<MasterTestSummary> {
-    // ⚠️ CRITICAL: Save the original live provider BEFORE switching to MockProvider.
+    // âš ï¸ CRITICAL: Save the original live provider BEFORE switching to MockProvider.
     // Without this, the MockProvider permanently overwrites the SupabaseProvider singleton,
     // causing the logged-in admin session to be replaced by mock user data (e.g. "Rina Fitriani").
     const originalProvider = ProviderFactory.getProvider();
@@ -183,8 +184,9 @@ export class MasterTestRunner {
       { name: 'Game PID & School Slice 3D Integration Engine (Phase 5.8)', fn: runGamePidTestSuite },
       { name: 'Auto Attendance Unabsented Rule Engine (Terlambat - 0 Poin)', fn: runAutoAttendanceRuleTestSuite },
       { name: 'Gelombang 2C Security, RLS & Document Verification Suite', fn: runWave2CSecurityTestSuite },
-      { name: 'Broadcast & Notification Waves 2–4 Feature & Sync Suite', fn: runBroadcastWaves2To4TestSuite },
+      { name: 'Broadcast & Notification Waves 2â€“4 Feature & Sync Suite', fn: runBroadcastWaves2To4TestSuite },
       { name: 'School Weather Service & Zero-Egress Cache Suite', fn: runWeatherFeatureTestSuite },
+      { name: 'Supabase Egress & Log Ingestion Guard Suite', fn: runSupabaseEgressLogGuardTestSuite },
     ];
 
     let totalPassed = 0;
@@ -224,7 +226,7 @@ export class MasterTestRunner {
         }
       }
     } finally {
-      // ✅ CRITICAL: ALWAYS restore the original provider after test run completes.
+      // âœ… CRITICAL: ALWAYS restore the original provider after test run completes.
       // This ensures the live Supabase session and admin login are never corrupted.
       ProviderFactory.setProvider(originalProvider);
     }
@@ -239,3 +241,4 @@ export class MasterTestRunner {
     };
   }
 }
+

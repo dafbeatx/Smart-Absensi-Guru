@@ -125,8 +125,29 @@ export async function runAutoCheckout(
   let autoSkipLeaves = true;
   let preserveCheckInSource = true;
 
+  const AUTO_CHECKOUT_SETTING_KEYS = [
+    'saturday_is_holiday',
+    'sunday_is_holiday',
+    'work_checkout_start',
+    'friday_checkout_start',
+    'auto_attendance_enabled',
+    'auto_checkout_enabled',
+    'auto_checkout_time_mode',
+    'auto_checkout_custom_time',
+    'auto_checkout_custom_friday_time',
+    'auto_checkout_trigger_time',
+    'auto_checkout_points',
+    'auto_attendance_skip_holidays',
+    'auto_attendance_skip_leaves',
+    'auto_checkout_preserve_checkin_source',
+  ];
+
   try {
-    const { data: settingsRows } = await supabaseClient.from('system_settings').select('key, value');
+    const settingsQuery: any = supabaseClient.from('system_settings').select('key, value');
+    const { data: settingsRows } =
+      typeof settingsQuery.in === 'function'
+        ? await settingsQuery.in('key', AUTO_CHECKOUT_SETTING_KEYS)
+        : await settingsQuery;
     if (Array.isArray(settingsRows)) {
       const map: Record<string, string> = {};
       for (const row of settingsRows) {

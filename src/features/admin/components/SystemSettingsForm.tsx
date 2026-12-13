@@ -297,9 +297,14 @@ export const SystemSettingsForm: React.FC = () => {
       }
     };
 
+    let lastVisibilityRefreshMs = Date.now();
     const handleVisibilityRefresh = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        void useSettingsStore.getState().loadSettings(true);
+        const now = Date.now();
+        if (now - lastVisibilityRefreshMs >= 300000) {
+          lastVisibilityRefreshMs = now;
+          void useSettingsStore.getState().loadSettings(false);
+        }
       }
     };
 

@@ -1,4 +1,4 @@
-import type {
+﻿import type {
   BimtekRecord,
   CreateBimtekDTO,
   UpdateBimtekDTO,
@@ -168,6 +168,15 @@ export class SupabaseProvider implements IDataProvider {
   private cachedAllLeaves: LeaveRequest[] | null = null;
   private cachedAllLeavesTimestamp: number = 0;
 
+  private cachedPendingLeaves: LeaveRequest[] | null = null;
+  private cachedPendingLeavesTimestamp: number = 0;
+
+  private cachedAllComplaints: TeacherComplaint[] | null = null;
+  private cachedAllComplaintsTimestamp: number = 0;
+
+  private cachedMeetingMinutes: MeetingMinute[] | null = null;
+  private cachedMeetingMinutesTimestamp: number = 0;
+
   // In-flight request deduplication map to prevent parallel duplicate queries
   private inFlightRequests: Map<string, Promise<any>> = new Map();
 
@@ -175,6 +184,26 @@ export class SupabaseProvider implements IDataProvider {
   private activeNotificationChannel: any = null;
   private activeNotifBroadcastChannel: any = null;
   private activeAttendanceChannel: any = null;
+  private realtimeIdleTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Only the 34 core global config keys read by getSettings(); excludes 280KB+ exam_schedule/oral_exam KV blobs */
+  private static readonly CORE_SYSTEM_SETTINGS_KEYS = [
+    'app_name', 'institution_name', 'work_checkin_start', 'work_checkin_end',
+    'work_checkout_start', 'friday_checkout_start', 'saturday_is_holiday', 'sunday_is_holiday',
+    'geofence_lat', 'geofence_lng', 'geofence_radius', 'admin_reset_password',
+    'reminder_checkin_time', 'reminder_checkin_enabled', 'reminder_checkout_time',
+    'reminder_friday_checkout_time', 'reminder_checkout_enabled', 'reminder_early_checkout_enabled',
+    'auto_attendance_enabled', 'auto_checkout_enabled', 'auto_checkin_mode',
+    'auto_checkout_time_mode', 'auto_checkout_custom_time', 'auto_checkout_custom_friday_time',
+    'auto_checkout_trigger_time', 'auto_checkin_time_min', 'auto_checkin_time_max',
+    'auto_checkin_points', 'auto_checkout_points', 'auto_attendance_skip_holidays',
+    'auto_attendance_skip_leaves', 'auto_attendance_allow_override_scan',
+    'auto_attendance_allow_override_leave', 'auto_checkout_preserve_checkin_source',
+  ];
+
+  private static readonly CORE_SYSTEM_SETTINGS_KEY_SET = new Set<string>(
+    SupabaseProvider.CORE_SYSTEM_SETTINGS_KEYS
+  );
 
   // Additional TTL caches for rarely changing datasets
   private cachedDutySchedules: TeacherDutySchedule[] | null = null;
@@ -185,6 +214,7 @@ export class SupabaseProvider implements IDataProvider {
 
   // Dedicated In-Memory TTL Caches to suppress excessive PostgREST egress & redundant round-trips
   private cachedTodayAttendance: Map<string, { data: AttendanceRecord | null; timestamp: number }> = new Map();
+  private cachedDailyAttendance: Map<string, { data: AttendanceRecord[]; timestamp: number }> = new Map();
   private cachedMonthlyAttendance: Map<string, { data: AttendanceRecord[]; timestamp: number }> = new Map();
   private cachedTeacherPointHistory: Map<string, { data: TeacherPointLog[]; timestamp: number }> = new Map();
   private cachedUserLeaves: Map<string, { data: LeaveRequest[]; timestamp: number }> = new Map();
@@ -238,11 +268,18 @@ export class SupabaseProvider implements IDataProvider {
     this.cachedUsersTimestamp = 0;
     this.cachedAllLeaves = null;
     this.cachedAllLeavesTimestamp = 0;
+    this.cachedPendingLeaves = null;
+    this.cachedPendingLeavesTimestamp = 0;
+    this.cachedAllComplaints = null;
+    this.cachedAllComplaintsTimestamp = 0;
+    this.cachedMeetingMinutes = null;
+    this.cachedMeetingMinutesTimestamp = 0;
     this.cachedDutySchedules = null;
     this.cachedDutySchedulesTimestamp = 0;
     this.cachedInventorySarpras = null;
     this.cachedInventorySarprasTimestamp = 0;
     this.cachedTodayAttendance.clear();
+    this.cachedDailyAttendance.clear();
     this.cachedMonthlyAttendance.clear();
     this.cachedTeacherPointHistory.clear();
     this.cachedUserLeaves.clear();
@@ -338,13 +375,44 @@ export class SupabaseProvider implements IDataProvider {
       });
       window.addEventListener('online', () => {
         try {
-          if (this.client.getChannels().length > 0 && !this.client.realtime.isConnected()) {
+          if (
+            (typeof document === 'undefined' || document.visibilityState === 'visible') &&
+            this.client.getChannels().length > 0 &&
+            !this.client.realtime.isConnected()
+          ) {
             this.client.realtime.connect();
           }
         } catch {
           // ignore reconnect error on network transition
         }
       });
+      if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden') {
+            if (this.realtimeIdleTimer) clearTimeout(this.realtimeIdleTimer);
+            this.realtimeIdleTimer = setTimeout(() => {
+              this.realtimeIdleTimer = null;
+              if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+                try {
+                  void this.client.realtime.disconnect();
+                } catch {}
+              }
+            }, 120000);
+          } else {
+            if (this.realtimeIdleTimer) {
+              clearTimeout(this.realtimeIdleTimer);
+              this.realtimeIdleTimer = null;
+            }
+            if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+              try {
+                if (this.client.getChannels().length > 0 && !this.client.realtime.isConnected()) {
+                  this.client.realtime.connect();
+                }
+              } catch {}
+            }
+          }
+        });
+      }
     }
   }
 
@@ -377,7 +445,7 @@ export class SupabaseProvider implements IDataProvider {
     return this.client;
   }
 
-  // ─── AUTHENTICATION API ───────────────────────────────────────────────────
+  // â”€â”€â”€ AUTHENTICATION API â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   public async login(dto: LoginDTO): Promise<LoginResponseDTO> {
     const cleanIdentity = String(dto.identity || '').trim();
@@ -665,7 +733,7 @@ export class SupabaseProvider implements IDataProvider {
           if (!teachingAssignment && user.full_name) {
             const lower = user.full_name.toLowerCase();
             if (lower.includes('widianingsih') || lower.includes('widia')) {
-              teachingAssignment = 'IPA – Ilmu Pengetahuan Alam';
+              teachingAssignment = 'IPA â€“ Ilmu Pengetahuan Alam';
             } else if (lower.includes('ridho') || lower.includes('farizi')) {
               teachingAssignment = 'Akhlak lil Banin';
             }
@@ -883,7 +951,7 @@ export class SupabaseProvider implements IDataProvider {
     };
   }
 
-  // ─── ATTENDANCE API ───────────────────────────────────────────────────────
+  // â”€â”€â”€ ATTENDANCE API â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   public async scanAttendance(dto: ScanAttendanceDTO): Promise<AttendanceResponseDTO> {
     const settings = await this.getSettings();
@@ -1196,7 +1264,7 @@ export class SupabaseProvider implements IDataProvider {
           : ((existing.attendance_source as AttendanceSource) || aSource);
 
         const cleanedPrevNotes = String(existing.notes || '')
-          .replace(/\s*•?\s*Auto Pulang \([^)]*\)/gi, '')
+          .replace(/\s*â€¢?\s*Auto Pulang \([^)]*\)/gi, '')
           .replace(/Presensi pulang otomatis sistem \([^)]*\)/gi, '')
           .trim();
 
@@ -1208,7 +1276,7 @@ export class SupabaseProvider implements IDataProvider {
 
         if (timeValidation.isOverrideAutoCheckOut) {
           updatePayload.notes = cleanedPrevNotes
-            ? `${cleanedPrevNotes} • Scan Pulang Aktual (${displayTime} WIB)`
+            ? `${cleanedPrevNotes} â€¢ Scan Pulang Aktual (${displayTime} WIB)`
             : `Scan Pulang Aktual (${displayTime} WIB, menggantikan Auto Pulang)`;
         }
 
@@ -1254,7 +1322,7 @@ export class SupabaseProvider implements IDataProvider {
           throw new Error('Gagal mencatat absensi pulang: ' + updateErr.message);
         }
 
-        // AUTOMATIC TEACHER POINT RECORDING (Check-out Pulang Sekolah) — Non-blocking async
+        // AUTOMATIC TEACHER POINT RECORDING (Check-out Pulang Sekolah) â€” Non-blocking async
         const checkoutPts = 10;
         const checkoutTitle = 'Presensi Pulang Tuntas Bertugas';
         const checkoutDesc = `Tercatat menyelesaikan dinas sekolah pada pukul ${displayTime} WIB via ${vMethod || 'QR'}`;
@@ -1272,8 +1340,7 @@ export class SupabaseProvider implements IDataProvider {
         });
 
         // Invalidate attendance caches upon check-out
-        this.cachedTodayAttendance.clear();
-        this.cachedMonthlyAttendance.clear();
+        this.invalidateAttendanceCaches();
 
         // Dispatch real-time UI refresh events for same-device dashboard sync
         if (typeof window !== 'undefined') {
@@ -1292,7 +1359,7 @@ export class SupabaseProvider implements IDataProvider {
       }
     }
 
-    // ── SMART DUAL-CHANNEL ATTENDANCE INTENT RESOLVER (SDC-AIR) ─────────────
+    // â”€â”€ SMART DUAL-CHANNEL ATTENDANCE INTENT RESOLVER (SDC-AIR) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     // Cek apakah guru memiliki pengajuan koreksi masuk (KOREKSI_ABSEN) untuk hari ini
     let pendingMorningCorrection: { targetCheckInTime: string; reason: string; status: AttendanceStatus } | null = null;
     if (!existing || !existing.check_in_time) {
@@ -1345,7 +1412,7 @@ export class SupabaseProvider implements IDataProvider {
       const resolvedStatus: AttendanceStatus = pendingMorningCorrection?.status || 'HADIR';
       const isEarlyCheckout = !isCheckoutWindow;
       const checkoutLabel = isEarlyCheckout
-        ? `${displayTime} WIB (Absen Pulang & Koreksi Masuk • Sebelum Jam Dinas)`
+        ? `${displayTime} WIB (Absen Pulang & Koreksi Masuk â€¢ Sebelum Jam Dinas)`
         : `${displayTime} WIB (Absen Pulang & Koreksi Masuk)`;
 
       const targetRecordId = existing?.id || attId;
@@ -1436,7 +1503,7 @@ export class SupabaseProvider implements IDataProvider {
     };
 
     if (timeValidation.isOverrideAutoCheckIn) {
-      insertPayload.notes = `Presensi mandiri guru (${displayTime} WIB • menggantikan auto absen)`;
+      insertPayload.notes = `Presensi mandiri guru (${displayTime} WIB â€¢ menggantikan auto absen)`;
     }
 
     let { error } = await this.client.from('attendance').upsert(
@@ -1468,13 +1535,13 @@ export class SupabaseProvider implements IDataProvider {
       throw new Error('Gagal menyimpan data absensi ke Supabase: ' + error.message);
     }
 
-    // AUTOMATIC TEACHER POINT RECORDING (Check-in On-Time / Late & Duty Piket) — Non-blocking async
+    // AUTOMATIC TEACHER POINT RECORDING (Check-in On-Time / Late & Duty Piket) â€” Non-blocking async
     (async () => {
       try {
         const isLate = status === 'TERLAMBAT';
         const checkInTimeClean = (timeStr || '').replace(/[^0-9:]/g, '').slice(0, 5);
         let attendancePts = 15;
-        let attendanceTitle = 'Presensi Masuk Tepat Waktu (≤ 07:30 WIB)';
+        let attendanceTitle = 'Presensi Masuk Tepat Waktu (â‰¤ 07:30 WIB)';
         let attendanceDesc = `Tercatat hadir pada pukul ${timeStr} via ${vMethod || 'QR'}`;
 
         if (isLate) {
@@ -1498,15 +1565,15 @@ export class SupabaseProvider implements IDataProvider {
         } else {
           if (checkInTimeClean && checkInTimeClean <= '06:45') {
             attendancePts = 20;
-            attendanceTitle = '🌅 Presensi Fajar Utama (≤ 06:45 WIB)';
+            attendanceTitle = 'ðŸŒ… Presensi Fajar Utama (â‰¤ 06:45 WIB)';
             attendanceDesc = `Tercatat hadir fajar pada pukul ${timeStr} via ${vMethod || 'QR'} (+5 Bonus Teladan Fajar)`;
           } else if (checkInTimeClean && checkInTimeClean <= '07:15') {
             attendancePts = 17;
-            attendanceTitle = '⭐ Presensi Pagi Tertib (≤ 07:15 WIB)';
+            attendanceTitle = 'â­ Presensi Pagi Tertib (â‰¤ 07:15 WIB)';
             attendanceDesc = `Tercatat hadir tertib pada pukul ${timeStr} via ${vMethod || 'QR'} (+2 Bonus On-Time Prima)`;
           } else {
             attendancePts = 15;
-            attendanceTitle = 'Presensi Masuk Tepat Waktu (≤ 07:30 WIB)';
+            attendanceTitle = 'Presensi Masuk Tepat Waktu (â‰¤ 07:30 WIB)';
             attendanceDesc = `Tercatat hadir tepat waktu pada pukul ${timeStr} via ${vMethod || 'QR'}`;
           }
         }
@@ -1524,7 +1591,7 @@ export class SupabaseProvider implements IDataProvider {
           replace_auto_zero_checkin: Boolean(timeValidation.isOverrideAutoCheckIn),
         });
 
-        // 🌅 Bonus Teladan Fajar (Early Bird ≤ 07:00 WIB)
+        // ðŸŒ… Bonus Teladan Fajar (Early Bird â‰¤ 07:00 WIB)
         if (!isLate && checkInTimeClean && checkInTimeClean <= '07:00') {
           try {
             await this.recordTeacherPoint({
@@ -1533,7 +1600,7 @@ export class SupabaseProvider implements IDataProvider {
               date: todayStr,
               points: 5,
               activity_type: 'EARLY_BIRD_BONUS',
-              title: '🌅 Teladan Fajar (Early Bird ≤ 07:00 WIB)',
+              title: 'ðŸŒ… Teladan Fajar (Early Bird â‰¤ 07:00 WIB)',
               description: `Hadir sangat awal pukul ${timeStr}, keteladanan menyambut siswa di gerbang`,
             });
           } catch (eEarly) {
@@ -1574,8 +1641,7 @@ export class SupabaseProvider implements IDataProvider {
     })().catch(() => {});
 
     // Invalidate attendance caches upon recording new check-in
-    this.cachedTodayAttendance.clear();
-    this.cachedMonthlyAttendance.clear();
+    this.invalidateAttendanceCaches();
 
     // Dispatch real-time UI refresh events for same-device dashboard sync
     if (typeof window !== 'undefined') {
@@ -1701,7 +1767,7 @@ export class SupabaseProvider implements IDataProvider {
         query = query.eq('user_id', userId);
       }
 
-      const { data } = await query;
+      const { data } = await query.limit(2500);
 
       const mapped: AttendanceRecord[] = (data || []).map((row) => ({
         id: row.id,
@@ -1762,8 +1828,7 @@ export class SupabaseProvider implements IDataProvider {
     }
 
     if (error) throw new Error('Gagal koreksi absensi: ' + error.message);
-    this.cachedTodayAttendance.clear();
-    this.cachedMonthlyAttendance.clear();
+    this.invalidateAttendanceCaches();
     return true;
   }
 
@@ -1794,7 +1859,7 @@ export class SupabaseProvider implements IDataProvider {
     try {
       const { data } = await this.client
         .from('attendance')
-        .select('*')
+        .select('id, user_id, date, status, check_in_time, check_out_time, attendance_source, verification_method, notes, created_at')
         .eq('user_id', dto.user_id)
         .eq('date', dto.date)
         .maybeSingle();
@@ -1832,7 +1897,7 @@ export class SupabaseProvider implements IDataProvider {
       finalCheckInTime = existing?.check_in_time || dto.check_in_time || (existing ? null : randomLateCheckIn);
       finalCheckOutTime = dto.check_out_time || `${checkoutStart}:00`;
       defaultNotes = existing?.notes
-        ? `${existing.notes} • Auto Pulang (${finalCheckOutTime})`
+        ? `${existing.notes} â€¢ Auto Pulang (${finalCheckOutTime})`
         : 'Presensi otomatis sistem (Pulang Tuntas)';
     } else {
       // 'BOTH'
@@ -1941,8 +2006,7 @@ export class SupabaseProvider implements IDataProvider {
       }
     }
 
-    this.cachedTodayAttendance.clear();
-    this.cachedMonthlyAttendance.clear();
+    this.invalidateAttendanceCaches();
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('smart_absensi_scanned'));
@@ -1968,8 +2032,7 @@ export class SupabaseProvider implements IDataProvider {
       throw new Error(json.errorMessage || `Gagal mengeksekusi Auto Pulang server (HTTP ${response.status}).`);
     }
 
-    this.cachedTodayAttendance.clear();
-    this.cachedMonthlyAttendance.clear();
+    this.invalidateAttendanceCaches();
     if (typeof window !== 'undefined' && Number(json.processedCount || 0) > 0) {
       window.dispatchEvent(new Event('smart_absensi_scanned'));
       window.dispatchEvent(new Event('smart_absensi_records_updated'));
@@ -2104,13 +2167,27 @@ export class SupabaseProvider implements IDataProvider {
       window.dispatchEvent(new Event('smart_absensi_leaves_updated'));
     }
 
-    this.cachedTodayAttendance.clear();
-    this.cachedMonthlyAttendance.clear();
+    this.invalidateAttendanceCaches();
+    this.cachedAllLeaves = null;
+    this.cachedAllLeavesTimestamp = 0;
+    this.cachedPendingLeaves = null;
+    this.cachedPendingLeavesTimestamp = 0;
     return true;
+  }
+
+  private invalidateAttendanceCaches(): void {
+    this.cachedTodayAttendance.clear();
+    this.cachedDailyAttendance.clear();
+    this.cachedMonthlyAttendance.clear();
   }
 
   public async getDailyAttendance(date: string, _token: string): Promise<AttendanceRecord[]> {
     const targetDate = date || getTodayDateInJakarta();
+    const cached = this.cachedDailyAttendance.get(targetDate);
+    if (cached && Date.now() - cached.timestamp < 180000) {
+      return cached.data;
+    }
+
     return this.dedupeRequest(`getDailyAttendance_${targetDate}`, async () => {
       const { data } = await this.client
         .from('attendance')
@@ -2119,7 +2196,7 @@ export class SupabaseProvider implements IDataProvider {
         .order('created_at', { ascending: false })
         .limit(200);
 
-      return (data || []).map((row) => ({
+      const mapped: AttendanceRecord[] = (data || []).map((row) => ({
         id: row.id,
         user_id: row.user_id,
         date: row.date,
@@ -2135,6 +2212,8 @@ export class SupabaseProvider implements IDataProvider {
         notes: row.notes || null,
         created_at: row.created_at,
       }));
+      this.cachedDailyAttendance.set(targetDate, { data: mapped, timestamp: Date.now() });
+      return mapped;
     });
   }
 
@@ -2176,6 +2255,7 @@ export class SupabaseProvider implements IDataProvider {
         { event: '*', schema: 'public', table: 'attendance' },
         (payload) => {
           logger.info('SupabaseProvider', 'Realtime change detected in attendance table:', payload.eventType);
+          this.invalidateAttendanceCaches();
           if (typeof window !== 'undefined') {
             window.dispatchEvent(new Event('smart_absensi_records_updated'));
           }
@@ -2187,6 +2267,11 @@ export class SupabaseProvider implements IDataProvider {
         { event: '*', schema: 'public', table: 'leaves' },
         (payload) => {
           logger.info('SupabaseProvider', 'Realtime change detected in leaves table:', payload.eventType);
+          this.cachedAllLeaves = null;
+          this.cachedAllLeavesTimestamp = 0;
+          this.cachedPendingLeaves = null;
+          this.cachedPendingLeavesTimestamp = 0;
+          this.cachedUserLeaves.clear();
           if (typeof window !== 'undefined') {
             window.dispatchEvent(new Event('smart_absensi_leaves_updated'));
             window.dispatchEvent(new Event('smart_absensi_records_updated'));
@@ -2213,7 +2298,7 @@ export class SupabaseProvider implements IDataProvider {
     };
   }
 
-  // ─── LEAVE & APPROVAL API ─────────────────────────────────────────────────
+  // â”€â”€â”€ LEAVE & APPROVAL API â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   private async uploadLeaveAttachment(
     userId: string,
@@ -2233,11 +2318,11 @@ export class SupabaseProvider implements IDataProvider {
         bytes[i] = binaryStr.charCodeAt(i);
       }
 
-      const bucketsToTry = ['avatas 1', 'avatas-1', 'avatars'];
+      const bucketsToTry = ['avatas 1', 'avatas-1', 'avatars', 'leave-attachments'];
       for (const bucketName of bucketsToTry) {
         const { error: uploadError } = await this.client.storage
           .from(bucketName)
-          .upload(fileName, bytes, { upsert: false, contentType, cacheControl: '2592000' });
+          .upload(fileName, bytes, { upsert: false, contentType, cacheControl: '31536000' });
 
         if (!uploadError) {
           const { data } = this.client.storage.from(bucketName).getPublicUrl(fileName);
@@ -2310,6 +2395,8 @@ export class SupabaseProvider implements IDataProvider {
 
     this.cachedAllLeaves = null;
     this.cachedAllLeavesTimestamp = 0;
+    this.cachedPendingLeaves = null;
+    this.cachedPendingLeavesTimestamp = 0;
     this.cachedUserLeaves.clear();
 
     return {
@@ -2335,9 +2422,10 @@ export class SupabaseProvider implements IDataProvider {
   ): Promise<boolean> {
     this.cachedAllLeaves = null;
     this.cachedAllLeavesTimestamp = 0;
+    this.cachedPendingLeaves = null;
+    this.cachedPendingLeavesTimestamp = 0;
     this.cachedUserLeaves.clear();
-    this.cachedTodayAttendance.clear();
-    this.cachedMonthlyAttendance.clear();
+    this.invalidateAttendanceCaches();
     const activeUser = useAuthStore.getState().user;
     const { error } = await this.client
       .from('leaves')
@@ -2542,67 +2630,78 @@ export class SupabaseProvider implements IDataProvider {
   }
 
   public async getPendingLeaves(_token: string): Promise<LeaveRequest[]> {
-    try {
-      // Exclude attachment_url from pending leaves query to eliminate massive base64 egress bloat
-      const { data, error } = await this.client
-        .from('leaves')
-        .select('id, user_id, type, start_date, end_date, reason, status, approved_by, rejection_notes, created_at')
-        .in('status', ['PENDING', 'SUBMITTED', 'UNDER_REVIEW'])
-        .order('created_at', { ascending: false });
+    const now = Date.now();
+    if (this.cachedPendingLeaves && now - this.cachedPendingLeavesTimestamp < 180000) {
+      return this.cachedPendingLeaves;
+    }
+    if (this.cachedAllLeaves && now - this.cachedAllLeavesTimestamp < 300000) {
+      const derived = this.cachedAllLeaves.filter(
+        (l) =>
+          l.approval_status === 'PENDING' ||
+          (l as any).approval_status === 'SUBMITTED' ||
+          (l as any).approval_status === 'UNDER_REVIEW'
+      );
+      this.cachedPendingLeaves = derived;
+      this.cachedPendingLeavesTimestamp = now;
+      return derived;
+    }
 
-      if (error) {
-        logger.warn('SupabaseProvider', 'getPendingLeaves query error:', error.message);
-        // Fallback: try without status in filter (get all lightweight columns and filter client-side)
-        const { data: allData } = await this.client
-          .from('leaves')
-          .select('id, user_id, type, start_date, end_date, reason, status, approved_by, rejection_notes, created_at')
-          .order('created_at', { ascending: false });
-
-        const filtered = (allData || []).filter(
-          (row) => row.status === 'PENDING' || row.status === 'SUBMITTED' || row.status === 'UNDER_REVIEW'
-        );
-        return filtered.map((row) => ({
-          id: row.id,
-          user_id: row.user_id,
-          leave_type: (row.type || (row as any).leave_type || 'IZIN') as LeaveType,
-          start_date: row.start_date,
-          end_date: row.end_date,
-          reason: row.reason,
-          attachment_url: null, // Excluded from summary/badge query to protect Egress
-          approval_status: (row.status || 'PENDING') as ApprovalStatus,
-          approval_deadline: (row as any).approval_deadline || new Date(Date.now() + 86400000 * 3).toISOString(),
-          approved_by: row.approved_by || null,
-          approval_notes: row.rejection_notes || (row as any).approval_notes || null,
-          duty_teacher_notes: (row as any).duty_teacher_notes || null,
-          created_at: row.created_at,
-        }));
-      }
-
-      return (data || []).map((row) => ({
+    return this.dedupeRequest('getPendingLeaves', async () => {
+      const mapRow = (row: any): LeaveRequest => ({
         id: row.id,
         user_id: row.user_id,
-        leave_type: (row.type || (row as any).leave_type || 'IZIN') as LeaveType,
+        leave_type: (row.type || row.leave_type || 'IZIN') as LeaveType,
         start_date: row.start_date,
         end_date: row.end_date,
         reason: row.reason,
         attachment_url: null, // Excluded from summary/badge query to protect Egress
         approval_status: (row.status || 'PENDING') as ApprovalStatus,
-        approval_deadline: (row as any).approval_deadline || new Date(Date.now() + 86400000 * 3).toISOString(),
+        approval_deadline: row.approval_deadline || new Date(Date.now() + 86400000 * 3).toISOString(),
         approved_by: row.approved_by || null,
-        approval_notes: row.rejection_notes || (row as any).approval_notes || null,
-        duty_teacher_notes: (row as any).duty_teacher_notes || null,
+        approval_notes: row.rejection_notes || row.approval_notes || null,
+        duty_teacher_notes: row.duty_teacher_notes || null,
         created_at: row.created_at,
-      }));
-    } catch (err) {
-      logger.error('SupabaseProvider', 'getPendingLeaves exception:', err);
-      return [];
-    }
+      });
+
+      try {
+        const { data, error } = await this.client
+          .from('leaves')
+          .select('id, user_id, type, start_date, end_date, reason, status, approved_by, rejection_notes, created_at')
+          .in('status', ['PENDING', 'SUBMITTED', 'UNDER_REVIEW'])
+          .order('created_at', { ascending: false })
+          .limit(100);
+
+        if (error) {
+          logger.warn('SupabaseProvider', 'getPendingLeaves query error:', error.message);
+          const { data: allData } = await this.client
+            .from('leaves')
+            .select('id, user_id, type, start_date, end_date, reason, status, approved_by, rejection_notes, created_at')
+            .order('created_at', { ascending: false })
+            .limit(100);
+
+          const filtered = (allData || []).filter(
+            (row) => row.status === 'PENDING' || row.status === 'SUBMITTED' || row.status === 'UNDER_REVIEW'
+          );
+          const mappedFb = filtered.map(mapRow);
+          this.cachedPendingLeaves = mappedFb;
+          this.cachedPendingLeavesTimestamp = Date.now();
+          return mappedFb;
+        }
+
+        const mapped = (data || []).map(mapRow);
+        this.cachedPendingLeaves = mapped;
+        this.cachedPendingLeavesTimestamp = Date.now();
+        return mapped;
+      } catch (err) {
+        logger.error('SupabaseProvider', 'getPendingLeaves exception:', err);
+        return [];
+      }
+    });
   }
 
   public async getAllLeaves(_token: string): Promise<LeaveRequest[]> {
     const now = Date.now();
-    // Cache for 30 seconds to prevent concurrent sequential requests from duplicating egress
-    if (this.cachedAllLeaves && now - this.cachedAllLeavesTimestamp < 30000) {
+    if (this.cachedAllLeaves && now - this.cachedAllLeavesTimestamp < 300000) {
       return this.cachedAllLeaves;
     }
 
@@ -2709,19 +2808,23 @@ export class SupabaseProvider implements IDataProvider {
     });
   }
 
-  // ─── SYSTEM SETTINGS API ──────────────────────────────────────────────────
+  // â”€â”€â”€ SYSTEM SETTINGS API â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   public async getSettings(forceRefresh = false): Promise<SystemSettings> {
     const now = Date.now();
-    if (!forceRefresh && this.cachedSettings && now - this.cachedSettingsTimestamp < 300000) {
+    if (!forceRefresh && this.cachedSettings && now - this.cachedSettingsTimestamp < 900000) {
       return this.cachedSettings;
     }
 
     return this.dedupeRequest(forceRefresh ? 'getSettings_fresh' : 'getSettings', async () => {
-      const { data } = await this.client.from('system_settings').select('key, value');
+      const settingsQuery: any = this.client.from('system_settings').select('key, value');
+      const { data } =
+        typeof settingsQuery.in === 'function'
+          ? await settingsQuery.in('key', SupabaseProvider.CORE_SYSTEM_SETTINGS_KEYS)
+          : await settingsQuery;
 
       const map: Record<string, string> = {};
-      (data || []).forEach((row) => {
+      (data || []).forEach((row: { key: string; value: string }) => {
         map[row.key] = row.value;
       });
 
@@ -2840,11 +2943,7 @@ export class SupabaseProvider implements IDataProvider {
         { event: '*', schema: 'public', table: 'system_settings' },
         (payload: any) => {
           const changedKey = String(payload?.new?.key || payload?.old?.key || '');
-          if (
-            changedKey.startsWith('cron_push_dispatch_lock_') ||
-            changedKey.startsWith('deleted_student_') ||
-            changedKey.startsWith('oral_exam_')
-          ) {
+          if (changedKey && !SupabaseProvider.CORE_SYSTEM_SETTINGS_KEY_SET.has(changedKey)) {
             return;
           }
           this.cachedSettings = null;
@@ -2870,19 +2969,21 @@ export class SupabaseProvider implements IDataProvider {
     };
   }
 
-  // ─── USER MANAGEMENT API (ADMIN) ──────────────────────────────────────────
+  // â”€â”€â”€ USER MANAGEMENT API (ADMIN) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   public async getAllUsers(_token: string): Promise<UserProfile[]> {
     const now = Date.now();
-    if (this.cachedUsers && now - this.cachedUsersTimestamp < 300000) { // 5 minutes TTL
+    if (this.cachedUsers && now - this.cachedUsersTimestamp < 900000) { // 15 minutes TTL
       return this.cachedUsers;
     }
 
-    // Query users_public_view (excludes pin_hash and internal security metadata to optimize egress)
-    let userQuery = await this.client
-      .from('users_public_view')
-      .select(this.userSelectColsNoAvatar)
-      .order('created_at', { ascending: false });
+    return this.dedupeRequest('getAllUsers', async () => {
+      // Query users_public_view (excludes pin_hash and internal security metadata to optimize egress)
+      let userQuery = await this.client
+        .from('users_public_view')
+        .select(this.userSelectColsNoAvatar)
+        .order('created_at', { ascending: false })
+        .limit(500);
 
     if (userQuery.error && (userQuery.error.code === '42P01' || userQuery.error.message?.includes('does not exist'))) {
       userQuery = await this.client
@@ -2942,7 +3043,7 @@ export class SupabaseProvider implements IDataProvider {
       if (!teachingAssignment && row.full_name) {
         const lower = row.full_name.toLowerCase();
         if (lower.includes('widianingsih') || lower.includes('widia')) {
-          teachingAssignment = 'IPA – Ilmu Pengetahuan Alam';
+          teachingAssignment = 'IPA â€“ Ilmu Pengetahuan Alam';
         } else if (lower.includes('ridho') || lower.includes('farizi')) {
           teachingAssignment = 'Akhlak lil Banin';
         }
@@ -2962,9 +3063,10 @@ export class SupabaseProvider implements IDataProvider {
       };
     });
 
-    this.cachedUsers = result;
-    this.cachedUsersTimestamp = now;
-    return result;
+      this.cachedUsers = result;
+      this.cachedUsersTimestamp = Date.now();
+      return result;
+    });
   }
 
   public async createUser(user: Partial<UserProfile>, _token: string): Promise<UserProfile> {
@@ -3169,7 +3271,7 @@ export class SupabaseProvider implements IDataProvider {
     return true;
   }
 
-  // ─── ACADEMIC CALENDAR & HOLIDAYS API ──────────────────────────────────────
+  // â”€â”€â”€ ACADEMIC CALENDAR & HOLIDAYS API â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   public async getHolidays(_token?: string): Promise<HolidayRecord[]> {
     const now = Date.now();
@@ -3320,7 +3422,7 @@ export class SupabaseProvider implements IDataProvider {
     return true;
   }
 
-  // ─── DEVICE BINDING & NOTIFICATIONS API ─────────────────────────────────
+  // â”€â”€â”€ DEVICE BINDING & NOTIFICATIONS API â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   public async checkDeviceBinding(
     userId: string,
@@ -3339,7 +3441,7 @@ export class SupabaseProvider implements IDataProvider {
         if (sessionUser && sessionUser.full_name.toLowerCase().includes('dafa maulana')) {
           const res = {
             status: 'ACTIVE' as const,
-            message: '🚀 Akses Khusus Dafa Maulana, S.Pd: Multi-Perangkat Aktif (Bypass Pembatasan)',
+            message: 'ðŸš€ Akses Khusus Dafa Maulana, S.Pd: Multi-Perangkat Aktif (Bypass Pembatasan)',
             registered_uuid: currentDeviceUUID,
           };
           this.cachedDeviceBinding.set(cacheKey, { data: res, timestamp: Date.now() });
@@ -3353,7 +3455,7 @@ export class SupabaseProvider implements IDataProvider {
           .maybeSingle();
 
         if (error) {
-          // Tabel belum ada atau belum ada RLS policy — TIDAK boleh return ACTIVE
+          // Tabel belum ada atau belum ada RLS policy â€” TIDAK boleh return ACTIVE
           logger.warn('SupabaseProvider', 'device_bindings query error (tabel mungkin belum dibuat):', error.message);
           return {
             status: 'UNAVAILABLE',
@@ -3520,7 +3622,7 @@ export class SupabaseProvider implements IDataProvider {
     if (!userId) return readsSet;
 
     const cached = this.cachedNotificationReads.get(userId);
-    if (cached && Date.now() - cached.timestamp < 180000) { // 3 minutes TTL
+    if (cached && Date.now() - cached.timestamp < 300000) { // 5 minutes TTL
       return new Set(cached.data);
     }
 
@@ -3572,7 +3674,7 @@ export class SupabaseProvider implements IDataProvider {
     }
 
     const cached = this.cachedNotifications.get(cacheKey);
-    if (!forceRefresh && cached && Date.now() - cached.timestamp < 180000) { // 3 minutes TTL
+    if (!forceRefresh && cached && Date.now() - cached.timestamp < 300000) { // 5 minutes TTL
       return cached.data;
     }
 
@@ -4198,7 +4300,7 @@ export class SupabaseProvider implements IDataProvider {
 
       const { data, error } = await this.client
         .from('notifications')
-        .select('*')
+        .select('id, user_id, recipient_user_id, audience_role, title, message, type, severity, action_url, action_type, action_date, action_target_id, payload, dedupe_key, revision, is_read, expires_at, resolved_at, created_by, created_at')
         .eq('type', 'ANNOUNCEMENT')
         .order('created_at', { ascending: false })
         .limit(limit);
@@ -4416,7 +4518,7 @@ export class SupabaseProvider implements IDataProvider {
     }
   }
 
-  // ─── TEACHER WELL-BEING & MOOD API ───────────────────────────────────────
+  // â”€â”€â”€ TEACHER WELL-BEING & MOOD API â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   public async saveTeacherMood(
     userId: string,
@@ -4592,10 +4694,10 @@ export class SupabaseProvider implements IDataProvider {
 
       if (stressPercentage >= 35) {
         burnout_risk_level = 'HIGH';
-        recommendation = '⚠️ PERHATIAN KEPSEK: Indikasi burnout tinggi (>35% guru merasa lelah/stres). Disarankan melakukan evaluasi beban mengajar/JTM dan mengadakan sesi kebersamaan/refreshment.';
+        recommendation = 'âš ï¸ PERHATIAN KEPSEK: Indikasi burnout tinggi (>35% guru merasa lelah/stres). Disarankan melakukan evaluasi beban mengajar/JTM dan mengadakan sesi kebersamaan/refreshment.';
       } else if (stressPercentage >= 15) {
         burnout_risk_level = 'MEDIUM';
-        recommendation = '⚡ WASPADA: Terdapat peningkatan indikasi kelelahan kerja pada beberapa guru. Pertimbangkan sesi apresiasi ringan atau optimasi distribusi jadwal mengajar.';
+        recommendation = 'âš¡ WASPADA: Terdapat peningkatan indikasi kelelahan kerja pada beberapa guru. Pertimbangkan sesi apresiasi ringan atau optimasi distribusi jadwal mengajar.';
       }
 
       return {
@@ -4750,7 +4852,7 @@ export class SupabaseProvider implements IDataProvider {
     }
   }
 
-  // ─── ANONYMOUS TEACHER COMPLAINTS & FEEDBACK API ──────────────────────────
+  // â”€â”€â”€ ANONYMOUS TEACHER COMPLAINTS & FEEDBACK API â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   private isTestComplaintItem(item: any): boolean {
     const content = (item?.content || '').toLowerCase();
@@ -4868,6 +4970,8 @@ export class SupabaseProvider implements IDataProvider {
     dto: SubmitComplaintDTO,
     _token?: string
   ): Promise<TeacherComplaint> {
+    this.cachedAllComplaints = null;
+    this.cachedAllComplaintsTimestamp = 0;
     try {
       const todayStr = getTodayDateInJakarta();
       const complaintId =
@@ -4940,39 +5044,50 @@ export class SupabaseProvider implements IDataProvider {
   }
 
   public async getAllComplaints(_token?: string): Promise<TeacherComplaint[]> {
-    // 1. Recover and push any pending local complaints to Cloud
-    await this.syncPendingLocalComplaints().catch(() => {});
-
-    try {
-      const { data, error } = await this.client
-        .from('teacher_complaints')
-        .select('id, date, category, content, status, admin_response, responded_by_role, is_anonymous, created_at')
-        .order('created_at', { ascending: false })
-        .limit(50);
-
-      if (error) {
-        logger.warn('SupabaseProvider', 'getAllComplaints Supabase error, fallback to local storage:', error.message);
-      } else if (data) {
-        // Filter out test complaints and mask user_id for strict anonymity
-        return (data as any[])
-          .filter((c) => !this.isTestComplaintItem(c))
-          .map((c) => ({
-            ...c,
-            user_id: 'ANONYMOUS',
-          }));
-      }
-    } catch (err) {
-      logger.warn('SupabaseProvider', 'getAllComplaints DB exception:', err);
+    const now = Date.now();
+    if (this.cachedAllComplaints && now - this.cachedAllComplaintsTimestamp < 300000) {
+      return this.cachedAllComplaints;
     }
 
-    const mockProv = new (await import('./mock-provider.service')).MockProvider();
-    return mockProv.getAllComplaints();
+    return this.dedupeRequest('getAllComplaints', async () => {
+      // 1. Recover and push any pending local complaints to Cloud
+      await this.syncPendingLocalComplaints().catch(() => {});
+
+      try {
+        const { data, error } = await this.client
+          .from('teacher_complaints')
+          .select('id, date, category, content, status, admin_response, responded_by_role, is_anonymous, created_at')
+          .order('created_at', { ascending: false })
+          .limit(50);
+
+        if (error) {
+          logger.warn('SupabaseProvider', 'getAllComplaints Supabase error, fallback to local storage:', error.message);
+        } else if (data) {
+          const masked = (data as any[])
+            .filter((c) => !this.isTestComplaintItem(c))
+            .map((c) => ({
+              ...c,
+              user_id: 'ANONYMOUS',
+            }));
+          this.cachedAllComplaints = masked;
+          this.cachedAllComplaintsTimestamp = Date.now();
+          return masked;
+        }
+      } catch (err) {
+        logger.warn('SupabaseProvider', 'getAllComplaints DB exception:', err);
+      }
+
+      const mockProv = new (await import('./mock-provider.service')).MockProvider();
+      return mockProv.getAllComplaints();
+    });
   }
 
   public async updateComplaintStatus(
     dto: UpdateComplaintStatusDTO,
     _token?: string
   ): Promise<boolean> {
+    this.cachedAllComplaints = null;
+    this.cachedAllComplaintsTimestamp = 0;
     try {
       const updatePayload: Record<string, any> = {
         status: dto.status,
@@ -5002,6 +5117,8 @@ export class SupabaseProvider implements IDataProvider {
   }
 
   public async deleteComplaint(complaintId: string, _token?: string): Promise<boolean> {
+    this.cachedAllComplaints = null;
+    this.cachedAllComplaintsTimestamp = 0;
     try {
       const { error } = await this.client
         .from('teacher_complaints')
@@ -5037,7 +5154,7 @@ export class SupabaseProvider implements IDataProvider {
     return mockProv.purgeTestComplaints();
   }
 
-  // ── TEACHING SCHEDULES API ────────────────────────────────────────────────
+  // â”€â”€ TEACHING SCHEDULES API â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   private mapDbRowToTeachingSlot(row: any): TeachingSlot {
     const dayOfWeek = row.day_of_week !== undefined && row.day_of_week !== null
       ? row.day_of_week
@@ -5600,7 +5717,7 @@ export class SupabaseProvider implements IDataProvider {
     }
   }
 
-  // ── STUDENT DIRECTORY & RFID ATTENDANCE API ──────────────────────────────
+  // â”€â”€ STUDENT DIRECTORY & RFID ATTENDANCE API â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   private async getDeletedStudentCloudTombstones(): Promise<Set<string>> {
     const result = new Set<string>();
@@ -7352,6 +7469,13 @@ export class SupabaseProvider implements IDataProvider {
       return cached.data;
     }
 
+    if (userId && userId !== 'ALL') {
+      const cachedAll = this.cachedTeacherPointHistory.get('ALL');
+      if (cachedAll && Date.now() - cachedAll.timestamp < 600000) {
+        return cachedAll.data.filter((l) => l.user_id === userId);
+      }
+    }
+
     return this.dedupeRequest(`getTeacherPointHistory_${userId}`, async () => {
       const activeToken =
         _token ||
@@ -7821,7 +7945,7 @@ export class SupabaseProvider implements IDataProvider {
     }
   }
 
-  // ─── EXAM CORRECTION & GRADING API (Koreksi Soal & Nilai Siswa) ───────────────
+  // â”€â”€â”€ EXAM CORRECTION & GRADING API (Koreksi Soal & Nilai Siswa) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 
 
@@ -8377,7 +8501,7 @@ export class SupabaseProvider implements IDataProvider {
     };
   }
 
-  // ─── HOMEROOM & STUDENT CONTINUATION PLANS API ───────────────────────────
+  // â”€â”€â”€ HOMEROOM & STUDENT CONTINUATION PLANS API â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   public async getHomeroomOverview(
     token: string,
@@ -8501,7 +8625,7 @@ export class SupabaseProvider implements IDataProvider {
       if (targetClass !== 'ALL') {
         studentQuery = studentQuery.eq('class_name', targetClass);
       }
-      const { data: students, error: sErr } = await studentQuery;
+      const { data: students, error: sErr } = await studentQuery.limit(500);
       if (!sErr && students && students.length > 0) {
         const studentIds = students.map((s: any) => s.id);
         const { data: plans } = await this.client
@@ -8714,7 +8838,7 @@ export class SupabaseProvider implements IDataProvider {
     return '#';
   }
 
-  // ── EXAM COMMITTEE & SCHEDULE CLOUD SYNC API ──────────────────────────────
+  // â”€â”€ EXAM COMMITTEE & SCHEDULE CLOUD SYNC API â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   public async getExamCommitteeMembers(academicYear?: string, _token?: string): Promise<ExamCommitteeMember[]> {
     const targetYear = academicYear || '2026/2027';
     const now = Date.now();
@@ -8728,8 +8852,9 @@ export class SupabaseProvider implements IDataProvider {
       try {
         const { data, error } = await this.client
           .from('exam_committees')
-          .select('*')
-          .eq('academic_year', targetYear);
+          .select('id, user_id, full_name, npp, role, academic_year, is_active, created_at')
+          .eq('academic_year', targetYear)
+          .limit(100);
 
         if (!error && Array.isArray(data) && data.length > 0) {
           const normalized: ExamCommitteeMember[] = data.map((row: any) => ({
@@ -9132,7 +9257,7 @@ export class SupabaseProvider implements IDataProvider {
     return true;
   }
 
-  // ── Exam Period Active & Expiration Status API (Supabase Cloud Sync) ──────
+  // â”€â”€ Exam Period Active & Expiration Status API (Supabase Cloud Sync) â”€â”€â”€â”€â”€â”€
   private cachedExamPeriodSettings: Map<string, { data: ExamPeriodSettings; timestamp: number }> = new Map();
 
   public async getExamPeriodSettings(academicYear?: string, _token?: string): Promise<ExamPeriodSettings | null> {
@@ -9254,7 +9379,7 @@ export class SupabaseProvider implements IDataProvider {
     return true;
   }
 
-  // ── Oral Exam Cloud API (100% Supabase Cloud, Zero localStorage) ────────
+  // â”€â”€ Oral Exam Cloud API (100% Supabase Cloud, Zero localStorage) â”€â”€â”€â”€â”€â”€â”€â”€
   private cachedOralExamAssignments: Map<string, { data: OralExamAssignment[]; timestamp: number }> = new Map();
   private cachedOralExamSessions: Map<string, { data: OralExamSession[]; timestamp: number }> = new Map();
 
@@ -9344,7 +9469,7 @@ export class SupabaseProvider implements IDataProvider {
     const cacheKey = targetYear || '__ALL__';
 
     const cached = this.cachedOralExamSessions.get(cacheKey);
-    if (cached && Date.now() - cached.timestamp < 30000) {
+    if (cached && Date.now() - cached.timestamp < 300000) {
       return cached.data;
     }
 
@@ -9368,17 +9493,17 @@ export class SupabaseProvider implements IDataProvider {
         }
       }
 
-      // Direct PostgreSQL SELECT fallback (for non-serverless Vite dev) — strictly Supabase, zero localStorage
+      // Direct PostgreSQL SELECT fallback (for non-serverless Vite dev) â€” strictly Supabase, zero localStorage
       const sessionMap = new Map<string, OralExamSession>();
       try {
         let relQuery = this.client
           .from('oral_exam_sessions')
-          .select('*')
+          .select('id, template_type, subject_scope, criteria_labels, group_id, title, academic_year, semester, examiner_user_id, examiner_name, examiner_npp, room_number, class_name, exam_date, total_questions, students, created_at, updated_at')
           .order('updated_at', { ascending: false });
         if (targetYear) {
           relQuery = relQuery.eq('academic_year', targetYear);
         }
-        const { data: relRows, error: relErr } = await relQuery;
+        const { data: relRows, error: relErr } = await relQuery.limit(100);
         if (!relErr && Array.isArray(relRows)) {
           for (const row of relRows) {
             sessionMap.set(String(row.id), {
@@ -9525,7 +9650,7 @@ export class SupabaseProvider implements IDataProvider {
     return true;
   }
 
-  // ── Meeting Minutes & Notulen AI Persistence API (Cloud Multi-Device Sync) ──
+  // â”€â”€ Meeting Minutes & Notulen AI Persistence API (Cloud Multi-Device Sync) â”€â”€
   private mapDbRowToMeetingMinute(row: any): MeetingMinute {
     return {
       id: row.id,
@@ -9554,29 +9679,45 @@ export class SupabaseProvider implements IDataProvider {
     };
   }
 
+  private static readonly MEETING_MINUTE_COLS =
+    'id, title, meeting_type, date, start_time, end_time, location, leader_name, secretary_name, attendees_summary, rough_notes, formatted_content, status, read_by, created_by_user_id, created_by_name, created_at, updated_at';
+
   public async getMeetingMinutes(_token?: string): Promise<MeetingMinute[]> {
-    try {
-      const { data, error } = await this.client
-        .from('meeting_minutes')
-        .select('*')
-        .order('date', { ascending: false })
-        .order('start_time', { ascending: false });
-
-      if (error) {
-        logger.warn('SupabaseProvider', 'Query meeting_minutes failed:', error);
-        throw error;
-      }
-
-      if (Array.isArray(data)) {
-        return data.map((row) => this.mapDbRowToMeetingMinute(row));
-      }
-    } catch (err) {
-      logger.warn('SupabaseProvider', 'getMeetingMinutes error, falling back to local storage cache:', err);
+    const now = Date.now();
+    if (this.cachedMeetingMinutes && now - this.cachedMeetingMinutesTimestamp < 300000) {
+      return this.cachedMeetingMinutes;
     }
-    return [];
+
+    return this.dedupeRequest('getMeetingMinutes', async () => {
+      try {
+        const { data, error } = await this.client
+          .from('meeting_minutes')
+          .select(SupabaseProvider.MEETING_MINUTE_COLS)
+          .order('date', { ascending: false })
+          .order('start_time', { ascending: false })
+          .limit(100);
+
+        if (error) {
+          logger.warn('SupabaseProvider', 'Query meeting_minutes failed:', error);
+          throw error;
+        }
+
+        if (Array.isArray(data)) {
+          const mapped = data.map((row) => this.mapDbRowToMeetingMinute(row));
+          this.cachedMeetingMinutes = mapped;
+          this.cachedMeetingMinutesTimestamp = Date.now();
+          return mapped;
+        }
+      } catch (err) {
+        logger.warn('SupabaseProvider', 'getMeetingMinutes error, falling back to local storage cache:', err);
+      }
+      return [];
+    });
   }
 
   public async saveMeetingMinute(minute: MeetingMinute, _token?: string): Promise<MeetingMinute> {
+    this.cachedMeetingMinutes = null;
+    this.cachedMeetingMinutesTimestamp = 0;
     const payload = {
       id: minute.id,
       title: minute.title,
@@ -9602,7 +9743,7 @@ export class SupabaseProvider implements IDataProvider {
       const { data, error } = await this.client
         .from('meeting_minutes')
         .upsert(payload, { onConflict: 'id' })
-        .select()
+        .select(SupabaseProvider.MEETING_MINUTE_COLS)
         .single();
 
       if (error) {
@@ -9619,6 +9760,8 @@ export class SupabaseProvider implements IDataProvider {
   }
 
   public async deleteMeetingMinute(minuteId: string, _token?: string): Promise<boolean> {
+    this.cachedMeetingMinutes = null;
+    this.cachedMeetingMinutesTimestamp = 0;
     try {
       const { error } = await this.client
         .from('meeting_minutes')
@@ -9647,6 +9790,8 @@ export class SupabaseProvider implements IDataProvider {
         { event: '*', schema: 'public', table: 'meeting_minutes' },
         (payload) => {
           logger.info('SupabaseProvider', 'Realtime change detected in meeting_minutes:', payload.eventType);
+          this.cachedMeetingMinutes = null;
+          this.cachedMeetingMinutesTimestamp = 0;
           if (typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent('smart_absensi_meeting_minutes_updated'));
           }
@@ -9668,7 +9813,7 @@ export class SupabaseProvider implements IDataProvider {
     };
   }
 
-  // ── Weekly Research Survey & TAM Evaluation API (100% Anonymous Quantitative Research) ──
+  // â”€â”€ Weekly Research Survey & TAM Evaluation API (100% Anonymous Quantitative Research) â”€â”€
 
   public async submitWeeklySurvey(dto: SubmitWeeklySurveyDTO): Promise<boolean> {
     const today = dto.date || getTodayDateInJakarta();
@@ -9712,10 +9857,11 @@ export class SupabaseProvider implements IDataProvider {
     try {
       const { data, error } = await this.client
         .from('weekly_research_surveys')
-        .select('*')
+        .select('id, date, role, q1_usefulness, q2_motivation, q3_ease_of_use, q4_fairness, q5_impact, next_week_evaluation, week_number, month, year, created_at')
         .eq('month', month)
         .eq('year', year)
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false })
+        .limit(500);
 
       if (!error && Array.isArray(data) && data.length > 0) {
         return calculateSurveySummary(data as WeeklySurveyResponse[], month, year);
@@ -9735,24 +9881,30 @@ export class SupabaseProvider implements IDataProvider {
   private cachedBimtekRecords: BimtekRecord[] | null = null;
   private cachedBimtekTimestamp: number = 0;
 
+  private static readonly BIMTEK_COLS =
+    'id, user_id, teacher_name, teacher_nip, teacher_avatar, title, activity_type, organizer, scope, role, execution_method, start_date, end_date, duration_hours, location_or_platform, certificate_number, certificate_date, certificate_url, assignment_letter_number, summary_notes, status, verified_by, verified_at, verification_notes, academic_year, created_at, updated_at';
+
   public async getBimtekRecords(userId?: string, _token?: string): Promise<BimtekRecord[]> {
     const now = Date.now();
-    if (!userId && this.cachedBimtekRecords && now - this.cachedBimtekTimestamp < 60000) {
+    if (!userId && this.cachedBimtekRecords && now - this.cachedBimtekTimestamp < 300000) {
       return this.cachedBimtekRecords;
+    }
+    if (userId && this.cachedBimtekRecords && now - this.cachedBimtekTimestamp < 300000) {
+      return this.cachedBimtekRecords.filter((b) => b.user_id === userId);
     }
 
     return this.dedupeRequest(`getBimtekRecords_${userId || 'all'}`, async () => {
       try {
         let query = this.client
           .from('bimtek_records')
-          .select('*')
+          .select(SupabaseProvider.BIMTEK_COLS)
           .order('start_date', { ascending: false });
 
         if (userId) {
           query = query.eq('user_id', userId);
         }
 
-        const { data, error } = await query;
+        const { data, error } = await query.limit(200);
         if (error) {
           logger.warn('SupabaseProvider', 'getBimtekRecords error, falling back to mock provider:', error.message);
           const mockProv = new (await import('./mock-provider.service')).MockProvider();
@@ -9807,7 +9959,7 @@ export class SupabaseProvider implements IDataProvider {
       const { data, error } = await this.client
         .from('bimtek_records')
         .insert(payload)
-        .select('*')
+        .select(SupabaseProvider.BIMTEK_COLS)
         .single();
 
       if (error) {
@@ -9853,7 +10005,7 @@ export class SupabaseProvider implements IDataProvider {
         .from('bimtek_records')
         .update(payload)
         .eq('id', id)
-        .select('*')
+        .select(SupabaseProvider.BIMTEK_COLS)
         .single();
 
       if (error) {
@@ -9926,7 +10078,7 @@ export class SupabaseProvider implements IDataProvider {
     }
   }
 
-  // ─── STUDENT COUNSELING (CATATAN BK & SINKRONISASI NAWASENA) ─────────────
+  // â”€â”€â”€ STUDENT COUNSELING (CATATAN BK & SINKRONISASI NAWASENA) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   private toren1Client: SupabaseClient | null = null;
   private cachedCounselingRecords: CounselingRecord[] | null = null;
   private cachedCounselingTimestamp = 0;
@@ -9965,16 +10117,18 @@ export class SupabaseProvider implements IDataProvider {
         filter.studentName)
     );
 
-    if (!hasFilter && this.cachedCounselingRecords && now - this.cachedCounselingTimestamp < 30000) {
+    if (!hasFilter && this.cachedCounselingRecords && now - this.cachedCounselingTimestamp < 300000) {
       return this.cachedCounselingRecords;
     }
 
     const dedupeKey = `getCounselingRecords_${JSON.stringify(filter || {})}`;
     return this.dedupeRequest(dedupeKey, async () => {
+      const counselingCols =
+        'id, student_id, student_name, student_nisn, class_name, counselor_id, counselor_name, counselor_npp, counseling_date, counseling_time, counseling_type, urgency, status, visibility, topic, background_narrative, action_taken, student_commitment, parent_involvement, follow_up_plan, follow_up_date, academic_year, semester, synced_to_nawasena, created_at, updated_at';
       try {
         let query = this.client
           .from('counseling_records')
-          .select('*')
+          .select(counselingCols)
           .order('counseling_date', { ascending: false });
 
         if (filter) {
@@ -9998,7 +10152,7 @@ export class SupabaseProvider implements IDataProvider {
           }
         }
 
-        const { data, error } = await query;
+        const { data, error } = await query.limit(200);
 
         if (error) {
           logger.warn('SupabaseProvider', 'getCounselingRecords error, trying toren1 or mock fallback:', error.message);
@@ -10007,8 +10161,9 @@ export class SupabaseProvider implements IDataProvider {
           if (toren1) {
             const { data: t1Data, error: t1Error } = await toren1
               .from('counseling_records')
-              .select('*')
-              .order('counseling_date', { ascending: false });
+              .select(counselingCols)
+              .order('counseling_date', { ascending: false })
+              .limit(200);
             if (!t1Error && Array.isArray(t1Data)) {
               return t1Data as CounselingRecord[];
             }
@@ -10095,7 +10250,7 @@ export class SupabaseProvider implements IDataProvider {
       const { data, error } = await this.client
         .from('counseling_records')
         .insert([payload])
-        .select('*')
+        .select('id, student_id, student_name, student_nisn, class_name, counselor_id, counselor_name, counselor_npp, counseling_date, counseling_time, counseling_type, urgency, status, visibility, topic, background_narrative, action_taken, student_commitment, parent_involvement, follow_up_plan, follow_up_date, academic_year, semester, synced_to_nawasena, created_at, updated_at')
         .single();
 
       if (error) {
@@ -10153,7 +10308,7 @@ export class SupabaseProvider implements IDataProvider {
         .from('counseling_records')
         .update(payload)
         .eq('id', id)
-        .select('*')
+        .select('id, student_id, student_name, student_nisn, class_name, counselor_id, counselor_name, counselor_npp, counseling_date, counseling_time, counseling_type, urgency, status, visibility, topic, background_narrative, action_taken, student_commitment, parent_involvement, follow_up_plan, follow_up_date, academic_year, semester, synced_to_nawasena, created_at, updated_at')
         .single();
 
       if (error) {
@@ -10206,3 +10361,4 @@ export class SupabaseProvider implements IDataProvider {
   }
 
 }
+

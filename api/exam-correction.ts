@@ -95,7 +95,7 @@ export default async function handler(req: any, res: any) {
     try {
       let query = serverSupabase
         .from('gm_grade_audit_logs')
-        .select('*')
+        .select('id, session_id, student_user_id, student_name, actor_user_id, actor_name, actor_role, revision, old_values, new_values, change_reason, source, created_at')
         .eq('session_id', session_id)
         .order('created_at', { ascending: false })
         .limit(100);

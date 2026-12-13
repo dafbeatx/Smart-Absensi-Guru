@@ -40,8 +40,8 @@ export interface UseLiveAttendanceSyncOptions {
  */
 export function useLiveAttendanceSync({
   onSync,
-  debounceMs = 2000,
-  heartbeatIntervalMs = 180000,
+  debounceMs = 4000,
+  heartbeatIntervalMs = 900000,
   enabled = true,
 }: UseLiveAttendanceSyncOptions): void {
   const onSyncRef = useRef(onSync);
@@ -87,38 +87,44 @@ export function useLiveAttendanceSync({
     const handleLocalUpdate = () => {
       scheduleSync();
     };
+    const handleStorageUpdate = (e: StorageEvent) => {
+      if (
+        e.key &&
+        !e.key.includes('attendance') &&
+        !e.key.includes('leave') &&
+        !e.key.includes('scanned')
+      ) {
+        return;
+      }
+      scheduleSync();
+    };
 
     window.addEventListener('smart_absensi_scanned', handleLocalUpdate);
     window.addEventListener('smart_absensi_records_updated', handleLocalUpdate);
     window.addEventListener('smart_absensi_leave_updated', handleLocalUpdate);
     window.addEventListener('smart_absensi_leaves_updated', handleLocalUpdate);
-    window.addEventListener('storage', handleLocalUpdate);
+    window.addEventListener('storage', handleStorageUpdate);
 
-    // 3. Tab visibility change & window focus
+    // 3. Tab visibility change & online reconnect (5-minute cooldown)
     const handleVisibilityChange = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         const elapsed = Date.now() - lastSyncTimeRef.current;
-        if (elapsed > 60000) {
+        if (elapsed > 300000) {
           scheduleSync();
         }
       }
     };
 
-    const handleWindowFocus = () => {
+    const handleOnline = () => {
       const elapsed = Date.now() - lastSyncTimeRef.current;
-      if (elapsed > 60000) {
+      if (elapsed > 30000) {
         scheduleSync();
       }
-    };
-
-    const handleOnline = () => {
-      scheduleSync();
     };
 
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', handleVisibilityChange);
     }
-    window.addEventListener('focus', handleWindowFocus);
     window.addEventListener('online', handleOnline);
 
     // 4. Periodic background heartbeat while tab is active
@@ -145,11 +151,10 @@ export function useLiveAttendanceSync({
       window.removeEventListener('smart_absensi_records_updated', handleLocalUpdate);
       window.removeEventListener('smart_absensi_leave_updated', handleLocalUpdate);
       window.removeEventListener('smart_absensi_leaves_updated', handleLocalUpdate);
-      window.removeEventListener('storage', handleLocalUpdate);
+      window.removeEventListener('storage', handleStorageUpdate);
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibilityChange);
       }
-      window.removeEventListener('focus', handleWindowFocus);
       window.removeEventListener('online', handleOnline);
     };
   }, [enabled, scheduleSync, heartbeatIntervalMs]);
