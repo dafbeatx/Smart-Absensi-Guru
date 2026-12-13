@@ -624,7 +624,7 @@
       <video id="gesture-video" autoplay playsinline muted class="w-full h-full object-cover -scale-x-100"></video>
       <canvas id="gesture-overlay-canvas" width="320" height="240" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
       <div class="absolute inset-x-1.5 bottom-1.5 flex items-center justify-between text-[9px] font-bold text-white pointer-events-none">
-        <span class="px-1.5 py-0.5 rounded bg-black/70">1-Jari Laser · 2-Jari Spidol · ✌️QR</span>
+        <span class="px-1.5 py-0.5 rounded bg-black/70">1-Jari Laser/Spidol · 🤘On/Hapus · ✌️QR</span>
         <span class="px-1.5 py-0.5 rounded bg-[#0E5A42]/90">✊Fokus · 👍Bel</span>
       </div>
       <div id="gesture-feedback-pill" class="hidden absolute top-2 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-lg bg-[#0E5A42] text-white text-[10px] font-extrabold shadow-md whitespace-nowrap"></div>
@@ -4824,6 +4824,7 @@
       aiBusy: false,
       inverted: false,
       slideLocked: false,
+      airDrawArmed: false,
       sensitivityLevel: 'medium', // 'high' | 'medium' | 'low'
       history: [],
       emaPts: {},
@@ -4912,6 +4913,7 @@
         document.getElementById('gesture-stage-hud')?.classList.remove('hidden');
         this.emaPts = {};
         this.lastTwoHandDist = null;
+        this.airDrawArmed = false;
         this.poseHold = { kind: '', anchor: null, start: 0 };
         if (!this.lockBtnBound) {
           this.lockBtnBound = true;
@@ -4950,6 +4952,7 @@
         }
         document.getElementById('gesture-widget')?.classList.add('hidden');
         document.getElementById('gesture-stage-hud')?.classList.add('hidden');
+        this.airDrawArmed = false;
         if (window.LaserPenController) window.LaserPenController.endAirStroke();
         this.updateTopButton(false);
         showToast('Kamera gerak tangan dimatikan.');
@@ -5196,34 +5199,59 @@
           return false;
         };
 
-        // Gesture B: 1-Finger -> EMA-Smoothed Air Laser Pointer
-        if (idxOpen && !midOpen && !ringOpen && !pinkyOpen) {
-          this.poseHold.start = 0;
-          if (window.LaserPenController) {
-            window.LaserPenController.endAirStroke();
-            window.LaserPenController.moveNormalized(smTip.x, smTip.y);
+        // Helper to arm/disarm Spidol Udara via Metal 🤘 gesture
+        const toggleMetalSpidol = () => {
+          this.actionCooldownUntil = now + 1400;
+          if (!this.airDrawArmed) {
+            this.airDrawArmed = true;
+            AudioEngine.playQrBeep();
+            this.showDirectionFeedback('Spidol AKTIF (1 Jari)', true);
+            showToast('Spidol Udara AKTIF! Coret pakai 1 jari telunjuk; pose Metal 🤘 lagi untuk hapus.');
+          } else {
+            this.airDrawArmed = false;
+            if (window.LaserPenController) {
+              window.LaserPenController.endAirStroke();
+              window.LaserPenController.clearStrokes();
+            }
+            AudioEngine.playQrBeep();
+            this.showDirectionFeedback('Spidol Hapus & Reset', false);
+            showToast('Coretan spidol dihapus & direset ke mode Laser.');
           }
-          this.setBadge('Laser Udara (1 Jari)');
+        };
+
+        // Gesture M: Metal 🤘 (Index + Pinky open, Middle + Ring closed) -> Toggle Spidol ON / Erase & Reset
+        if (idxOpen && !midOpen && !ringOpen && pinkyOpen) {
+          if (window.LaserPenController) window.LaserPenController.endAirStroke();
+          this.setBadge(this.airDrawArmed ? 'Metal 🤘: Hapus Spidol' : 'Metal 🤘: Aktifkan Spidol');
+          checkHoldPose('METAL_SPIDOL', '#B64636', 520, toggleMetalSpidol);
           return;
         }
 
-        // Gesture C: 2-Finger Split (Victory ✌️ -> Hold for QR Sandbox) vs Closed 2-Finger (Spidol Udara)
-        if (idxOpen && midOpen && !ringOpen && !pinkyOpen) {
-          const vSpread = dist2D(indexTip, middleTip);
-          if (vSpread > 0.085) {
-            if (window.LaserPenController) window.LaserPenController.endAirStroke();
-            this.setBadge('Pose ✌️: QR Sandbox');
-            checkHoldPose('VICTORY_QR', '#B86B11', 900, () => {
-              openQrFullscreenModal(getSandboxDemoUrl(), 'sandbox');
-              AudioEngine.playQrBeep();
-              this.showDirectionFeedback('QR Sandbox!', true);
-            });
-            return;
-          }
+        // Gesture B: 1-Finger -> Spidol Udara if armed by Metal 🤘, otherwise Air Laser Pointer
+        if (idxOpen && !midOpen && !ringOpen && !pinkyOpen) {
           this.poseHold.start = 0;
-          const smDraw = this.smoothPt('draw', 1 - indexTip.x, indexTip.y, 0.42);
-          if (window.LaserPenController) window.LaserPenController.pushAirDrawNormalized(smDraw.x, smDraw.y);
-          this.setBadge('Spidol Udara (2 Jari)');
+          if (this.airDrawArmed) {
+            if (window.LaserPenController) window.LaserPenController.pushAirDrawNormalized(smTip.x, smTip.y);
+            this.setBadge('Spidol 1-Jari ON (🤘Reset)');
+          } else {
+            if (window.LaserPenController) {
+              window.LaserPenController.endAirStroke();
+              window.LaserPenController.moveNormalized(smTip.x, smTip.y);
+            }
+            this.setBadge('Laser Udara (1 Jari)');
+          }
+          return;
+        }
+
+        // Gesture C: 2-Finger Victory ✌️ -> Hold for QR Sandbox
+        if (idxOpen && midOpen && !ringOpen && !pinkyOpen) {
+          if (window.LaserPenController) window.LaserPenController.endAirStroke();
+          this.setBadge('Pose ✌️: QR Sandbox');
+          checkHoldPose('VICTORY_QR', '#B86B11', 900, () => {
+            openQrFullscreenModal(getSandboxDemoUrl(), 'sandbox');
+            AudioEngine.playQrBeep();
+            this.showDirectionFeedback('QR Sandbox!', true);
+          });
           return;
         }
         if (window.LaserPenController) window.LaserPenController.endAirStroke();
@@ -5414,7 +5442,7 @@
         const y = Math.max(0, Math.min(1, ny)) * window.innerHeight;
         const now = performance.now();
         if (!this.airStroke || now - (this.lastAirPtAt || 0) > 420) {
-          this.airStroke = { points: [{ x, y }], ts: now };
+          this.airStroke = { points: [{ x, y }], ts: now, maxAge: 16000 };
           this.strokes.push(this.airStroke);
         } else {
           this.airStroke.points.push({ x, y });
@@ -5438,11 +5466,13 @@
           const ctx = this.ctx;
           ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
 
-          this.strokes = this.strokes.filter((s) => now - s.ts < 5500);
+          this.strokes = this.strokes.filter((s) => now - s.ts < (s.maxAge || 5500));
           this.strokes.forEach((st) => {
             if (st.points.length < 2) return;
+            const maxAge = st.maxAge || 5500;
+            const fadeAt = maxAge - 1300;
             const age = now - st.ts;
-            const alpha = age > 4200 ? Math.max(0, 1 - (age - 4200) / 1300) : 0.92;
+            const alpha = age > fadeAt ? Math.max(0, 1 - (age - fadeAt) / 1300) : 0.92;
             ctx.strokeStyle = 'rgba(182, 70, 54, ' + alpha.toFixed(2) + ')';
             ctx.lineWidth = 4;
             ctx.lineCap = 'round';
