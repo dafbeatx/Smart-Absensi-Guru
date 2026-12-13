@@ -285,11 +285,11 @@
 
   <!-- FLOATING RESUME / 3D CAMERA RESET CHIP (Visible in Focus Mode) -->
   <div id="focus-chip-bar" class="hidden fixed top-16 right-4 md:right-6 z-30 flex items-center gap-2">
-    <button type="button" id="btn-reset-cam" class="editorial-bar min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold text-[#0F2530] inline-flex items-center gap-1.5 cursor-pointer">
+    <button type="button" id="btn-reset-cam" class="editorial-bar min-h-10 px-3.5 py-2 rounded-xl text-xs font-bold text-[#0F2530] inline-flex items-center gap-1.5 cursor-pointer">
       <i data-lucide="rotate-ccw" class="w-3.5 h-3.5 text-[#0E5A42]"></i>
       <span>Reset Kamera 3D</span>
     </button>
-    <button type="button" id="btn-exit-focus" class="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#0E5A42] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-md">
+    <button type="button" id="btn-exit-focus" class="min-h-10 px-3.5 py-2 rounded-xl bg-[#0E5A42] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-md">
       <i data-lucide="panel-left-open" class="w-3.5 h-3.5"></i>
       <span>Tampilkan Materi</span>
     </button>
@@ -410,7 +410,7 @@
               <h3 class="text-sm font-bold text-[#0F2530]">1. Unggah Foto Pemateri (JPG / PNG)</h3>
               <p class="text-xs text-[#4A606B]">Algoritma outer-edge flood-fill menghapus latar menyatu dari tepi luar gambar.</p>
             </div>
-            <label class="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#0E5A42] hover:bg-[#0B4734] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
+            <label class="min-h-10 px-3.5 py-2 rounded-xl bg-[#0E5A42] hover:bg-[#0B4734] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
               <i data-lucide="upload" class="w-3.5 h-3.5"></i>
               <span>Pilih Foto Pemateri</span>
               <input id="input-avatar-photo" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
@@ -453,7 +453,7 @@
               <h3 class="text-sm font-bold text-[#0F2530]">2. Muat Model 3D Asli (.GLB / .GLTF)</h3>
               <p class="text-xs text-[#4A606B]">Opsional jika memiliki avatar 3D dari Tripo3D/Meshy. Skalanya disesuaikan otomatis.</p>
             </div>
-            <label class="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#123344] text-[#123344] hover:bg-[#123344] hover:text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+            <label class="min-h-10 px-3.5 py-2 rounded-xl border border-[#123344] text-[#123344] hover:bg-[#123344] hover:text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors">
               <i data-lucide="box" class="w-3.5 h-3.5"></i>
               <span>Pilih File .GLB / .GLTF</span>
               <input id="input-glb-model" type="file" accept=".glb,.gltf" class="hidden" />
@@ -2938,10 +2938,10 @@
         render() {
           return `
             <div class="flex items-center gap-2 p-1.5 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0]">
-              <button type="button" data-mode="qr" class="s4-mode flex-1 min-h-[40px] px-3 py-1.5 rounded-lg bg-[#0E5A42] text-white text-xs font-bold cursor-pointer">
+              <button type="button" data-mode="qr" class="s4-mode flex-1 min-h-10 px-3 py-1.5 rounded-lg bg-[#0E5A42] text-white text-xs font-bold cursor-pointer">
                 Jalur 1: Scan QR Poster (500 m)
               </button>
-              <button type="button" data-mode="biometric" class="s4-mode flex-1 min-h-[40px] px-3 py-1.5 rounded-lg bg-white text-[#0F2530] text-xs font-bold cursor-pointer">
+              <button type="button" data-mode="biometric" class="s4-mode flex-1 min-h-10 px-3 py-1.5 rounded-lg bg-white text-[#0F2530] text-xs font-bold cursor-pointer">
                 Jalur 2: Sidik Jari HP (50 - 100 m)
               </button>
             </div>
@@ -2971,9 +2971,9 @@
             b.addEventListener('click', () => {
               const mode = b.getAttribute('data-mode');
               btns.forEach((x) => {
-                x.className = 's4-mode flex-1 min-h-[40px] px-3 py-1.5 rounded-lg bg-white text-[#0F2530] text-xs font-bold cursor-pointer';
+                x.className = 's4-mode flex-1 min-h-10 px-3 py-1.5 rounded-lg bg-white text-[#0F2530] text-xs font-bold cursor-pointer';
               });
-              b.className = 's4-mode flex-1 min-h-[40px] px-3 py-1.5 rounded-lg bg-[#0E5A42] text-white text-xs font-bold cursor-pointer';
+              b.className = 's4-mode flex-1 min-h-10 px-3 py-1.5 rounded-lg bg-[#0E5A42] text-white text-xs font-bold cursor-pointer';
               Textures.updatePhoneScreen({ mode });
               if (mode === 'qr') {
                 ThreeStage.phoneSpring.goalRot.y = -0.55;
@@ -3011,7 +3011,7 @@
                     <span id="s5-status-badge" class="ml-2 px-2 py-0.5 rounded-md bg-[#B86B11] text-white text-[11px] font-bold">TERKUNCI</span>
                   </div>
                 </div>
-                <button type="button" id="s5-reset-btn" class="min-h-[36px] px-2.5 py-1 rounded-lg bg-white border border-[#DCDAD0] text-[11px] font-bold text-[#0F2530] cursor-pointer">
+                <button type="button" id="s5-reset-btn" class="min-h-9 px-2.5 py-1 rounded-lg bg-white border border-[#DCDAD0] text-[11px] font-bold text-[#0F2530] cursor-pointer">
                   Reset Tgl 1 (00:00)
                 </button>
               </div>
@@ -3303,13 +3303,13 @@
         render() {
           return `
             <div class="flex flex-wrap gap-1.5">
-              <button type="button" data-eco="sync" class="s8-btn min-h-[36px] px-3 py-1.5 rounded-lg bg-[#0E5A42] text-white text-xs font-bold cursor-pointer">
+              <button type="button" data-eco="sync" class="s8-btn min-h-9 px-3 py-1.5 rounded-lg bg-[#0E5A42] text-white text-xs font-bold cursor-pointer">
                 Sinkron Izin &amp; Pengingat
               </button>
-              <button type="button" data-eco="sun" class="s8-btn min-h-[36px] px-3 py-1.5 rounded-lg bg-white border border-[#DCDAD0] text-[#0F2530] text-xs font-bold cursor-pointer">
+              <button type="button" data-eco="sun" class="s8-btn min-h-9 px-3 py-1.5 rounded-lg bg-white border border-[#DCDAD0] text-[#0F2530] text-xs font-bold cursor-pointer">
                 Cuaca Pulang: Cerah
               </button>
-              <button type="button" data-eco="rain" class="s8-btn min-h-[36px] px-3 py-1.5 rounded-lg bg-white border border-[#DCDAD0] text-[#0F2530] text-xs font-bold cursor-pointer">
+              <button type="button" data-eco="rain" class="s8-btn min-h-9 px-3 py-1.5 rounded-lg bg-white border border-[#DCDAD0] text-[#0F2530] text-xs font-bold cursor-pointer">
                 Simulasi Hujan Sekolah
               </button>
             </div>
@@ -3339,11 +3339,11 @@
             b.addEventListener('click', () => {
               const mode = b.getAttribute('data-eco');
               btns.forEach((x) => {
-                x.className = 's8-btn min-h-[36px] px-3 py-1.5 rounded-lg bg-white border border-[#DCDAD0] text-[#0F2530] text-xs font-bold cursor-pointer';
+                x.className = 's8-btn min-h-9 px-3 py-1.5 rounded-lg bg-white border border-[#DCDAD0] text-[#0F2530] text-xs font-bold cursor-pointer';
               });
               b.className = mode === 'rain'
-                ? 's8-btn min-h-[36px] px-3 py-1.5 rounded-lg bg-[#123344] text-white text-xs font-bold cursor-pointer'
-                : 's8-btn min-h-[36px] px-3 py-1.5 rounded-lg bg-[#0E5A42] text-white text-xs font-bold cursor-pointer';
+                ? 's8-btn min-h-9 px-3 py-1.5 rounded-lg bg-[#123344] text-white text-xs font-bold cursor-pointer'
+                : 's8-btn min-h-9 px-3 py-1.5 rounded-lg bg-[#0E5A42] text-white text-xs font-bold cursor-pointer';
               const isRain = mode === 'rain';
               ThreeStage.setEcosystemWeather(isRain);
               Textures.updatePhoneScreen({
@@ -3471,16 +3471,16 @@
               <div class="flex gap-1.5">
                 <input id="demo-url-input" type="url" value="https://smart-absensi-guru.vercel.app"
                   class="flex-1 min-w-0 h-10 px-3 rounded-lg bg-white border border-[#DCDAD0] text-xs font-semibold text-[#0F2530]" />
-                <button type="button" id="btn-copy-demo" class="min-h-[40px] px-3 rounded-lg bg-white border border-[#DCDAD0] hover:bg-[#ECEAE0] text-xs font-bold text-[#0F2530] cursor-pointer shrink-0">
+                <button type="button" id="btn-copy-demo" class="min-h-10 px-3 rounded-lg bg-white border border-[#DCDAD0] hover:bg-[#ECEAE0] text-xs font-bold text-[#0F2530] cursor-pointer shrink-0">
                   Salin
                 </button>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                <button type="button" id="btn-open-qr-demo" class="min-h-[44px] px-3 py-2 rounded-xl bg-[#0E5A42] hover:bg-[#0B4734] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm">
+                <button type="button" id="btn-open-qr-demo" class="min-h-11 px-3 py-2 rounded-xl bg-[#0E5A42] hover:bg-[#0B4734] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm">
                   <i data-lucide="qr-code" class="w-4 h-4"></i>
                   <span>Tampilkan QR Layar Penuh</span>
                 </button>
-                <button type="button" id="btn-real-gps-demo" class="min-h-[44px] px-3 py-2 rounded-xl bg-[#123344] hover:bg-[#0F2530] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm">
+                <button type="button" id="btn-real-gps-demo" class="min-h-11 px-3 py-2 rounded-xl bg-[#123344] hover:bg-[#0F2530] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm">
                   <i data-lucide="locate-fixed" class="w-4 h-4"></i>
                   <span>Uji GPS Asli Perangkat Ini</span>
                 </button>
