@@ -1311,6 +1311,56 @@ export const runQuestionCorrectionTestSuite = async (): Promise<{
         rangeQueriesExecuted === beforeRangeQueries,
       `rpc9A=${rpcCountsResult[info9AId]}, rpc7=${rpcCountsResult[info7Id]}, deltaQueries=${rangeQueriesExecuted - beforeRangeQueries}`
     );
+
+    // ── Test 46 & 47: Papan Keyboard Koreksi Cepat (A, B, C, D) helpers
+    const {
+      mapKeyboardEventToCorrectionAction,
+      computeNextCursorAfterSelect,
+      computePrevCursorAfterBackspace,
+    } = await import('../../utils/exam-keyboard.utils');
+
+    const opts = ['A', 'B', 'C', 'D'];
+    const actA = mapKeyboardEventToCorrectionAction({ key: 'a', targetTagName: 'BODY' }, opts);
+    const actD = mapKeyboardEventToCorrectionAction({ key: 'D', targetTagName: 'DIV' }, opts);
+    const actE = mapKeyboardEventToCorrectionAction({ key: 'E', targetTagName: 'DIV' }, opts);
+    const actBlockedInput = mapKeyboardEventToCorrectionAction({ key: 'a', targetTagName: 'INPUT' }, opts);
+    const actBlockedCtrlA = mapKeyboardEventToCorrectionAction({ key: 'a', ctrlKey: true, targetTagName: 'BODY' }, opts);
+    const actUndo = mapKeyboardEventToCorrectionAction({ key: 'z', ctrlKey: true, targetTagName: 'BODY' }, opts);
+    const actBs = mapKeyboardEventToCorrectionAction({ key: 'Backspace', targetTagName: 'BODY' }, opts);
+    const actPrev = mapKeyboardEventToCorrectionAction({ key: 'ArrowLeft', targetTagName: 'BODY' }, opts);
+    const actNext = mapKeyboardEventToCorrectionAction({ key: 'ArrowRight', targetTagName: 'BODY' }, opts);
+    const actSave = mapKeyboardEventToCorrectionAction({ key: 'Enter', targetTagName: 'BODY' }, opts);
+
+    assert(
+      'Keyboard Koreksi 1: Tombol A-D dipetakan akurat, E ditolak, dan aman diabaikan saat mengetik di INPUT atau Ctrl+A',
+      actA?.type === 'SELECT_OPTION' &&
+        actA.option === 'A' &&
+        actD?.type === 'SELECT_OPTION' &&
+        actD.option === 'D' &&
+        actE === null &&
+        actBlockedInput === null &&
+        actBlockedCtrlA === null &&
+        actUndo?.type === 'UNDO' &&
+        actBs?.type === 'BACKSPACE' &&
+        actPrev?.type === 'PREV' &&
+        actNext?.type === 'NEXT' &&
+        actSave?.type === 'SAVE'
+    );
+
+    const nextQ1 = computeNextCursorAfterSelect(1, 30);
+    const nextQ30 = computeNextCursorAfterSelect(30, 30);
+    const bsEmptyAt2 = computePrevCursorAfterBackspace(2, false);
+    const bsFilledAt2 = computePrevCursorAfterBackspace(2, true);
+    assert(
+      'Keyboard Koreksi 2: Auto-advance cursor (1->2, clamp 30->30) & Backspace pintar hapus nomor sekarang atau mundur 1 nomor',
+      nextQ1 === 2 &&
+        nextQ30 === 30 &&
+        bsEmptyAt2.targetQuestion === 1 &&
+        bsEmptyAt2.nextCursor === 1 &&
+        bsFilledAt2.targetQuestion === 2 &&
+        bsFilledAt2.nextCursor === 2,
+      `nextQ1=${nextQ1}, bsEmpty=${bsEmptyAt2.targetQuestion}, bsFilled=${bsFilledAt2.targetQuestion}`
+    );
   } catch (err: any) {
     assert('Fatal Execution: Question Correction Test Suite threw an uncaught error', false, err?.message);
   }

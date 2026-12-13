@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   ArrowLeft,
   X,
@@ -52,6 +52,7 @@ import {
   resolveSessionExamFormat,
   resolveEffectiveEssayCount,
 } from '../../../utils/scoring.utils';
+import { CorrectionKeyboardPad } from './CorrectionKeyboardPad';
 import {
   ALL_EXAM_SUBJECTS,
   isSameSubject,
@@ -105,6 +106,13 @@ export interface QuestionCorrectionMobileViewProps {
   onSelectStudent: (name: string, studentUserId?: string) => void;
   userAnswers: Record<number, string>;
   onAnswerSelect: (questionNum: number, opt: string) => void;
+  activeQuestionNum?: number;
+  onSetActiveQuestionNum?: (qNum: number) => void;
+  onKeypadSelect?: (opt: string) => void;
+  onKeypadBackspace?: () => void;
+  isKeyboardPadOpen?: boolean;
+  onToggleKeyboardPad?: () => void;
+  flashPressedKey?: string | null;
   essayScores: number[];
   setEssayScores: React.Dispatch<React.SetStateAction<number[]>>;
   manualScore: number | null;
@@ -290,6 +298,13 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
   onSelectStudent,
   userAnswers,
   onAnswerSelect,
+  activeQuestionNum = 1,
+  onSetActiveQuestionNum,
+  onKeypadSelect,
+  onKeypadBackspace,
+  isKeyboardPadOpen = true,
+  onToggleKeyboardPad,
+  flashPressedKey = null,
   essayScores,
   setEssayScores,
   manualScore,
@@ -328,7 +343,21 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
   const [isSaving, setIsSaving] = useState(false);
   const [isManualOverrideOpen, setIsManualOverrideOpen] = useState(false);
   const [showAllSessionsList, setShowAllSessionsList] = useState(false);
+  const [localKeyboardOpen, setLocalKeyboardOpen] = useState(true);
   const questionRowRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const effectiveKeyboardOpen = onToggleKeyboardPad ? isKeyboardPadOpen : localKeyboardOpen;
+  const handleTogglePad = () => {
+    if (onToggleKeyboardPad) onToggleKeyboardPad();
+    else setLocalKeyboardOpen((prev) => !prev);
+  };
+
+  useEffect(() => {
+    if (activeTab !== 'grading' || !activeSession) return;
+    const row = questionRowRefs.current.get(activeQuestionNum);
+    if (row) {
+      row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [activeTab, activeSession, activeQuestionNum]);
 
   // Subject progress cards built from sessions matching active filters + real graded counts
   const subjectGridSource = sessionsForSubjectGrid ?? sessions;
@@ -1573,6 +1602,7 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                           key={qNum}
                           type="button"
                           onClick={() => {
+                            onSetActiveQuestionNum?.(qNum);
                             questionRowRefs.current.get(qNum)?.scrollIntoView({
                               behavior: 'smooth',
                               block: 'center',
@@ -1580,6 +1610,8 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                           }}
                           aria-label={`Lompat ke soal nomor ${qNum}`}
                           className={`w-7 h-7 rounded-lg text-[10px] font-black border tabular-nums flex items-center justify-center cursor-pointer active:scale-90 transition-all ${
+                            activeQuestionNum === qNum ? 'ring-2 ring-teal-600 ring-offset-1 scale-105 ' : ''
+                          }${
                             isBonus
                               ? 'bg-emerald-600 text-white border-emerald-700'
                               : !isAnswered
@@ -1616,7 +1648,10 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                           questionRowRefs.current.delete(qNum);
                         }
                       }}
-                      className={`p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 ${
+                      onClick={() => onSetActiveQuestionNum?.(qNum)}
+                      className={`p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 cursor-pointer ${
+                        activeQuestionNum === qNum ? 'ring-2 ring-teal-500 border-teal-500 ' : ''
+                      }${
                         isBonus
                           ? 'bg-emerald-50/70 border-emerald-200'
                           : !isAnswered
@@ -1628,7 +1663,13 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                     >
                       {/* Question Number & Status */}
                       <div className="flex items-center gap-2 min-w-16">
-                        <span className="w-6 h-6 rounded-lg bg-slate-200 text-slate-800 text-xs font-black flex items-center justify-center shrink-0">
+                        <span
+                          className={`w-6 h-6 rounded-lg text-xs font-black flex items-center justify-center shrink-0 tabular-nums ${
+                            activeQuestionNum === qNum
+                              ? 'bg-[#023246] text-white'
+                              : 'bg-slate-200 text-slate-800'
+                          }`}
+                        >
                           {qNum}
                         </span>
                         <span className="text-[10px] font-bold text-slate-500">
@@ -1646,7 +1687,10 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                             <button
                               key={opt}
                               type="button"
-                              onClick={() => onAnswerSelect(qNum, opt)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onAnswerSelect(qNum, opt);
+                              }}
                               className={`w-10 h-10 rounded-xl text-xs font-black flex items-center justify-center transition-all cursor-pointer border active:scale-90 ${
                                 isOptionSelected
                                   ? isKeyMatch
@@ -1976,6 +2020,45 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
       {/* ZONE 3: STICKY BOTTOM ACTION BAR (Thumb Zone)                       */}
       {/* ═══════════════════════════════════════════════════════════════════ */}
       <footer className="bg-white border-t border-slate-200 shrink-0 shadow-lg z-30 pb-[env(safe-area-inset-bottom)]">
+        {/* Thumb-Ergonomic Docked Papan Keyboard A-B-C-D for PG Grading */}
+        {activeTab === 'grading' &&
+          activeSession &&
+          resolveSessionExamFormat(activeSession.scoring_config, activeSession.answer_key.length) !== 'ESSAY_ONLY' &&
+          activeSession.answer_key.length > 0 &&
+          !isStudentPickerOpen &&
+          !isReadOnly && (
+            <CorrectionKeyboardPad
+              variant="mobile"
+              questionNumber={Math.min(activeSession.answer_key.length, Math.max(1, activeQuestionNum))}
+              totalQuestions={activeSession.answer_key.length}
+              currentAnswer={userAnswers[Math.min(activeSession.answer_key.length, Math.max(1, activeQuestionNum))]}
+              correctKey={
+                activeSession.answer_key[
+                  Math.min(activeSession.answer_key.length, Math.max(1, activeQuestionNum)) - 1
+                ] || ''
+              }
+              availableOptions={availableOptions}
+              isExpanded={effectiveKeyboardOpen}
+              onToggleExpanded={handleTogglePad}
+              onSelectOption={(opt) => {
+                if (onKeypadSelect) onKeypadSelect(opt);
+                else onAnswerSelect(activeQuestionNum, opt);
+              }}
+              onBackspace={() => {
+                if (onKeypadBackspace) onKeypadBackspace();
+              }}
+              onPrev={() =>
+                onSetActiveQuestionNum?.(Math.max(1, activeQuestionNum - 1))
+              }
+              onNext={() =>
+                onSetActiveQuestionNum?.(
+                  Math.min(activeSession.answer_key.length, activeQuestionNum + 1)
+                )
+              }
+              flashKey={flashPressedKey}
+            />
+          )}
+
         {/* Save button when in grading tab */}
         {activeTab === 'grading' && activeSession && (
           <div className="p-3 border-b border-slate-100 bg-white">

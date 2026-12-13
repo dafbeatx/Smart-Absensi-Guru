@@ -93,6 +93,12 @@ import {
   buildSubjectProgressCards,
   computeOverallCorrectionSummary,
 } from '../../../utils/exam-progress.utils';
+import {
+  mapKeyboardEventToCorrectionAction,
+  computeNextCursorAfterSelect,
+  computePrevCursorAfterBackspace,
+} from '../../../utils/exam-keyboard.utils';
+import { CorrectionKeyboardPad } from './CorrectionKeyboardPad';
 
 const ExamQuestionCreatorModal = React.lazy(() =>
   import('./ExamQuestionCreatorModal').then((m) => ({
@@ -309,6 +315,10 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
   } | null>(null);
   const [bulkSyncResult, setBulkSyncResult] = useState<BulkSyncSessionsResult | null>(null);
 
+  const [activeQuestionNum, setActiveQuestionNum] = useState<number>(1);
+  const [isKeyboardPadOpen, setIsKeyboardPadOpen] = useState<boolean>(true);
+  const [flashPressedKey, setFlashPressedKey] = useState<string | null>(null);
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const undoStack = useRef<{ qNum: number; prev: string | undefined }[]>([]);
   const questionRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -1231,6 +1241,40 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
     return Array.from(studentMap.values()).sort((a, b) => a.name.localeCompare(b.name));
   }, [classStudents, activeSession, gradedStudents]);
 
+  const scrollDesktopQuestionIntoView = useCallback((qNum: number) => {
+    const el = questionRefs.current.get(qNum);
+    if (el) {
+      setTimeout(() => {
+        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 60);
+    }
+  }, []);
+
+  const focusQuestionNum = useCallback(
+    (qNum: number) => {
+      const totalQ = activeSession?.answer_key?.length || 0;
+      if (totalQ <= 0) return;
+      const clamped = Math.min(totalQ, Math.max(1, qNum));
+      setActiveQuestionNum(clamped);
+      scrollDesktopQuestionIntoView(clamped);
+    },
+    [activeSession?.answer_key?.length, scrollDesktopQuestionIntoView]
+  );
+
+  const triggerKeyFlash = useCallback((opt: string) => {
+    if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+    setFlashPressedKey(opt);
+    flashTimerRef.current = setTimeout(() => {
+      setFlashPressedKey(null);
+    }, 170);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+    };
+  }, []);
+
   const handleAnswerSelect = (questionNum: number, opt: string) => {
     const currentAns = userAnswers[questionNum];
     undoStack.current.push({ qNum: questionNum, prev: currentAns });
@@ -1242,6 +1286,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
         delete updated[questionNum];
         return updated;
       });
+      setActiveQuestionNum(questionNum);
       return;
     }
 
@@ -1251,17 +1296,52 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
 
     setUserAnswers((prev) => ({ ...prev, [questionNum]: opt }));
 
-    // Smooth auto-scroll to next question
     const totalQ = activeSession?.answer_key.length || 0;
-    const nextQ = questionNum + 1;
+    const nextQ = computeNextCursorAfterSelect(questionNum, totalQ);
+    setActiveQuestionNum(nextQ);
     if (nextQ <= totalQ) {
-      const nextEl = questionRefs.current.get(nextQ);
-      if (nextEl) {
-        setTimeout(() => {
-          nextEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }, 120);
-      }
+      scrollDesktopQuestionIntoView(nextQ);
     }
+  };
+
+  const handleKeypadSelectOption = (opt: string) => {
+    const totalQ = activeSession?.answer_key?.length || 0;
+    if (totalQ <= 0) return;
+    const qNum = Math.min(totalQ, Math.max(1, activeQuestionNum));
+    const currentAns = userAnswers[qNum];
+
+    if (currentAns !== opt) {
+      undoStack.current.push({ qNum, prev: currentAns });
+      if (manualScore !== null) {
+        setManualScore(null);
+      }
+      setUserAnswers((prev) => ({ ...prev, [qNum]: opt }));
+    }
+
+    triggerKeyFlash(opt);
+    const nextQ = computeNextCursorAfterSelect(qNum, totalQ);
+    setActiveQuestionNum(nextQ);
+    scrollDesktopQuestionIntoView(nextQ);
+  };
+
+  const handleKeypadBackspace = () => {
+    const totalQ = activeSession?.answer_key?.length || 0;
+    if (totalQ <= 0) return;
+    const qNum = Math.min(totalQ, Math.max(1, activeQuestionNum));
+    const hasCurr = Boolean(userAnswers[qNum]);
+    const { targetQuestion, nextCursor } = computePrevCursorAfterBackspace(qNum, hasCurr);
+
+    if (userAnswers[targetQuestion] !== undefined) {
+      undoStack.current.push({ qNum: targetQuestion, prev: userAnswers[targetQuestion] });
+      setUserAnswers((prev) => {
+        const updated = { ...prev };
+        delete updated[targetQuestion];
+        return updated;
+      });
+    }
+
+    setActiveQuestionNum(nextCursor);
+    scrollDesktopQuestionIntoView(nextCursor);
   };
 
   const handleUndo = () => {
@@ -1276,6 +1356,8 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
       }
       return updated;
     });
+    setActiveQuestionNum(last.qNum);
+    scrollDesktopQuestionIntoView(last.qNum);
   };
 
   const resetGradingForm = (sessionOverride?: ExamSessionRecord | null) => {
@@ -1289,6 +1371,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
     originalStudentEssayScoresRef.current = [];
     setEssayScores(Array.from({ length: Math.max(1, count) }, () => 0));
     setManualScore(null);
+    setActiveQuestionNum(1);
     undoStack.current = [];
   };
 
@@ -1297,6 +1380,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
     setSelectedStudentUserId(studentUserId || '');
     setStudentSearchQuery(name);
     setIsStudentDropdownOpen(false);
+    setActiveQuestionNum(1);
 
     const count = resolveEffectiveEssayCount(
       activeSession?.scoring_config,
@@ -2056,9 +2140,79 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
     }
   };
 
-    const [isDownloadFormatModalOpen, setIsDownloadFormatModalOpen] = useState(false);
+  const [isDownloadFormatModalOpen, setIsDownloadFormatModalOpen] = useState(false);
   const [isUniversalExcelModalOpen, setIsUniversalExcelModalOpen] = useState(false);
   const [isImportingExcel, setIsImportingExcel] = useState(false);
+
+  const keyboardShortcutRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyboardShortcutRef.current = (e: KeyboardEvent) => {
+    if (!isOpen || viewMode !== 'DESKTOP' || activeTab !== 'grading' || !activeSession || isReadOnly) {
+      return;
+    }
+    if (
+      isEditSessionModalOpen ||
+      isKeyEditorModalOpen ||
+      isCreatingSession ||
+      isBulkSyncModalOpen ||
+      isBatchEssayModalOpen ||
+      isExamAiCreatorOpen ||
+      isDownloadFormatModalOpen ||
+      isUniversalExcelModalOpen
+    ) {
+      return;
+    }
+    const totalQ = activeSession.answer_key?.length || 0;
+    const target = e.target as HTMLElement | null;
+    const action = mapKeyboardEventToCorrectionAction(
+      {
+        key: e.key,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        altKey: e.altKey,
+        targetTagName: target?.tagName,
+        isContentEditable: Boolean(target?.isContentEditable),
+      },
+      availableOptions
+    );
+    if (!action) return;
+
+    if (action.type === 'SAVE') {
+      if (selectedStudentName.trim()) {
+        e.preventDefault();
+        void handleSaveStudent();
+      }
+      return;
+    }
+
+    if (action.type === 'UNDO') {
+      e.preventDefault();
+      handleUndo();
+      return;
+    }
+
+    if (totalQ <= 0) return;
+
+    if (action.type === 'SELECT_OPTION') {
+      e.preventDefault();
+      handleKeypadSelectOption(action.option);
+    } else if (action.type === 'BACKSPACE') {
+      e.preventDefault();
+      handleKeypadBackspace();
+    } else if (action.type === 'PREV') {
+      e.preventDefault();
+      focusQuestionNum(activeQuestionNum - 1);
+    } else if (action.type === 'NEXT') {
+      e.preventDefault();
+      focusQuestionNum(activeQuestionNum + 1);
+    }
+  };
+
+  useEffect(() => {
+    if (!isOpen || viewMode !== 'DESKTOP' || activeTab !== 'grading') return;
+    const listener = (e: KeyboardEvent) => keyboardShortcutRef.current(e);
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, [isOpen, viewMode, activeTab]);
 
   const handleUniversalExcelSuccess = async (newSession: ExamSessionRecord, msg: string) => {
     await loadSessions(true);
@@ -3728,6 +3882,13 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
           onSelectStudent={handleSelectStudent}
           userAnswers={userAnswers}
           onAnswerSelect={handleAnswerSelect}
+          activeQuestionNum={activeQuestionNum}
+          onSetActiveQuestionNum={setActiveQuestionNum}
+          onKeypadSelect={handleKeypadSelectOption}
+          onKeypadBackspace={handleKeypadBackspace}
+          isKeyboardPadOpen={isKeyboardPadOpen}
+          onToggleKeyboardPad={() => setIsKeyboardPadOpen((prev) => !prev)}
+          flashPressedKey={flashPressedKey}
           essayScores={essayScores}
           setEssayScores={setEssayScores}
           manualScore={manualScore}
@@ -5026,13 +5187,15 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                     </div>
                   </div>
                 ) : (
-                  /* List of Questions with Keypad Buttons */
-                  <div className="space-y-2 max-h-[50vh] overflow-y-auto pr-1">
+                  <div className="space-y-3">
+                  {/* List of Questions with Keypad Buttons */}
+                  <div className="space-y-2 max-h-[44vh] overflow-y-auto pr-1">
                     {activeSession.answer_key.map((correctKey, index) => {
                       const qNum = index + 1;
                       const studentAns = userAnswers[qNum];
                       const isAnswered = !!studentAns;
                       const isCorrect = isAnswered && isAnswerKeyMatch(studentAns, correctKey);
+                      const isActiveCursor = activeQuestionNum === qNum;
 
                       return (
                         <div
@@ -5040,7 +5203,12 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                           ref={(el) => {
                             if (el) questionRefs.current.set(qNum, el);
                           }}
-                          className={`flex items-center justify-between p-2.5 rounded-xl border transition-all ${
+                          onClick={() => setActiveQuestionNum(qNum)}
+                          className={`flex items-center justify-between p-2.5 rounded-xl border transition-all cursor-pointer ${
+                            isActiveCursor
+                              ? 'ring-2 ring-teal-500/80 border-teal-500 shadow-xs'
+                              : ''
+                          } ${
                             isAnswered
                               ? isCorrect
                                 ? 'bg-emerald-50/80 border-emerald-200 text-emerald-900'
@@ -5049,7 +5217,13 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                           }`}
                         >
                           <div className="flex items-center gap-3">
-                            <span className="w-7 h-7 rounded-lg bg-white border border-slate-200 flex items-center justify-center font-black text-xs text-slate-700 shadow-2xs">
+                            <span
+                              className={`w-7 h-7 rounded-lg border flex items-center justify-center font-black text-xs shadow-2xs tabular-nums ${
+                                isActiveCursor
+                                  ? 'bg-[#023246] text-white border-[#023246]'
+                                  : 'bg-white border-slate-200 text-slate-700'
+                              }`}
+                            >
                               {qNum}
                             </span>
 
@@ -5061,7 +5235,10 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                                   <button
                                     key={opt}
                                     type="button"
-                                    onClick={() => handleAnswerSelect(qNum, opt)}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleAnswerSelect(qNum, opt);
+                                    }}
                                     className={`w-9 h-9 sm:w-10 sm:h-10 rounded-lg text-xs font-black transition-all flex items-center justify-center min-h-9 ${
                                       isSelected
                                         ? isCorrect
@@ -5094,6 +5271,31 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                         </div>
                       );
                     })}
+                  </div>
+
+                  {!isReadOnly && (
+                    <CorrectionKeyboardPad
+                      variant="desktop"
+                      questionNumber={Math.min(activeSession.answer_key.length, Math.max(1, activeQuestionNum))}
+                      totalQuestions={activeSession.answer_key.length}
+                      currentAnswer={userAnswers[Math.min(activeSession.answer_key.length, Math.max(1, activeQuestionNum))]}
+                      correctKey={activeSession.answer_key[Math.min(activeSession.answer_key.length, Math.max(1, activeQuestionNum)) - 1] || ''}
+                      availableOptions={availableOptions}
+                      isExpanded={isKeyboardPadOpen}
+                      onToggleExpanded={() => setIsKeyboardPadOpen((prev) => !prev)}
+                      onSelectOption={handleKeypadSelectOption}
+                      onBackspace={handleKeypadBackspace}
+                      onPrev={() => focusQuestionNum(activeQuestionNum - 1)}
+                      onNext={() => focusQuestionNum(activeQuestionNum + 1)}
+                      onSaveShortcut={() => {
+                        if (selectedStudentName.trim()) {
+                          void handleSaveStudent();
+                        }
+                      }}
+                      canSaveShortcut={Boolean(selectedStudentName.trim())}
+                      flashKey={flashPressedKey}
+                    />
+                  )}
                   </div>
                 )}
               </div>
