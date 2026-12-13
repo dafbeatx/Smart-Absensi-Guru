@@ -101,6 +101,12 @@ import {
   type KeyboardPadMode,
 } from '../../../utils/exam-keyboard.utils';
 import { CorrectionKeyboardPad } from './CorrectionKeyboardPad';
+import { AutoUpdateService } from '../../../services/auto-update.service';
+import {
+  clearCorrectionDraft,
+  readCorrectionDraft,
+  writeCorrectionDraft,
+} from '../../../utils/correction-draft.utils';
 
 const ExamQuestionCreatorModal = React.lazy(() =>
   import('./ExamQuestionCreatorModal').then((m) => ({
@@ -328,6 +334,92 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
   const dropdownRef = useRef<HTMLDivElement>(null);
   const originalStudentAnswersRef = useRef<Record<number, string>>({});
   const originalStudentEssayScoresRef = useRef<number[]>([]);
+  const isOpenRef = useRef<boolean>(isOpen);
+  isOpenRef.current = isOpen;
+  const prevIsOpenRef = useRef<boolean>(isOpen);
+  const hasRestoredDraftRef = useRef<boolean>(false);
+
+  const flushCorrectionDraft = useCallback(() => {
+    if (!currentUser?.id || !isOpenRef.current) return;
+    writeCorrectionDraft({
+      version: 1,
+      userId: currentUser.id,
+      wasModalOpen: true,
+      sessionId: activeSession?.id || null,
+      activeTab,
+      studentName: selectedStudentName,
+      studentUserId: selectedStudentUserId,
+      userAnswers,
+      essayScores,
+      manualScore,
+      activeQuestionNum,
+      activeEssayNum,
+      keypadMode,
+      updatedAt: Date.now(),
+    });
+  }, [
+    currentUser?.id,
+    activeSession?.id,
+    activeTab,
+    selectedStudentName,
+    selectedStudentUserId,
+    userAnswers,
+    essayScores,
+    manualScore,
+    activeQuestionNum,
+    activeEssayNum,
+    keypadMode,
+  ]);
+
+  const flushDraftRef = useRef(flushCorrectionDraft);
+  flushDraftRef.current = flushCorrectionDraft;
+
+  // Persist local draft continuously while Koreksi Soal is open so reload/update never drops answers
+  useEffect(() => {
+    if (isOpen) {
+      flushCorrectionDraft();
+    }
+  }, [isOpen, flushCorrectionDraft]);
+
+  // Clear recovery flag and trigger any deferred update ONLY when modal is intentionally closed
+  useEffect(() => {
+    const wasOpen = prevIsOpenRef.current;
+    prevIsOpenRef.current = isOpen;
+    if (wasOpen && !isOpen) {
+      clearCorrectionDraft(currentUser?.id);
+      hasRestoredDraftRef.current = false;
+      const t = setTimeout(() => {
+        AutoUpdateService.applyPendingUpdateIfClean();
+      }, 180);
+      return () => clearTimeout(t);
+    }
+  }, [isOpen, currentUser?.id]);
+
+  // Register AutoUpdateService guard + beforeReload flusher while Koreksi Soal is open
+  useEffect(() => {
+    if (!isOpen) return;
+    const unregisterGuard = AutoUpdateService.registerUnsavedGuard(
+      'question-correction-modal',
+      () => Boolean(isOpenRef.current)
+    );
+    const unregisterFlush = AutoUpdateService.registerBeforeReloadFlush(
+      'question-correction-draft',
+      () => flushDraftRef.current()
+    );
+    const handleVisibilityOrHide = () => {
+      flushDraftRef.current();
+    };
+    window.addEventListener('beforeunload', handleVisibilityOrHide);
+    window.addEventListener('pagehide', handleVisibilityOrHide);
+    document.addEventListener('visibilitychange', handleVisibilityOrHide);
+    return () => {
+      unregisterGuard();
+      unregisterFlush();
+      window.removeEventListener('beforeunload', handleVisibilityOrHide);
+      window.removeEventListener('pagehide', handleVisibilityOrHide);
+      document.removeEventListener('visibilitychange', handleVisibilityOrHide);
+    };
+  }, [isOpen]);
 
   // Auto toast timer
   useEffect(() => {
@@ -650,6 +742,69 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
       });
     }
   };
+
+  // Restore interrupted correction session & unsubmitted student answers if page reloaded unexpectedly
+  useEffect(() => {
+    if (!isOpen || !currentUser?.id || sessions.length === 0 || hasRestoredDraftRef.current) return;
+    hasRestoredDraftRef.current = true;
+    if (activeSession) return;
+
+    const draft = readCorrectionDraft(currentUser.id);
+    if (!draft || !draft.wasModalOpen || !draft.sessionId) return;
+
+    const matchedSession = sessions.find((s) => s.id === draft.sessionId);
+    if (!matchedSession) return;
+
+    let cancelled = false;
+    (async () => {
+      let fullSession = matchedSession;
+      try {
+        const detailed = await ExamCorrectionRepository.getSessionById(matchedSession.id);
+        if (detailed) fullSession = detailed;
+      } catch {
+        // Fallback to list preview
+      }
+      if (cancelled) return;
+      try {
+        await loadSessionData(fullSession);
+        if (cancelled) return;
+        setActiveSession(fullSession);
+        setActiveTab(draft.activeTab || 'grading');
+        if (draft.studentName) {
+          setSelectedStudentName(draft.studentName);
+          setSelectedStudentUserId(draft.studentUserId || '');
+          setStudentSearchQuery(draft.studentName);
+        }
+        setUserAnswers(draft.userAnswers || {});
+        const effCount = resolveEffectiveEssayCount(
+          fullSession.scoring_config,
+          fullSession.answer_key?.length || 0
+        );
+        const targetCount = Math.max(1, effCount || DEFAULT_ESSAY_COUNT);
+        if (Array.isArray(draft.essayScores) && draft.essayScores.length > 0) {
+          setEssayScores(
+            [...draft.essayScores, ...Array(Math.max(0, targetCount - draft.essayScores.length)).fill(0)].slice(0, targetCount)
+          );
+        } else {
+          setEssayScores(Array(targetCount).fill(0));
+        }
+        setManualScore(draft.manualScore);
+        setActiveQuestionNum(draft.activeQuestionNum || 1);
+        setActiveEssayNum(draft.activeEssayNum || 1);
+        setKeypadMode(draft.keypadMode || 'PG');
+        setToastMessage({
+          text: 'Sesi & progres koreksi Anda sebelum pembaruan dipulihkan otomatis!',
+          type: 'success',
+        });
+      } catch {
+        // Leave user safely on session list if restore fails
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, currentUser?.id, sessions, activeSession, loadSessionData]);
 
   // Close dropdown on outside click
   useEffect(() => {

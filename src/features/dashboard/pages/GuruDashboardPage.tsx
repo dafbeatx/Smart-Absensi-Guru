@@ -34,6 +34,7 @@ import { SchoolEventsCalendarModal } from '../../guru/components/SchoolEventsCal
 import { MoreFeaturesModal } from '../../guru/components/MoreFeaturesModal';
 import { StudentExamCardModal } from '../../guru/components/StudentExamCardModal';
 import { QuestionCorrectionModal } from '../../guru/components/QuestionCorrectionModal';
+import { hasRecoverableCorrectionDraft } from '../../../utils/correction-draft.utils';
 import { HomeroomModal } from '../../homeroom/components/HomeroomModal';
 import { StudentRfidKioskModal } from '../../attendance/components/StudentRfidKioskModal';
 import { AttendancePermissionBlockedModal } from '../../guru/components/AttendancePermissionBlockedModal';
@@ -373,6 +374,15 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isAttendanceChoiceModalOpen, setIsAttendanceChoiceModalOpen] = useState(false);
   const [isQuestionCorrectionModalOpen, setIsQuestionCorrectionModalOpen] = useState(false);
+  const hasCheckedQcRecoveryRef = useRef(false);
+  useEffect(() => {
+    if (!hasCheckedQcRecoveryRef.current && effectiveUser?.id) {
+      hasCheckedQcRecoveryRef.current = true;
+      if (hasRecoverableCorrectionDraft(effectiveUser.id)) {
+        setIsQuestionCorrectionModalOpen(true);
+      }
+    }
+  }, [effectiveUser?.id]);
 
   const handleOpenAboutLayer = useCallback((returnTo: 'HOME' | 'ALL_FEATURES' | 'AKUN' = 'HOME') => {
     setAboutReturnTarget(returnTo);

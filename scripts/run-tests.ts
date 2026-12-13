@@ -6,6 +6,7 @@
 import { MasterTestRunner } from '../src/services/test-runner.service';
 import { runBroadcastWave1SecurityTestSuite } from '../src/services/__tests__/broadcast-wave1-security.test';
 import { runBroadcastWavesServerSecurityTestSuite } from '../src/services/__tests__/broadcast-waves-server-security.test';
+import { runCorrectionUpdateGuardTestSuite } from '../src/services/__tests__/correction-update-guard.test';
 
 async function main() {
   console.log('\n============================================================');
@@ -33,6 +34,17 @@ async function main() {
   });
   summary.totalPassed += waves2To4ServerSuite.passed;
   summary.totalFailed += waves2To4ServerSuite.failed;
+  summary.totalSuites += 1;
+
+  const qcGuardSuite = await runCorrectionUpdateGuardTestSuite();
+  summary.suites.push({
+    suiteName: qcGuardSuite.suiteName,
+    passed: qcGuardSuite.passed,
+    failed: qcGuardSuite.failed,
+    results: qcGuardSuite.results,
+  });
+  summary.totalPassed += qcGuardSuite.passed;
+  summary.totalFailed += qcGuardSuite.failed;
   summary.totalSuites += 1;
 
   summary.suites.forEach((suite, idx) => {

@@ -5,6 +5,7 @@ import {
   useTabBackNavigation,
 } from '../../../hooks/useBackNavigation';
 import { useAuthStore } from '../../../store/useAuthStore';
+import { hasRecoverableCorrectionDraft } from '../../../utils/correction-draft.utils';
 import { useToastStore } from '../../../store/useToastStore';
 import { Modal } from '../../../components/ui/Modal';
 import { Button } from '../../../components/ui/Button';
@@ -228,6 +229,15 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
   const [isCertificateModalOpen, setIsCertificateModalOpen] = useState(false);
   const [isChangePinOpen, setIsChangePinOpen] = useState(false);
   const [isQuestionCorrectionOpen, setIsQuestionCorrectionOpen] = useState(false);
+  const hasCheckedQcRecoveryRef = useRef(false);
+  useEffect(() => {
+    if (!hasCheckedQcRecoveryRef.current && user?.id) {
+      hasCheckedQcRecoveryRef.current = true;
+      if (hasRecoverableCorrectionDraft(user.id)) {
+        setIsQuestionCorrectionOpen(true);
+      }
+    }
+  }, [user?.id]);
   const [isPresentationModalOpen, setIsPresentationModalOpen] = useState(false);
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');

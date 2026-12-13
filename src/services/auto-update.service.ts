@@ -7,10 +7,34 @@ export class AutoUpdateService {
   private static pendingUpdateAvailable = false;
   private static checkIntervalTimer: ReturnType<typeof setInterval> | null = null;
   private static unsavedGuards = new Map<string, () => boolean>();
+  private static beforeReloadFlushers = new Map<string, () => void>();
 
   /**
    * Mendaftarkan penjaga perubahan belum tersimpan agar auto-reload tidak menimpa form aktif.
    */
+  /**
+   * Mendaftarkan callback sinkron untuk menyimpan draf lokal sebelum reload paksa (mis. chunk error).
+   */
+  public static registerBeforeReloadFlush(id: string, flushFn: () => void): () => void {
+    this.beforeReloadFlushers.set(id, flushFn);
+    return () => {
+      this.beforeReloadFlushers.delete(id);
+    };
+  }
+
+  /**
+   * Menjalankan seluruh callback penyimpanan draf lokal sebelum browser dimuat ulang.
+   */
+  public static flushBeforeReload(): void {
+    for (const flushFn of this.beforeReloadFlushers.values()) {
+      try {
+        flushFn();
+      } catch {
+        // Ignore flusher errors during emergency reload
+      }
+    }
+  }
+
   public static registerUnsavedGuard(id: string, hasUnsavedFn: () => boolean): () => void {
     this.unsavedGuards.set(id, hasUnsavedFn);
     return () => {
@@ -187,6 +211,7 @@ export class AutoUpdateService {
    * Purges Service Worker cache & reloads the window.
    */
   public static async forceReloadWithCacheClear(): Promise<void> {
+    this.flushBeforeReload();
     try {
       if (typeof window !== 'undefined' && 'caches' in window) {
         const cacheNames = await caches.keys();

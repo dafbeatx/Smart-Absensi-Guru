@@ -55,6 +55,7 @@ import { NotificationPreferencesModal } from '../../../components/dashboard/Noti
 import { OfflineSyncIndicator } from '../../../components/ui/OfflineSyncIndicator';
 import { OfflineSyncService } from '../../../services/offline-sync.service';
 import { QuestionCorrectionModal } from '../../guru/components/QuestionCorrectionModal';
+import { hasRecoverableCorrectionDraft } from '../../../utils/correction-draft.utils';
 import { TeacherDisciplineBadgeModal } from '../../guru/components/TeacherDisciplineBadgeModal';
 import { AboutAppView } from '../../guru/components/AboutAppView';
 import { GamePidView } from '../../guru/components/GamePidView';
@@ -93,6 +94,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
   const [activeTab, setActiveTab] = useState<string>('DASHBOARD');
   const [isCorrectionModalOpen, setIsCorrectionModalOpen] = useState(false);
   const [isQuestionCorrectionModalOpen, setIsQuestionCorrectionModalOpen] = useState(false);
+  const hasCheckedQcRecoveryRef = useRef(false);
+  useEffect(() => {
+    if (!hasCheckedQcRecoveryRef.current && user?.id) {
+      hasCheckedQcRecoveryRef.current = true;
+      if (hasRecoverableCorrectionDraft(user.id)) {
+        setIsQuestionCorrectionModalOpen(true);
+      }
+    }
+  }, [user?.id]);
   const [isExamCreatorModalOpen, setIsExamCreatorModalOpen] = useState(false);
   const [isExamCardModalOpen, setIsExamCardModalOpen] = useState(false);
   const [isExamScheduleModalOpen, setIsExamScheduleModalOpen] = useState(false);
