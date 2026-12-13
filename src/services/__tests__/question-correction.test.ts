@@ -1361,6 +1361,26 @@ export const runQuestionCorrectionTestSuite = async (): Promise<{
         bsFilledAt2.nextCursor === 2,
       `nextQ1=${nextQ1}, bsEmpty=${bsEmptyAt2.targetQuestion}, bsFilled=${bsFilledAt2.targetQuestion}`
     );
+
+    const { computeEssayKeypadScores, isAllPgQuestionsAnswered } = await import('../../utils/exam-keyboard.utils');
+    const essayAct3 = mapKeyboardEventToCorrectionAction({ key: '3', targetTagName: 'BODY' }, opts, 'ESSAY', 4);
+    const essayActOver = mapKeyboardEventToCorrectionAction({ key: '6', targetTagName: 'BODY' }, opts, 'ESSAY', 4);
+    const grid4 = computeEssayKeypadScores(4);
+    const grid10 = computeEssayKeypadScores(10);
+    const doneAll = isAllPgQuestionsAnswered(3, { 1: 'A', 2: 'B', 3: 'C' });
+    const notDoneAll = isAllPgQuestionsAnswered(3, { 1: 'A', 3: 'C' });
+
+    assert(
+      'Keyboard Koreksi 3: Mode Essay mendukung ketik angka 1-4, preset [0,1,2,3,4], dan deteksi tuntas PG untuk transisi otomatis',
+      essayAct3?.type === 'SELECT_ESSAY_SCORE' &&
+        essayAct3.score === 3 &&
+        essayActOver === null &&
+        grid4.join(',') === '0,1,2,3,4' &&
+        grid10.join(',') === '0,1,2,3,4,10' &&
+        doneAll === true &&
+        notDoneAll === false,
+      `grid4=${grid4.join(',')}, doneAll=${doneAll}`
+    );
   } catch (err: any) {
     assert('Fatal Execution: Question Correction Test Suite threw an uncaught error', false, err?.message);
   }

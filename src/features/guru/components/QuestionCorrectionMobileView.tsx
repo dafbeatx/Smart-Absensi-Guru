@@ -53,6 +53,7 @@ import {
   resolveEffectiveEssayCount,
 } from '../../../utils/scoring.utils';
 import { CorrectionKeyboardPad } from './CorrectionKeyboardPad';
+import type { KeyboardPadMode } from '../../../utils/exam-keyboard.utils';
 import {
   ALL_EXAM_SUBJECTS,
   isSameSubject,
@@ -110,6 +111,12 @@ export interface QuestionCorrectionMobileViewProps {
   onSetActiveQuestionNum?: (qNum: number) => void;
   onKeypadSelect?: (opt: string) => void;
   onKeypadBackspace?: () => void;
+  keypadMode?: KeyboardPadMode;
+  onSetKeypadMode?: (mode: KeyboardPadMode) => void;
+  activeEssayNum?: number;
+  onSetActiveEssayNum?: (num: number) => void;
+  onSelectEssayScore?: (score: number) => void;
+  onEssayBackspace?: () => void;
   isKeyboardPadOpen?: boolean;
   onToggleKeyboardPad?: () => void;
   flashPressedKey?: string | null;
@@ -302,6 +309,12 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
   onSetActiveQuestionNum,
   onKeypadSelect,
   onKeypadBackspace,
+  keypadMode = 'PG',
+  onSetKeypadMode,
+  activeEssayNum = 1,
+  onSetActiveEssayNum,
+  onSelectEssayScore,
+  onEssayBackspace,
   isKeyboardPadOpen = true,
   onToggleKeyboardPad,
   flashPressedKey = null,
@@ -345,6 +358,7 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
   const [showAllSessionsList, setShowAllSessionsList] = useState(false);
   const [localKeyboardOpen, setLocalKeyboardOpen] = useState(true);
   const questionRowRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const essayRowRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const effectiveKeyboardOpen = onToggleKeyboardPad ? isKeyboardPadOpen : localKeyboardOpen;
   const handleTogglePad = () => {
     if (onToggleKeyboardPad) onToggleKeyboardPad();
@@ -352,12 +366,20 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
   };
 
   useEffect(() => {
-    if (activeTab !== 'grading' || !activeSession) return;
+    if (activeTab !== 'grading' || !activeSession || keypadMode !== 'PG') return;
     const row = questionRowRefs.current.get(activeQuestionNum);
     if (row) {
       row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
-  }, [activeTab, activeSession, activeQuestionNum]);
+  }, [activeTab, activeSession, keypadMode, activeQuestionNum]);
+
+  useEffect(() => {
+    if (activeTab !== 'grading' || !activeSession || keypadMode !== 'ESSAY') return;
+    const essayRow = essayRowRefs.current.get(activeEssayNum);
+    if (essayRow) {
+      essayRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [activeTab, activeSession, keypadMode, activeEssayNum]);
 
   // Subject progress cards built from sessions matching active filters + real graded counts
   const subjectGridSource = sessionsForSubjectGrid ?? sessions;
@@ -1648,7 +1670,10 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                           questionRowRefs.current.delete(qNum);
                         }
                       }}
-                      onClick={() => onSetActiveQuestionNum?.(qNum)}
+                      onClick={() => {
+                        onSetKeypadMode?.('PG');
+                        onSetActiveQuestionNum?.(qNum);
+                      }}
                       className={`p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 cursor-pointer ${
                         activeQuestionNum === qNum ? 'ring-2 ring-teal-500 border-teal-500 ' : ''
                       }${
@@ -1751,13 +1776,28 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                         ])
                       );
 
+                      const isFocusedEssay = keypadMode === 'ESSAY' && activeEssayNum === idx + 1;
                       return (
                         <div
                           key={idx}
-                          className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2"
+                          ref={(el) => {
+                            if (el) essayRowRefs.current.set(idx + 1, el);
+                            else essayRowRefs.current.delete(idx + 1);
+                          }}
+                          onClick={() => {
+                            onSetKeypadMode?.('ESSAY');
+                            onSetActiveEssayNum?.(idx + 1);
+                          }}
+                          className={`p-3 rounded-xl border space-y-2 transition-all cursor-pointer ${
+                            isFocusedEssay
+                              ? 'bg-teal-50/70 border-teal-500 ring-2 ring-teal-500/70 shadow-xs'
+                              : 'bg-slate-50 border-slate-200'
+                          }`}
                         >
                           <div className="flex items-center justify-between text-xs gap-2">
-                            <span className="font-bold text-slate-800">Soal Essay {idx + 1}</span>
+                            <span className={`font-bold ${isFocusedEssay ? 'text-teal-900' : 'text-slate-800'}`}>
+                              Soal Essay {idx + 1}
+                            </span>
                             <div className="flex items-center gap-1.5">
                               <input
                                 type="number"
@@ -2020,44 +2060,86 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
       {/* ZONE 3: STICKY BOTTOM ACTION BAR (Thumb Zone)                       */}
       {/* ═══════════════════════════════════════════════════════════════════ */}
       <footer className="bg-white border-t border-slate-200 shrink-0 shadow-lg z-30 pb-[env(safe-area-inset-bottom)]">
-        {/* Thumb-Ergonomic Docked Papan Keyboard A-B-C-D for PG Grading */}
+        {/* Thumb-Ergonomic Docked Papan Keyboard (PG A-D & Essay 1-4) */}
         {activeTab === 'grading' &&
           activeSession &&
-          resolveSessionExamFormat(activeSession.scoring_config, activeSession.answer_key.length) !== 'ESSAY_ONLY' &&
-          activeSession.answer_key.length > 0 &&
           !isStudentPickerOpen &&
-          !isReadOnly && (
-            <CorrectionKeyboardPad
-              variant="mobile"
-              questionNumber={Math.min(activeSession.answer_key.length, Math.max(1, activeQuestionNum))}
-              totalQuestions={activeSession.answer_key.length}
-              currentAnswer={userAnswers[Math.min(activeSession.answer_key.length, Math.max(1, activeQuestionNum))]}
-              correctKey={
-                activeSession.answer_key[
-                  Math.min(activeSession.answer_key.length, Math.max(1, activeQuestionNum)) - 1
-                ] || ''
-              }
-              availableOptions={availableOptions}
-              isExpanded={effectiveKeyboardOpen}
-              onToggleExpanded={handleTogglePad}
-              onSelectOption={(opt) => {
-                if (onKeypadSelect) onKeypadSelect(opt);
-                else onAnswerSelect(activeQuestionNum, opt);
-              }}
-              onBackspace={() => {
-                if (onKeypadBackspace) onKeypadBackspace();
-              }}
-              onPrev={() =>
-                onSetActiveQuestionNum?.(Math.max(1, activeQuestionNum - 1))
-              }
-              onNext={() =>
-                onSetActiveQuestionNum?.(
-                  Math.min(activeSession.answer_key.length, activeQuestionNum + 1)
-                )
-              }
-              flashKey={flashPressedKey}
-            />
-          )}
+          !isReadOnly && (() => {
+            const fmt = resolveSessionExamFormat(
+              activeSession.scoring_config,
+              activeSession.answer_key.length
+            );
+            const effEssayCount = resolveEffectiveEssayCount(
+              activeSession.scoring_config,
+              activeSession.answer_key.length
+            );
+            const hasEssayCfg =
+              effEssayCount > 0 && (activeSession.scoring_config?.essayMaxScore ?? 0) > 0;
+            const hasPgCfg = fmt !== 'ESSAY_ONLY' && activeSession.answer_key.length > 0;
+            if (!hasPgCfg && !hasEssayCfg) return null;
+
+            const maxPerEssay = Math.max(
+              1,
+              Math.round(
+                (activeSession.scoring_config?.essayMaxScore || 20) / Math.max(1, effEssayCount)
+              )
+            );
+            const totalEssayRaw = essayScores.reduce((acc, v) => acc + (Number(v) || 0), 0);
+            const rubricObj = activeSession.scoring_config?.essayRubrics?.find(
+              (r) => r.number === activeEssayNum
+            );
+
+            return (
+              <CorrectionKeyboardPad
+                variant="mobile"
+                padMode={keypadMode}
+                onSwitchMode={onSetKeypadMode}
+                hasPg={hasPgCfg}
+                hasEssay={hasEssayCfg}
+                questionNumber={Math.min(Math.max(1, activeSession.answer_key.length), Math.max(1, activeQuestionNum))}
+                totalQuestions={activeSession.answer_key.length}
+                filledPgCount={Object.keys(userAnswers).length}
+                currentAnswer={userAnswers[Math.min(Math.max(1, activeSession.answer_key.length), Math.max(1, activeQuestionNum))]}
+                correctKey={
+                  activeSession.answer_key[
+                    Math.min(Math.max(1, activeSession.answer_key.length), Math.max(1, activeQuestionNum)) - 1
+                  ] || ''
+                }
+                availableOptions={availableOptions}
+                onSelectOption={(opt) => {
+                  if (onKeypadSelect) onKeypadSelect(opt);
+                  else onAnswerSelect(activeQuestionNum, opt);
+                }}
+                onBackspace={() => {
+                  if (onKeypadBackspace) onKeypadBackspace();
+                }}
+                onPrev={() =>
+                  onSetActiveQuestionNum?.(Math.max(1, activeQuestionNum - 1))
+                }
+                onNext={() =>
+                  onSetActiveQuestionNum?.(
+                    Math.min(activeSession.answer_key.length, activeQuestionNum + 1)
+                  )
+                }
+                essayNumber={activeEssayNum}
+                essayCount={effEssayCount}
+                currentEssayScore={Number(essayScores[activeEssayNum - 1] || 0)}
+                maxEssayPerItem={maxPerEssay}
+                totalEssayRaw={totalEssayRaw}
+                maxEssayTotal={activeSession.scoring_config?.essayMaxScore || 20}
+                essayRubricHint={rubricObj?.expectedAnswer || rubricObj?.question || ''}
+                onSelectEssayScore={onSelectEssayScore}
+                onEssayBackspace={onEssayBackspace}
+                onEssayPrev={() => onSetActiveEssayNum?.(Math.max(1, activeEssayNum - 1))}
+                onEssayNext={() =>
+                  onSetActiveEssayNum?.(Math.min(Math.max(1, effEssayCount), activeEssayNum + 1))
+                }
+                isExpanded={effectiveKeyboardOpen}
+                onToggleExpanded={handleTogglePad}
+                flashKey={flashPressedKey}
+              />
+            );
+          })()}
 
         {/* Save button when in grading tab */}
         {activeTab === 'grading' && activeSession && (

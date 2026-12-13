@@ -97,6 +97,8 @@ import {
   mapKeyboardEventToCorrectionAction,
   computeNextCursorAfterSelect,
   computePrevCursorAfterBackspace,
+  isAllPgQuestionsAnswered,
+  type KeyboardPadMode,
 } from '../../../utils/exam-keyboard.utils';
 import { CorrectionKeyboardPad } from './CorrectionKeyboardPad';
 
@@ -316,6 +318,8 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
   const [bulkSyncResult, setBulkSyncResult] = useState<BulkSyncSessionsResult | null>(null);
 
   const [activeQuestionNum, setActiveQuestionNum] = useState<number>(1);
+  const [keypadMode, setKeypadMode] = useState<KeyboardPadMode>('PG');
+  const [activeEssayNum, setActiveEssayNum] = useState<number>(1);
   const [isKeyboardPadOpen, setIsKeyboardPadOpen] = useState<boolean>(true);
   const [flashPressedKey, setFlashPressedKey] = useState<string | null>(null);
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1275,6 +1279,28 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
     };
   }, []);
 
+  const activeSessionFormat = activeSession
+    ? resolveSessionExamFormat(activeSession.scoring_config, activeSession.answer_key?.length || 0)
+    : 'PG_ONLY';
+  const activeEffectiveEssayCount = activeSession
+    ? resolveEffectiveEssayCount(activeSession.scoring_config, activeSession.answer_key?.length || 0)
+    : 0;
+  const hasActiveEssay =
+    Boolean(activeSession) &&
+    activeEffectiveEssayCount > 0 &&
+    (activeSession?.scoring_config?.essayMaxScore ?? 0) > 0;
+  const hasActivePg =
+    Boolean(activeSession) &&
+    activeSessionFormat !== 'ESSAY_ONLY' &&
+    (activeSession?.answer_key?.length || 0) > 0;
+  const maxEssayPerItem = Math.max(
+    1,
+    Math.round(
+      (activeSession?.scoring_config?.essayMaxScore || 20) / Math.max(1, activeEffectiveEssayCount)
+    )
+  );
+  const totalEssayRaw = essayScores.reduce((acc, s) => acc + (Number(s) || 0), 0);
+
   const handleAnswerSelect = (questionNum: number, opt: string) => {
     const currentAns = userAnswers[questionNum];
     undoStack.current.push({ qNum: questionNum, prev: currentAns });
@@ -1294,12 +1320,18 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
       setManualScore(null);
     }
 
-    setUserAnswers((prev) => ({ ...prev, [questionNum]: opt }));
-
     const totalQ = activeSession?.answer_key.length || 0;
+    const wasAllPgDone = isAllPgQuestionsAnswered(totalQ, userAnswers);
+    const updatedAnswers = { ...userAnswers, [questionNum]: opt };
+    setUserAnswers(updatedAnswers);
+
     const nextQ = computeNextCursorAfterSelect(questionNum, totalQ);
     setActiveQuestionNum(nextQ);
-    if (nextQ <= totalQ) {
+
+    if (hasActiveEssay && !wasAllPgDone && isAllPgQuestionsAnswered(totalQ, updatedAnswers)) {
+      setKeypadMode('ESSAY');
+      setActiveEssayNum(1);
+    } else if (nextQ <= totalQ) {
       scrollDesktopQuestionIntoView(nextQ);
     }
   };
@@ -1310,18 +1342,63 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
     const qNum = Math.min(totalQ, Math.max(1, activeQuestionNum));
     const currentAns = userAnswers[qNum];
 
+    const wasAllPgDone = isAllPgQuestionsAnswered(totalQ, userAnswers);
+    const updatedAnswers = { ...userAnswers, [qNum]: opt };
+
     if (currentAns !== opt) {
       undoStack.current.push({ qNum, prev: currentAns });
       if (manualScore !== null) {
         setManualScore(null);
       }
-      setUserAnswers((prev) => ({ ...prev, [qNum]: opt }));
+      setUserAnswers(updatedAnswers);
     }
 
     triggerKeyFlash(opt);
     const nextQ = computeNextCursorAfterSelect(qNum, totalQ);
     setActiveQuestionNum(nextQ);
-    scrollDesktopQuestionIntoView(nextQ);
+
+    if (hasActiveEssay && !wasAllPgDone && isAllPgQuestionsAnswered(totalQ, updatedAnswers)) {
+      setKeypadMode('ESSAY');
+      setActiveEssayNum(1);
+    } else {
+      scrollDesktopQuestionIntoView(nextQ);
+    }
+  };
+
+  const handleKeypadSelectEssayScore = (scoreVal: number) => {
+    if (!hasActiveEssay) return;
+    const totalE = Math.max(1, activeEffectiveEssayCount);
+    const currNum = Math.min(totalE, Math.max(1, activeEssayNum));
+    const clamped = Math.max(0, Math.min(maxEssayPerItem, Math.round(scoreVal)));
+
+    if (manualScore !== null) {
+      setManualScore(null);
+    }
+    setEssayScores((prev) => {
+      const next = prev.length >= totalE ? [...prev] : Array.from({ length: totalE }, (_, i) => prev[i] || 0);
+      next[currNum - 1] = clamped;
+      return next;
+    });
+    triggerKeyFlash(String(clamped));
+    setActiveEssayNum(computeNextCursorAfterSelect(currNum, totalE));
+  };
+
+  const handleKeypadEssayBackspace = () => {
+    if (!hasActiveEssay) return;
+    const totalE = Math.max(1, activeEffectiveEssayCount);
+    const currNum = Math.min(totalE, Math.max(1, activeEssayNum));
+    const currVal = Number(essayScores[currNum - 1] || 0);
+    const { targetQuestion, nextCursor } = computePrevCursorAfterBackspace(currNum, currVal > 0);
+
+    if (manualScore !== null) {
+      setManualScore(null);
+    }
+    setEssayScores((prev) => {
+      const next = prev.length >= totalE ? [...prev] : Array.from({ length: totalE }, (_, i) => prev[i] || 0);
+      next[targetQuestion - 1] = 0;
+      return next;
+    });
+    setActiveEssayNum(nextCursor);
   };
 
   const handleKeypadBackspace = () => {
@@ -1366,12 +1443,17 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
       targetSession?.scoring_config,
       targetSession?.answer_key?.length || 0
     );
+    const targetFmt = targetSession
+      ? resolveSessionExamFormat(targetSession.scoring_config, targetSession.answer_key?.length || 0)
+      : 'PG_ONLY';
     setUserAnswers({});
     originalStudentAnswersRef.current = {};
     originalStudentEssayScoresRef.current = [];
     setEssayScores(Array.from({ length: Math.max(1, count) }, () => 0));
     setManualScore(null);
     setActiveQuestionNum(1);
+    setActiveEssayNum(1);
+    setKeypadMode(targetFmt === 'ESSAY_ONLY' ? 'ESSAY' : 'PG');
     undoStack.current = [];
   };
 
@@ -1381,6 +1463,8 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
     setStudentSearchQuery(name);
     setIsStudentDropdownOpen(false);
     setActiveQuestionNum(1);
+    setActiveEssayNum(1);
+    setKeypadMode(activeSessionFormat === 'ESSAY_ONLY' ? 'ESSAY' : 'PG');
 
     const count = resolveEffectiveEssayCount(
       activeSession?.scoring_config,
@@ -2162,6 +2246,8 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
       return;
     }
     const totalQ = activeSession.answer_key?.length || 0;
+    const effectivePadMode: KeyboardPadMode =
+      keypadMode === 'ESSAY' && hasActiveEssay ? 'ESSAY' : hasActivePg ? 'PG' : hasActiveEssay ? 'ESSAY' : 'PG';
     const target = e.target as HTMLElement | null;
     const action = mapKeyboardEventToCorrectionAction(
       {
@@ -2172,7 +2258,9 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
         targetTagName: target?.tagName,
         isContentEditable: Boolean(target?.isContentEditable),
       },
-      availableOptions
+      availableOptions,
+      effectivePadMode,
+      maxEssayPerItem
     );
     if (!action) return;
 
@@ -2187,6 +2275,24 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
     if (action.type === 'UNDO') {
       e.preventDefault();
       handleUndo();
+      return;
+    }
+
+    if (effectivePadMode === 'ESSAY') {
+      if (!hasActiveEssay) return;
+      if (action.type === 'SELECT_ESSAY_SCORE') {
+        e.preventDefault();
+        handleKeypadSelectEssayScore(action.score);
+      } else if (action.type === 'BACKSPACE') {
+        e.preventDefault();
+        handleKeypadEssayBackspace();
+      } else if (action.type === 'PREV') {
+        e.preventDefault();
+        setActiveEssayNum((prev) => Math.max(1, prev - 1));
+      } else if (action.type === 'NEXT') {
+        e.preventDefault();
+        setActiveEssayNum((prev) => Math.min(Math.max(1, activeEffectiveEssayCount), prev + 1));
+      }
       return;
     }
 
@@ -3886,6 +3992,12 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
           onSetActiveQuestionNum={setActiveQuestionNum}
           onKeypadSelect={handleKeypadSelectOption}
           onKeypadBackspace={handleKeypadBackspace}
+          keypadMode={keypadMode}
+          onSetKeypadMode={setKeypadMode}
+          activeEssayNum={activeEssayNum}
+          onSetActiveEssayNum={setActiveEssayNum}
+          onSelectEssayScore={handleKeypadSelectEssayScore}
+          onEssayBackspace={handleKeypadEssayBackspace}
           isKeyboardPadOpen={isKeyboardPadOpen}
           onToggleKeyboardPad={() => setIsKeyboardPadOpen((prev) => !prev)}
           flashPressedKey={flashPressedKey}
@@ -5152,10 +5264,51 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                           Mode Penilaian 100% Essay / Uraian (0 Soal PG)
                         </h4>
                         <p className="text-[11px] text-teal-800 mt-0.5 leading-relaxed">
-                          Sesi ini tidak memiliki soal Pilihan Ganda. Langsung masukkan nilai Essay per butir atau total nilai Essay (0–100) di panel kanan, atau gunakan tombol <strong>Input Cepat Essay (Semua Siswa)</strong> di Rekap Nilai.
+                          Sesi ini tidak memiliki soal Pilihan Ganda. Gunakan papan ketik angka <strong>1 – 4</strong> di bawah atau masukkan rincian nilai Essay di panel kanan.
                         </p>
                       </div>
                     </div>
+                    {!isReadOnly && hasActiveEssay && (
+                      <CorrectionKeyboardPad
+                        variant="desktop"
+                        padMode="ESSAY"
+                        hasPg={false}
+                        hasEssay={true}
+                        questionNumber={1}
+                        totalQuestions={0}
+                        availableOptions={availableOptions}
+                        onSelectOption={handleKeypadSelectOption}
+                        onBackspace={handleKeypadBackspace}
+                        onPrev={() => {}}
+                        onNext={() => {}}
+                        essayNumber={activeEssayNum}
+                        essayCount={activeEffectiveEssayCount}
+                        currentEssayScore={Number(essayScores[activeEssayNum - 1] || 0)}
+                        maxEssayPerItem={maxEssayPerItem}
+                        totalEssayRaw={totalEssayRaw}
+                        maxEssayTotal={activeSession.scoring_config?.essayMaxScore || 100}
+                        essayRubricHint={
+                          activeSession.scoring_config?.essayRubrics?.find((r) => r.number === activeEssayNum)?.expectedAnswer ||
+                          activeSession.scoring_config?.essayRubrics?.find((r) => r.number === activeEssayNum)?.question ||
+                          ''
+                        }
+                        onSelectEssayScore={handleKeypadSelectEssayScore}
+                        onEssayBackspace={handleKeypadEssayBackspace}
+                        onEssayPrev={() => setActiveEssayNum((prev) => Math.max(1, prev - 1))}
+                        onEssayNext={() =>
+                          setActiveEssayNum((prev) => Math.min(Math.max(1, activeEffectiveEssayCount), prev + 1))
+                        }
+                        isExpanded={isKeyboardPadOpen}
+                        onToggleExpanded={() => setIsKeyboardPadOpen((prev) => !prev)}
+                        onSaveShortcut={() => {
+                          if (selectedStudentName.trim()) {
+                            void handleSaveStudent();
+                          }
+                        }}
+                        canSaveShortcut={Boolean(selectedStudentName.trim())}
+                        flashKey={flashPressedKey}
+                      />
+                    )}
                   </div>
                 ) : (!activeSession.answer_key || activeSession.answer_key.length === 0) ? (
                   <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 space-y-3 my-2">
@@ -5203,7 +5356,10 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                           ref={(el) => {
                             if (el) questionRefs.current.set(qNum, el);
                           }}
-                          onClick={() => setActiveQuestionNum(qNum)}
+                          onClick={() => {
+                            setKeypadMode('PG');
+                            setActiveQuestionNum(qNum);
+                          }}
                           className={`flex items-center justify-between p-2.5 rounded-xl border transition-all cursor-pointer ${
                             isActiveCursor
                               ? 'ring-2 ring-teal-500/80 border-teal-500 shadow-xs'
@@ -5276,17 +5432,39 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                   {!isReadOnly && (
                     <CorrectionKeyboardPad
                       variant="desktop"
+                      padMode={keypadMode}
+                      onSwitchMode={setKeypadMode}
+                      hasPg={hasActivePg}
+                      hasEssay={hasActiveEssay}
                       questionNumber={Math.min(activeSession.answer_key.length, Math.max(1, activeQuestionNum))}
                       totalQuestions={activeSession.answer_key.length}
+                      filledPgCount={Object.keys(userAnswers).length}
                       currentAnswer={userAnswers[Math.min(activeSession.answer_key.length, Math.max(1, activeQuestionNum))]}
                       correctKey={activeSession.answer_key[Math.min(activeSession.answer_key.length, Math.max(1, activeQuestionNum)) - 1] || ''}
                       availableOptions={availableOptions}
-                      isExpanded={isKeyboardPadOpen}
-                      onToggleExpanded={() => setIsKeyboardPadOpen((prev) => !prev)}
                       onSelectOption={handleKeypadSelectOption}
                       onBackspace={handleKeypadBackspace}
                       onPrev={() => focusQuestionNum(activeQuestionNum - 1)}
                       onNext={() => focusQuestionNum(activeQuestionNum + 1)}
+                      essayNumber={activeEssayNum}
+                      essayCount={activeEffectiveEssayCount}
+                      currentEssayScore={Number(essayScores[activeEssayNum - 1] || 0)}
+                      maxEssayPerItem={maxEssayPerItem}
+                      totalEssayRaw={totalEssayRaw}
+                      maxEssayTotal={activeSession.scoring_config?.essayMaxScore || 20}
+                      essayRubricHint={
+                        activeSession.scoring_config?.essayRubrics?.find((r) => r.number === activeEssayNum)?.expectedAnswer ||
+                        activeSession.scoring_config?.essayRubrics?.find((r) => r.number === activeEssayNum)?.question ||
+                        ''
+                      }
+                      onSelectEssayScore={handleKeypadSelectEssayScore}
+                      onEssayBackspace={handleKeypadEssayBackspace}
+                      onEssayPrev={() => setActiveEssayNum((prev) => Math.max(1, prev - 1))}
+                      onEssayNext={() =>
+                        setActiveEssayNum((prev) => Math.min(Math.max(1, activeEffectiveEssayCount), prev + 1))
+                      }
+                      isExpanded={isKeyboardPadOpen}
+                      onToggleExpanded={() => setIsKeyboardPadOpen((prev) => !prev)}
                       onSaveShortcut={() => {
                         if (selectedStudentName.trim()) {
                           void handleSaveStudent();
@@ -5454,16 +5632,27 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                       <div className="grid grid-cols-5 gap-1.5">
                         {essayScores.map((score, idx) => {
                           const maxPerItem = Math.max(1, Math.round((activeSession.scoring_config?.essayMaxScore || 20) / resolveEffectiveEssayCount(activeSession.scoring_config, activeSession.answer_key?.length || 0)));
+                          const isFocusedEssay = keypadMode === 'ESSAY' && activeEssayNum === idx + 1;
                           return (
                             <div key={idx} className="text-center">
-                              <span className="text-[9px] text-slate-500 block mb-0.5">#{idx + 1}</span>
+                              <span
+                                className={`text-[9px] block mb-0.5 font-bold ${
+                                  isFocusedEssay ? 'text-teal-700' : 'text-slate-500'
+                                }`}
+                              >
+                                #{idx + 1}
+                              </span>
                               <input
                                 type="number"
                                 min="0"
                                 max={maxPerItem}
                                 value={score === 0 ? '' : score}
                                 placeholder="0"
-                                onFocus={(e) => e.target.select()}
+                                onFocus={(e) => {
+                                  e.target.select();
+                                  setKeypadMode('ESSAY');
+                                  setActiveEssayNum(idx + 1);
+                                }}
                                 onChange={(e) => {
                                   if (manualScore !== null) {
                                     setManualScore(null);
@@ -5475,7 +5664,11 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                                     return next;
                                   });
                                 }}
-                                className="w-full bg-white border border-slate-300 rounded-lg p-1.5 text-center text-xs font-black text-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                                className={`w-full bg-white border rounded-lg p-1.5 text-center text-xs font-black text-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${
+                                  isFocusedEssay
+                                    ? 'border-teal-600 ring-2 ring-teal-500/40 bg-teal-50/40'
+                                    : 'border-slate-300'
+                                }`}
                               />
                             </div>
                           );
