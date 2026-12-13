@@ -216,48 +216,59 @@
           <i data-lucide="mic" class="w-3.5 h-3.5 text-[#123344]"></i>
           <span class="hidden lg:inline" id="voice-btn-label">Suara</span>
         </button>
-        <div id="voice-popover" class="hidden absolute right-0 mt-2 w-80 editorial-surface rounded-2xl p-3.5 z-50 space-y-2.5">
+        <div id="voice-popover" class="hidden absolute right-0 mt-2 w-80 max-h-[82dvh] overflow-y-auto custom-scroll editorial-surface rounded-2xl p-3.5 z-50 space-y-2.5">
           <div class="flex items-center justify-between border-b border-[#DCDAD0] pb-1.5">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-[#0E5A42]">SAGA Asisten Suara (JARVIS)</span>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-[#0E5A42]">SAGA Asisten Suara (JARVIS)</span>
+              <span id="saga-awake-pill" class="px-1.5 py-0.5 rounded bg-[#E8F3EE] text-[#0E5A42] text-[9px] font-extrabold uppercase">Siaga</span>
+            </div>
             <button type="button" id="btn-close-voice-pop" aria-label="Tutup menu suara" class="w-6 h-6 rounded-md hover:bg-[#F6F5F0] flex items-center justify-center cursor-pointer">
               <i data-lucide="x" class="w-3.5 h-3.5"></i>
             </button>
           </div>
-          <button type="button" id="btn-voice-power" class="w-full min-h-10 px-3 rounded-xl bg-[#0E5A42] hover:bg-[#0B4734] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer">
-            <i data-lucide="mic" class="w-3.5 h-3.5"></i>
-            <span id="voice-power-text">Aktifkan Asisten SAGA</span>
-          </button>
+          <div class="flex gap-1.5">
+            <button type="button" id="btn-voice-power" class="flex-1 min-h-10 px-3 rounded-xl bg-[#0E5A42] hover:bg-[#0B4734] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer">
+              <i data-lucide="mic" class="w-3.5 h-3.5"></i>
+              <span id="voice-power-text">Aktifkan Asisten SAGA</span>
+            </button>
+            <button type="button" id="btn-voice-sleep" title="Istirahatkan SAGA (ucap SAGA untuk bangunkan lagi)" class="min-h-10 px-2.5 rounded-xl border border-[#DCDAD0] bg-[#F6F5F0] hover:bg-[#ECEAE2] text-[11px] font-bold text-[#123344] cursor-pointer shrink-0">Istirahat</button>
+          </div>
           <div class="space-y-1.5 text-xs">
             <div class="flex items-center justify-between">
               <span class="font-semibold text-[#0F2530]">Suara Balasan Asisten (TTS)</span>
-              <button type="button" id="toggle-tts" role="switch" aria-checked="true" class="w-10 h-5 rounded-full bg-[#0E5A42] relative transition-colors cursor-pointer shrink-0">
-                <span class="block w-3.5 h-3.5 rounded-full bg-white translate-x-5 transition-transform"></span>
-              </button>
+              <button type="button" id="toggle-tts" role="switch" aria-checked="true" class="w-10 h-5 rounded-full bg-[#0E5A42] relative transition-colors cursor-pointer shrink-0"><span class="block w-3.5 h-3.5 rounded-full bg-white translate-x-5 transition-transform"></span></button>
             </div>
             <div class="flex items-center justify-between">
-              <span class="font-semibold text-[#0F2530]">Wajib Sapaan ("SAGA ...")</span>
-              <button type="button" id="toggle-wake-word" role="switch" aria-checked="true" class="w-10 h-5 rounded-full bg-[#0E5A42] relative transition-colors cursor-pointer shrink-0">
-                <span class="block w-3.5 h-3.5 rounded-full bg-white translate-x-5 transition-transform"></span>
-              </button>
+              <span class="font-semibold text-[#0F2530]">Panggil "SAGA" Cukup Sekali</span>
+              <button type="button" id="toggle-wake-word" role="switch" aria-checked="true" class="w-10 h-5 rounded-full bg-[#0E5A42] relative transition-colors cursor-pointer shrink-0"><span class="block w-3.5 h-3.5 rounded-full bg-white translate-x-5 transition-transform"></span></button>
             </div>
             <div class="flex items-center justify-between">
               <span class="font-semibold text-[#0F2530]">Takarir &amp; Telemetri HUD</span>
-              <button type="button" id="toggle-subtitles" role="switch" aria-checked="true" class="w-10 h-5 rounded-full bg-[#0E5A42] relative transition-colors cursor-pointer shrink-0">
-                <span class="block w-3.5 h-3.5 rounded-full bg-white translate-x-5 transition-transform"></span>
-              </button>
+              <button type="button" id="toggle-subtitles" role="switch" aria-checked="true" class="w-10 h-5 rounded-full bg-[#0E5A42] relative transition-colors cursor-pointer shrink-0"><span class="block w-3.5 h-3.5 rounded-full bg-white translate-x-5 transition-transform"></span></button>
+            </div>
+          </div>
+          <div class="pt-1.5 border-t border-[#ECEAE2] space-y-2 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-[#123344]">Pengaturan Suara SAGA</span>
+              <button type="button" id="btn-voice-test" class="px-2 py-0.5 rounded-md bg-[#E8F3EE] hover:bg-[#D5EBE1] text-[#0E5A42] text-[10px] font-extrabold cursor-pointer">Tes Suara</button>
+            </div>
+            <select id="voice-select" aria-label="Pilih karakter suara SAGA" class="w-full h-9 px-2 rounded-lg bg-[#F6F5F0] border border-[#DCDAD0] text-[11px] font-semibold text-[#0F2530]"><option value="">Suara Otomatis (Indonesia Terbaik)</option></select>
+            <div class="grid grid-cols-4 gap-1 text-[10px]">
+              <button type="button" data-vpreset="normal" class="voice-preset-btn min-h-8 rounded-lg bg-[#0E5A42] text-white font-bold cursor-pointer">Ramah</button>
+              <button type="button" data-vpreset="wibawa" class="voice-preset-btn min-h-8 rounded-lg bg-[#F6F5F0] text-[#0F2530] font-bold cursor-pointer">Wibawa</button>
+              <button type="button" data-vpreset="ceria" class="voice-preset-btn min-h-8 rounded-lg bg-[#F6F5F0] text-[#0F2530] font-bold cursor-pointer">Ceria</button>
+              <button type="button" data-vpreset="tenang" class="voice-preset-btn min-h-8 rounded-lg bg-[#F6F5F0] text-[#0F2530] font-bold cursor-pointer">Tenang</button>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-[10px]">
+              <div><div class="flex justify-between font-semibold text-[#4A606B]"><span>Kecepatan</span><span id="voice-rate-val" class="tabular-nums text-[#0F2530]">1.0x</span></div><input id="voice-rate-slider" type="range" min="0.7" max="1.4" step="0.05" value="1.0" class="w-full h-1.5 mt-1" /></div>
+              <div><div class="flex justify-between font-semibold text-[#4A606B]"><span>Nada (Pitch)</span><span id="voice-pitch-val" class="tabular-nums text-[#0F2530]">1.0</span></div><input id="voice-pitch-slider" type="range" min="0.6" max="1.5" step="0.05" value="1.0" class="w-full h-1.5 mt-1" /></div>
             </div>
           </div>
           <form id="jarvis-ask-form" class="pt-1.5 border-t border-[#ECEAE2] space-y-1.5">
             <label for="jarvis-ask-input" class="block text-[10px] font-bold uppercase tracking-wider text-[#123344]">Tanya Jawab Audiens (AI SAGA)</label>
-            <div class="flex gap-1">
-              <input id="jarvis-ask-input" type="text" placeholder="Tanya SAGA atau '45 guru'..." class="flex-1 min-w-0 h-9 px-2.5 rounded-lg bg-[#F6F5F0] border border-[#DCDAD0] text-xs font-semibold text-[#0F2530]" />
-              <button type="submit" class="min-h-9 px-2.5 rounded-lg bg-[#123344] hover:bg-[#0F2530] text-white text-xs font-bold cursor-pointer shrink-0">Tanya</button>
-            </div>
+            <div class="flex gap-1"><input id="jarvis-ask-input" type="text" placeholder="Tanya apa saja atau '45 guru'..." class="flex-1 min-w-0 h-9 px-2.5 rounded-lg bg-[#F6F5F0] border border-[#DCDAD0] text-xs font-semibold text-[#0F2530]" /><button type="submit" class="min-h-9 px-2.5 rounded-lg bg-[#123344] hover:bg-[#0F2530] text-white text-xs font-bold cursor-pointer shrink-0">Tanya</button></div>
           </form>
-          <p class="text-[10px] text-[#4A606B] leading-relaxed">
-            Suara: <strong>"SAGA lanjut"</strong>, <strong>"Hitung 50 guru"</strong>, <strong>"Buka keamanan/offline"</strong>, <strong>"Simulasi GPS palsu"</strong>, <strong>"Ringkas slide ini"</strong>, <strong>"SAGA jelaskan ..."</strong>.
-          </p>
-        </div>
+          <p class="text-[10px] text-[#4A606B] leading-relaxed">Aktifkan SAGA sekali -> bicara apa saja langsung dijawab. Ucap <strong>"SAGA istirahat"</strong> untuk mode tunggu.</p>        </div>
       </div>
 
       <button type="button" id="btn-remote-modal" title="Remote HP Pemateri &amp; Live Polling QR (R)"
@@ -5669,13 +5680,15 @@
     window.PollController = PollController;
 
     // =========================================================================
-    // 11. JARVIS MODE / SAGA VOICE ASSISTANT (Wake Word + TTS + AI Q&A)
+    // 11. JARVIS MODE / SAGA VOICE ASSISTANT (Wake-Once + Voice Studio + AI Q&A)
     // =========================================================================
     const VoiceCommandController = {
       active: false,
+      awake: true,
+      wakeOnceMode: true,
+      wakeWordRequired: false,
       subtitlesEnabled: true,
       ttsEnabled: true,
-      wakeWordRequired: true,
       speakingUntil: 0,
       recognition: null,
       lastCmdAt: 0,
@@ -5683,25 +5696,37 @@
       netErrCount: 0,
       restartTimer: null,
       initialized: false,
+      voicePrefs: { voiceURI: "", rate: 1.0, pitch: 1.0, preset: "normal" },
+      voicePresets: {
+        normal: { rate: 1.0, pitch: 1.0 },
+        wibawa: { rate: 0.92, pitch: 0.78 },
+        ceria: { rate: 1.12, pitch: 1.2 },
+        tenang: { rate: 0.85, pitch: 0.95 },
+      },
 
       kbSlides: [
         { idx: 0, kw: /pembuka|sampul|beranda|profil|acara|pemateri|dafa/, ans: "Smart Absensi Guru dipresentasikan oleh Dafa Maulana, S.Pd dari SMP Terpadu Al-Ittihadiyah pada Senin 14 Desember 2026 di SMP Bumi Sejahtera Ciampea." },
         { idx: 1, kw: /masalah|kendala|antre|antrean|rekap manual/, ans: "Empat kendala utama absensi manual di sekolah: antrean mesin pagi, potensi GPS palsu, ketergantungan WiFi lokal, dan rekap manual yang menyita waktu." },
-        { idx: 2, kw: /biaya|harga|roi|investasi|gratis|mahal|mesin/, ans: "Biaya perangkat keras Smart Absensi Guru adalah Rp 0 karena memakai smartphone guru dan QR Poster pintu; pengadaan mesin fisik Rp 3-5 juta/unit dapat dihemat sepenuhnya." },
-        { idx: 3, kw: /metode|poster|qr|sidik jari|webauthn|dua jalur/, ans: "Ada dua jalur resmi: Scan QR Poster pintu sekolah dengan buffer radius 500 meter saat sinyal dalam gedung lemah, serta Sidik Jari HP (WebAuthn) pada radius ketat 50-100 meter." },
-        { idx: 4, kw: /gamifikasi|poin|reward|lencana|disiplin/, ans: "Sistem gamifikasi memberi +10 poin disiplin per presensi tepat waktu. Guru yang mencapai minimal 200 poin per bulan otomatis membuka akses cepat Sidik Jari HP." },
-        { idx: 5, kw: /keamanan|gps palsu|fake|curang|sanitasi|device|uuid/, ans: "Keamanan berlapis memakai Deteksi Fake GPS (koordinat ditolak jika manipulatif), Device UUID Binding per akun, serta auto-sanitasi koordinat seperti -6613144 menjadi -6.613144." },
-        { idx: 6, kw: /offline|sinyal|antrean|indexeddb|mesin|tahap/, ans: "Saat internet sekolah putus, Mesin 5 Tahap menyimpan presensi secara aman di IndexedDB Offline Queue pada HP guru dan otomatis sinkron begitu sinyal kembali." },
+        { idx: 2, kw: /biaya|harga|roi|investasi|gratis|mahal|mesin/, ans: "Biaya perangkat keras Smart Absensi Guru adalah Rp 0 karena memakai smartphone guru dan QR Poster pintu; pengadaan mesin fisik Rp 3-5 juta per unit dapat dihemat sepenuhnya." },
+        { idx: 3, kw: /metode|poster|qr|sidik jari|webauthn|dua jalur/, ans: "Ada dua jalur resmi: Scan QR Poster pintu sekolah dengan buffer radius 500 meter saat sinyal dalam gedung lemah, serta Sidik Jari HP pada radius ketat 50-100 meter." },
+        { idx: 4, kw: /gamifikasi|poin|reward|lencana|disiplin/, ans: "Sistem gamifikasi memberi 10 poin disiplin per presensi tepat waktu. Guru dengan minimal 200 poin per bulan otomatis membuka akses cepat Sidik Jari HP." },
+        { idx: 5, kw: /keamanan|gps palsu|fake|curang|sanitasi|device|uuid/, ans: "Keamanan berlapis memakai Deteksi Fake GPS, Device UUID Binding per akun, serta auto-sanitasi koordinat seperti -6613144 menjadi -6.613144." },
+        { idx: 6, kw: /offline|sinyal|antrean|indexeddb|mesin|tahap/, ans: "Saat internet sekolah putus, Mesin 5 Tahap menyimpan presensi di IndexedDB Offline Queue pada HP guru dan otomatis sinkron begitu sinyal kembali." },
         { idx: 7, kw: /cuaca|hujan|notifikasi|sinkron|pengumuman/, ans: "Dasbor guru dilengkapi prakiraan cuaca sekolah serta sinkronisasi notifikasi real-time lintas perangkat antara Laptop Admin dan HP Guru." },
-        { idx: 8, kw: /rekap|laporan|kepsek|kepala sekolah|pdf|excel/, ans: "Kepala Sekolah dan Tata Usaha memperoleh tracker kehadiran harian real-time plus ekspor laporan resmi berformat PDF dan Excel siap audit dengan identitas NPP pegawai." },
-        { idx: 9, kw: /penutup|sandbox|uji coba|demo|pin/, ans: "Audiens dapat mencoba Live Demo Sandbox langsung lewat QR di Slide 10 memakai PIN default 123456: alur kamera QR, radar GPS v2.6, hingga feed langsung ke layar proyektor." },
+        { idx: 8, kw: /rekap|laporan|kepsek|kepala sekolah|pdf|excel/, ans: "Kepala Sekolah dan Tata Usaha memperoleh tracker kehadiran harian real-time plus ekspor laporan resmi berformat PDF dan Excel." },
+        { idx: 9, kw: /penutup|sandbox|uji coba|demo|pin/, ans: "Audiens dapat mencoba Live Demo Sandbox langsung lewat QR di Slide 10 memakai PIN default 123456 hingga feed tampil langsung ke layar proyektor." },
       ],
 
       init() {
         if (this.initialized) return;
         this.initialized = true;
+        this.loadVoicePrefs();
         document.getElementById("toggle-tts")?.addEventListener("click", () => this.toggleTts());
         document.getElementById("toggle-wake-word")?.addEventListener("click", () => this.toggleWakeWord());
+        document.getElementById("btn-voice-sleep")?.addEventListener("click", () => {
+          this.setAwake(!this.awake);
+          showToast(this.awake ? "SAGA dibangunkan. Bicara apa saja langsung dijawab." : "SAGA istirahat. Ucapkan 'SAGA' untuk membangunkan lagi.");
+        });
         document.getElementById("btn-close-jarvis-resp")?.addEventListener("click", () => {
           document.getElementById("jarvis-response-card")?.classList.add("hidden");
         });
@@ -5712,8 +5737,121 @@
           if (!q) return;
           if (inp) inp.value = "";
           const matched = this.handleSpokenText(q, { bypassWake: true, bypassCooldown: true });
-          if (!matched) this.askAi(q);
+          if (!matched || matched === "unmatched") this.askAi(q);
         });
+        document.getElementById("voice-select")?.addEventListener("change", (e) => {
+          this.voicePrefs.voiceURI = String(e.target.value || "");
+          this.saveVoicePrefs();
+          this.testVoice();
+        });
+        document.querySelectorAll(".voice-preset-btn").forEach((btn) => {
+          btn.addEventListener("click", () => this.applyVoicePreset(btn.getAttribute("data-vpreset"), true));
+        });
+        document.getElementById("voice-rate-slider")?.addEventListener("input", (e) => {
+          this.voicePrefs.rate = Number(e.target.value) || 1.0;
+          this.voicePrefs.preset = "custom";
+          this.syncVoiceUiControls();
+          this.saveVoicePrefs();
+        });
+        document.getElementById("voice-pitch-slider")?.addEventListener("input", (e) => {
+          this.voicePrefs.pitch = Number(e.target.value) || 1.0;
+          this.voicePrefs.preset = "custom";
+          this.syncVoiceUiControls();
+          this.saveVoicePrefs();
+        });
+        document.getElementById("btn-voice-test")?.addEventListener("click", () => this.testVoice());
+        this.populateVoices();
+        if (typeof window !== "undefined" && window.speechSynthesis) {
+          try { window.speechSynthesis.addEventListener?.("voiceschanged", () => this.populateVoices()); } catch (e) {}
+        }
+        this.syncVoiceUiControls();
+        this.setAwake(true, true);
+      },
+
+      loadVoicePrefs() {
+        try {
+          const raw = localStorage.getItem("saga_voice_prefs_v1");
+          if (raw) {
+            const p = JSON.parse(raw);
+            if (p && typeof p === "object") {
+              this.voicePrefs.voiceURI = String(p.voiceURI || "");
+              this.voicePrefs.rate = Math.min(1.5, Math.max(0.6, Number(p.rate) || 1.0));
+              this.voicePrefs.pitch = Math.min(1.6, Math.max(0.5, Number(p.pitch) || 1.0));
+              this.voicePrefs.preset = String(p.preset || "normal");
+            }
+          }
+        } catch (e) {}
+      },
+
+      saveVoicePrefs() {
+        try { localStorage.setItem("saga_voice_prefs_v1", JSON.stringify(this.voicePrefs)); } catch (e) {}
+      },
+
+      populateVoices() {
+        const sel = document.getElementById("voice-select");
+        if (!sel || typeof window === "undefined" || !window.speechSynthesis?.getVoices) return;
+        const voices = window.speechSynthesis.getVoices() || [];
+        if (!voices.length) return;
+        const sorted = [...voices].sort((a, b) => {
+          const aId = /id[-_]id|indonesian/i.test((a.lang || "") + " " + (a.name || "")) ? 0 : 1;
+          const bId = /id[-_]id|indonesian/i.test((b.lang || "") + " " + (b.name || "")) ? 0 : 1;
+          return aId !== bId ? aId - bId : String(a.name || "").localeCompare(String(b.name || ""));
+        });
+        const prev = this.voicePrefs.voiceURI;
+        sel.innerHTML = '<option value="">Suara Otomatis (Indonesia Terbaik)</option>' + sorted.map((v) => {
+          const tag = v.lang ? (" (" + v.lang + ")") : "";
+          const uri = String(v.voiceURI || v.name || "").replace(/"/g, "&quot;");
+          const nm = String(v.name || "Suara Sistem").replace(/</g, "&lt;");
+          return '<option value="' + uri + '">' + nm + tag + '</option>';
+        }).join("");
+        if (prev && sorted.some((v) => (v.voiceURI || v.name) === prev)) sel.value = prev;
+      },
+
+      applyVoicePreset(key, preview) {
+        const p = this.voicePresets[key];
+        if (!p) return;
+        this.voicePrefs.rate = p.rate;
+        this.voicePrefs.pitch = p.pitch;
+        this.voicePrefs.preset = key;
+        this.syncVoiceUiControls();
+        this.saveVoicePrefs();
+        if (preview) this.testVoice();
+      },
+
+      syncVoiceUiControls() {
+        const rs = document.getElementById("voice-rate-slider");
+        const rv = document.getElementById("voice-rate-val");
+        const ps = document.getElementById("voice-pitch-slider");
+        const pv = document.getElementById("voice-pitch-val");
+        if (rs) rs.value = String(this.voicePrefs.rate);
+        if (rv) rv.textContent = Number(this.voicePrefs.rate).toFixed(2).replace(/.00$/, ".0") + "x";
+        if (ps) ps.value = String(this.voicePrefs.pitch);
+        if (pv) pv.textContent = Number(this.voicePrefs.pitch).toFixed(2).replace(/.00$/, ".0");
+        document.querySelectorAll(".voice-preset-btn").forEach((btn) => {
+          const act = btn.getAttribute("data-vpreset") === this.voicePrefs.preset;
+          btn.className = "voice-preset-btn min-h-8 rounded-lg font-bold cursor-pointer " + (act ? "bg-[#0E5A42] text-white" : "bg-[#F6F5F0] text-[#0F2530]");
+        });
+      },
+
+      testVoice() {
+        this.ttsEnabled = true;
+        this.syncSwitch("toggle-tts", true);
+        this.speak("Halo Bapak dan Ibu guru, saya Asisten SAGA siap mendampingi presentasi pengimbasan hari ini.");
+      },
+
+      setAwake(on, silent) {
+        this.awake = Boolean(on);
+        const pill = document.getElementById("saga-awake-pill");
+        const sleepBtn = document.getElementById("btn-voice-sleep");
+        if (pill) {
+          pill.textContent = this.awake ? "Siaga" : "Istirahat";
+          pill.className = "px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase " + (this.awake ? "bg-[#E8F3EE] text-[#0E5A42]" : "bg-[#FEF3C7] text-[#B86B11]");
+        }
+        if (sleepBtn) sleepBtn.textContent = this.awake ? "Istirahat" : "Bangunkan";
+        if (!silent && this.active) {
+          const subEl = document.getElementById("voice-subtitle-text");
+          if (subEl) subEl.textContent = this.awake ? "Siap mendengar apa saja..." : "Mode Istirahat · Ucap 'SAGA' untuk bangunkan";
+        }
       },
 
       syncSwitch(id, on) {
@@ -5740,9 +5878,11 @@
       },
 
       toggleWakeWord() {
-        this.wakeWordRequired = !this.wakeWordRequired;
-        this.syncSwitch("toggle-wake-word", this.wakeWordRequired);
-        showToast(this.wakeWordRequired ? "Mode Sapaan aktif: awali perintah dengan kata SAGA." : "Mode Sapaan bebas aktif.");
+        this.wakeOnceMode = !this.wakeOnceMode;
+        this.wakeWordRequired = !this.wakeOnceMode;
+        this.syncSwitch("toggle-wake-word", this.wakeOnceMode);
+        if (this.wakeOnceMode) this.setAwake(true, true);
+        showToast(this.wakeOnceMode ? "Mode Panggil Sekali aktif: bicara apa saja langsung dijawab." : "Mode Ketat aktif: setiap kalimat wajib diawali kata SAGA.");
       },
 
       toggleSubtitles() {
@@ -5760,17 +5900,22 @@
       speak(text) {
         if (!this.ttsEnabled || typeof window === "undefined" || !window.speechSynthesis || !text) return;
         try {
-          const clean = String(text).replace(/[*_#`]/g, "").replace(/\s+/g, " ").trim().slice(0, 280);
+          const clean = String(text).replace(/[*_#`]/g, "").replace(/\s+/g, " ").trim().slice(0, 300);
           if (!clean) return;
           window.speechSynthesis.cancel();
           const utt = new SpeechSynthesisUtterance(clean);
           const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
-          const idVoice = voices.find((v) => /id[-_]id|indonesian/i.test(String(v.lang || "") + " " + String(v.name || "")));
-          if (idVoice) utt.voice = idVoice;
-          utt.lang = "id-ID";
-          utt.rate = 1.04;
-          utt.pitch = 1.0;
-          this.speakingUntil = performance.now() + Math.min(10000, Math.max(3200, clean.length * 75));
+          let picked = this.voicePrefs.voiceURI
+            ? (voices.find((v) => v.voiceURI === this.voicePrefs.voiceURI || v.name === this.voicePrefs.voiceURI) || null)
+            : null;
+          if (!picked) {
+            picked = voices.find((v) => /id[-_]id|indonesian/i.test(String(v.lang || "") + " " + String(v.name || ""))) || null;
+          }
+          if (picked) { utt.voice = picked; utt.lang = picked.lang || "id-ID"; }
+          else { utt.lang = "id-ID"; }
+          utt.rate = Math.min(1.5, Math.max(0.6, Number(this.voicePrefs.rate) || 1.0));
+          utt.pitch = Math.min(1.6, Math.max(0.5, Number(this.voicePrefs.pitch) || 1.0));
+          this.speakingUntil = performance.now() + Math.min(11000, Math.max(3000, (clean.length * 75) / utt.rate));
           utt.onend = () => { this.speakingUntil = performance.now() + 1600; };
           utt.onerror = () => { this.speakingUntil = 0; };
           window.speechSynthesis.speak(utt);
@@ -5788,16 +5933,23 @@
 
       buildLocalAnswer(question) {
         const q = String(question || "").toLowerCase();
+        if (/\b(halo|hai|selamat pagi|selamat siang|selamat sore|assalamualaikum)\b/.test(q)) {
+          return { answer: "Halo Bapak dan Ibu guru peserta Pengimbasan di SMP Bumi Sejahtera Ciampea! Saya Asisten SAGA dari SMP Terpadu Al-Ittihadiyah, silakan sampaikan apa saja.", slideIdx: null };
+        }
+        if (/siapa kamu|nama kamu|kenalan|apa itu saga/.test(q)) {
+          return { answer: "Saya adalah Asisten SAGA, asisten suara pintar pendamping presentasi Smart Absensi Guru karya SMP Terpadu Al-Ittihadiyah bersama pemateri Dafa Maulana, S.Pd.", slideIdx: null };
+        }
+        if (/terima kasih|makasih|mantap|keren|bagus/.test(q)) {
+          return { answer: "Sama-sama! Senang bisa mendampingi jalannya pengimbasan digitalisasi sekolah hari ini.", slideIdx: null };
+        }
+        if (/iphone|ios|android|kuota|boros|paket/.test(q)) {
+          return { answer: "Smart Absensi Guru berjalan ringan di HP Android, iPhone, maupun laptop lewat browser tanpa mesin absen mahal, dengan antrean offline IndexedDB saat sinyal melemah.", slideIdx: null };
+        }
         for (const item of this.kbSlides) {
-          if (item.kw.test(q)) {
-            return { answer: item.ans, slideIdx: item.idx };
-          }
+          if (item.kw.test(q)) return { answer: item.ans, slideIdx: item.idx };
         }
         const cur = SLIDES[currentSlideIdx] || SLIDES[0];
-        return {
-          answer: "Fokus slide saat ini (" + cur.title + "): " + (cur.notes || cur.kicker),
-          slideIdx: null,
-        };
+        return { answer: "Tentu! Terkait " + String(question || "").trim() + ", pada slide " + cur.title + ": " + (cur.notes || cur.kicker), slideIdx: null };
       },
 
       async askAi(question) {
@@ -5806,11 +5958,9 @@
         this.showResponseCard(q, "Menghubungi Asisten SAGA...");
         if (window.AudioEngine && AudioEngine.playJarvisWake) AudioEngine.playJarvisWake();
         if (window.ThreeStage && ThreeStage.pulseHoloLock) ThreeStage.pulseHoloLock();
-
         const fallback = this.buildLocalAnswer(q);
         let finalAnswer = fallback.answer;
         let usedRemote = false;
-
         try {
           const cur = SLIDES[currentSlideIdx] || SLIDES[0];
           const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
@@ -5820,13 +5970,10 @@
             headers: { "Content-Type": "application/json" },
             signal: ctrl ? ctrl.signal : undefined,
             body: JSON.stringify({
-              temperature: 0.3,
-              max_tokens: 200,
+              temperature: 0.35,
+              max_tokens: 220,
               messages: [
-                {
-                  role: "system",
-                  content: "Anda adalah Asisten SAGA untuk presentasi Pengimbasan Smart Absensi Guru di SMP Terpadu Al-Ittihadiyah (pemateri Dafa Maulana, S.Pd). Jawab dalam Bahasa Indonesia singkat, sopan, maksimal 3 kalimat berdasarkan fakta: biaya mesin Rp 0 (memakai HP guru & QR Poster pintu 500m), Sidik Jari WebAuthn 50-100m terbuka >= 200 poin/bulan, Anti-Fake GPS & sanitasi koordinat, Offline IndexedDB Queue, laporan kepsek PDF/Excel. Slide aktif sekarang: " + cur.title,
-                },
+                { role: "system", content: "Anda Asisten SAGA ala JARVIS pada Pengimbasan Smart Absensi Guru SMP Terpadu Al-Ittihadiyah (pemateri Dafa Maulana, S.Pd, lokasi SMP Bumi Sejahtera Ciampea). Jawab APA PUN yang diucapkan audiens atau pemateri dengan ramah, cerdas, jelas, maksimal 3 kalimat lisan tanpa markdown. Fakta: mesin fisik Rp 0 (QR Poster 500m, Sidik Jari 50-100m >=200 poin/bulan, Anti-Fake GPS, Offline IndexedDB Queue, rekap PDF/Excel). Slide aktif: " + cur.title },
                 { role: "user", content: q },
               ],
             }),
@@ -5835,15 +5982,12 @@
           if (res && res.ok) {
             const data = await res.json();
             if (data && data.success && data.content) {
-              finalAnswer = String(data.content).trim();
+              finalAnswer = String(data.content).replace(/[*_#`]/g, "").trim();
               usedRemote = true;
             }
           }
         } catch (e) {}
-
-        if (!usedRemote && fallback.slideIdx !== null && fallback.slideIdx !== currentSlideIdx) {
-          goToSlide(fallback.slideIdx);
-        }
+        if (!usedRemote && fallback.slideIdx !== null && fallback.slideIdx !== currentSlideIdx) goToSlide(fallback.slideIdx);
         this.showResponseCard(q, finalAnswer);
         if (window.AudioEngine && AudioEngine.playJarvisAck) AudioEngine.playJarvisAck();
         this.speak(finalAnswer);
@@ -5876,20 +6020,14 @@
             if (!transcript) return;
             const subEl = document.getElementById("voice-subtitle-text");
             if (subEl && (last.isFinal || transcript.length >= 3)) subEl.textContent = transcript;
-            // Strictly require finalized ASR utterance + deduplicate resultIndex to prevent silence/noise ghost triggers
-            if (!last.isFinal) return;
-            if (idx <= this.lastResultIdx) return;
+            if (!last.isFinal || idx <= this.lastResultIdx) return;
             this.lastResultIdx = idx;
             const conf = typeof last[0].confidence === "number" ? last[0].confidence : 1;
             if (conf > 0 && conf < 0.48) return;
             const res = this.handleSpokenText(transcript.toLowerCase());
-            if (!res) {
-              const cleanQ = transcript.replace(/^(halo|hai|hey|tolong)?\s*(saga|jarvis)[,\s:]*/ig, "").trim();
-              const hasWake = /\b(saga|jarvis)\b/i.test(transcript);
-              if ((!this.wakeWordRequired || hasWake) && /^(apa|mengapa|kenapa|bagaimana|gimana|jelaskan|berapa|apakah)\b/i.test(cleanQ)) {
-                this.askAi(cleanQ);
-              }
-            }
+            if (res && res !== "unmatched") return;
+            const cleanAny = transcript.replace(/^(halo|hai|hey|tolong)?\s*(saga|jarvis)[,\s:]*/ig, "").trim();
+            if (this.awake && cleanAny.length >= 4) this.askAi(cleanAny);
           };
           rec.onerror = (ev) => {
             const err = ev && ev.error;
@@ -5898,10 +6036,7 @@
               showToast("Izin mikrofon ditolak browser.", "ochre");
             } else if (err === "network" || err === "audio-capture") {
               this.netErrCount += 1;
-              if (this.netErrCount >= 3) {
-                this.stop();
-                showToast("Pengenalan suara butuh HTTPS & koneksi internet stabil.", "ochre");
-              }
+              if (this.netErrCount >= 3) { this.stop(); showToast("Pengenalan suara butuh HTTPS & koneksi stabil.", "ochre"); }
             }
           };
           rec.onend = () => {
@@ -5917,11 +6052,12 @@
           rec.start();
           this.recognition = rec;
           this.active = true;
-          this.speakingUntil = performance.now() + 900;
+          this.setAwake(true, true);
+          this.speakingUntil = performance.now() + 800;
           this.updateUi(true);
           if (window.AudioEngine && AudioEngine.playJarvisWake) AudioEngine.playJarvisWake();
           if (window.ThreeStage && ThreeStage.pulseHoloLock) ThreeStage.pulseHoloLock();
-          showToast("Asisten SAGA aktif · Ucapkan \"SAGA ...\" untuk memberi perintah.");
+          showToast("Asisten SAGA aktif · Bicara apa saja langsung dijawab.");
         } catch (err) {
           showToast("Mikrofon tidak dapat dimulai pada konteks ini.", "ochre");
         }
@@ -5932,9 +6068,7 @@
         if (this.restartTimer) { clearTimeout(this.restartTimer); this.restartTimer = null; }
         try { this.recognition?.abort ? this.recognition.abort() : this.recognition?.stop(); } catch (e) {}
         this.recognition = null;
-        if (window.speechSynthesis) {
-          try { window.speechSynthesis.cancel(); } catch (e) {}
-        }
+        if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (e) {} }
         this.updateUi(false);
       },
 
@@ -5942,10 +6076,7 @@
         const btn = document.getElementById("btn-voice-toggle");
         const lbl = document.getElementById("voice-btn-label");
         const pwr = document.getElementById("voice-power-text");
-        if (btn) {
-          btn.classList.toggle("bg-[#0E5A42]", on);
-          btn.classList.toggle("text-white", on);
-        }
+        if (btn) { btn.classList.toggle("bg-[#0E5A42]", on); btn.classList.toggle("text-white", on); }
         if (lbl) lbl.textContent = on ? "SAGA ON" : "Suara";
         if (pwr) pwr.textContent = on ? "Matikan Asisten SAGA" : "Aktifkan Asisten SAGA";
         this.syncHudVisibility();
@@ -5956,18 +6087,35 @@
         if (!opts.bypassCooldown && now - this.lastCmdAt < 1400) return "cooldown";
         let txt = String(rawTxt || "").trim().toLowerCase();
         if (!txt) return null;
-
         const hasWake = /\b(saga|jarvis)\b/.test(txt);
-        if (this.wakeWordRequired && !opts.bypassWake && !hasWake) return null;
+        if (!opts.bypassWake && ((!this.awake) || (!this.wakeOnceMode))) {
+          if (!hasWake) return "asleep";
+          this.setAwake(true);
+        } else if (hasWake && !this.awake) {
+          this.setAwake(true);
+        }
         txt = txt.replace(/^(halo|hai|hey|tolong)?\s*(saga|jarvis)[,\s:]*/g, "").trim();
         if (!txt) {
           this.lastCmdAt = now;
+          this.setAwake(true);
           if (window.AudioEngine && AudioEngine.playJarvisWake) AudioEngine.playJarvisWake();
           if (window.ThreeStage && ThreeStage.pulseHoloLock) ThreeStage.pulseHoloLock();
-          this.speak("Ya, silakan sebutkan perintah.");
+          this.speak("Ya, SAGA sudah aktif. Silakan sampaikan apa saja.");
           return "wake";
         }
-
+        if (/\b(istirahat|tidur|diam dulu|mode tunggu|standby)\b/.test(txt)) {
+          this.lastCmdAt = now;
+          this.setAwake(false);
+          showToast("SAGA istirahat. Ucapkan 'SAGA' untuk membangunkan lagi.");
+          this.speak("Baik, saya istirahat dulu. Panggil SAGA kapan saja dibutuhkan.");
+          return "sleep";
+        }
+        if (/\b(matikan suara|nonaktifkan saga|berhenti mendengarkan)\b/.test(txt)) {
+          this.lastCmdAt = now;
+          this.stop();
+          showToast("Asisten SAGA dimatikan.");
+          return "stop";
+        }
         const exec = (fn, msg, spoken) => {
           this.lastCmdAt = now;
           fn();
@@ -5976,107 +6124,54 @@
           if (msg) showToast("SAGA: " + msg);
           if (spoken) this.speak(spoken);
         };
-
-        // 1. Live ROI slider intent: e.g. "hitung 45 guru" or "50 guru"
         const guruMatch = txt.match(/(\d{2,3})\s*guru/);
         if (guruMatch) {
-          const rawN = parseInt(guruMatch[1], 10);
-          const count = Math.min(100, Math.max(10, Math.round(rawN / 5) * 5));
+          const count = Math.min(100, Math.max(10, Math.round(parseInt(guruMatch[1], 10) / 5) * 5));
           exec(() => {
             if (currentSlideIdx !== 2) goToSlide(2);
             const applyRoi = () => {
               const sl = document.getElementById("s3-roi-teachers");
-              if (sl) {
-                sl.value = String(count);
-                sl.dispatchEvent(new Event("input", { bubbles: true }));
-              }
+              if (sl) { sl.value = String(count); sl.dispatchEvent(new Event("input", { bubbles: true })); }
             };
             applyRoi();
             setTimeout(applyRoi, 240);
           }, "Simulasi ROI " + count + " guru", "Simulasi biaya disesuaikan untuk " + count + " guru.");
           return "slider";
         }
-
-        // 2. Summarize current slide
         if (/ringkas|rangkum/.test(txt)) {
           const cur = SLIDES[currentSlideIdx] || SLIDES[0];
           const sumText = cur.title + ". " + (cur.notes || "");
           exec(() => this.showResponseCard("Ringkasan Slide " + (currentSlideIdx + 1), sumText), "Ringkasan Slide " + (currentSlideIdx + 1), sumText);
           return "summary";
         }
-
-        // 3. Explicit AI question prefix when triggered from speech or form
-        if (/^(jelaskan|apa itu|mengapa|kenapa|bagaimana|gimana|tolong jawab)\b/.test(txt)) {
-          this.lastCmdAt = now;
-          this.askAi(rawTxt);
-          return "ai";
-        }
-
-        // 4. Camera / Action controls
-        if (/\b(reset kamera|kamera awal)\b/.test(txt)) {
-          exec(() => ThreeStage.resetUserOrbit(), "Reset Kamera 3D", "Kamera dikembalikan ke posisi awal.");
-          return "reset_cam";
-        }
-        if (/\b(lanjut|lanjutkan|berikutnya|next)\b/.test(txt)) {
-          exec(() => goToSlide(currentSlideIdx + 1), "Slide berikutnya", "Slide berikutnya.");
-          return "next";
-        }
-        if (/\b(kembali|sebelumnya|mundur)\b/.test(txt)) {
-          exec(() => goToSlide(currentSlideIdx - 1), "Slide sebelumnya", "Slide sebelumnya.");
-          return "prev";
-        }
-        if (/\bbel\b/.test(txt)) {
-          exec(() => { if (currentSlideIdx !== 0) goToSlide(0); AudioEngine.playSchoolBell(); ThreeStage.triggerBell(); }, "Bel sekolah");
-          return "bell";
-        }
+        if (/\b(reset kamera|kamera awal)\b/.test(txt)) { exec(() => ThreeStage.resetUserOrbit(), "Reset Kamera 3D", "Kamera dikembalikan ke posisi awal."); return "reset_cam"; }
+        if (/\b(lanjut|lanjutkan|berikutnya|next)\b/.test(txt)) { exec(() => goToSlide(currentSlideIdx + 1), "Slide berikutnya", "Slide berikutnya."); return "next"; }
+        if (/\b(kembali|sebelumnya|mundur)\b/.test(txt)) { exec(() => goToSlide(currentSlideIdx - 1), "Slide sebelumnya", "Slide sebelumnya."); return "prev"; }
+        if (/\bbel\b/.test(txt)) { exec(() => { if (currentSlideIdx !== 0) goToSlide(0); AudioEngine.playSchoolBell(); ThreeStage.triggerBell(); }, "Bel sekolah"); return "bell"; }
         if (/\b(gps palsu|fake gps|simulasi palsu|uji radar)\b/.test(txt)) {
-          exec(() => {
-            goToSlide(5);
-            setTimeout(() => {
-              const btns = document.querySelectorAll("#slide-content .s6-btn");
-              if (btns[1]) btns[1].click();
-            }, 240);
-          }, "Simulasi Fake GPS", "Menguji pertahanan anti fake GPS pada radar geofencing.");
+          exec(() => { goToSlide(5); setTimeout(() => { const b = document.querySelectorAll("#slide-content .s6-btn"); if (b[1]) b[1].click(); }, 240); }, "Simulasi Fake GPS", "Menguji pertahanan anti fake GPS pada radar geofencing.");
           return "fake_gps";
         }
-        if (/\bhujan\b/.test(txt)) {
-          exec(() => { goToSlide(7); setTimeout(() => document.querySelector("#slide-content [data-eco=\"rain\"]")?.click(), 220); }, "Simulasi hujan", "Menampilkan pratinjau presensi cuaca hujan.");
-          return "rain";
-        }
-        if (/\b(tampilkan qr|kode qr|buka sandbox)\b/.test(txt)) {
-          exec(() => openQrFullscreenModal(getSandboxDemoUrl(), "sandbox"), "QR Sandbox Live", "Menampilkan kode QR Live Demo Sandbox.");
-          return "qr";
-        }
-        if (/\bfokus\b/.test(txt)) {
-          exec(() => toggleFocus3D(), "Toggle Fokus 3D");
-          return "focus";
-        }
-        if (/\blaser\b/.test(txt)) {
-          exec(() => LaserPenController.setMode(LaserPenController.mode === "laser" ? "off" : "laser"), "Laser Pointer");
-          return "laser";
-        }
-        if (/\bcatatan\b/.test(txt)) {
-          exec(() => document.getElementById("notes-drawer")?.classList.toggle("hidden"), "Catatan Pemateri");
-          return "notes";
-        }
-
-        // 5. Contextual Topic Jumps (Slide 1 - 10)
-        const topics = [
-          { idx: 0, re: /pembuka|sampul|beranda|slide satu|slide 1\b/, label: "Pembuka" },
-          { idx: 1, re: /masalah|kendala|polling|slide dua|slide 2\b/, label: "Masalah & Polling" },
-          { idx: 2, re: /biaya|roi|investasi|hemat|slide tiga|slide 3\b/, label: "Biaya & ROI" },
-          { idx: 3, re: /metode|scan|poster|sidik jari|webauthn|slide empat|slide 4\b/, label: "Dua Metode Presensi" },
-          { idx: 4, re: /gamifikasi|poin|lencana|reward|slide lima|slide 5\b/, label: "Gamifikasi Poin" },
-          { idx: 5, re: /keamanan|radar|sanitasi|device|slide enam|slide 6\b/, label: "Keamanan & Radar" },
-          { idx: 6, re: /offline|mesin|lima tahap|sinyal|indexeddb|slide tujuh|slide 7\b/, label: "Mesin 5 Tahap & Offline" },
-          { idx: 7, re: /cuaca|ekosistem|notifikasi|slide delapan|slide 8\b/, label: "Ekosistem & Cuaca" },
-          { idx: 8, re: /rekap|laporan|kepsek|pdf|excel|slide sembilan|slide 9\b/, label: "Laporan Kepsek" },
-          { idx: 9, re: /penutup|terima kasih|sandbox|slide sepuluh|slide 10\b/, label: "Penutup & Sandbox" },
-        ];
-        for (const t of topics) {
-          if (t.re.test(txt)) {
-            exec(() => goToSlide(t.idx), t.label, "Membuka slide " + t.label + ".");
-            return "topic_" + t.idx;
+        if (/\bhujan\b/.test(txt) && /simulasi|cuaca|slide|buka/.test(txt)) { exec(() => { goToSlide(7); setTimeout(() => document.querySelector('#slide-content [data-eco="rain"]')?.click(), 220); }, "Simulasi hujan", "Menampilkan pratinjau presensi cuaca hujan."); return "rain"; }
+        if (/\b(tampilkan qr|kode qr|buka sandbox)\b/.test(txt)) { exec(() => openQrFullscreenModal(getSandboxDemoUrl(), "sandbox"), "QR Sandbox Live", "Menampilkan kode QR Live Demo Sandbox."); return "qr"; }
+        if (/\b(mode fokus|fokus 3d)\b/.test(txt)) { exec(() => toggleFocus3D(), "Toggle Fokus 3D"); return "focus"; }
+        if (/\b(nyalakan laser|matikan laser|laser pointer)\b/.test(txt)) { exec(() => LaserPenController.setMode(LaserPenController.mode === "laser" ? "off" : "laser"), "Laser Pointer"); return "laser"; }
+        if (/\bbuka catatan\b/.test(txt)) { exec(() => document.getElementById("notes-drawer")?.classList.toggle("hidden"), "Catatan Pemateri"); return "notes"; }
+        if (/^(buka|pindah|ke|lihat|tampilkan|slide)\b/.test(txt) || /\bslide\s*(satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh|\d+)\b/.test(txt)) {
+          const topics = [
+            { idx: 0, re: /pembuka|sampul|beranda|slide satu|slide 1\b/, label: "Pembuka" },
+            { idx: 1, re: /masalah|kendala|polling|slide dua|slide 2\b/, label: "Masalah & Polling" },
+            { idx: 2, re: /biaya|roi|investasi|hemat|slide tiga|slide 3\b/, label: "Biaya & ROI" },
+            { idx: 3, re: /metode|scan|poster|sidik jari|webauthn|slide empat|slide 4\b/, label: "Dua Metode Presensi" },
+            { idx: 4, re: /gamifikasi|poin|lencana|reward|slide lima|slide 5\b/, label: "Gamifikasi Poin" },
+            { idx: 5, re: /keamanan|radar|sanitasi|device|slide enam|slide 6\b/, label: "Keamanan & Radar" },
+            { idx: 6, re: /offline|mesin|lima tahap|sinyal|indexeddb|slide tujuh|slide 7\b/, label: "Mesin 5 Tahap & Offline" },
+            { idx: 7, re: /cuaca|ekosistem|notifikasi|slide delapan|slide 8\b/, label: "Ekosistem & Cuaca" },
+            { idx: 8, re: /rekap|laporan|kepsek|pdf|excel|slide sembilan|slide 9\b/, label: "Laporan Kepsek" },
+            { idx: 9, re: /penutup|terima kasih|sandbox|slide sepuluh|slide 10\b/, label: "Penutup & Sandbox" },
+          ];
+          for (const t of topics) {
+            if (t.re.test(txt)) { exec(() => goToSlide(t.idx), t.label, "Membuka slide " + t.label + "."); return "topic_" + t.idx; }
           }
         }
         return null;
