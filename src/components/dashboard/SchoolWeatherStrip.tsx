@@ -170,6 +170,16 @@ export const SchoolWeatherStrip: React.FC<SchoolWeatherStripProps> = ({
 
   useEffect(() => {
     loadWeather(false);
+    if (typeof document === 'undefined') return;
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void loadWeather(false);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [loadWeather]);
 
   useEffect(() => {
@@ -507,7 +517,7 @@ export const SchoolWeatherStrip: React.FC<SchoolWeatherStripProps> = ({
                         </span>
                         <span
                           className={`text-[10px] font-semibold tabular-nums ${
-                            pt.rainProbability >= 45 ? 'text-sky-700' : 'text-slate-400'
+                            pt.rainProbability >= 60 ? 'text-sky-700' : 'text-slate-400'
                           }`}
                         >
                           {pt.rainProbability}%
@@ -518,7 +528,7 @@ export const SchoolWeatherStrip: React.FC<SchoolWeatherStripProps> = ({
                 </section>
 
                 <p className="text-[11px] text-slate-500 text-center leading-relaxed px-2">
-                  Sumber Open-Meteo (gratis &amp; diperbarui otomatis tiap 45 menit di perangkat tanpa membebani kuota database).
+                  Sumber Open-Meteo (gratis &amp; diperbarui otomatis tiap 20 menit di perangkat tanpa membebani kuota database).
                 </p>
               </div>
             </main>

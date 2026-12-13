@@ -2,7 +2,7 @@
  * SMART ABSENSI GURU — ZERO-EGRESS SCHOOL WEATHER SERVICE
  * Uses Open-Meteo public forecast API keyed strictly to sanitized school coordinates.
  * - 100% Free, Zero API Keys, Zero Supabase Egress, Zero DB Writes, Zero Log Bloat.
- * - Strict 45-minute localStorage cache + in-flight deduplication per coordinate pair.
+ * - Strict 20-minute localStorage cache + precipitation noise guard + time-indexed lookup.
  */
 
 import { sanitizeSchoolCoordinates } from '../utils/geofence.utils';
@@ -22,6 +22,7 @@ export interface HourlyWeatherPoint {
   timeLabel: string;
   temperatureC: number;
   rainProbability: number;
+  precipitationMm?: number;
   weatherCode: number;
   conditionLabel: string;
   category: WeatherCategory;
@@ -66,7 +67,7 @@ export interface SchoolWeatherData {
   isStale?: boolean;
 }
 
-const CACHE_TTL_MS = 45 * 60 * 1000; // 45 minutes cache to prevent unnecessary API traffic
+const CACHE_TTL_MS = 20 * 60 * 1000; // 20 minutes browser cache (0 Supabase egress)
 const REQUEST_TIMEOUT_MS = 4500;
 const inFlightRequests = new Map<string, Promise<SchoolWeatherData | null>>();
 const memoryWeatherCache = new Map<string, SchoolWeatherData>();
@@ -102,7 +103,19 @@ export function mapWmoCodeToWeather(
 }
 
 function getCacheKey(lat: number, lng: number): string {
-  return `smart_absensi_weather_cache_v1_${lat.toFixed(3)}_${lng.toFixed(3)}`;
+  return `smart_absensi_weather_cache_v1_${lat.toFixed(4)}_${lng.toFixed(4)}`;
+}
+
+function withFreshCurrentHour(data: SchoolWeatherData): SchoolWeatherData {
+  const nowHourWib = parseInt(getCurrentTimeInJakarta().slice(0, 2), 10);
+  if (isNaN(nowHourWib) || !Array.isArray(data.hourlyToday)) return data;
+  return {
+    ...data,
+    hourlyToday: data.hourlyToday.map((pt) => ({
+      ...pt,
+      isCurrentHour: pt.hour === nowHourWib,
+    })),
+  };
 }
 
 function readCachedWeather(cacheKey: string, todayWib: string, allowStale: boolean): SchoolWeatherData | null {
@@ -110,7 +123,8 @@ function readCachedWeather(cacheKey: string, todayWib: string, allowStale: boole
   if (mem && mem.dateWib === todayWib && mem.current) {
     const ageMs = Date.now() - new Date(mem.fetchedAt).getTime();
     if (allowStale || (!isNaN(ageMs) && ageMs <= CACHE_TTL_MS)) {
-      return ageMs > CACHE_TTL_MS ? { ...mem, isStale: true } : mem;
+      const updated = withFreshCurrentHour(mem);
+      return ageMs > CACHE_TTL_MS ? { ...updated, isStale: true } : updated;
     }
   }
   try {
@@ -124,7 +138,8 @@ function readCachedWeather(cacheKey: string, todayWib: string, allowStale: boole
       return null;
     }
     memoryWeatherCache.set(cacheKey, parsed);
-    return ageMs > CACHE_TTL_MS ? { ...parsed, isStale: true } : parsed;
+    const updated = withFreshCurrentHour(parsed);
+    return ageMs > CACHE_TTL_MS ? { ...updated, isStale: true } : updated;
   } catch {
     return null;
   }
@@ -178,11 +193,13 @@ function summarizeWindow(
     }
   }
 
-  const isRainExpected =
-    maxProb >= 45 ||
-    worstPoint.category === 'DRIZZLE' ||
+  const maxPrecipMm = points.reduce((acc, p) => Math.max(acc, p.precipitationMm ?? 0), 0);
+  const hasGenuineRainCode =
     worstPoint.category === 'RAIN' ||
-    worstPoint.category === 'STORM';
+    worstPoint.category === 'STORM' ||
+    (worstPoint.category === 'DRIZZLE' && (worstPoint.precipitationMm === undefined || maxPrecipMm >= 0.2));
+
+  const isRainExpected = maxProb >= 60 || maxPrecipMm >= 0.2 || hasGenuineRainCode;
 
   return {
     label,
@@ -215,27 +232,60 @@ export function buildSchoolWeatherFromOpenMeteoPayload(
 
   const isDay = payload.current.is_day !== 0;
   const currentCode = Number(payload.current.weather_code ?? 2);
-  const currentMapped = mapWmoCodeToWeather(currentCode, isDay);
+  const hasExplicitCurrentPrecip = payload.current.precipitation !== undefined && payload.current.precipitation !== null;
+  const currentPrecipVal = Number(payload.current.precipitation ?? 0);
+  const isLightNumericalDrizzle =
+    hasExplicitCurrentPrecip &&
+    currentPrecipVal < 0.1 &&
+    ((currentCode >= 51 && currentCode <= 57) || currentCode === 61 || currentCode === 80);
+  const currentMapped = isLightNumericalDrizzle
+    ? { label: 'Mendung', category: 'CLOUDY' as WeatherCategory, isRainy: false }
+    : mapWmoCodeToWeather(currentCode, isDay);
 
+  const hourlyTimes: string[] = Array.isArray(payload.hourly?.time) ? payload.hourly.time : [];
   const hourlyTemps: number[] = Array.isArray(payload.hourly?.temperature_2m)
     ? payload.hourly.temperature_2m
     : [];
   const hourlyProbs: number[] = Array.isArray(payload.hourly?.precipitation_probability)
     ? payload.hourly.precipitation_probability
     : [];
+  const hourlyPrecips: number[] = Array.isArray(payload.hourly?.precipitation)
+    ? payload.hourly.precipitation
+    : [];
   const hourlyCodes: number[] = Array.isArray(payload.hourly?.weather_code)
     ? payload.hourly.weather_code
     : [];
+
+  const timeIndexByHour = new Map<number, number>();
+  for (let idx = 0; idx < hourlyTimes.length; idx++) {
+    const tStr = String(hourlyTimes[idx] || '');
+    if (tStr.startsWith(todayWib) && tStr.length >= 13) {
+      const parsedH = parseInt(tStr.slice(11, 13), 10);
+      if (!isNaN(parsedH) && !timeIndexByHour.has(parsedH)) {
+        timeIndexByHour.set(parsedH, idx);
+      }
+    }
+  }
 
   const hourlyToday: HourlyWeatherPoint[] = [];
   let minTempC = Infinity;
   let maxTempC = -Infinity;
 
   for (let h = 5; h <= 21; h++) {
-    const temp = Math.round(Number(hourlyTemps[h] ?? payload.current.temperature_2m ?? 27));
-    const prob = Math.max(0, Math.min(100, Math.round(Number(hourlyProbs[h] ?? 0))));
-    const code = Number(hourlyCodes[h] ?? currentCode);
-    const mapped = mapWmoCodeToWeather(code, h >= 6 && h < 18);
+    const idx = timeIndexByHour.has(h) ? (timeIndexByHour.get(h) as number) : h;
+    const temp = Math.round(Number(hourlyTemps[idx] ?? payload.current.temperature_2m ?? 27));
+    const prob = Math.max(0, Math.min(100, Math.round(Number(hourlyProbs[idx] ?? 0))));
+    const precipMm = hourlyPrecips[idx] !== undefined ? Number(hourlyPrecips[idx]) : undefined;
+    const code = Number(hourlyCodes[idx] ?? currentCode);
+    const isDryDrizzleNoise =
+      precipMm !== undefined &&
+      !isNaN(precipMm) &&
+      precipMm < 0.2 &&
+      prob < 60 &&
+      ((code >= 51 && code <= 57) || code === 61 || code === 80);
+    const mapped = isDryDrizzleNoise
+      ? { label: 'Mendung', category: 'CLOUDY' as WeatherCategory, isRainy: false }
+      : mapWmoCodeToWeather(code, h >= 6 && h < 18);
 
     if (temp < minTempC) minTempC = temp;
     if (temp > maxTempC) maxTempC = temp;
@@ -245,6 +295,7 @@ export function buildSchoolWeatherFromOpenMeteoPayload(
       timeLabel: `${String(h).padStart(2, '0')}.00`,
       temperatureC: temp,
       rainProbability: prob,
+      ...(precipMm !== undefined && !isNaN(precipMm) ? { precipitationMm: precipMm } : {}),
       weatherCode: code,
       conditionLabel: mapped.label,
       category: mapped.category,
@@ -355,9 +406,9 @@ export class WeatherService {
       try {
         const endpoint =
           `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lng.toFixed(4)}` +
-          '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,precipitation,is_day' +
-          '&hourly=temperature_2m,precipitation_probability,weather_code' +
-          '&timezone=Asia%2FJakarta&forecast_days=1';
+          '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,precipitation,cloud_cover,is_day' +
+          '&hourly=temperature_2m,precipitation_probability,precipitation,weather_code' +
+          '&models=best_match&timezone=Asia%2FJakarta&forecast_days=1';
 
         const resp = await fetch(endpoint, controller ? { signal: controller.signal } : undefined);
         if (!resp.ok) {

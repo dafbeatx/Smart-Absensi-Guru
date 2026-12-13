@@ -194,6 +194,43 @@ export async function runWeatherFeatureTestSuite(): Promise<TestSuiteResult> {
     }
   }
 
+  // 4. Tropical Drizzle Noise Guard & Time-Indexed Hourly Lookup
+  const shiftedTimes = Array.from({ length: 17 }, (_, i) => `2026-12-13T${String(i + 5).padStart(2, '0')}:00`);
+  const shiftedTemps = Array.from({ length: 17 }, () => 28);
+  const noisyProbs = Array.from({ length: 17 }, () => 48); // < 60%
+  const dryPrecip = Array.from({ length: 17 }, () => 0); // 0.0 mm
+  const noisyCodes = Array.from({ length: 17 }, () => 51); // WMO 51 numerical drizzle noise
+
+  const suppressedNoise = buildSchoolWeatherFromOpenMeteoPayload(
+    {
+      current: {
+        temperature_2m: 28,
+        weather_code: 51,
+        precipitation: 0,
+        is_day: 1,
+      },
+      hourly: {
+        time: shiftedTimes,
+        temperature_2m: shiftedTemps,
+        precipitation_probability: noisyProbs,
+        precipitation: dryPrecip,
+        weather_code: noisyCodes,
+      },
+    },
+    -6.613144,
+    106.684975,
+    { checkoutHour: 13, currentHourWib: 10, todayWib: '2026-12-13' }
+  );
+
+  assert(
+    'Weather-04: Suppresses false drizzle alarm (0.0mm & prob < 60%) and aligns shifted hourly.time accurately',
+    Boolean(suppressedNoise) &&
+      suppressedNoise!.current.conditionLabel === 'Mendung' &&
+      suppressedNoise!.checkoutWindow.isRainExpected === false &&
+      suppressedNoise!.hourlyToday.some((pt) => pt.hour === 13 && pt.temperatureC === 28),
+    `cond=${suppressedNoise?.current.conditionLabel}, rainExpected=${suppressedNoise?.checkoutWindow.isRainExpected}`
+  );
+
   return {
     suiteName: 'School Weather Service & Zero-Egress Cache Suite',
     passed,

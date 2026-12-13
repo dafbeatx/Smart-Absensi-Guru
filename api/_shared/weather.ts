@@ -63,8 +63,8 @@ export async function fetchServerSchoolWeather(
   const { lat, lng } = normalizeSchoolCoords(rawLat, rawLng);
   const url =
     `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lng.toFixed(4)}` +
-    '&current=temperature_2m,weather_code,precipitation&hourly=precipitation_probability,weather_code' +
-    '&timezone=Asia%2FJakarta&forecast_days=1';
+    '&current=temperature_2m,weather_code,precipitation&hourly=precipitation_probability,precipitation,weather_code' +
+    '&models=best_match&timezone=Asia%2FJakarta&forecast_days=1';
 
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
@@ -81,24 +81,49 @@ export async function fetchServerSchoolWeather(
 
     const startH = slot === 'MORNING' ? 6 : Math.max(10, Math.min(18, targetCheckoutHour - 1));
     const endH = slot === 'MORNING' ? 8 : Math.min(20, startH + 3);
+    const times: string[] = Array.isArray(json.hourly?.time) ? json.hourly.time : [];
     const probs: number[] = Array.isArray(json.hourly?.precipitation_probability)
       ? json.hourly.precipitation_probability
+      : [];
+    const precips: number[] = Array.isArray(json.hourly?.precipitation)
+      ? json.hourly.precipitation
       : [];
     const codes: number[] = Array.isArray(json.hourly?.weather_code)
       ? json.hourly.weather_code
       : [];
 
-    let maxProb = 0;
-    let windowRainy = false;
-    for (let h = startH; h <= endH; h++) {
-      const p = Number(probs[h] ?? 0);
-      if (!isNaN(p) && p > maxProb) maxProb = p;
-      const c = Number(codes[h] ?? 0);
-      if (describeWmoWeatherCode(c).isRainy) windowRainy = true;
+    const idxByHour = new Map<number, number>();
+    for (let i = 0; i < times.length; i++) {
+      const t = String(times[i] || '');
+      if (t.length >= 13) {
+        const hh = parseInt(t.slice(11, 13), 10);
+        if (!isNaN(hh) && !idxByHour.has(hh)) idxByHour.set(hh, i);
+      }
     }
 
-    const currentDesc = describeWmoWeatherCode(currentCode);
-    const isRainLikely = currentDesc.isRainy || windowRainy || maxProb >= 45 || currentPrecip >= 0.3;
+    let maxProb = 0;
+    let maxWindowPrecip = 0;
+    let windowRainy = false;
+    for (let h = startH; h <= endH; h++) {
+      const idx = idxByHour.has(h) ? (idxByHour.get(h) as number) : h;
+      const p = Number(probs[idx] ?? 0);
+      if (!isNaN(p) && p > maxProb) maxProb = p;
+      const mm = precips[idx] !== undefined ? Number(precips[idx]) : undefined;
+      if (mm !== undefined && !isNaN(mm) && mm > maxWindowPrecip) maxWindowPrecip = mm;
+      const c = Number(codes[idx] ?? 0);
+      const isNoiseDrizzle = mm !== undefined && mm < 0.2 && p < 60 && ((c >= 51 && c <= 57) || c === 61 || c === 80);
+      if (!isNoiseDrizzle && describeWmoWeatherCode(c).isRainy) windowRainy = true;
+    }
+
+    const isCurrentNoiseDrizzle =
+      json.current.precipitation !== undefined &&
+      currentPrecip < 0.1 &&
+      ((currentCode >= 51 && currentCode <= 57) || currentCode === 61 || currentCode === 80);
+    const currentDesc = isCurrentNoiseDrizzle
+      ? { label: 'Mendung', isRainy: false }
+      : describeWmoWeatherCode(currentCode);
+    const isRainLikely =
+      currentDesc.isRainy || windowRainy || maxProb >= 60 || maxWindowPrecip >= 0.3 || currentPrecip >= 0.3;
 
     return {
       temperatureC: currentTemp,
