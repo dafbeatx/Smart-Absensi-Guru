@@ -532,31 +532,48 @@
   </div>
 
   <!-- FULLSCREEN LIVE DEMO QR MODAL -->
-  <div id="qr-fullscreen-modal" class="hidden fixed inset-0 z-50 bg-[#0F2530]/85 flex items-center justify-center p-4">
-    <div class="editorial-surface rounded-2xl max-w-lg w-full p-6 text-center space-y-4">
-      <div class="flex items-center justify-between border-b border-[#DCDAD0] pb-3">
+  <div id="qr-fullscreen-modal" class="hidden fixed inset-0 z-50 bg-[#0F2530]/85 flex items-center justify-center p-3 sm:p-5">
+    <div class="editorial-surface rounded-2xl max-w-4xl w-full max-h-[92dvh] flex flex-col overflow-hidden p-4 sm:p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-[#DCDAD0] pb-3 shrink-0">
         <div class="text-left">
-          <div class="text-[11px] font-bold uppercase tracking-wider text-[#0E5A42]">Uji Coba Langsung Audiens</div>
-          <h2 class="text-lg font-extrabold text-[#0F2530]">QR Live Demo Smart Absensi</h2>
+          <div class="text-[11px] font-bold uppercase tracking-wider text-[#0E5A42]">Uji Coba Langsung Audiens · Data Masuk Live</div>
+          <h2 class="text-lg font-extrabold text-[#0F2530]">QR Sandbox Live Demo Smart Absensi</h2>
         </div>
         <button type="button" id="btn-close-qr-modal" aria-label="Tutup QR layar penuh" class="w-10 h-10 rounded-xl border border-[#DCDAD0] hover:bg-[#F6F5F0] flex items-center justify-center cursor-pointer">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
-
-      <div class="p-4 rounded-2xl bg-[#F6F5F0] border border-[#DCDAD0] inline-flex flex-col items-center">
-        <canvas id="fullscreen-qr-canvas" width="320" height="320" class="w-64 h-64 sm:w-72 sm:h-72 bg-white rounded-xl border border-[#DCDAD0] p-2"></canvas>
-        <p id="fullscreen-qr-url-label" class="mt-2.5 text-xs font-bold text-[#123344] break-all max-w-xs"></p>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 overflow-y-auto custom-scroll pr-1">
+        <div class="flex flex-col items-center text-center space-y-3">
+          <div class="p-4 rounded-2xl bg-[#F6F5F0] border border-[#DCDAD0] inline-flex flex-col items-center w-full">
+            <canvas id="fullscreen-qr-canvas" width="320" height="320" class="w-56 h-56 sm:w-64 sm:h-64 bg-white rounded-xl border border-[#DCDAD0] p-2"></canvas>
+            <p id="fullscreen-qr-url-label" class="mt-2.5 text-[11px] font-mono font-bold text-[#123344] break-all max-w-sm bg-white px-2.5 py-1.5 rounded-lg border border-[#DCDAD0]"></p>
+          </div>
+          <div class="flex flex-wrap items-center justify-center gap-1.5">
+            <button type="button" id="btn-qr-mode-sandbox" class="min-h-9 px-3 rounded-lg bg-[#0E5A42] text-white text-xs font-bold cursor-pointer">QR Sandbox Live (Tanpa Login)</button>
+            <button type="button" id="btn-qr-mode-poll" class="min-h-9 px-3 rounded-lg bg-[#F6F5F0] border border-[#DCDAD0] text-[#123344] text-xs font-bold cursor-pointer">QR Live Polling</button>
+            <button type="button" id="btn-qr-mode-app" class="min-h-9 px-3 rounded-lg bg-[#F6F5F0] border border-[#DCDAD0] text-[#0F2530] text-xs font-bold cursor-pointer">QR Aplikasi Resmi</button>
+          </div>
+          <p class="text-xs text-[#4A606B]">Scan dari HP audiens: langsung isi nama &amp; pilih metode presensi tanpa login — data masuk otomatis tampil di sebelah kanan!</p>
+        </div>
+        <div class="p-4 rounded-2xl bg-[#F6F5F0] border border-[#DCDAD0] flex flex-col justify-between space-y-3 text-left">
+          <div class="flex items-center justify-between gap-2 border-b border-[#DCDAD0] pb-2.5">
+            <div>
+              <div class="text-[10px] font-bold uppercase tracking-wider text-[#0E5A42]">Papan Kehadiran Real-Time</div>
+              <h3 class="text-sm font-extrabold text-[#0F2530]">Peserta Uji Coba Masuk (<span id="qr-feed-count" class="tabular-nums text-[#0E5A42]">0</span>)</h3>
+            </div>
+            <div class="flex gap-1.5">
+              <button type="button" id="btn-qr-feed-sim" class="min-h-8 px-2.5 rounded-lg bg-white border border-[#DCDAD0] hover:bg-[#ECEAE0] text-[11px] font-bold text-[#0F2530] cursor-pointer">+ Tamu Uji</button>
+              <button type="button" id="btn-qr-feed-clear" class="min-h-8 px-2.5 rounded-lg bg-white border border-[#DCDAD0] hover:bg-[#FDECEC] text-[11px] font-bold text-[#B64636] cursor-pointer">Reset</button>
+            </div>
+          </div>
+          <div id="qr-modal-sandbox-feed" class="flex-1 min-h-[210px] max-h-[300px] overflow-y-auto custom-scroll space-y-2 pr-1"></div>
+          <div class="text-[11px] text-[#4A606B] flex items-center justify-between pt-1 border-t border-[#DCDAD0]">
+            <span>Pin Ruang P2P: <strong id="qr-modal-room-pin" class="font-mono text-[#0F2530]">SAGA-0000</strong></span>
+            <span>+10 Poin · Nol Beban Database</span>
+          </div>
+        </div>
       </div>
-
-      <div class="flex flex-wrap items-center justify-center gap-1.5">
-        <button type="button" id="btn-qr-mode-app" class="min-h-9 px-3 rounded-lg bg-[#0E5A42] text-white text-xs font-bold cursor-pointer">QR Aplikasi Utama</button>
-        <button type="button" id="btn-qr-mode-sandbox" class="min-h-9 px-3 rounded-lg bg-[#F6F5F0] border border-[#DCDAD0] text-[#0F2530] text-xs font-bold cursor-pointer">QR Coba 60 Detik (Tanpa Login)</button>
-        <button type="button" id="btn-qr-mode-poll" class="min-h-9 px-3 rounded-lg bg-[#F6F5F0] border border-[#DCDAD0] text-[#123344] text-xs font-bold cursor-pointer">QR Live Polling</button>
-      </div>
-      <p class="text-xs text-[#4A606B]">
-        Arahkan kamera HP atau pemindai Smart Absensi untuk mencoba langsung bersama pemateri <strong>Dafa Maulana, S.Pd</strong>.
-      </p>
     </div>
   </div>
 
@@ -1008,7 +1025,7 @@
           this.phoneCanvas = document.createElement('canvas');
           this.phoneCanvas.width = 512;
           this.phoneCanvas.height = 1024;
-          this.phoneTex = new THREE.CanvasTexture(this.phoneCanvas);
+          this.phoneTex = window.THREE ? new window.THREE.CanvasTexture(this.phoneCanvas) : { needsUpdate: false };
           this.phoneTex.anisotropy = 4;
         }
         return this.phoneTex;
@@ -1219,6 +1236,39 @@
           ctx.font = '600 19px "Inter", sans-serif';
           ctx.fillText('Coord: -6.613144, 106.684975', 256, 848);
           ctx.fillText('Mock GPS: ' + (safe ? 'Negatif' : 'Terdeteksi!'), 256, 890);
+        } else if (mode === 'sandbox_hit') {
+          ctx.fillStyle = '#0E5A42';
+          ctx.fillRect(28, 224, 456, 150);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.textAlign = 'center';
+          ctx.font = '800 28px "Plus Jakarta Sans", sans-serif';
+          ctx.fillText('PRESENSI SANDBOX MASUK', 256, 286);
+          ctx.font = '600 20px "Inter", sans-serif';
+          ctx.fillText('Live dari HP Peserta Pengimbasan', 256, 330);
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(28, 400, 456, 480);
+          ctx.strokeStyle = '#0E5A42';
+          ctx.lineWidth = 4;
+          ctx.strokeRect(28, 400, 456, 480);
+
+          ctx.fillStyle = '#0F2530';
+          ctx.font = '800 32px "Plus Jakarta Sans", sans-serif';
+          ctx.fillText(String(opts.name || 'Guru Tamu').slice(0, 22), 256, 495);
+          ctx.fillStyle = '#4A606B';
+          ctx.font = '600 22px "Inter", sans-serif';
+          ctx.fillText(String(opts.school || 'Sekolah Tamu').slice(0, 28), 256, 545);
+
+          ctx.fillStyle = opts.offline ? '#FBF3E4' : '#E8F3EE';
+          ctx.fillRect(62, 600, 388, 120);
+          ctx.fillStyle = opts.offline ? '#B86B11' : '#0E5A42';
+          ctx.font = '800 24px "Plus Jakarta Sans", sans-serif';
+          ctx.fillText((opts.method === 'BIO' ? 'SIDIK JARI HP' : 'SCAN QR 500M') + ' · HADIR', 256, 650);
+          ctx.font = '700 20px "Inter", sans-serif';
+          ctx.fillText((opts.timeWib || '07:00') + ' WIB · +10 Poin Disiplin', 256, 692);
+          ctx.fillStyle = '#123344';
+          ctx.font = '600 19px "Inter", sans-serif';
+          ctx.fillText(opts.offline ? 'Mode Antrean Offline IndexedDB' : 'Tersinkron ke Layar Proyektor', 256, 810);
         } else {
           ctx.fillStyle = '#FFFFFF';
           ctx.fillRect(28, 224, 456, 700);
@@ -2679,7 +2729,7 @@
           pole.position.set(-0.35, 0.86, 0.25);
           const posterFrame = new THREE.Mesh(
             new THREE.BoxGeometry(1.06, 1.4, 0.06),
-            new THREE.MeshBasicMaterial({ map: Textures.createQrPosterTexture('https://smart-absensi-guru-eight.vercel.app') })
+            new THREE.MeshBasicMaterial({ map: Textures.createQrPosterTexture(window.__sagaDemoUrl || 'https://smart-absensi-guru-eight.vercel.app/presentasi-pengimbasan/index.html?sandbox=1') })
           );
           posterFrame.position.set(-0.35, 1.55, 0.3);
           posterFrame.castShadow = true;
@@ -4043,24 +4093,16 @@
         notes: 'Penutup: Ucapkan terima kasih kepada Gugus Belajar Ciampea dan tuan rumah SMP Bumi Sejahtera Ciampea. Ajak audiens melakukan uji coba langsung Scan QR bersama.',
         render() {
           return `
-            <div class="grid grid-cols-1 gap-1.5 text-xs">
-              <div class="p-2.5 rounded-xl bg-[#E8F3EE] border border-[#0E5A42]/30">
-                <strong class="text-[#0E5A42]">Rp 0 Biaya Mesin Fisik:</strong> Cukup cetak Poster QR dan gunakan HP guru.
-              </div>
-              <div class="p-2.5 rounded-xl bg-[#FBF3E4] border border-[#B86B11]/30">
-                <strong class="text-[#B86B11]">Disiplin Terjaga:</strong> Gamifikasi 200 poin + radius ketat + Anti-Fake GPS.
-              </div>
-              <div class="p-2.5 rounded-xl bg-white border border-[#DCDAD0]">
-                <strong class="text-[#123344]">Siap Audit &amp; Offline-Safe:</strong> Aman saat sinyal putus dan rekap otomatis.
-              </div>
-            </div>
             <div class="p-3 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] space-y-2">
-              <label for="demo-url-input" class="block text-[11px] font-bold uppercase tracking-wider text-[#0F2530]">
-                Tautan Live Demo (Dapat Diubah Langsung)
-              </label>
+              <div class="flex items-center justify-between gap-2">
+                <label for="demo-url-input" class="block text-[11px] font-bold uppercase tracking-wider text-[#0F2530]">
+                  Tautan Sandbox Live Demo (Tanpa Login)
+                </label>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-[#E8F3EE] text-[#0E5A42]">Siap Scan HP</span>
+              </div>
               <div class="flex gap-1.5">
-                <input id="demo-url-input" type="url" value="https://smart-absensi-guru-eight.vercel.app"
-                  class="flex-1 min-w-0 h-10 px-3 rounded-lg bg-white border border-[#DCDAD0] text-xs font-semibold text-[#0F2530]" />
+                <input id="demo-url-input" type="url" value="https://smart-absensi-guru-eight.vercel.app/presentasi-pengimbasan/index.html?sandbox=1"
+                  class="flex-1 min-w-0 h-10 px-3 rounded-lg bg-white border border-[#DCDAD0] text-xs font-mono font-semibold text-[#0F2530]" />
                 <button type="button" id="btn-copy-demo" class="min-h-10 px-3 rounded-lg bg-white border border-[#DCDAD0] hover:bg-[#ECEAE0] text-xs font-bold text-[#0F2530] cursor-pointer shrink-0">
                   Salin
                 </button>
@@ -4068,11 +4110,11 @@
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
                 <button type="button" id="btn-open-qr-demo" class="min-h-11 px-3 py-2 rounded-xl bg-[#0E5A42] hover:bg-[#0B4734] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm">
                   <i data-lucide="qr-code" class="w-4 h-4"></i>
-                  <span>QR Layar Penuh</span>
+                  <span>QR Sandbox Penuh</span>
                 </button>
                 <button type="button" id="btn-open-sandbox-60" class="min-h-11 px-3 py-2 rounded-xl bg-[#B86B11] hover:bg-[#9B580B] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm">
                   <i data-lucide="play-circle" class="w-4 h-4"></i>
-                  <span>Sandbox 60 Detik</span>
+                  <span>Uji Di Layar Ini</span>
                 </button>
                 <button type="button" id="btn-real-gps-demo" class="min-h-11 px-3 py-2 rounded-xl bg-[#123344] hover:bg-[#0F2530] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm">
                   <i data-lucide="locate-fixed" class="w-4 h-4"></i>
@@ -4080,6 +4122,19 @@
                 </button>
               </div>
               <div id="s10-gps-result" class="hidden p-2 rounded-lg bg-white border border-[#DCDAD0] text-[11px] font-semibold text-[#0F2530] tabular-nums"></div>
+            </div>
+            <div class="p-3 rounded-xl bg-white border border-[#DCDAD0] space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <div class="text-[10px] font-bold uppercase tracking-wider text-[#0E5A42]">Data Masuk Real-Time dari HP Audiens</div>
+                  <div class="text-xs font-extrabold text-[#0F2530]">Peserta Berhasil Uji Coba (<span id="s10-feed-count" class="tabular-nums text-[#0E5A42]">0</span>)</div>
+                </div>
+                <div class="flex gap-1">
+                  <button type="button" id="s10-feed-sim" class="min-h-8 px-2 rounded-lg bg-[#F6F5F0] border border-[#DCDAD0] hover:bg-[#ECEAE0] text-[11px] font-bold text-[#0F2530] cursor-pointer">+ Simulasi</button>
+                  <button type="button" id="s10-feed-clear" class="min-h-8 px-2 rounded-lg bg-white border border-[#DCDAD0] hover:bg-[#FDECEC] text-[11px] font-bold text-[#B64636] cursor-pointer">Reset</button>
+                </div>
+              </div>
+              <div id="s10-sandbox-feed" class="max-h-36 overflow-y-auto custom-scroll space-y-1.5 pr-1"></div>
             </div>
             <div class="text-[11px] text-[#4A606B] flex items-center justify-between gap-2">
               <span><strong>Terima Kasih</strong> · Pemateri: Dafa Maulana, S.Pd</span>
@@ -4089,17 +4144,18 @@
         },
         onEnter() {
           Textures.updatePhoneScreen(this.phoneCfg);
+          if (window.SandboxFeedController) window.SandboxFeedController.render();
         },
         bind(root) {
           const urlInput = root.querySelector('#demo-url-input');
-          const defaultLiveUrl = (window.location && window.location.protocol.startsWith('http'))
-            ? window.location.origin
-            : 'https://smart-absensi-guru-eight.vercel.app';
-          const savedUrl = window.__sagaDemoUrl || defaultLiveUrl;
+          const defaultLiveUrl = getSandboxDemoUrl();
+          const savedUrl = (window.__sagaDemoUrl && window.__sagaDemoUrl.includes('sandbox=1')) ? window.__sagaDemoUrl : defaultLiveUrl;
+          window.__sagaDemoUrl = savedUrl;
+          ThreeStage.updateDemoQrUrl(savedUrl);
           if (urlInput) {
             urlInput.value = savedUrl;
             urlInput.addEventListener('input', (e) => {
-              const v = e.target.value.trim() || 'https://smart-absensi-guru-eight.vercel.app';
+              const v = e.target.value.trim() || getSandboxDemoUrl();
               window.__sagaDemoUrl = v;
               ThreeStage.updateDemoQrUrl(v);
             });
@@ -4109,7 +4165,7 @@
             urlInput.select();
             try {
               document.execCommand('copy');
-              showToast('Tautan Live Demo berhasil disalin ke papan klip.');
+              showToast('Tautan Sandbox Live Demo berhasil disalin.');
             } catch (e) {
               showToast('Silakan salin tautan secara manual dari kolom input.', 'warn');
             }
@@ -4125,11 +4181,7 @@
                   const lng = pos.coords.longitude.toFixed(6);
                   const acc = Math.round(pos.coords.accuracy || 15);
                   out.textContent = 'GPS Asli Terbaca: ' + lat + ', ' + lng + ' (Akurasi: ' + acc + ' m) | Lolos Anti-Mock';
-                  Textures.updatePhoneScreen({
-                    mode: 'radar',
-                    safe: true,
-                    sub: 'GPS Asli: ' + lat + ', ' + lng + ' (' + acc + ' m)',
-                  });
+                  Textures.updatePhoneScreen({ mode: 'radar', safe: true, sub: 'GPS Asli: ' + lat + ', ' + lng + ' (' + acc + ' m)' });
                   AudioEngine.playRadarPing(true);
                   showToast('Koordinat GPS asli perangkat berhasil diverifikasi.');
                 },
@@ -4144,14 +4196,17 @@
             }
           });
           root.querySelector('#btn-open-qr-demo')?.addEventListener('click', () => {
-            const url = (urlInput && urlInput.value.trim()) || 'https://smart-absensi-guru-eight.vercel.app';
+            const url = (urlInput && urlInput.value.trim()) || getSandboxDemoUrl();
             window.__sagaDemoUrl = url;
-            openQrFullscreenModal(url, 'app');
+            openQrFullscreenModal(url, url.includes('poll=') ? 'poll' : (url.includes('sandbox=1') ? 'sandbox' : 'app'));
             AudioEngine.playQrBeep();
           });
           root.querySelector('#btn-open-sandbox-60')?.addEventListener('click', () => {
             if (window.SandboxSimulator) window.SandboxSimulator.openModal();
           });
+          root.querySelector('#s10-feed-sim')?.addEventListener('click', () => window.SandboxFeedController?.simulateGuest());
+          root.querySelector('#s10-feed-clear')?.addEventListener('click', () => window.SandboxFeedController?.clear());
+          if (window.SandboxFeedController) window.SandboxFeedController.render();
         }
       }
     );
@@ -4183,21 +4238,31 @@
       return window.location ? window.location.href.split('?')[0].split('#')[0] : getCompanionBaseUrl();
     }
 
+    function getSandboxDemoUrl() {
+      const pin = (window.RemoteBridgeController && window.RemoteBridgeController.roomId) || '2026';
+      return getCompanionBaseUrl() + '?sandbox=1&room=' + encodeURIComponent(pin);
+    }
+
     function openQrFullscreenModal(url, qrMode) {
       const modal = document.getElementById('qr-fullscreen-modal');
       const cv = document.getElementById('fullscreen-qr-canvas');
       const lbl = document.getElementById('fullscreen-qr-url-label');
+      const pinEl = document.getElementById('qr-modal-room-pin');
       if (!modal || !cv) return;
-      const mode = qrMode || 'app';
-      let targetUrl = url || window.__sagaDemoUrl || 'https://smart-absensi-guru-eight.vercel.app';
+      const mode = qrMode || 'sandbox';
+      const pin = (window.RemoteBridgeController && window.RemoteBridgeController.roomId) || '2026';
+      let targetUrl = 'https://smart-absensi-guru-eight.vercel.app';
       if (mode === 'sandbox') {
-        targetUrl = getCompanionBaseUrl() + '?sandbox=1';
+        targetUrl = (url && url.includes('sandbox=1') && url.includes('room=')) ? url : getSandboxDemoUrl();
       } else if (mode === 'poll') {
-        targetUrl = getCompanionBaseUrl() + '?poll=' + encodeURIComponent(window.RemoteBridgeController ? window.RemoteBridgeController.roomId : 'SAGA2026');
+        targetUrl = getCompanionBaseUrl() + '?poll=' + encodeURIComponent(pin);
+      } else if (url && !url.includes('sandbox=1') && !url.includes('poll=')) {
+        targetUrl = url;
       }
       const ctx = cv.getContext('2d');
       drawQrMatrixOnContext(ctx, targetUrl, 0, 0, cv.width, '#0F2530', '#FFFFFF');
       if (lbl) lbl.textContent = targetUrl;
+      if (pinEl) pinEl.textContent = 'SAGA-' + pin;
 
       const btnApp = document.getElementById('btn-qr-mode-app');
       const btnSandbox = document.getElementById('btn-qr-mode-sandbox');
@@ -4210,6 +4275,7 @@
 
       modal.classList.remove('hidden');
       ThreeStage.updateDemoQrUrl(targetUrl);
+      if (window.SandboxFeedController) window.SandboxFeedController.render();
     }
 
     function triggerCurrentSlidePrimaryAction() {
@@ -4253,7 +4319,7 @@
       } else if (s === 8) {
         document.querySelector('#slide-content [data-exp="PDF"]')?.click();
       } else if (s === 9) {
-        openQrFullscreenModal(window.__sagaDemoUrl || 'https://smart-absensi-guru-eight.vercel.app', 'app');
+        openQrFullscreenModal(getSandboxDemoUrl(), 'sandbox');
       }
       if (window.RemoteBridgeController) window.RemoteBridgeController.broadcastState();
     }
@@ -4632,9 +4698,11 @@
       qrModal?.addEventListener('click', (e) => {
         if (e.target === qrModal) qrModal.classList.add('hidden');
       });
-      document.getElementById('btn-qr-mode-app')?.addEventListener('click', () => openQrFullscreenModal(window.__sagaDemoUrl, 'app'));
-      document.getElementById('btn-qr-mode-sandbox')?.addEventListener('click', () => openQrFullscreenModal(window.__sagaDemoUrl, 'sandbox'));
-      document.getElementById('btn-qr-mode-poll')?.addEventListener('click', () => openQrFullscreenModal(window.__sagaDemoUrl, 'poll'));
+      document.getElementById('btn-qr-mode-app')?.addEventListener('click', () => openQrFullscreenModal('https://smart-absensi-guru-eight.vercel.app', 'app'));
+      document.getElementById('btn-qr-mode-sandbox')?.addEventListener('click', () => openQrFullscreenModal(getSandboxDemoUrl(), 'sandbox'));
+      document.getElementById('btn-qr-mode-poll')?.addEventListener('click', () => openQrFullscreenModal('', 'poll'));
+      document.getElementById('btn-qr-feed-sim')?.addEventListener('click', () => window.SandboxFeedController?.simulateGuest());
+      document.getElementById('btn-qr-feed-clear')?.addEventListener('click', () => window.SandboxFeedController?.clear());
 
       // Keyboard navigation
       window.addEventListener('keydown', (e) => {
@@ -5400,7 +5468,7 @@
         } else if (txt.includes('hujan')) {
           exec(() => { goToSlide(7); setTimeout(() => document.querySelector('#slide-content [data-eco="rain"]')?.click(), 220); }, 'Simulasi hujan');
         } else if (txt.includes('tampilkan qr') || txt.includes('kode qr')) {
-          exec(() => openQrFullscreenModal(window.__sagaDemoUrl, 'app'), 'QR Live Demo');
+          exec(() => openQrFullscreenModal(getSandboxDemoUrl(), 'sandbox'), 'QR Sandbox Live');
         } else if (txt.includes('fokus')) {
           exec(() => toggleFocus3D(), 'Toggle Fokus 3D');
         } else if (txt.includes('laser')) {
@@ -5438,7 +5506,9 @@
             try { this.handleIncoming(JSON.parse(ev.newValue)); } catch (e) {}
           }
         });
-        setTimeout(() => this.initPeerHostOnce(), 1200);
+        window.__sagaDemoUrl = getSandboxDemoUrl();
+        if (window.SandboxFeedController) window.SandboxFeedController.load(this.roomId);
+        setTimeout(() => this.initPeerHostOnce(), 250);
       },
 
       initPeerHostOnce() {
@@ -5485,13 +5555,15 @@
         else if (msg.type === 'ACTION') triggerCurrentSlidePrimaryAction();
         else if (msg.type === 'FOCUS') toggleFocus3D();
         else if (msg.type === 'STANDBY') toggleStandby();
-        else if (msg.type === 'QR_DEMO') openQrFullscreenModal(window.__sagaDemoUrl, 'app');
+        else if (msg.type === 'QR_DEMO') openQrFullscreenModal(getSandboxDemoUrl(), 'sandbox');
         else if (msg.type === 'CLEAR_LASER') LaserPenController.clearStrokes();
         else if (msg.type === 'LASER_MOVE') LaserPenController.moveNormalized(msg.nx, msg.ny);
         else if (msg.type === 'REQ_STATE') this.broadcastState();
         else if (msg.type === 'POLL_VOTE') {
           PollController.vote(Number(msg.optionIndex));
           AudioEngine.playQrBeep();
+        } else if (msg.type === 'SANDBOX_CHECKIN' && msg.entry) {
+          if (window.SandboxFeedController) window.SandboxFeedController.addEntry(msg.entry);
         }
       },
 
@@ -5673,60 +5745,163 @@
     window.RemoteBridgeController = RemoteBridgeController;
 
     // =========================================================================
-    // 13. SANDBOX SIMULATOR 60 DETIK (TANPA LOGIN UNTUK AUDIENS)
+    // 13. SANDBOX FEED RECEIVER & SIMULATOR 60 DETIK (TANPA LOGIN)
     // =========================================================================
+    const SandboxFeedController = {
+      entries: [],
+      roomId: '',
+      load(roomId) {
+        this.roomId = roomId || '2026';
+        try {
+          const raw = sessionStorage.getItem('saga_sbx_feed_' + this.roomId);
+          this.entries = raw ? JSON.parse(raw) : [];
+        } catch (e) { this.entries = []; }
+        this.render();
+      },
+      save() {
+        try { sessionStorage.setItem('saga_sbx_feed_' + (this.roomId || '2026'), JSON.stringify(this.entries.slice(0, 40))); } catch (e) {}
+      },
+      addEntry(entry) {
+        if (!entry || !entry.name) return;
+        const clean = {
+          id: String(entry.id || ('sbx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6))),
+          name: String(entry.name).slice(0, 45),
+          school: String(entry.school || 'Sekolah Gugus Ciampea').slice(0, 45),
+          method: entry.method === 'BIO' ? 'BIO' : 'QR',
+          offline: Boolean(entry.offline),
+          timeWib: String(entry.timeWib || new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })),
+        };
+        if (this.entries.some((e) => e.id === clean.id)) return;
+        this.entries.unshift(clean);
+        if (this.entries.length > 40) this.entries.length = 40;
+        this.save();
+        this.render();
+        AudioEngine.playCloudSync();
+        showToast('Sandbox Masuk: ' + clean.name + ' (' + clean.school + ') +10 Poin!');
+        Textures.updatePhoneScreen({ mode: 'sandbox_hit', name: clean.name, school: clean.school, method: clean.method, offline: clean.offline, timeWib: clean.timeWib });
+      },
+      simulateGuest() {
+        const samples = [
+          { name: 'Ibu Siti Aminah, S.Pd', school: 'SMP Bumi Sejahtera Ciampea', method: 'QR', offline: false },
+          { name: 'Pak Budi Santoso, M.Pd', school: 'SMPN 1 Ciampea', method: 'BIO', offline: false },
+          { name: 'Ibu Rina Kartika, S.Pd', school: 'SMPN 2 Ciampea', method: 'QR', offline: true },
+          { name: 'Pak Ahmad Fauzi, S.Ag', school: 'MTs Al-Ittihadiyah', method: 'QR', offline: false },
+        ];
+        const pick = samples[this.entries.length % samples.length];
+        this.addEntry({ ...pick, id: 'sim_' + Date.now() + '_' + this.entries.length });
+      },
+      clear() { this.entries = []; this.save(); this.render(); },
+      renderRow(item, idx) {
+        const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const badge = item.method === 'BIO'
+          ? '<span class="px-1.5 py-0.5 rounded bg-[#EBF1F5] text-[#123344] text-[10px] font-bold">Sidik Jari</span>'
+          : '<span class="px-1.5 py-0.5 rounded bg-[#E8F3EE] text-[#0E5A42] text-[10px] font-bold">QR 500m</span>';
+        const net = item.offline
+          ? '<span class="px-1.5 py-0.5 rounded bg-[#FBF3E4] text-[#B86B11] text-[10px] font-bold">Offline Queue</span>'
+          : '<span class="text-[10px] font-semibold text-[#4A606B] tabular-nums">' + esc(item.timeWib) + ' WIB</span>';
+        return '<div class="p-2 rounded-xl bg-white border ' + (idx === 0 ? 'border-[#0E5A42]' : 'border-[#DCDAD0]') + ' flex items-center justify-between gap-2 text-left">' +
+          '<div class="min-w-0 flex-1"><div class="text-xs font-extrabold text-[#0F2530] truncate">' + esc(item.name) + '</div>' +
+          '<div class="text-[10px] text-[#4A606B] truncate">' + esc(item.school) + ' · ' + net + '</div></div>' +
+          '<div class="flex flex-col items-end gap-0.5 shrink-0">' + badge + '<span class="text-[10px] font-extrabold text-[#0E5A42]">+10 Poin</span></div></div>';
+      },
+      render() {
+        const htmlRows = this.entries.length
+          ? this.entries.map((it, i) => this.renderRow(it, i)).join('')
+          : '<div class="p-4 rounded-xl border border-dashed border-[#DCDAD0] text-center text-[11px] text-[#4A606B]">Belum ada data masuk. Ajak audiens scan QR Sandbox dari HP — namanya akan langsung muncul di sini secara live!</div>';
+        const s10Box = document.getElementById('s10-sandbox-feed');
+        const s10Cnt = document.getElementById('s10-feed-count');
+        const qrBox = document.getElementById('qr-modal-sandbox-feed');
+        const qrCnt = document.getElementById('qr-feed-count');
+        if (s10Box) s10Box.innerHTML = htmlRows;
+        if (s10Cnt) s10Cnt.textContent = String(this.entries.length);
+        if (qrBox) qrBox.innerHTML = htmlRows;
+        if (qrCnt) qrCnt.textContent = String(this.entries.length);
+      },
+    };
+    window.SandboxFeedController = SandboxFeedController;
+
     const SandboxSimulator = {
       openModal() {
         const shell = document.getElementById('companion-app-shell');
         if (!shell) return;
-        this.mount(shell, true);
+        const room = (window.RemoteBridgeController && window.RemoteBridgeController.roomId) || '2026';
+        this.mount(shell, true, room);
       },
-
-      mount(container, allowClose) {
+      mount(container, allowClose, roomId) {
+        const activeRoom = roomId || '2026';
         container.classList.remove('hidden');
         container.innerHTML =
           '<header class="bg-[#0E5A42] text-white px-4 py-3 flex items-center justify-between shrink-0">' +
-          '<div><div class="text-[10px] font-bold uppercase tracking-wider text-emerald-200">Uji Coba 60 Detik · Tanpa Login</div><h1 class="text-sm font-extrabold">Sandbox Presensi Smart Absensi Guru</h1></div>' +
+          '<div><div class="text-[10px] font-bold uppercase tracking-wider text-emerald-200">Sandbox Uji Coba 60 Detik · Tanpa Login</div><h1 class="text-sm font-extrabold">Smart Absensi Guru · Ruang SAGA-' + activeRoom + '</h1></div>' +
           (allowClose ? '<button type="button" id="sbx-close" class="min-h-9 px-3 rounded-lg bg-white/15 text-xs font-bold cursor-pointer">Tutup</button>' : '') +
           '</header>' +
           '<main class="flex-1 overflow-y-auto p-4 space-y-3 max-w-md w-full mx-auto">' +
           '<div class="p-3.5 rounded-2xl bg-white border border-[#DCDAD0] space-y-2.5">' +
-          '<label class="block text-[11px] font-bold uppercase text-[#4A606B]" for="sbx-name">Nama Guru Peserta</label>' +
-          '<input id="sbx-name" type="text" value="Guru Tamu Pengimbasan" class="w-full h-11 px-3 rounded-xl border border-[#DCDAD0] text-sm font-bold text-[#0F2530]" />' +
-          '<div class="grid grid-cols-2 gap-2 text-xs font-bold">' +
+          '<div><label class="block text-[11px] font-bold uppercase text-[#4A606B] mb-1" for="sbx-name">Nama Lengkap Guru</label>' +
+          '<input id="sbx-name" type="text" placeholder="Contoh: Ibu Siti Aminah, S.Pd" class="w-full h-11 px-3 rounded-xl border border-[#DCDAD0] text-sm font-bold text-[#0F2530]" /></div>' +
+          '<div><label class="block text-[11px] font-bold uppercase text-[#4A606B] mb-1" for="sbx-school">Asal Sekolah / Instansi</label>' +
+          '<input id="sbx-school" type="text" placeholder="Contoh: SMP Bumi Sejahtera Ciampea" class="w-full h-11 px-3 rounded-xl border border-[#DCDAD0] text-sm font-semibold text-[#0F2530]" /></div>' +
+          '<div class="grid grid-cols-2 gap-2 text-xs font-bold pt-1">' +
           '<button type="button" id="sbx-m-qr" class="min-h-11 rounded-xl bg-[#0E5A42] text-white cursor-pointer">Scan QR (500m)</button>' +
-          '<button type="button" id="sbx-m-bio" class="min-h-11 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] text-[#0F2530] cursor-pointer">Sidik Jari HP</button>' +
-          '</div>' +
+          '<button type="button" id="sbx-m-bio" class="min-h-11 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] text-[#0F2530] cursor-pointer">Sidik Jari HP</button></div>' +
           '<label class="flex items-center justify-between pt-1 text-xs font-semibold text-[#0F2530] cursor-pointer">' +
           '<span>Simulasikan Kondisi Sinyal WiFi Putus (Offline)</span>' +
-          '<input id="sbx-offline" type="checkbox" class="w-4 h-4 accent-[#B86B11]" /></label>' +
-          '</div>' +
-          '<button type="button" id="sbx-submit" class="w-full h-12 rounded-2xl bg-[#0F2530] text-white text-sm font-extrabold cursor-pointer shadow-sm">Jalankan 5 Tahap Presensi Sekarang</button>' +
+          '<input id="sbx-offline" type="checkbox" class="w-4 h-4 accent-[#B86B11]" /></label></div>' +
+          '<button type="button" id="sbx-submit" class="w-full h-12 rounded-2xl bg-[#0F2530] text-white text-sm font-extrabold cursor-pointer shadow-sm">Jalankan 5 Tahap &amp; Kirim ke Layar</button>' +
+          '<div id="sbx-conn-pill" class="text-[11px] font-semibold text-[#4A606B] text-center">Menyiapkan jalur kirim langsung ke proyektor...</div>' +
           '<div id="sbx-log" class="p-3.5 rounded-2xl bg-white border border-[#DCDAD0] space-y-1.5 text-xs text-[#4A606B] hidden"></div>' +
+          '<div id="sbx-sent-banner" class="hidden p-3.5 rounded-2xl bg-[#E8F3EE] border border-[#0E5A42] text-xs font-bold text-[#0E5A42] text-center">Berhasil! Data uji coba Anda sudah masuk dan tampil di layar proyektor utama.</div>' +
           '</main>';
+        if (allowClose) document.getElementById('sbx-close')?.addEventListener('click', () => container.classList.add('hidden'));
+        const bc = window.BroadcastChannel ? new BroadcastChannel('saga_pres_' + activeRoom) : null;
+        let peerConn = null;
+        const pendingMsgs = [];
+        const connPill = document.getElementById('sbx-conn-pill');
+        const dispatchMsg = (msg) => {
+          try { bc?.postMessage(msg); } catch (e) {}
+          try { localStorage.setItem('saga_pres_msg_' + activeRoom, JSON.stringify({ ...msg, _t: Date.now() })); } catch (e) {}
+          if (peerConn && peerConn.open) { try { peerConn.send(msg); } catch (e) {} }
+          else { pendingMsgs.push(msg); }
+        };
+        if (!allowClose && window.navigator.onLine) {
+          const setupPeer = () => {
+            try {
+              const p = new window.Peer();
+              let tries = 0;
+              const dial = () => {
+                if (peerConn && peerConn.open) return;
+                const c = p.connect('sagahost-' + activeRoom, { reliable: true });
+                c.on('open', () => {
+                  peerConn = c;
+                  if (connPill) connPill.textContent = 'Terhubung Live ke Layar Proyektor (SAGA-' + activeRoom + ')';
+                  while (pendingMsgs.length) { const next = pendingMsgs.shift(); try { c.send(next); } catch (e) {} }
+                });
+                c.on('close', () => { peerConn = null; if (tries < 6) { tries += 1; setTimeout(dial, 2200); } });
+                setTimeout(() => { if (!peerConn && tries < 6) { tries += 1; dial(); } }, 2800);
+              };
+              p.on('open', dial);
+            } catch (e) {}
+          };
+          if (window.Peer) setupPeer();
+          else { const ps = document.createElement('script'); ps.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'; ps.onload = setupPeer; document.head.appendChild(ps); }
+        } else if (connPill) { connPill.textContent = 'Mode Lokal Proyektor Siap (SAGA-' + activeRoom + ')'; }
 
-        if (allowClose) {
-          document.getElementById('sbx-close')?.addEventListener('click', () => container.classList.add('hidden'));
-        }
         let method = 'QR';
         const btnQr = document.getElementById('sbx-m-qr');
         const btnBio = document.getElementById('sbx-m-bio');
-        btnQr?.addEventListener('click', () => {
-          method = 'QR';
-          btnQr.className = 'min-h-11 rounded-xl bg-[#0E5A42] text-white cursor-pointer';
-          btnBio.className = 'min-h-11 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] text-[#0F2530] cursor-pointer';
-        });
-        btnBio?.addEventListener('click', () => {
-          method = 'BIO';
-          btnBio.className = 'min-h-11 rounded-xl bg-[#123344] text-white cursor-pointer';
-          btnQr.className = 'min-h-11 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] text-[#0F2530] cursor-pointer';
-        });
-        document.getElementById('sbx-submit')?.addEventListener('click', () => {
-          const nama = (document.getElementById('sbx-name')?.value || 'Guru Tamu').trim();
+        btnQr?.addEventListener('click', () => { method = 'QR'; btnQr.className = 'min-h-11 rounded-xl bg-[#0E5A42] text-white cursor-pointer'; btnBio.className = 'min-h-11 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] text-[#0F2530] cursor-pointer'; });
+        btnBio?.addEventListener('click', () => { method = 'BIO'; btnBio.className = 'min-h-11 rounded-xl bg-[#123344] text-white cursor-pointer'; btnQr.className = 'min-h-11 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] text-[#0F2530] cursor-pointer'; });
+        const submitBtn = document.getElementById('sbx-submit');
+        submitBtn?.addEventListener('click', () => {
+          const nama = (document.getElementById('sbx-name')?.value || '').trim() || 'Guru Tamu Pengimbasan';
+          const school = (document.getElementById('sbx-school')?.value || '').trim() || 'Gugus Belajar Ciampea';
           const off = Boolean(document.getElementById('sbx-offline')?.checked);
           const log = document.getElementById('sbx-log');
+          const sentBanner = document.getElementById('sbx-sent-banner');
           if (!log) return;
           log.classList.remove('hidden');
+          sentBanner?.classList.add('hidden');
+          submitBtn.disabled = true; submitBtn.classList.add('opacity-60');
           const nowWib = new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
           const steps = [
             '1/5 Validasi Identitas (' + nama + ') & ' + (method === 'QR' ? 'Seed QR Poster 500 m OK' : 'WebAuthn Sidik Jari OK'),
@@ -5738,14 +5913,20 @@
           log.innerHTML = '';
           let i = 0;
           const runStep = () => {
-            if (i >= steps.length) { AudioEngine.playCloudSync(); return; }
+            if (i >= steps.length) {
+              AudioEngine.playCloudSync();
+              dispatchMsg({ type: 'SANDBOX_CHECKIN', entry: { id: 'sbx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), name: nama, school, method, offline: off, timeWib: nowWib } });
+              sentBanner?.classList.remove('hidden');
+              submitBtn.disabled = false; submitBtn.classList.remove('opacity-60');
+              return;
+            }
             const row = document.createElement('div');
             row.className = i === 4 ? 'font-extrabold text-[#0E5A42]' : 'font-semibold text-[#0F2530]';
             row.textContent = steps[i];
             log.appendChild(row);
             AudioEngine.playQrBeep();
             i += 1;
-            if (i < steps.length) setTimeout(runStep, 420);
+            setTimeout(runStep, 380);
           };
           runStep();
         });
@@ -5775,7 +5956,7 @@
           return;
         }
         if (sandboxMode === '1') {
-          SandboxSimulator.mount(document.getElementById('companion-app-shell'), false);
+          SandboxSimulator.mount(document.getElementById('companion-app-shell'), false, params.get('room') || '2026');
           if (window.lucide) window.lucide.createIcons();
           return;
         }
