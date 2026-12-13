@@ -1160,59 +1160,46 @@
         return tex;
       },
 
-      createPresenterTorsoTexture() {
+      createNametagTexture() {
         const cv = document.createElement('canvas');
-        cv.width = 512; cv.height = 640;
+        cv.width = 256; cv.height = 72;
         const ctx = cv.getContext('2d');
-        ctx.clearRect(0, 0, 512, 640);
-
-        ctx.fillStyle = '#1A2E44';
-        ctx.beginPath();
-        ctx.moveTo(92, 620);
-        ctx.lineTo(110, 200);
-        ctx.quadraticCurveTo(124, 124, 196, 108);
-        ctx.lineTo(316, 108);
-        ctx.quadraticCurveTo(388, 124, 402, 200);
-        ctx.lineTo(420, 620);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.fillStyle = '#223A54';
-        ctx.beginPath();
-        ctx.moveTo(192, 108); ctx.lineTo(256, 208); ctx.lineTo(222, 110); ctx.closePath();
-        ctx.moveTo(320, 108); ctx.lineTo(256, 208); ctx.lineTo(290, 110); ctx.closePath();
-        ctx.fill();
-
-        ctx.strokeStyle = '#101F30';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(256, 205); ctx.lineTo(256, 610);
-        ctx.stroke();
-
-        ctx.fillStyle = '#16283C';
-        ctx.strokeStyle = '#294563';
-        ctx.lineWidth = 3;
-        ctx.fillRect(142, 260, 88, 92);
-        ctx.strokeRect(142, 260, 88, 92);
-        ctx.fillRect(282, 260, 88, 92);
-        ctx.strokeRect(282, 260, 88, 92);
-
-        ctx.fillStyle = '#2ECC71';
-        ctx.font = '800 16px "Inter", sans-serif';
+        ctx.fillStyle = '#101822';
+        ctx.fillRect(0, 0, 256, 72);
+        ctx.strokeStyle = '#D8DEE6';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(3, 3, 250, 66);
+        ctx.fillStyle = '#FFFFFF';
         ctx.textAlign = 'center';
-        ctx.fillText('DAFA MAULANA', 186, 244);
+        ctx.font = '800 22px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText('DAFA MAULANA', 128, 34);
+        ctx.fillStyle = '#A8E6CF';
+        ctx.font = '700 15px "Inter", sans-serif';
+        ctx.fillText('S.Pd · GURU', 128, 56);
+        const tex = new THREE.CanvasTexture(cv);
+        tex.anisotropy = 4;
+        return tex;
+      },
 
-        ctx.fillStyle = '#168049';
+      createCrestBadgeTexture() {
+        const cv = document.createElement('canvas');
+        cv.width = 128; cv.height = 128;
+        const ctx = cv.getContext('2d');
+        ctx.clearRect(0, 0, 128, 128);
+        ctx.fillStyle = '#0E5A42';
         ctx.beginPath();
-        ctx.arc(326, 224, 30, 0, Math.PI * 2);
+        ctx.arc(64, 64, 58, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#F5E6B3';
+        ctx.lineWidth = 6;
         ctx.stroke();
         ctx.fillStyle = '#FFFFFF';
-        ctx.font = '800 12px "Inter", sans-serif';
-        ctx.fillText('SMPT', 326, 228);
-
+        ctx.textAlign = 'center';
+        ctx.font = '800 22px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText('SMPT', 64, 62);
+        ctx.fillStyle = '#D1FAE5';
+        ctx.font = '700 14px "Inter", sans-serif';
+        ctx.fillText('SAGA', 64, 84);
         const tex = new THREE.CanvasTexture(cv);
         tex.anisotropy = 4;
         return tex;
@@ -1312,50 +1299,44 @@
           ctx.stroke();
         }
 
-        // Soft nasolabial smile folds matching Pak Dafa.jpg broad smile
-        ctx.strokeStyle = 'rgba(155, 102, 68, 0.45)';
-        ctx.lineWidth = 4;
+        ctx.strokeStyle = 'rgba(165, 108, 72, 0.25)';
+        ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.moveTo(462, 286); ctx.quadraticCurveTo(436, 314, 434, 344);
-        ctx.moveTo(562, 286); ctx.quadraticCurveTo(588, 314, 590, 344);
+        ctx.moveTo(454, 304); ctx.quadraticCurveTo(442, 326, 444, 346);
+        ctx.moveTo(570, 304); ctx.quadraticCurveTo(582, 326, 580, 346);
         ctx.stroke();
 
-        // Neat signature mustache (kumis tipis)
-        ctx.fillStyle = 'rgba(28, 32, 38, 0.85)';
+        ctx.fillStyle = 'rgba(26, 30, 36, 0.78)';
         ctx.beginPath();
-        ctx.moveTo(464, 320);
-        ctx.quadraticCurveTo(512, 302, 560, 320);
-        ctx.quadraticCurveTo(512, 316, 464, 320);
+        ctx.moveTo(466, 319);
+        ctx.quadraticCurveTo(512, 306, 558, 319);
+        ctx.quadraticCurveTo(512, 315, 466, 319);
         ctx.fill();
 
-        // Broad friendly smile or concerned expression
         if (mood === 'concerned') {
-          ctx.strokeStyle = '#6D3B32';
-          ctx.lineWidth = 7;
+          ctx.strokeStyle = '#8C4D42';
+          ctx.lineWidth = 6;
           ctx.beginPath();
           ctx.moveTo(476, 346);
-          ctx.quadraticCurveTo(512, 332, 548, 346);
+          ctx.quadraticCurveTo(512, 334, 548, 346);
           ctx.stroke();
         } else {
-          // Broad joyful white-toothed smile like Pak Dafa.jpg!
-          ctx.fillStyle = '#FFFFFF';
+          ctx.fillStyle = '#FDFBF7';
           ctx.beginPath();
-          ctx.moveTo(460, 330);
-          ctx.quadraticCurveTo(512, 338, 564, 330);
-          ctx.quadraticCurveTo(552, 372, 512, 374);
-          ctx.quadraticCurveTo(472, 372, 460, 330);
+          ctx.moveTo(464, 332);
+          ctx.quadraticCurveTo(512, 338, 560, 332);
+          ctx.quadraticCurveTo(548, 368, 512, 370);
+          ctx.quadraticCurveTo(476, 368, 464, 332);
           ctx.closePath();
           ctx.fill();
-
-          ctx.strokeStyle = '#8F3F34';
-          ctx.lineWidth = 6;
+          ctx.strokeStyle = '#B3685A';
+          ctx.lineWidth = 4.5;
           ctx.stroke();
         }
 
-        // Light neat chin goatee/stubble
-        ctx.fillStyle = 'rgba(28, 32, 38, 0.55)';
+        ctx.fillStyle = 'rgba(28, 32, 38, 0.34)';
         ctx.beginPath();
-        ctx.ellipse(512, 396, 26, 9, 0, 0, Math.PI * 2);
+        ctx.ellipse(512, 396, 20, 6.5, 0, 0, Math.PI * 2);
         ctx.fill();
 
         if (this.headTex) this.headTex.needsUpdate = true;
@@ -1523,8 +1504,12 @@
       // Presenter Character
       presenterRoot: null,
       defaultCharGroup: null,
+      head3DGroup: null,
       headMesh: null,
+      armLeftGroup: null,
+      elbowLeftPivot: null,
       armRightGroup: null,
+      elbowRightPivot: null,
       photoCharGroup: null,
       glbCharGroup: null,
       glbMixer: null,
@@ -1989,148 +1974,284 @@
         shadowDisc.position.y = 0.01;
         this.presenterRoot.add(shadowDisc);
 
-        // DEFAULT ACTIVE: TRUE 3D SCULPTED CHARACTER (Mirip Wajah & Seragam Dafa Maulana, S.Pd)
+        // PRO RIGGED 3D CHARACTER: Pak Dafa Maulana, S.Pd (Tailored PDH Guru & Seamless Joints)
         this.defaultCharGroup = new THREE.Group();
         this.defaultCharGroup.visible = true;
 
-        const pantsMat = new THREE.MeshStandardMaterial({ color: 0x131F2E, roughness: 0.78 });
-        const shoeMat = new THREE.MeshStandardMaterial({ color: 0x181B20, roughness: 0.52 });
-        const navyMat = new THREE.MeshStandardMaterial({ color: 0x1A2E44, roughness: 0.72 });
-        const skinMat = new THREE.MeshStandardMaterial({ color: 0xDDA87E, roughness: 0.68 });
-        const peciMat = new THREE.MeshStandardMaterial({ color: 0x14181E, roughness: 0.88 });
+        const pantsMat = new THREE.MeshStandardMaterial({ color: 0x162231, roughness: 0.78 });
+        const shoeMat = new THREE.MeshStandardMaterial({ color: 0x171A20, roughness: 0.45, metalness: 0.12 });
+        const soleMat = new THREE.MeshStandardMaterial({ color: 0x2B303A, roughness: 0.85 });
+        const shirtMat = new THREE.MeshStandardMaterial({ color: 0x223B56, roughness: 0.68 });
+        const shirtTrimMat = new THREE.MeshStandardMaterial({ color: 0x2B496A, roughness: 0.65 });
+        const shirtDarkMat = new THREE.MeshStandardMaterial({ color: 0x192E44, roughness: 0.75 });
+        const innerTeeMat = new THREE.MeshStandardMaterial({ color: 0xF3F6FA, roughness: 0.82 });
+        const silverMat = new THREE.MeshStandardMaterial({ color: 0xCBD5E1, metalness: 0.65, roughness: 0.25 });
+        const skinMat = new THREE.MeshStandardMaterial({ color: 0xDDA87E, roughness: 0.64 });
+        const peciMat = new THREE.MeshStandardMaterial({ color: 0x151920, roughness: 0.92 });
 
-        // Articulated Legs & Shoes (standing firmly on y=0)
-        [-0.13, 0.13].forEach((lx) => {
-          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.072, 0.78, 16), pantsMat);
-          leg.position.set(lx, 0.43, 0);
-          leg.castShadow = true;
-          const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.09, 0.25), shoeMat);
-          shoe.position.set(lx, 0.045, 0.045);
-          shoe.castShadow = true;
-          this.defaultCharGroup.add(leg, shoe);
+        // 1. Tailored Trousers, Pelvis Hip & Rounded Loafers (firmly on y = 0)
+        const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.225, 24, 18), pantsMat);
+        pelvis.scale.set(1.06, 0.46, 0.64);
+        pelvis.position.set(0, 0.83, 0);
+        pelvis.castShadow = true;
+        this.defaultCharGroup.add(pelvis);
+
+        [-0.118, 0.118].forEach((lx) => {
+          const hipJoint = new THREE.Mesh(new THREE.SphereGeometry(0.098, 16, 14), pantsMat);
+          hipJoint.position.set(lx, 0.79, 0);
+          const thighCalf = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.068, 0.72, 20), pantsMat);
+          thighCalf.position.set(lx, 0.44, 0);
+          thighCalf.castShadow = true;
+
+          const shoeGroup = new THREE.Group();
+          shoeGroup.position.set(lx, 0, 0.02);
+          const sole = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.024, 0.23), soleMat);
+          sole.position.set(0, 0.012, 0.025);
+          const shoeUpper = new THREE.Mesh(new THREE.SphereGeometry(0.068, 16, 12), shoeMat);
+          shoeUpper.scale.set(0.95, 0.62, 1.65);
+          shoeUpper.position.set(0, 0.048, 0.032);
+          shoeUpper.castShadow = true;
+          shoeGroup.add(sole, shoeUpper);
+
+          this.defaultCharGroup.add(hipJoint, thighCalf, shoeGroup);
         });
 
-        // Waist Belt
-        const belt = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.07, 0.28), shoeMat);
-        belt.position.set(0, 0.84, 0);
-        this.defaultCharGroup.add(belt);
+        // Snug Fitted Leather Belt + Silver Buckle
+        const beltRing = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.212, 0.052, 32), shoeMat);
+        beltRing.scale.set(1.05, 1.0, 0.65);
+        beltRing.position.set(0, 0.875, 0);
+        const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.056, 0.026), silverMat);
+        buckle.position.set(0, 0.875, 0.135);
+        this.defaultCharGroup.add(beltRing, buckle);
 
-        // Sculpted 3D Torso (Navy Tactical Uniform)
-        const torsoMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.25, 0.68, 20), navyMat);
-        torsoMesh.scale.set(1.06, 1.0, 0.56);
-        torsoMesh.position.set(0, 1.21, 0);
+        // 2. Anatomical LatheGeometry PDH Shirt Torso
+        const torsoPoints = [
+          new THREE.Vector2(0.001, 0.0),
+          new THREE.Vector2(0.195, 0.0),
+          new THREE.Vector2(0.205, 0.08),
+          new THREE.Vector2(0.228, 0.26),
+          new THREE.Vector2(0.258, 0.48),
+          new THREE.Vector2(0.268, 0.60),
+          new THREE.Vector2(0.242, 0.66),
+          new THREE.Vector2(0.155, 0.705),
+          new THREE.Vector2(0.095, 0.72),
+          new THREE.Vector2(0.001, 0.72),
+        ];
+        const torsoGeo = new THREE.LatheGeometry(torsoPoints, 36);
+        const torsoMesh = new THREE.Mesh(torsoGeo, shirtMat);
+        torsoMesh.scale.set(1.06, 1.0, 0.64);
+        torsoMesh.position.set(0, 0.88, 0);
         torsoMesh.castShadow = true;
+        torsoMesh.receiveShadow = true;
         this.defaultCharGroup.add(torsoMesh);
 
-        // High-res Chest Uniform Details Plane curved flush on front torso
-        const chestDetails = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.56, 0.64),
-          new THREE.MeshBasicMaterial({ map: Textures.createPresenterTorsoTexture(), transparent: true })
-        );
-        chestDetails.position.set(0, 1.21, 0.162);
-        this.defaultCharGroup.add(chestDetails);
+        // Center Button Placket + 4 Specular Buttons
+        const placket = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.56, 0.014), shirtTrimMat);
+        placket.position.set(0, 1.18, 0.162);
+        placket.rotation.x = 0.045;
+        this.defaultCharGroup.add(placket);
 
-        // Raised 3D Front Pockets & Shoulder Epaulets
-        [-0.13, 0.13].forEach((px) => {
-          const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.03), navyMat);
-          pocket.position.set(px, 1.18, 0.16);
-          const epaulet = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.035, 0.08), navyMat);
-          epaulet.position.set(px * 1.85, 1.54, 0);
-          epaulet.rotation.z = px > 0 ? -0.18 : 0.18;
-          this.defaultCharGroup.add(pocket, epaulet);
+        [1.40, 1.29, 1.18, 1.07].forEach((by, bIdx) => {
+          const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.008, 12), shirtDarkMat);
+          btn.rotation.x = Math.PI / 2;
+          btn.position.set(0, by, 0.172 - bIdx * 0.006);
+          this.defaultCharGroup.add(btn);
         });
 
-        // 3D Neck + Shirt Collar Flaps
-        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.092, 0.16, 16), skinMat);
-        neck.position.set(0, 1.61, 0.01);
+        // White Inner Undershirt V-Neck + Sculpted Wraparound Collar
+        const innerTee = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.17, 3), innerTeeMat);
+        innerTee.rotation.x = Math.PI;
+        innerTee.scale.set(1.0, 1.0, 0.25);
+        innerTee.position.set(0, 1.505, 0.132);
+        this.defaultCharGroup.add(innerTee);
+
+        const neckBand = new THREE.Mesh(new THREE.TorusGeometry(0.098, 0.022, 12, 28), shirtTrimMat);
+        neckBand.rotation.x = Math.PI / 2 + 0.12;
+        neckBand.position.set(0, 1.585, 0.01);
+        this.defaultCharGroup.add(neckBand);
+
+        [-1, 1].forEach((side) => {
+          const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.095, 0.022), shirtTrimMat);
+          lapel.position.set(side * 0.068, 1.535, 0.115);
+          lapel.rotation.set(0.32, side * 0.36, side * 0.42);
+          this.defaultCharGroup.add(lapel);
+        });
+
+        // Dual Tailored 3D Chest Pockets + Flaps + Buttons
+        [-1, 1].forEach((side) => {
+          const pGroup = new THREE.Group();
+          pGroup.position.set(side * 0.126, 1.22, 0.151);
+          pGroup.rotation.y = side * 0.24;
+          pGroup.rotation.x = -0.05;
+
+          const pBody = new THREE.Mesh(new THREE.BoxGeometry(0.118, 0.135, 0.018), shirtDarkMat);
+          const pFlap = new THREE.Mesh(new THREE.BoxGeometry(0.124, 0.044, 0.024), shirtTrimMat);
+          pFlap.position.set(0, 0.052, 0.004);
+          const pBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.008, 10), silverMat);
+          pBtn.rotation.x = Math.PI / 2;
+          pBtn.position.set(0, 0.048, 0.018);
+
+          pGroup.add(pBody, pFlap, pBtn);
+          this.defaultCharGroup.add(pGroup);
+        });
+
+        // Crisp Nametag Plate & School Crest Badge
+        const namePlate = new THREE.Mesh(
+          new THREE.BoxGeometry(0.118, 0.034, 0.014),
+          new THREE.MeshBasicMaterial({ map: Textures.createNametagTexture() })
+        );
+        namePlate.position.set(-0.124, 1.345, 0.153);
+        namePlate.rotation.y = -0.22;
+        namePlate.rotation.x = -0.06;
+
+        const crestPlate = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.036, 0.036, 0.012, 24),
+          new THREE.MeshBasicMaterial({ map: Textures.createCrestBadgeTexture() })
+        );
+        crestPlate.rotation.x = Math.PI / 2;
+        crestPlate.rotation.z = -0.22;
+        crestPlate.position.set(0.124, 1.355, 0.153);
+        this.defaultCharGroup.add(namePlate, crestPlate);
+
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.076, 0.088, 0.18, 18), skinMat);
+        neck.position.set(0, 1.63, 0.005);
         this.defaultCharGroup.add(neck);
 
-        const collarL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.04), navyMat);
-        collarL.position.set(-0.08, 1.56, 0.11);
-        collarL.rotation.set(0.25, -0.35, -0.45);
-        const collarR = collarL.clone();
-        collarR.position.x = 0.08;
-        collarR.rotation.set(0.25, 0.35, 0.45);
-        this.defaultCharGroup.add(collarL, collarR);
+        // Zero-Gap Articulated Arm Builder (Shoulder Ball -> Upper Arm -> Elbow Ball -> Rolled Forearm -> Cuff -> Hand)
+        const createArticulatedArm = (side) => {
+          const shoulderGroup = new THREE.Group();
+          shoulderGroup.position.set(side * 0.272, 1.48, 0);
 
-        // Left Arm (with blue provincial patch + wristwatch)
-        const armLGroup = new THREE.Group();
-        armLGroup.position.set(-0.34, 1.48, 0);
-        const upperArmL = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.064, 0.32, 14), navyMat);
-        upperArmL.position.set(-0.03, -0.14, 0.02);
-        upperArmL.rotation.z = -0.18;
-        const foreArmL = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.056, 0.28, 14), navyMat);
-        foreArmL.position.set(0.05, -0.32, 0.12);
-        foreArmL.rotation.set(-0.7, 0, 0.55);
-        const watch = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.04, 14), shoeMat);
-        watch.position.set(0.11, -0.37, 0.19);
-        watch.rotation.set(-0.7, 0, 0.55);
-        const handL = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 12), skinMat);
-        handL.position.set(0.16, -0.41, 0.24);
-        const bluePatch = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.07, 0.07), new THREE.MeshStandardMaterial({ color: 0x0284C7 }));
-        bluePatch.position.set(-0.09, -0.09, 0.02);
-        armLGroup.add(upperArmL, foreArmL, watch, handL, bluePatch);
-        this.defaultCharGroup.add(armLGroup);
+          const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.082, 20, 16), shirtMat);
+          shoulderCap.castShadow = true;
+          shoulderGroup.add(shoulderCap);
 
-        // Right Arm (Animated wave/present + Merah Putih Flag Patch!)
-        this.armRightGroup = new THREE.Group();
-        this.armRightGroup.position.set(0.34, 1.48, 0);
-        const upperArmR = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.064, 0.34, 14), navyMat);
-        upperArmR.position.set(0.04, -0.15, 0.02);
-        upperArmR.rotation.z = 0.22;
-        const foreArmR = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.056, 0.28, 14), navyMat);
-        foreArmR.position.set(0.06, -0.36, 0.10);
-        foreArmR.rotation.x = -0.65;
-        const palmR = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 12), skinMat);
-        palmR.position.set(0.06, -0.46, 0.20);
-        const flagRed = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.045, 0.095), new THREE.MeshStandardMaterial({ color: 0xC62828 }));
-        flagRed.position.set(0.105, -0.06, 0.02);
-        const flagWhite = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.045, 0.095), new THREE.MeshStandardMaterial({ color: 0xFFFFFF }));
-        flagWhite.position.set(0.105, -0.105, 0.02);
-        this.armRightGroup.add(upperArmR, foreArmR, palmR, flagRed, flagWhite);
+          const upperSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.076, 0.064, 0.25, 18), shirtMat);
+          upperSleeve.position.set(0, -0.125, 0);
+          upperSleeve.castShadow = true;
+          shoulderGroup.add(upperSleeve);
+
+          if (side === 1) {
+            const flagRed = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.034, 0.068), new THREE.MeshStandardMaterial({ color: 0xC62828 }));
+            flagRed.position.set(0.071, -0.075, 0);
+            const flagWhite = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.034, 0.068), innerTeeMat);
+            flagWhite.position.set(0.071, -0.109, 0);
+            shoulderGroup.add(flagRed, flagWhite);
+          } else {
+            const blueBadge = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.014, 16), new THREE.MeshStandardMaterial({ color: 0x0284C7 }));
+            blueBadge.rotation.z = Math.PI / 2;
+            blueBadge.position.set(-0.071, -0.095, 0);
+            shoulderGroup.add(blueBadge);
+          }
+
+          const elbowPivot = new THREE.Group();
+          elbowPivot.position.set(0, -0.25, 0);
+
+          const elbowBall = new THREE.Mesh(new THREE.SphereGeometry(0.064, 18, 14), shirtMat);
+          elbowPivot.add(elbowBall);
+
+          const lowerSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.063, 0.052, 0.145, 18), shirtMat);
+          lowerSleeve.position.set(0, -0.0725, 0);
+          lowerSleeve.castShadow = true;
+          const cuffRing = new THREE.Mesh(new THREE.CylinderGeometry(0.057, 0.057, 0.032, 18), shirtTrimMat);
+          cuffRing.position.set(0, -0.138, 0);
+          elbowPivot.add(lowerSleeve, cuffRing);
+
+          const bareWrist = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.038, 0.095, 16), skinMat);
+          bareWrist.position.set(0, -0.19, 0);
+          bareWrist.castShadow = true;
+          elbowPivot.add(bareWrist);
+
+          if (side === -1) {
+            const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.043, 0.043, 0.024, 16), shoeMat);
+            strap.position.set(0, -0.215, 0);
+            const dial = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.026, 0.012), new THREE.MeshStandardMaterial({ color: 0x0F172A, metalness: 0.4, roughness: 0.2 }));
+            dial.position.set(-side * 0.005, -0.215, 0.042);
+            elbowPivot.add(strap, dial);
+          }
+
+          const handGroup = new THREE.Group();
+          handGroup.position.set(0, -0.245, 0.005);
+
+          const palm = new THREE.Mesh(new THREE.SphereGeometry(0.044, 16, 14), skinMat);
+          palm.scale.set(0.74, 1.08, 0.46);
+          palm.position.set(0, -0.032, 0);
+
+          const fingers = new THREE.Mesh(new THREE.SphereGeometry(0.04, 14, 12), skinMat);
+          fingers.scale.set(0.7, 0.95, 0.42);
+          fingers.position.set(0, -0.072, 0.008);
+          fingers.rotation.x = -0.22;
+
+          const thumb = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.015, 0.048, 10), skinMat);
+          thumb.position.set(-side * 0.034, -0.034, 0.022);
+          thumb.rotation.set(-0.35, 0, -side * 0.55);
+          const thumbTip = new THREE.Mesh(new THREE.SphereGeometry(0.012, 10, 10), skinMat);
+          thumbTip.position.set(-side * 0.046, -0.052, 0.03);
+
+          handGroup.add(palm, fingers, thumb, thumbTip);
+          elbowPivot.add(handGroup);
+
+          shoulderGroup.add(elbowPivot);
+          return { shoulderGroup, elbowPivot };
+        };
+
+        const armL = createArticulatedArm(-1);
+        armL.shoulderGroup.rotation.set(0.06, 0, -0.14);
+        armL.elbowPivot.rotation.set(-0.42, 0, 0.10);
+        this.armLeftGroup = armL.shoulderGroup;
+        this.elbowLeftPivot = armL.elbowPivot;
+        this.defaultCharGroup.add(this.armLeftGroup);
+
+        const armR = createArticulatedArm(1);
+        armR.shoulderGroup.rotation.set(0.08, 0, 0.14);
+        armR.elbowPivot.rotation.set(-0.48, 0, -0.10);
+        this.armRightGroup = armR.shoulderGroup;
+        this.elbowRightPivot = armR.elbowPivot;
         this.defaultCharGroup.add(this.armRightGroup);
 
-        // TRUE 3D SCULPTED HEAD GROUP (Face UV Sphere + 3D Nose + 3D Ears + 3D Peci)
+        // 3. Sculpted 3D Stylized Head, Ears, Nose & Soft Velvet Peci
         this.head3DGroup = new THREE.Group();
-        this.head3DGroup.position.set(0, 1.87, 0.02);
+        this.head3DGroup.position.set(0, 1.88, 0.01);
 
         const headTex = Textures.drawPresenterHead('happy', false);
         const headSphere = new THREE.Mesh(
-          new THREE.SphereGeometry(0.255, 36, 28),
-          new THREE.MeshStandardMaterial({ map: headTex, roughness: 0.72, metalness: 0.02 })
+          new THREE.SphereGeometry(0.242, 40, 32),
+          new THREE.MeshStandardMaterial({ map: headTex, roughness: 0.68, metalness: 0.01 })
         );
-        headSphere.scale.set(0.92, 1.08, 0.94);
+        headSphere.scale.set(0.92, 1.07, 0.94);
         headSphere.rotation.y = -Math.PI / 2;
         headSphere.castShadow = true;
         this.headMesh = headSphere;
 
-        // 3D Sculpted Nose protruding gently from center face
-        const noseBridge = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.032, 0.085, 10), skinMat);
-        noseBridge.position.set(0, -0.005, 0.24);
+        const noseBridge = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.028, 0.072, 12), skinMat);
+        noseBridge.position.set(0, -0.008, 0.228);
         noseBridge.rotation.x = -0.22;
-        const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.031, 12, 12), skinMat);
-        noseTip.position.set(0, -0.042, 0.255);
+        const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.026, 14, 14), skinMat);
+        noseTip.position.set(0, -0.038, 0.241);
 
-        // 3D Ears
-        const earL = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 12), skinMat);
-        earL.scale.set(0.42, 0.85, 0.55);
-        earL.position.set(-0.232, -0.02, 0);
-        const earR = earL.clone();
-        earR.position.x = 0.232;
+        [-1, 1].forEach((side) => {
+          const ear = new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 12), skinMat);
+          ear.scale.set(0.4, 0.85, 0.56);
+          ear.position.set(side * 0.218, -0.018, -0.005);
+          this.head3DGroup.add(ear);
+        });
 
-        // 3D Black Velvet Peci (rounded cylinder + crown cap sitting authentically)
-        const peciGroup = new THREE.Group();
-        peciGroup.position.set(0, 0.21, -0.015);
-        peciGroup.rotation.x = -0.08;
-        const peciWall = new THREE.Mesh(new THREE.CylinderGeometry(0.225, 0.236, 0.20, 32), peciMat);
-        peciWall.scale.set(0.95, 1.0, 1.06);
-        peciWall.castShadow = true;
-        const peciTop = new THREE.Mesh(new THREE.CylinderGeometry(0.215, 0.225, 0.03, 32), peciMat);
-        peciTop.scale.set(0.95, 1.0, 1.06);
-        peciTop.position.y = 0.11;
-        peciGroup.add(peciWall, peciTop);
+        const peciPoints = [
+          new THREE.Vector2(0.001, -0.095),
+          new THREE.Vector2(0.222, -0.095),
+          new THREE.Vector2(0.226, -0.078),
+          new THREE.Vector2(0.223, 0.072),
+          new THREE.Vector2(0.212, 0.098),
+          new THREE.Vector2(0.18, 0.112),
+          new THREE.Vector2(0.001, 0.116),
+        ];
+        const peciMesh = new THREE.Mesh(new THREE.LatheGeometry(peciPoints, 36), peciMat);
+        peciMesh.scale.set(0.95, 1.0, 1.05);
+        peciMesh.position.set(0, 0.195, -0.012);
+        peciMesh.rotation.x = -0.08;
+        peciMesh.castShadow = true;
 
-        this.head3DGroup.add(headSphere, noseBridge, noseTip, earL, earR, peciGroup);
+        this.head3DGroup.add(headSphere, noseBridge, noseTip, peciMesh);
         this.defaultCharGroup.add(this.head3DGroup);
 
         // 3D Nameplate on Stage Base in Front
@@ -2827,16 +2948,33 @@
             this.blinkUntil = 0;
             Textures.drawPresenterHead(this.presenterMood, false);
           }
-          this.head3DGroup.rotation.y = Math.sin(t * 0.85) * 0.14;
-          this.head3DGroup.rotation.x = Math.sin(t * 1.4) * 0.035;
-          this.head3DGroup.position.y = 1.87 + Math.sin(t * 2.0) * 0.012;
+          this.head3DGroup.rotation.y = Math.sin(t * 0.85) * 0.12;
+          this.head3DGroup.rotation.x = Math.sin(t * 1.4) * 0.03;
+          this.head3DGroup.position.y = 1.88 + Math.sin(t * 2.0) * 0.01;
+        }
+
+        if (this.armLeftGroup) {
+          this.armLeftGroup.rotation.z = -0.14 - Math.sin(t * 1.6) * 0.035;
+          if (this.elbowLeftPivot) {
+            this.elbowLeftPivot.rotation.x = -0.42 + Math.sin(t * 1.6) * 0.05;
+          }
         }
 
         if (this.armRightGroup) {
           if (nowMs < this.waveUntil) {
-            this.armRightGroup.rotation.z = 1.95 + Math.sin(t * 10) * 0.35;
+            this.armRightGroup.rotation.z = 1.55 + Math.sin(t * 9) * 0.24;
+            this.armRightGroup.rotation.x = -0.25;
+            if (this.elbowRightPivot) {
+              this.elbowRightPivot.rotation.x = -0.78 + Math.sin(t * 9) * 0.18;
+              this.elbowRightPivot.rotation.z = 0.18;
+            }
           } else {
-            this.armRightGroup.rotation.z = Math.sin(t * 1.6) * 0.08;
+            this.armRightGroup.rotation.z = 0.14 + Math.sin(t * 1.6) * 0.04;
+            this.armRightGroup.rotation.x = 0.08 + Math.cos(t * 1.4) * 0.04;
+            if (this.elbowRightPivot) {
+              this.elbowRightPivot.rotation.x = -0.48 + Math.sin(t * 1.6) * 0.06;
+              this.elbowRightPivot.rotation.z = -0.10;
+            }
           }
         }
         if (this.photoDafaDefaultGroup && this.avatarMode === 'photo_dafa') {
