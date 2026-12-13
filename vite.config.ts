@@ -17,9 +17,23 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         importScripts: ['sw-push-handler.js'],
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        globPatterns: ['**/*.{js,css,ico,png,svg,woff2}'],
+        navigateFallback: null,
         navigateFallbackDenylist: [/^\/api\//, /^\/presentasi-pengimbasan\//],
         runtimeCaching: [
+          {
+            urlPattern: ({ request, url }: { request: { mode?: string }; url: { pathname: string } }) =>
+              request.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html'),
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'html-pages-cache',
+              networkTimeoutSeconds: 3,
+              expiration: {
+                maxEntries: 10,
+                maxAgeSeconds: 60 * 60 * 24 * 7,
+              },
+            },
+          },
           {
             urlPattern: /\/api\/auth\/.*/i,
             handler: 'NetworkOnly',

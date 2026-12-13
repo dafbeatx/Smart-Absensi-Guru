@@ -38,6 +38,32 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+      window.addEventListener('error', function (e) {
+        var t = e && e.target;
+        if (!t || (t.tagName !== 'SCRIPT' && t.tagName !== 'LINK')) return;
+        var src = t.src || t.href || '';
+        if (src.indexOf('/assets/') === -1 || (navigator && navigator.onLine === false)) return;
+        try {
+          var last = Number(sessionStorage.getItem('saga_asset_recover') || '0');
+          if (last && Date.now() - last < 30000) return;
+          sessionStorage.setItem('saga_asset_recover', String(Date.now()));
+          var cleanReload = function () {
+            var u = new URL(window.location.href);
+            u.searchParams.set('_v', String(Date.now()));
+            window.location.replace(u.toString());
+          };
+          var tasks = [];
+          if ('caches' in window) {
+            tasks.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+          }
+          if ('serviceWorker' in navigator) {
+            tasks.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+          }
+          Promise.all(tasks).then(cleanReload, cleanReload);
+        } catch (_) {}
+      }, true);
+    </script>
   </head>
   <body>
     <div id="root"></div>

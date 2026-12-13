@@ -54,6 +54,11 @@ if (typeof window !== 'undefined') {
   // Initialize Auto-Update & Version Monitoring Engine for HP Mobile & Desktop
   AutoUpdateService.initAutoUpdateEngine();
 
+  window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault();
+    void AutoUpdateService.forceReloadWithCacheClear();
+  });
+
   // Register PWA Service Worker for offline caching & background push reminders
   pwaService.registerServiceWorker();
 
