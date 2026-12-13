@@ -624,21 +624,30 @@
       <video id="gesture-video" autoplay playsinline muted class="w-full h-full object-cover -scale-x-100"></video>
       <canvas id="gesture-overlay-canvas" width="320" height="240" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
       <div class="absolute inset-x-1.5 bottom-1.5 flex items-center justify-between text-[9px] font-bold text-white pointer-events-none">
-        <span class="px-1.5 py-0.5 rounded bg-black/65">Geser · 1-Jari Laser · Cubit 3D</span>
-        <span class="px-1.5 py-0.5 rounded bg-[#0E5A42]/90">Tahan ✋ Aksi</span>
+        <span class="px-1.5 py-0.5 rounded bg-black/70">1-Jari Laser · 2-Jari Spidol · ✌️QR</span>
+        <span class="px-1.5 py-0.5 rounded bg-[#0E5A42]/90">✊Fokus · 👍Bel</span>
       </div>
       <div id="gesture-feedback-pill" class="hidden absolute top-2 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-lg bg-[#0E5A42] text-white text-[10px] font-extrabold shadow-md whitespace-nowrap"></div>
     </div>
 
-    <div class="p-2 bg-[#FAF9F5] border-t border-[#DCDAD0] flex items-center justify-between gap-1.5 text-[10px]">
-      <button type="button" id="btn-gesture-sens" class="px-2 py-1 rounded-lg bg-white border border-[#DCDAD0] font-bold text-[#0F2530] cursor-pointer">
+    <div class="p-2 bg-[#FAF9F5] border-t border-[#DCDAD0] grid grid-cols-3 gap-1 text-[10px]">
+      <button type="button" id="btn-gesture-sens" class="px-1.5 py-1 rounded-lg bg-white border border-[#DCDAD0] font-bold text-[#0F2530] cursor-pointer truncate">
         Peka: Sedang
       </button>
-      <button type="button" id="btn-gesture-invert" class="px-2 py-1 rounded-lg bg-white border border-[#DCDAD0] font-bold text-[#123344] cursor-pointer">
+      <button type="button" id="btn-gesture-lock" class="px-1.5 py-1 rounded-lg bg-white border border-[#DCDAD0] font-bold text-[#0E5A42] cursor-pointer truncate" title="Kunci Geser Slide agar lambaian tangan saat bicara tidak memindah slide">
+        Kunci: OFF
+      </button>
+      <button type="button" id="btn-gesture-invert" class="px-1.5 py-1 rounded-lg bg-white border border-[#DCDAD0] font-bold text-[#123344] cursor-pointer truncate">
         Balik Arah
       </button>
     </div>
   </aside>
+
+  <!-- GESTURE STAGE HUD PILL -->
+  <div id="gesture-stage-hud" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-30 pointer-events-none px-3.5 py-1 rounded-full bg-[#0F2530]/90 text-white text-[11px] font-bold shadow border border-white/15 flex items-center gap-2">
+    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+    <span id="gesture-hud-text">AI Tangan Siap</span>
+  </div>
 
   <!-- FULLSCREEN LASER POINTER & ANNOTATION CANVAS -->
   <canvas id="laser-canvas" class="fixed inset-0 z-[25] pointer-events-none"></canvas>
@@ -1720,6 +1729,9 @@
       slide3Bars: [],
       slide3OldTarget: 1.8,
       slide3NewTarget: 0.12,
+      gestureYaw: 0,
+      gestureArmLift: 0,
+      gestureTargetAt: 0,
       slide3Laser: null,
       slide4QrPad: null,
       slide4BioPad: null,
@@ -2992,6 +3004,12 @@
         this.waveUntil = performance.now() + 900;
       },
 
+      setLiveAvatarPose(yaw, armLift) {
+        this.gestureYaw = Math.max(-0.55, Math.min(0.55, yaw || 0));
+        this.gestureArmLift = Math.max(0, Math.min(1.5, armLift || 0));
+        this.gestureTargetAt = performance.now() + 450;
+      },
+
       triggerBell() {
         this.bellSwingUntil = performance.now() + 2000;
         this.waveUntil = performance.now() + 1400;
@@ -3156,7 +3174,9 @@
             this.blinkUntil = 0;
             Textures.drawPresenterHead(this.presenterMood, false);
           }
-          this.head3DGroup.rotation.y = Math.sin(t * 0.85) * 0.12;
+          const mirrorActive = nowMs < this.gestureTargetAt;
+          const targetHeadY = mirrorActive ? this.gestureYaw : Math.sin(t * 0.85) * 0.12;
+          this.head3DGroup.rotation.y += (targetHeadY - this.head3DGroup.rotation.y) * 0.14;
           this.head3DGroup.rotation.x = Math.sin(t * 1.4) * 0.03;
           this.head3DGroup.position.y = 1.88 + Math.sin(t * 2.0) * 0.01;
         }
@@ -3176,8 +3196,12 @@
               this.elbowRightPivot.rotation.x = -0.78 + Math.sin(t * 9) * 0.18;
               this.elbowRightPivot.rotation.z = 0.18;
             }
+          } else if (nowMs < this.gestureTargetAt) {
+            const tgtZ = 0.22 + this.gestureArmLift;
+            this.armRightGroup.rotation.z += (tgtZ - this.armRightGroup.rotation.z) * 0.16;
+            this.armRightGroup.rotation.x += (-0.18 - this.armRightGroup.rotation.x) * 0.16;
           } else {
-            this.armRightGroup.rotation.z = 0.14 + Math.sin(t * 1.6) * 0.04;
+            this.armRightGroup.rotation.z += (0.14 + Math.sin(t * 1.6) * 0.04 - this.armRightGroup.rotation.z) * 0.14;
             this.armRightGroup.rotation.x = 0.08 + Math.cos(t * 1.4) * 0.04;
             if (this.elbowRightPivot) {
               this.elbowRightPivot.rotation.x = -0.48 + Math.sin(t * 1.6) * 0.06;
@@ -4799,8 +4823,22 @@
       usingAi: false,
       aiBusy: false,
       inverted: false,
+      slideLocked: false,
       sensitivityLevel: 'medium', // 'high' | 'medium' | 'low'
       history: [],
+      emaPts: {},
+      lastTwoHandDist: null,
+      poseHold: { kind: '', anchor: null, start: 0 },
+      lockBtnBound: false,
+
+      smoothPt(key, x, y, alpha) {
+        const a = alpha || 0.34;
+        const prev = this.emaPts[key];
+        if (!prev) { this.emaPts[key] = { x, y }; return this.emaPts[key]; }
+        prev.x = prev.x + (x - prev.x) * a;
+        prev.y = prev.y + (y - prev.y) * a;
+        return prev;
+      },
       cooldownUntil: 0,
       rafId: null,
       feedbackTimer: null,
@@ -4871,6 +4909,24 @@
         this.prevGray = null;
         this.usingAi = false;
         document.getElementById('gesture-widget')?.classList.remove('hidden');
+        document.getElementById('gesture-stage-hud')?.classList.remove('hidden');
+        this.emaPts = {};
+        this.lastTwoHandDist = null;
+        this.poseHold = { kind: '', anchor: null, start: 0 };
+        if (!this.lockBtnBound) {
+          this.lockBtnBound = true;
+          document.getElementById('btn-gesture-lock')?.addEventListener('click', () => {
+            this.slideLocked = !this.slideLocked;
+            const lb = document.getElementById('btn-gesture-lock');
+            if (lb) {
+              lb.textContent = this.slideLocked ? 'Kunci: AMAN' : 'Kunci: OFF';
+              lb.className = 'px-1.5 py-1 rounded-lg border font-bold cursor-pointer truncate ' +
+                (this.slideLocked ? 'bg-[#0E5A42] text-white border-[#0E5A42]' : 'bg-white text-[#0E5A42] border-[#DCDAD0]');
+            }
+            this.setBadge(this.slideLocked ? 'Kunci Geser Aman Aktif' : 'AI 2-Tangan Aktif');
+            showToast(this.slideLocked ? 'Kunci Geser aktif: lambaian bicara tidak memindah slide.' : 'Kunci Geser dibuka.');
+          });
+        }
         this.updateTopButton(true);
         this.setBadge('Sensor Gerak Aktif');
         showToast('Kontrol Geser Tangan aktif. Ayunkan tangan di depan kamera untuk pindah slide.');
@@ -4893,6 +4949,8 @@
           this.video.srcObject = null;
         }
         document.getElementById('gesture-widget')?.classList.add('hidden');
+        document.getElementById('gesture-stage-hud')?.classList.add('hidden');
+        if (window.LaserPenController) window.LaserPenController.endAirStroke();
         this.updateTopButton(false);
         showToast('Kamera gerak tangan dimatikan.');
       },
@@ -4909,7 +4967,9 @@
 
       setBadge(txt) {
         const el = document.getElementById('gesture-mode-badge');
+        const hud = document.getElementById('gesture-hud-text');
         if (el) el.textContent = txt;
+        if (hud) hud.textContent = this.slideLocked ? (txt + ' · Kunci Aman') : txt;
       },
 
       showDirectionFeedback(text, isNext) {
@@ -4937,7 +4997,7 @@
               locateFile: (file) => 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/' + file,
             });
             hands.setOptions({
-              maxNumHands: 1,
+              maxNumHands: 2,
               modelComplexity: 0,
               minDetectionConfidence: 0.62,
               minTrackingConfidence: 0.55,
@@ -4974,6 +5034,7 @@
       },
 
       pushTrackPoint(mirroredX, label) {
+        if (this.slideLocked || mirroredX < 0.14 || mirroredX > 0.86) return;
         const now = performance.now();
         this.history.push({ x: mirroredX, t: now });
         while (this.history.length && now - this.history[0].t > 360) {
@@ -5015,10 +5076,15 @@
         const h = this.overlayCanvas.height;
         ctx.clearRect(0, 0, w, h);
 
-        const lmList = results && results.multiHandLandmarks && results.multiHandLandmarks[0];
-        if (!lmList) return;
+        const handsList = (results && results.multiHandLandmarks) || [];
+        if (!handsList.length) {
+          this.lastTwoHandDist = null;
+          this.lastPinchPos = null;
+          this.poseHold.start = 0;
+          if (window.LaserPenController) window.LaserPenController.endAirStroke();
+          return;
+        }
 
-        // Draw crisp palm skeleton in mirrored coordinates
         const pairs = [
           [0,1],[1,2],[2,3],[3,4],
           [0,5],[5,6],[6,7],[7,8],
@@ -5026,26 +5092,56 @@
           [9,13],[13,14],[14,15],[15,16],
           [13,17],[17,18],[18,19],[19,20],[0,17]
         ];
-        ctx.strokeStyle = '#34D399';
-        ctx.lineWidth = 2;
-        pairs.forEach(([a, b]) => {
-          const pA = lmList[a], pB = lmList[b];
-          ctx.beginPath();
-          ctx.moveTo((1 - pA.x) * w, pA.y * h);
-          ctx.lineTo((1 - pB.x) * w, pB.y * h);
-          ctx.stroke();
-        });
-        ctx.fillStyle = '#FFFFFF';
-        lmList.forEach((p, idx) => {
-          ctx.beginPath();
-          ctx.arc((1 - p.x) * w, p.y * h, idx === 9 ? 5 : 2.5, 0, Math.PI * 2);
-          ctx.fill();
+        handsList.forEach((lm, hIdx) => {
+          ctx.strokeStyle = hIdx === 0 ? '#34D399' : '#38BDF8';
+          ctx.lineWidth = 2;
+          pairs.forEach(([a, b]) => {
+            const pA = lm[a], pB = lm[b];
+            ctx.beginPath();
+            ctx.moveTo((1 - pA.x) * w, pA.y * h);
+            ctx.lineTo((1 - pB.x) * w, pB.y * h);
+            ctx.stroke();
+          });
+          ctx.fillStyle = '#FFFFFF';
+          lm.forEach((p, idx) => {
+            ctx.beginPath();
+            ctx.arc((1 - p.x) * w, p.y * h, idx === 9 ? 5 : 2.5, 0, Math.PI * 2);
+            ctx.fill();
+          });
         });
 
         const now = performance.now();
+
+        // TWO-HAND 3D STAGE ZOOM (Minority Report style)
+        if (handsList.length >= 2) {
+          const p0 = handsList[0][9];
+          const p1 = handsList[1][9];
+          const dist = Math.hypot((1 - p0.x) - (1 - p1.x), p0.y - p1.y);
+          ctx.strokeStyle = '#38BDF8';
+          ctx.lineWidth = 3;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.moveTo((1 - p0.x) * w, p0.y * h);
+          ctx.lineTo((1 - p1.x) * w, p1.y * h);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          if (this.lastTwoHandDist !== null) {
+            const delta = dist - this.lastTwoHandDist;
+            ThreeStage.userZoomOffset = Math.max(-2.2, Math.min(3.2, ThreeStage.userZoomOffset - delta * 6.5));
+          }
+          this.lastTwoHandDist = dist;
+          this.poseHold.start = 0;
+          if (window.LaserPenController) window.LaserPenController.endAirStroke();
+          this.setBadge('Zoom 2-Tangan 3D');
+          return;
+        }
+        this.lastTwoHandDist = null;
+
+        const lmList = handsList[0];
         const wrist = lmList[0];
         const thumbTip = lmList[4];
         const indexTip = lmList[8];
+        const middleTip = lmList[12];
         const dist2D = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
         const isExt = (tipIdx, pipIdx) => dist2D(lmList[tipIdx], wrist) > dist2D(lmList[pipIdx], wrist) * 1.12;
 
@@ -5053,71 +5149,120 @@
         const midOpen = isExt(12, 10);
         const ringOpen = isExt(16, 14);
         const pinkyOpen = isExt(20, 18);
+        const thumbUp = thumbTip.y < lmList[2].y - 0.065 && dist2D(thumbTip, wrist) > dist2D(lmList[2], wrist) * 1.15;
         const pinchDist = dist2D(thumbTip, indexTip);
-        const mx = 1 - indexTip.x;
-        const my = indexTip.y;
+        const palm = lmList[9];
+        const px = 1 - palm.x;
+        const py = palm.y;
 
-        // Gesture A: Pinch -> Rotate & Zoom 3D Stage in mid-air
+        // Live Avatar Mirroring (Head + Arm follow presenter smoothly)
+        const smPalm = this.smoothPt('palm', px, py, 0.25);
+        ThreeStage.setLiveAvatarPose((smPalm.x - 0.5) * 0.95, Math.max(0, Math.min(1.4, (0.85 - smPalm.y) * 1.75)));
+
+        // Gesture A: Pinch -> EMA-Smoothed 3D Orbit Rotate
+        const smTip = this.smoothPt('tip', 1 - indexTip.x, indexTip.y, 0.36);
         if (pinchDist < 0.055 && !midOpen && !ringOpen) {
-          this.palmHoldStart = 0;
+          this.poseHold.start = 0;
+          if (window.LaserPenController) window.LaserPenController.endAirStroke();
           if (this.lastPinchPos) {
-            const dyaw = (mx - this.lastPinchPos.x) * 3.4;
-            const dpitch = (my - this.lastPinchPos.y) * 2.1;
-            ThreeStage.userOrbitYaw += dyaw;
-            ThreeStage.userOrbitPitch = Math.max(-0.35, Math.min(0.45, ThreeStage.userOrbitPitch + dpitch));
+            ThreeStage.userOrbitYaw = Math.max(-1.1, Math.min(1.1, ThreeStage.userOrbitYaw + (smTip.x - this.lastPinchPos.x) * 3.4));
+            ThreeStage.userOrbitPitch = Math.max(-0.35, Math.min(0.45, ThreeStage.userOrbitPitch + (smTip.y - this.lastPinchPos.y) * 2.1));
           }
-          this.lastPinchPos = { x: mx, y: my };
+          this.lastPinchPos = { x: smTip.x, y: smTip.y };
           this.setBadge('Cubit: Putar 3D');
           return;
         }
         this.lastPinchPos = null;
 
-        // Gesture B: 1-Finger Pointing Only -> Air Laser Pointer
-        if (idxOpen && !midOpen && !ringOpen && !pinkyOpen) {
-          this.palmHoldStart = 0;
-          this.setBadge('Laser Udara (1 Jari)');
-          if (window.LaserPenController) {
-            window.LaserPenController.moveNormalized(mx, my);
+        // Helper for Timed Pose Shortcuts (anti-accidental hold ring)
+        const checkHoldPose = (kind, color, durationMs, onTrigger) => {
+          if (this.poseHold.kind !== kind || !this.poseHold.anchor || Math.hypot(smPalm.x - this.poseHold.anchor.x, smPalm.y - this.poseHold.anchor.y) > 0.055) {
+            this.poseHold = { kind, anchor: { x: smPalm.x, y: smPalm.y }, start: now };
+            return false;
           }
+          const pct = Math.min(1, (now - this.poseHold.start) / durationMs);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(smPalm.x * w, smPalm.y * h, 18, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
+          ctx.stroke();
+          if (pct >= 1 && now >= (this.actionCooldownUntil || 0)) {
+            this.actionCooldownUntil = now + 2600;
+            this.poseHold.start = 0;
+            this.history = [];
+            onTrigger();
+            return true;
+          }
+          return false;
+        };
+
+        // Gesture B: 1-Finger -> EMA-Smoothed Air Laser Pointer
+        if (idxOpen && !midOpen && !ringOpen && !pinkyOpen) {
+          this.poseHold.start = 0;
+          if (window.LaserPenController) {
+            window.LaserPenController.endAirStroke();
+            window.LaserPenController.moveNormalized(smTip.x, smTip.y);
+          }
+          this.setBadge('Laser Udara (1 Jari)');
           return;
         }
 
-        // Gesture C: Open Palm Held Still 1.1s -> Trigger Slide Primary Action
-        const palm = lmList[9];
-        const px = 1 - palm.x;
-        const py = palm.y;
-        if (idxOpen && midOpen && ringOpen && pinkyOpen) {
-          if (!this.palmAnchor) this.palmAnchor = { x: px, y: py };
-          const stillDist = Math.hypot(px - this.palmAnchor.x, py - this.palmAnchor.y);
-          if (stillDist < 0.045) {
-            if (!this.palmHoldStart) this.palmHoldStart = now;
-            const holdMs = now - this.palmHoldStart;
-            const pct = Math.min(1, holdMs / 1100);
-            ctx.strokeStyle = '#0E5A42';
-            ctx.lineWidth = 4;
-            ctx.beginPath();
-            ctx.arc(px * w, py * h, 18, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
-            ctx.stroke();
-            if (pct >= 1 && now >= (this.actionCooldownUntil || 0)) {
-              this.actionCooldownUntil = now + 2600;
-              this.palmHoldStart = 0;
-              this.history = [];
-              triggerCurrentSlidePrimaryAction();
-              this.showDirectionFeedback('Aksi Slide!', true);
-              return;
-            }
-          } else {
-            this.palmAnchor = { x: px, y: py };
-            this.palmHoldStart = now;
+        // Gesture C: 2-Finger Split (Victory ✌️ -> Hold for QR Sandbox) vs Closed 2-Finger (Spidol Udara)
+        if (idxOpen && midOpen && !ringOpen && !pinkyOpen) {
+          const vSpread = dist2D(indexTip, middleTip);
+          if (vSpread > 0.085) {
+            if (window.LaserPenController) window.LaserPenController.endAirStroke();
+            this.setBadge('Pose ✌️: QR Sandbox');
+            checkHoldPose('VICTORY_QR', '#B86B11', 900, () => {
+              openQrFullscreenModal(getSandboxDemoUrl(), 'sandbox');
+              AudioEngine.playQrBeep();
+              this.showDirectionFeedback('QR Sandbox!', true);
+            });
+            return;
           }
-        } else {
-          this.palmHoldStart = 0;
-          this.palmAnchor = null;
+          this.poseHold.start = 0;
+          const smDraw = this.smoothPt('draw', 1 - indexTip.x, indexTip.y, 0.42);
+          if (window.LaserPenController) window.LaserPenController.pushAirDrawNormalized(smDraw.x, smDraw.y);
+          this.setBadge('Spidol Udara (2 Jari)');
+          return;
+        }
+        if (window.LaserPenController) window.LaserPenController.endAirStroke();
+
+        // Gesture D: Thumb-Up 👍 -> Bell + Reset 3D Camera
+        if (thumbUp && !idxOpen && !midOpen && !ringOpen && !pinkyOpen) {
+          this.setBadge('Jempol 👍: Bel & Reset');
+          checkHoldPose('THUMB_BELL', '#0E5A42', 850, () => {
+            ThreeStage.resetUserOrbit();
+            AudioEngine.playSchoolBell();
+            ThreeStage.triggerBell();
+            this.showDirectionFeedback('Bel & Reset 3D', true);
+          });
+          return;
         }
 
-        // Gesture D: Horizontal Swipe Left / Right -> Slide Navigation
-        this.setBadge('AI Hand 21-Titik');
-        this.pushTrackPoint(px, 'AI');
+        // Gesture E: Closed Fist ✊ -> Hold to Toggle Focus 3D Mode
+        if (!idxOpen && !midOpen && !ringOpen && !pinkyOpen && !thumbUp) {
+          this.setBadge('Kepalan ✊: Fokus 3D');
+          checkHoldPose('FIST_FOCUS', '#123344', 850, () => {
+            toggleFocus3D();
+            this.showDirectionFeedback('Fokus 3D', true);
+          });
+          return;
+        }
+
+        // Gesture F: Open Palm ✋ -> Hold 1.05s for Slide Action OR Swipe Left/Right
+        if (idxOpen && midOpen && ringOpen && pinkyOpen) {
+          if (checkHoldPose('PALM_ACTION', '#0E5A42', 1050, () => {
+            triggerCurrentSlidePrimaryAction();
+            this.showDirectionFeedback('Aksi Slide!', true);
+          })) return;
+          this.setBadge('AI 2-Tangan Aktif');
+          this.pushTrackPoint(px, 'AI');
+          return;
+        }
+
+        this.poseHold.start = 0;
+        this.setBadge('AI 2-Tangan Aktif');
       },
 
       runOfflineMotionTracker() {
@@ -5262,6 +5407,25 @@
 
       moveNormalized(nx, ny) {
         this.movePixel(Math.max(0, Math.min(1, nx)) * window.innerWidth, Math.max(0, Math.min(1, ny)) * window.innerHeight);
+      },
+
+      pushAirDrawNormalized(nx, ny) {
+        const x = Math.max(0, Math.min(1, nx)) * window.innerWidth;
+        const y = Math.max(0, Math.min(1, ny)) * window.innerHeight;
+        const now = performance.now();
+        if (!this.airStroke || now - (this.lastAirPtAt || 0) > 420) {
+          this.airStroke = { points: [{ x, y }], ts: now };
+          this.strokes.push(this.airStroke);
+        } else {
+          this.airStroke.points.push({ x, y });
+          this.airStroke.ts = now;
+        }
+        this.lastAirPtAt = now;
+        this.pointer = { x, y, until: now + 500 };
+      },
+
+      endAirStroke() {
+        this.airStroke = null;
       },
 
       clearStrokes() {
