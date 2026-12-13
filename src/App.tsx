@@ -526,6 +526,7 @@ export const App: React.FC = () => {
     return (
       <>
         <LoginPage />
+        <AIAssistantDrawer />
         {verificationDocInfo?.isOpen && (
           <Suspense fallback={null}>
             <OfficialDocumentVerificationModal

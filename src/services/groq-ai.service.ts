@@ -313,39 +313,78 @@ Tugas Anda:
   }
 
   /**
-   * Smart Assistant Chatbot Endpoint for user Q&A
+   * Smart Assistant Chatbot Endpoint (Tanya SAGA) for interactive Q&A & two-way voice chat
    */
-  public static async askSmartAssistant(question: string, userRole: string = 'GURU'): Promise<string> {
+  public static async askSmartAssistant(
+    question: string,
+    userRole: string = 'GURU',
+    history: Array<{ role: 'user' | 'assistant'; content: string }> = []
+  ): Promise<string> {
     if (!question || !question.trim()) {
-      return 'Halo! Ada yang bisa saya bantu terkait absensi atau jadwal sekolah hari ini?';
+      return 'Halo! Saya SAGA. Silakan sampaikan pertanyaan Anda seputar presensi, izin, atau fitur aplikasi.';
     }
 
-    const prompt = `Anda adalah "Smart AI Assistant" untuk aplikasi Smart Absensi Guru (SMP Terpadu Al-Ittihadiyah & SMA Terpadu As Salaam).
-Pengguna adalah seorang ${userRole}.
-Pertanyaan Pengguna: "${question}"
+    const systemPrompt = `Anda adalah "SAGA" (Smart Absensi Guru Assistant) untuk aplikasi Smart Absensi Guru (SMP Terpadu Al-Ittihadiyah).
+Pengguna saat ini berperan sebagai: ${userRole}.
+Jawab dengan Bahasa Indonesia yang hangat, jelas, sopan, dan ringkas (maksimal 3 kalimat padat tanpa tanda markdown bintang atau pagar agar nyaman dibaca maupun dibacakan lewat audio suara).
 
-Berikan jawaban yang ramah, singkat, akurat, dan membantu dalam bahasa Indonesia.`;
+Pengetahuan resmi sistem SAGA:
+- Login menggunakan Nomor Pokok Pegawai (NPP) atau nomor HP terdaftar; PIN bawaan akun baru adalah 123456 dan wajib diganti pada login pertama.
+- Scan QR Poster Pintu Sekolah memiliki toleransi radius 500 meter saat sinyal GPS di dalam gedung melemah, sambil tetap mencatat koordinat GPS fisik asli guru.
+- Sidik Jari HP (WebAuthn Biometrik) memakai radius ketat 50-100 meter dan terbuka otomatis bagi guru dengan minimal 200 poin disiplin per bulan (+10 poin per presensi tepat waktu).
+- Permission Guard mewajibkan izin Notifikasi, Lokasi GPS, dan Kamera aktif sebelum absen. Fake GPS otomatis ditolak, dan koordinat tanpa desimal (seperti -6613144) disanitasi otomatis menjadi -6.613144.
+- Jam masuk tepat waktu sebelum 07:00 WIB; jam pulang Senin-Kamis 13:00 WIB dan Jumat 11:00 WIB.
+- Mode Offline IndexedDB menyimpan absen di HP saat WiFi/sinyal putus dan otomatis menyinkronkan ke cloud saat terhubung kembali.
+- Fitur lain: Pengajuan Izin/Cuti & Koreksi Absen, Jadwal Mengajar, Koreksi Soal Ujian (PG A-D & Esai 1-4 dengan draf otomatis), Notifikasi sinkron lintas perangkat, serta ekspor Rekap PDF/Excel resmi.`;
+
+    const recentHistory = Array.isArray(history)
+      ? history.slice(-6).filter((h) => h && typeof h.content === 'string' && h.content.trim() !== '')
+      : [];
 
     const apiOutput = await this.callGroqAPI([
-      { role: 'system', content: 'Anda adalah Smart AI Assistant yang sopan, ramah, dan berpengetahuan luas tentang absensi sekolah.' },
-      { role: 'user', content: prompt },
+      { role: 'system', content: systemPrompt },
+      ...recentHistory,
+      { role: 'user', content: question },
     ]);
 
-    if (apiOutput) return apiOutput;
+    if (apiOutput) {
+      return apiOutput.replace(/[*_#`]/g, '').trim();
+    }
 
     // Smart Local Fallback Q&A
     const q = question.toLowerCase();
+    if (/\b(halo|hai|selamat pagi|selamat siang|selamat sore|assalamualaikum)\b/.test(q)) {
+      return 'Halo! Saya SAGA, asisten suara Smart Absensi Guru. Ada kendala presensi, jadwal, izin, atau koreksi soal yang ingin Anda tanyakan hari ini?';
+    }
+    if (q.includes('login') || q.includes('pin') || q.includes('npp') || q.includes('sandi')) {
+      return 'Silakan login memakai nomor HP atau NPP terdaftar dengan PIN bawaan 123456 untuk akun baru, lalu segera buat PIN pribadi 6 angka agar akun aman.';
+    }
+    if (q.includes('poin') || q.includes('sidik jari') || q.includes('biometrik') || q.includes('webauthn')) {
+      return 'Setiap presensi tepat waktu menambah 10 poin disiplin. Setelah mencapai minimal 200 poin per bulan, fitur Sidik Jari HP (WebAuthn) pada radius 50 sampai 100 meter akan terbuka otomatis.';
+    }
+    if (q.includes('poster') || q.includes('500') || q.includes('radius') || q.includes('gps') || q.includes('fake')) {
+      return 'Scan QR Poster di pintu sekolah memakai toleransi radius 500 meter sambil tetap mencatat GPS fisik asli guru, sedangkan koordinat manipulatif atau Fake GPS akan langsung ditolak oleh sistem keamanan.';
+    }
+    if (q.includes('offline') || q.includes('sinyal') || q.includes('wifi') || q.includes('internet')) {
+      return 'Saat WiFi atau sinyal seluler melemah, aplikasi menyimpan data presensi ke antrean offline IndexedDB di HP Anda dan otomatis menyinkronkannya ke server begitu koneksi kembali.';
+    }
     if (q.includes('absen') || q.includes('scan') || q.includes('qr') || q.includes('barcode')) {
-      return 'Untuk melakukan presensi, buka menu "Pindai QR Code" di dashboard, lalu arahkan kamera ke QR Code/Barcode di pintu kantor sekolah. Jika terjadi kendala scan, Anda dapat menggunakan tombol "Input Kode Manual" atau "Absen via GPS".';
+      return 'Untuk presensi, pastikan izin GPS, Notifikasi, dan Kamera aktif lalu ketuk Pindai QR Code dan arahkan ke QR Poster pintu kantor sekolah. Jika kamera terkendala, gunakan tombol Input Kode Manual atau Absen via GPS.';
     }
-    if (q.includes('cuti') || q.includes('izin') || q.includes('sakit')) {
-      return 'Permohonan izin atau cuti dapat diajukan melalui menu "Pengajuan Izin / Cuti". Sertakan alasan yang jelas dan upload foto surat pendukung (jika ada) untuk disetujui Kepala Sekolah.';
+    if (q.includes('cuti') || q.includes('izin') || q.includes('sakit') || q.includes('koreksi')) {
+      return 'Permohonan izin, sakit, cuti, atau koreksi absen dapat diajukan melalui menu Pengajuan Izin atau Koreksi Absen dengan menyertakan alasan yang jelas untuk persetujuan Kepala Sekolah atau Admin.';
     }
-    if (q.includes('jam') || q.includes('jadwal') || q.includes('terlambat')) {
-      return 'Batas jam masuk presensi tepat waktu adalah pukul 07:00 WIB. Presensi yang dilakukan setelah pukul 07:00 WIB akan dicatat sebagai "Terlambat".';
+    if (q.includes('jam') || q.includes('jadwal') || q.includes('terlambat') || q.includes('pulang')) {
+      return 'Batas jam masuk tepat waktu adalah pukul 07:00 WIB, sedangkan jam pulang standar Senin hingga Kamis pukul 13:00 WIB dan hari Jumat pukul 11:00 WIB.';
+    }
+    if (q.includes('soal') || q.includes('nilai') || q.includes('esai') || q.includes('pg') || q.includes('pdf') || q.includes('excel')) {
+      return 'Menu Koreksi Soal mendukung papan cepat PG A-D dan Esai 1-4 dengan penyimpanan draf otomatis anti-hilang, sedangkan rekap kehadiran resmi dapat diekspor ke PDF dan Excel oleh Admin atau Kepala Sekolah.';
+    }
+    if (/terima kasih|makasih|oke|sip|mantap/.test(q)) {
+      return 'Sama-sama! Jangan ragu panggil atau ketik pertanyaan ke SAGA kapan saja bila perlu bantuan.';
     }
 
-    return `Terima kasih atas pertanyaan Anda mengenai "${question}". Poin utama presensi sekolah berjalan sesuai aturan geofence GPS dan QR Code resmi.`;
+    return `Terima kasih atas pertanyaan Anda mengenai "${question}". Anda dapat menanyakan seputar QR Poster 500m, syarat 200 poin Sidik Jari, mode offline, pengajuan izin, maupun koreksi ujian.`;
   }
 
   /**

@@ -122,6 +122,17 @@ export const TopDashboardNavbar: React.FC<TopDashboardNavbarProps> = ({
             <span className="hidden md:inline">Unduh Aplikasi</span>
           </button>
 
+          {/* Quick Tanya SAGA Voice & Chat Assistant Trigger */}
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('smart_absensi_open_ai_assistant'))}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 bg-[#E8F3EE] hover:bg-[#D5EBE1] text-[#0E5A42] text-xs font-bold rounded-xl border border-[#0E5A42]/30 shadow-2xs transition-all cursor-pointer active:scale-95"
+            title="Tanya SAGA (Suara & Pertanyaan Saran)"
+            aria-label="Buka Tanya SAGA"
+          >
+            <span>🎙️</span>
+            <span className="hidden lg:inline">Tanya SAGA</span>
+          </button>
           {/* Dynamic Realtime Notification Bell Dropdown */}
           <NotificationBellDropdown
             onOpenCorrectionModal={onOpenCorrectionModal}

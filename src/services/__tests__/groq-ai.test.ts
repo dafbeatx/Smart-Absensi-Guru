@@ -95,5 +95,18 @@ export const runGroqAITestSuite = async (): Promise<{
     testA11yContract.hasAriaLabel && testA11yContract.autoFocusOnOpen && testA11yContract.autoScrollOnMessageUpdate
   );
 
+
+  // Test 8: Tanya SAGA Multi-Turn History & New Knowledge Fallbacks
+  const pointsAnswer = await GroqAIService.askSmartAssistant(
+    'Bagaimana syarat 200 poin sidik jari HP?',
+    'GURU',
+    [{ role: 'user', content: 'Halo SAGA' }]
+  );
+  const offlineAnswer = await GroqAIService.askSmartAssistant('Bagaimana absen saat WiFi mati?', 'GURU');
+  assert(
+    'Groq AI - Tanya SAGA Answers 200-Point Biometric & Offline Queue Queries',
+    pointsAnswer.includes('200') && offlineAnswer.toLowerCase().includes('offline')
+  );
+
   return { passed, failed, results };
 };
