@@ -236,8 +236,8 @@
             </div>
             <div class="flex items-center justify-between">
               <span class="font-semibold text-[#0F2530]">Wajib Sapaan ("SAGA ...")</span>
-              <button type="button" id="toggle-wake-word" role="switch" aria-checked="false" class="w-10 h-5 rounded-full bg-[#CBD2D6] relative transition-colors cursor-pointer shrink-0">
-                <span class="block w-3.5 h-3.5 rounded-full bg-white translate-x-1 transition-transform"></span>
+              <button type="button" id="toggle-wake-word" role="switch" aria-checked="true" class="w-10 h-5 rounded-full bg-[#0E5A42] relative transition-colors cursor-pointer shrink-0">
+                <span class="block w-3.5 h-3.5 rounded-full bg-white translate-x-5 transition-transform"></span>
               </button>
             </div>
             <div class="flex items-center justify-between">
@@ -4669,7 +4669,7 @@
 
       // Audio Popover
       const audioPop = document.getElementById('audio-popover');
-      document.getElementById('btn-audio-toggle')?.addEventListener('click', () => { laserPop?.classList.add('hidden'); voicePop?.classList.add('hidden'); audioPop.classList.toggle('hidden'); });
+      document.getElementById('btn-audio-toggle')?.addEventListener('click', (e) => { e.stopPropagation(); laserPop?.classList.add('hidden'); voicePop?.classList.add('hidden'); audioPop.classList.toggle('hidden'); if (e.detail > 0) e.currentTarget.blur(); });
       document.getElementById('btn-close-audio')?.addEventListener('click', () => audioPop.classList.add('hidden'));
 
       const volSlider = document.getElementById('audio-volume-slider');
@@ -4786,7 +4786,7 @@
       });
 
       const laserPop = document.getElementById('laser-popover');
-      document.getElementById('btn-laser-toggle')?.addEventListener('click', () => { audioPop?.classList.add('hidden'); voicePop?.classList.add('hidden'); laserPop.classList.toggle('hidden'); });
+      document.getElementById('btn-laser-toggle')?.addEventListener('click', (e) => { e.stopPropagation(); audioPop?.classList.add('hidden'); voicePop?.classList.add('hidden'); laserPop.classList.toggle('hidden'); if (e.detail > 0) e.currentTarget.blur(); });
       document.getElementById('btn-close-laser-pop')?.addEventListener('click', () => laserPop.classList.add('hidden'));
       document.querySelectorAll('.laser-mode-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -4802,8 +4802,12 @@
       document.getElementById('btn-draw-done')?.addEventListener('click', () => LaserPenController.setMode('off'));
 
       const voicePop = document.getElementById('voice-popover');
-      document.getElementById('btn-voice-toggle')?.addEventListener('click', () => { audioPop?.classList.add('hidden'); laserPop?.classList.add('hidden'); voicePop.classList.toggle('hidden'); });
+      document.getElementById('btn-voice-toggle')?.addEventListener('click', (e) => { e.stopPropagation(); audioPop?.classList.add('hidden'); laserPop?.classList.add('hidden'); voicePop.classList.toggle('hidden'); if (e.detail > 0) e.currentTarget.blur(); });
       document.getElementById('btn-close-voice-pop')?.addEventListener('click', () => voicePop.classList.add('hidden'));
+      voicePop?.addEventListener('click', (e) => e.stopPropagation());
+      laserPop?.addEventListener('click', (e) => e.stopPropagation());
+      audioPop?.addEventListener('click', (e) => e.stopPropagation());
+      document.addEventListener('click', () => { voicePop?.classList.add('hidden'); laserPop?.classList.add('hidden'); audioPop?.classList.add('hidden'); });
       document.getElementById('btn-voice-power')?.addEventListener('click', () => VoiceCommandController.toggle());
       document.getElementById('toggle-subtitles')?.addEventListener('click', () => VoiceCommandController.toggleSubtitles());
 
@@ -4833,6 +4837,7 @@
 
       // Keyboard navigation
       window.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
         const tag = (e.target && e.target.tagName) || '';
         if (tag === 'INPUT' || tag === 'TEXTAREA') {
           if (e.key === 'Escape') e.target.blur();
@@ -5670,10 +5675,13 @@
       active: false,
       subtitlesEnabled: true,
       ttsEnabled: true,
-      wakeWordRequired: false,
+      wakeWordRequired: true,
       speakingUntil: 0,
       recognition: null,
       lastCmdAt: 0,
+      lastResultIdx: -1,
+      netErrCount: 0,
+      restartTimer: null,
       initialized: false,
 
       kbSlides: [
@@ -5762,8 +5770,8 @@
           utt.lang = "id-ID";
           utt.rate = 1.04;
           utt.pitch = 1.0;
-          this.speakingUntil = performance.now() + Math.min(8500, Math.max(2400, clean.length * 68));
-          utt.onend = () => { this.speakingUntil = performance.now() + 450; };
+          this.speakingUntil = performance.now() + Math.min(10000, Math.max(3200, clean.length * 75));
+          utt.onend = () => { this.speakingUntil = performance.now() + 1600; };
           utt.onerror = () => { this.speakingUntil = 0; };
           window.speechSynthesis.speak(utt);
         } catch (e) {}
@@ -5849,42 +5857,71 @@
           return;
         }
         try {
+          if (this.restartTimer) { clearTimeout(this.restartTimer); this.restartTimer = null; }
           const rec = new SR();
           rec.lang = "id-ID";
           rec.continuous = true;
           rec.interimResults = true;
+          this.lastResultIdx = -1;
+          this.netErrCount = 0;
           rec.onresult = (event) => {
-            if (performance.now() < this.speakingUntil) return;
+            const idx = typeof event.resultIndex === "number" ? event.resultIndex : (event.results.length - 1);
             const last = event.results[event.results.length - 1];
-            const transcript = String(last[0]?.transcript || "").trim();
+            if (!last || !last[0]) return;
+            if (performance.now() < this.speakingUntil) {
+              if (last.isFinal) this.lastResultIdx = idx;
+              return;
+            }
+            const transcript = String(last[0].transcript || "").trim();
+            if (!transcript) return;
             const subEl = document.getElementById("voice-subtitle-text");
-            if (subEl && transcript) subEl.textContent = transcript;
-            if (last.isFinal || transcript.length >= 8) {
-              const res = this.handleSpokenText(transcript.toLowerCase());
-              if (!res && last.isFinal && /^(apa|mengapa|kenapa|bagaimana|gimana|jelaskan|berapa|apakah)\b/i.test(transcript)) {
-                this.askAi(transcript);
+            if (subEl && (last.isFinal || transcript.length >= 3)) subEl.textContent = transcript;
+            // Strictly require finalized ASR utterance + deduplicate resultIndex to prevent silence/noise ghost triggers
+            if (!last.isFinal) return;
+            if (idx <= this.lastResultIdx) return;
+            this.lastResultIdx = idx;
+            const conf = typeof last[0].confidence === "number" ? last[0].confidence : 1;
+            if (conf > 0 && conf < 0.48) return;
+            const res = this.handleSpokenText(transcript.toLowerCase());
+            if (!res) {
+              const cleanQ = transcript.replace(/^(halo|hai|hey|tolong)?\s*(saga|jarvis)[,\s:]*/ig, "").trim();
+              const hasWake = /\b(saga|jarvis)\b/i.test(transcript);
+              if ((!this.wakeWordRequired || hasWake) && /^(apa|mengapa|kenapa|bagaimana|gimana|jelaskan|berapa|apakah)\b/i.test(cleanQ)) {
+                this.askAi(cleanQ);
               }
             }
           };
           rec.onerror = (ev) => {
-            if (ev && (ev.error === "not-allowed" || ev.error === "service-not-allowed")) {
+            const err = ev && ev.error;
+            if (err === "not-allowed" || err === "service-not-allowed") {
               this.stop();
               showToast("Izin mikrofon ditolak browser.", "ochre");
+            } else if (err === "network" || err === "audio-capture") {
+              this.netErrCount += 1;
+              if (this.netErrCount >= 3) {
+                this.stop();
+                showToast("Pengenalan suara butuh HTTPS & koneksi internet stabil.", "ochre");
+              }
             }
           };
           rec.onend = () => {
             if (this.active) {
-              try { rec.start(); } catch (e) { this.stop(); }
+              this.lastResultIdx = -1;
+              if (this.restartTimer) clearTimeout(this.restartTimer);
+              this.restartTimer = setTimeout(() => {
+                if (!this.active) return;
+                try { rec.start(); } catch (e) { this.stop(); }
+              }, 350);
             }
           };
           rec.start();
           this.recognition = rec;
           this.active = true;
+          this.speakingUntil = performance.now() + 900;
           this.updateUi(true);
           if (window.AudioEngine && AudioEngine.playJarvisWake) AudioEngine.playJarvisWake();
           if (window.ThreeStage && ThreeStage.pulseHoloLock) ThreeStage.pulseHoloLock();
-          showToast("Asisten SAGA (JARVIS) aktif mendengarkan.");
-          this.speak("Asisten SAGA aktif dan siap membantu.");
+          showToast("Asisten SAGA aktif · Ucapkan \"SAGA ...\" untuk memberi perintah.");
         } catch (err) {
           showToast("Mikrofon tidak dapat dimulai pada konteks ini.", "ochre");
         }
@@ -5892,7 +5929,8 @@
 
       stop() {
         this.active = false;
-        try { this.recognition?.stop(); } catch (e) {}
+        if (this.restartTimer) { clearTimeout(this.restartTimer); this.restartTimer = null; }
+        try { this.recognition?.abort ? this.recognition.abort() : this.recognition?.stop(); } catch (e) {}
         this.recognition = null;
         if (window.speechSynthesis) {
           try { window.speechSynthesis.cancel(); } catch (e) {}
@@ -5975,15 +6013,15 @@
         }
 
         // 4. Camera / Action controls
-        if (txt.includes("reset kamera") || txt.includes("kamera awal")) {
+        if (/\b(reset kamera|kamera awal)\b/.test(txt)) {
           exec(() => ThreeStage.resetUserOrbit(), "Reset Kamera 3D", "Kamera dikembalikan ke posisi awal.");
           return "reset_cam";
         }
-        if (txt.includes("lanjut") || txt.includes("berikut") || txt.includes("next")) {
+        if (/\b(lanjut|lanjutkan|berikutnya|next)\b/.test(txt)) {
           exec(() => goToSlide(currentSlideIdx + 1), "Slide berikutnya", "Slide berikutnya.");
           return "next";
         }
-        if (txt.includes("kembali") || txt.includes("sebelum") || txt.includes("mundur")) {
+        if (/\b(kembali|sebelumnya|mundur)\b/.test(txt)) {
           exec(() => goToSlide(currentSlideIdx - 1), "Slide sebelumnya", "Slide sebelumnya.");
           return "prev";
         }
@@ -5991,7 +6029,7 @@
           exec(() => { if (currentSlideIdx !== 0) goToSlide(0); AudioEngine.playSchoolBell(); ThreeStage.triggerBell(); }, "Bel sekolah");
           return "bell";
         }
-        if (txt.includes("gps palsu") || txt.includes("simulasi palsu") || txt.includes("uji radar")) {
+        if (/\b(gps palsu|fake gps|simulasi palsu|uji radar)\b/.test(txt)) {
           exec(() => {
             goToSlide(5);
             setTimeout(() => {
@@ -6001,23 +6039,23 @@
           }, "Simulasi Fake GPS", "Menguji pertahanan anti fake GPS pada radar geofencing.");
           return "fake_gps";
         }
-        if (txt.includes("hujan")) {
+        if (/\bhujan\b/.test(txt)) {
           exec(() => { goToSlide(7); setTimeout(() => document.querySelector("#slide-content [data-eco=\"rain\"]")?.click(), 220); }, "Simulasi hujan", "Menampilkan pratinjau presensi cuaca hujan.");
           return "rain";
         }
-        if (txt.includes("tampilkan qr") || txt.includes("kode qr") || txt.includes("buka sandbox")) {
+        if (/\b(tampilkan qr|kode qr|buka sandbox)\b/.test(txt)) {
           exec(() => openQrFullscreenModal(getSandboxDemoUrl(), "sandbox"), "QR Sandbox Live", "Menampilkan kode QR Live Demo Sandbox.");
           return "qr";
         }
-        if (txt.includes("fokus")) {
+        if (/\bfokus\b/.test(txt)) {
           exec(() => toggleFocus3D(), "Toggle Fokus 3D");
           return "focus";
         }
-        if (txt.includes("laser")) {
+        if (/\blaser\b/.test(txt)) {
           exec(() => LaserPenController.setMode(LaserPenController.mode === "laser" ? "off" : "laser"), "Laser Pointer");
           return "laser";
         }
-        if (txt.includes("catatan")) {
+        if (/\bcatatan\b/.test(txt)) {
           exec(() => document.getElementById("notes-drawer")?.classList.toggle("hidden"), "Catatan Pemateri");
           return "notes";
         }
