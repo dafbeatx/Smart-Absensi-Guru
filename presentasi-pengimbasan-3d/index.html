@@ -45,6 +45,11 @@
       font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     }
 
+    @keyframes sagaRadarSweep { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes sagaRadarPing { 0% { transform: scale(0.9); opacity: 0.8; } 100% { transform: scale(2.2); opacity: 0; } }
+    .animate-saga-radar-sweep { animation: sagaRadarSweep 1.8s linear infinite; }
+    .animate-saga-radar-ping { animation: sagaRadarPing 1.4s cubic-bezier(0, 0, 0.2, 1) infinite; }
+
     .tabular-nums {
       font-variant-numeric: tabular-nums;
     }
@@ -5992,32 +5997,75 @@
           });
         };
 
+        const ensureLeaflet = () => new Promise((resolve) => {
+          if (window.L) return resolve(window.L);
+          if (!document.getElementById('saga-leaflet-css')) {
+            const lk = document.createElement('link');
+            lk.id = 'saga-leaflet-css'; lk.rel = 'stylesheet';
+            lk.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+            document.head.appendChild(lk);
+          }
+          if (document.getElementById('saga-leaflet-js')) {
+            const chk = setInterval(() => { if (window.L) { clearInterval(chk); resolve(window.L); } }, 80);
+            setTimeout(() => { clearInterval(chk); resolve(window.L || null); }, 4000);
+            return;
+          }
+          const sc = document.createElement('script');
+          sc.id = 'saga-leaflet-js';
+          sc.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+          sc.onload = () => resolve(window.L || null);
+          sc.onerror = () => resolve(null);
+          document.head.appendChild(sc);
+        });
+
+        let activeMaps = [];
+        const destroyMaps = () => { activeMaps.forEach((m) => { try { m.remove(); } catch (e) {} }); activeMaps = []; };
+
+        const renderLiveLeafletMap = async (containerId, radiusMeters, userNameLabel) => {
+          const el = document.getElementById(containerId);
+          if (!el) return;
+          const uLat = gpsState.lat, uLng = gpsState.lng;
+          const schLat = uLat + 0.00014, schLng = uLng - 0.00016;
+          const L = await ensureLeaflet();
+          if (!L || !document.getElementById(containerId)) {
+            el.innerHTML = '<div class="w-full h-full bg-[#E8F3EE] flex flex-col items-center justify-center p-3 text-center"><div class="text-xs font-extrabold text-[#0D5C46]">Peta Geofence Offline Siap</div><div class="text-[11px] font-mono text-slate-700 mt-1">' + uLat.toFixed(6) + ', ' + uLng.toFixed(6) + ' (±' + gpsState.acc + 'm)</div></div>';
+            return;
+          }
+          try {
+            el.innerHTML = '';
+            const map = L.map(el, { zoomControl: false, attributionControl: false }).setView([uLat, uLng], 17);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+            L.circle([schLat, schLng], { radius: radiusMeters || 150, color: '#0D5C46', weight: 2, fillColor: '#10B981', fillOpacity: 0.16 }).addTo(map);
+            L.circle([uLat, uLng], { radius: Math.max(8, gpsState.acc), color: '#0284C7', weight: 1, fillColor: '#38BDF8', fillOpacity: 0.25 }).addTo(map);
+            L.polyline([[schLat, schLng], [uLat, uLng]], { color: '#0D5C46', weight: 2, dashArray: '5, 5' }).addTo(map);
+            const schIcon = L.divIcon({ className: '', html: '<div style="background:#023246;color:#fff;padding:2px 7px;border-radius:9999px;font-size:10px;font-weight:800;white-space:nowrap;border:1.5px solid #34D399;box-shadow:0 2px 6px rgba(0,0,0,.3)">🏫 Sekolah</div>', iconSize: [74, 22], iconAnchor: [37, 11] });
+            const usrIcon = L.divIcon({ className: '', html: '<div style="width:16px;height:16px;border-radius:9999px;background:#0D5C46;border:3px solid #fff;box-shadow:0 0 0 4px rgba(13,92,70,.35)"></div>', iconSize: [16, 16], iconAnchor: [8, 8] });
+            L.marker([schLat, schLng], { icon: schIcon }).addTo(map);
+            L.marker([uLat, uLng], { icon: usrIcon }).addTo(map).bindTooltip(userNameLabel || 'Lokasi Anda', { direction: 'top', offset: [0, -8] });
+            setTimeout(() => { try { map.invalidateSize(); } catch (e) {} }, 120);
+            activeMaps.push(map);
+          } catch (e) {}
+        };
+
         const renderDashboard = () => {
+          destroyMaps();
           const initial = (state.name || 'G').trim().charAt(0).toUpperCase();
           const hasIn = Boolean(state.checkInTime);
           const hasOut = Boolean(state.checkOutTime);
-          const headline = hasIn && hasOut ? 'Presensi Hari Ini Lengkap'
-            : hasIn ? 'Sudah Absen Masuk (' + state.checkInTime + ')'
-            : 'Anda Belum Absen Masuk';
-          const hint = hasIn && hasOut ? 'Terima kasih atas dedikasi Anda hari ini.'
-            : hasIn ? 'Siap Absen Pulang kapan saja saat simulasi.'
-            : 'Jadwal normal masuk pukul 07:00 WIB.';
+          const headline = hasIn && hasOut ? 'Presensi Hari Ini Lengkap' : hasIn ? 'Sudah Absen Masuk (' + state.checkInTime + ')' : 'Anda Belum Absen Masuk';
+          const hint = hasIn && hasOut ? 'Terima kasih atas dedikasi Anda hari ini.' : hasIn ? 'Siap Absen Pulang kapan saja saat simulasi.' : 'Jadwal normal masuk pukul 07:00 WIB.';
           const gpsStr = gpsState.lat.toFixed(4) + ', ' + gpsState.lng.toFixed(4) + ' (±' + gpsState.acc + 'm)';
 
           let bodyHtml = '';
           if (state.tab === 'BERANDA') {
             bodyHtml =
               '<section class="bg-[#0D5C46] text-white rounded-2xl p-4 sm:p-5 border border-[#094736] shadow-sm space-y-3.5 text-left">' +
-              '<div class="flex items-start justify-between gap-3">' +
-              '<div class="min-w-0 flex-1"><h2 class="text-base sm:text-lg font-bold text-white leading-snug">' + esc(headline) + '</h2>' +
+              '<div class="flex items-start justify-between gap-3"><div class="min-w-0 flex-1"><h2 class="text-base sm:text-lg font-bold text-white leading-snug">' + esc(headline) + '</h2>' +
               '<p class="text-xs text-emerald-100 leading-relaxed mt-0.5">' + esc(hint) + '</p></div>' +
               '<div class="text-right shrink-0"><p id="sbx-hero-clock" class="text-sm sm:text-base font-bold text-white tabular-nums leading-snug">' + getWibTimeDots() + '</p>' +
-              '<p class="text-[11px] font-medium text-emerald-100 mt-0.5 flex items-center justify-end gap-1.5">' +
-              '<span class="w-2 h-2 rounded-full ' + (state.offlineMode ? 'bg-amber-300' : 'bg-emerald-300') + '"></span>' +
-              '<span>' + (state.offlineMode ? 'Offline' : 'Online') + '</span></p></div></div>' +
+              '<p class="text-[11px] font-medium text-emerald-100 mt-0.5 flex items-center justify-end gap-1.5"><span class="w-2 h-2 rounded-full ' + (state.offlineMode ? 'bg-amber-300' : 'bg-emerald-300') + '"></span><span>' + (state.offlineMode ? 'Offline' : 'Online') + '</span></p></div></div>' +
               '<div class="bg-[#094736] rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs text-emerald-50">' +
-              '<button type="button" id="sbx-btn-radar" class="min-w-0 flex-1 text-left flex items-center gap-1.5 hover:underline cursor-pointer">' +
-              '<span>📍</span><span id="sbx-gps-hero-text" class="truncate font-medium">Lokasi Siap (' + esc(gpsStr) + ')</span></button>' +
+              '<button type="button" id="sbx-btn-radar" class="min-w-0 flex-1 text-left flex items-center gap-1.5 hover:underline cursor-pointer"><span>📍</span><span id="sbx-gps-hero-text" class="truncate font-medium">Lokasi Siap (' + esc(gpsStr) + ')</span></button>' +
               '<span id="sbx-p2p-badge" class="text-[10px] font-bold px-2 py-0.5 rounded bg-white/10 text-emerald-100 shrink-0">SAGA-' + activeRoom + '</span></div>' +
               '<div class="grid grid-cols-3 gap-2">' +
               '<button type="button" id="sbx-act-qr" class="min-h-14 rounded-xl px-2 py-2.5 bg-white/10 hover:bg-white/20 border border-white/15 flex flex-col items-center justify-center gap-1 font-bold text-xs cursor-pointer transition-colors"><span class="text-base leading-none">📷</span><span>Scan QR</span></button>' +
@@ -6030,7 +6078,10 @@
               '<div class="p-3 rounded-xl ' + (hasIn ? 'bg-emerald-50 border border-emerald-200' : 'bg-slate-50 border border-slate-200') + '"><div class="text-[10px] font-bold uppercase text-slate-500">Jam Masuk</div><div class="text-base font-extrabold text-[#0F172A] tabular-nums mt-0.5">' + (state.checkInTime || '--:--:--') + '</div><div class="text-[10px] font-semibold ' + (hasIn ? 'text-[#0D5C46]' : 'text-slate-400') + ' mt-0.5">' + (state.checkInMethod || 'Belum absen') + '</div></div>' +
               '<div class="p-3 rounded-xl ' + (hasOut ? 'bg-amber-50 border border-amber-200' : 'bg-slate-50 border border-slate-200') + '"><div class="text-[10px] font-bold uppercase text-slate-500">Jam Pulang</div><div class="text-base font-extrabold text-[#0F172A] tabular-nums mt-0.5">' + (state.checkOutTime || '--:--:--') + '</div><div class="text-[10px] font-semibold ' + (hasOut ? 'text-amber-700' : 'text-slate-400') + ' mt-0.5">' + (state.checkOutMethod || 'Belum pulang') + '</div></div>' +
               '</div></section>' +
-              '<div class="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-xs text-slate-700 text-left"><strong class="text-[#0D5C46]">Mode Demo Pengimbasan:</strong> Menu lain disembunyikan agar fokus pada alur absensi harian. Setiap Scan QR / Sidik Jari Anda otomatis tampil di layar proyektor!</div>';
+              '<section class="bg-white rounded-2xl border border-slate-200 overflow-hidden text-left">' +
+              '<div class="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2"><div><h3 class="text-xs font-extrabold text-slate-900">Peta &amp; Radius Geofence Sekolah</h3><p class="text-[10px] text-slate-500 font-mono">' + esc(gpsStr) + '</p></div>' +
+              '<button type="button" id="sbx-open-fullmap" class="px-2.5 py-1 rounded-lg bg-emerald-50 text-[#0D5C46] border border-emerald-200 text-[10px] font-extrabold cursor-pointer">Lihat Radar</button></div>' +
+              '<div id="sbx-home-map" class="w-full h-44 bg-slate-100"></div></section>';
           } else {
             bodyHtml =
               '<section class="bg-white p-5 rounded-2xl border border-slate-200 space-y-4">' +
@@ -6047,12 +6098,10 @@
           container.innerHTML =
             '<div class="min-h-dvh w-full bg-[#F8FAFC] flex flex-col overflow-hidden">' +
             '<header class="bg-white border-b border-slate-200 sticky top-0 z-20 shrink-0"><div class="w-full max-w-md mx-auto px-4 py-3 flex items-center justify-between gap-2.5">' +
-            '<div class="flex items-center gap-3 min-w-0 flex-1">' +
-            '<button type="button" id="sbx-hdr-avatar" class="w-11 h-11 rounded-full border border-slate-200 bg-[#0D5C46] text-white flex items-center justify-center font-bold text-sm shrink-0 cursor-pointer">' + esc(initial) + '</button>' +
+            '<div class="flex items-center gap-3 min-w-0 flex-1"><button type="button" id="sbx-hdr-avatar" class="w-11 h-11 rounded-full border border-slate-200 bg-[#0D5C46] text-white flex items-center justify-center font-bold text-sm shrink-0 cursor-pointer">' + esc(initial) + '</button>' +
             '<div class="min-w-0 flex-1 text-left"><h1 class="text-sm font-bold text-[#0F172A] leading-tight truncate">' + getGreeting() + ', ' + esc(state.name) + ' ✓</h1>' +
             '<p class="text-[11px] text-slate-600 leading-tight truncate mt-0.5">' + esc(state.school) + ' • ' + getWibDateLabel() + '</p></div></div>' +
-            '<div class="flex items-center gap-1.5 shrink-0">' +
-            (allowClose ? '<button type="button" id="sbx-close-dash" class="min-h-9 px-2.5 rounded-xl bg-slate-100 text-slate-800 text-[11px] font-bold cursor-pointer">Tutup</button>' : '') +
+            '<div class="flex items-center gap-1.5 shrink-0">' + (allowClose ? '<button type="button" id="sbx-close-dash" class="min-h-9 px-2.5 rounded-xl bg-slate-100 text-slate-800 text-[11px] font-bold cursor-pointer">Tutup</button>' : '') +
             '<button type="button" id="sbx-btn-notif" aria-label="Notifikasi" class="relative w-10 h-10 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer"><span>🔔</span>' +
             (state.unreadNotifs > 0 ? '<span class="absolute -top-0.5 -right-0.5 min-w-5 h-5 px-1 rounded-full bg-[#DC2626] text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white">' + state.unreadNotifs + '</span>' : '') +
             '</button></div></div></header>' +
@@ -6061,11 +6110,12 @@
             '<button type="button" id="sbx-nav-home" class="flex flex-col items-center justify-center gap-0.5 min-w-16 py-1 cursor-pointer ' + (state.tab === 'BERANDA' ? 'text-[#0D5C46] font-extrabold' : 'text-slate-500 font-semibold') + '"><span class="text-lg leading-none">🏠</span><span class="text-[11px]">Beranda</span></button>' +
             '<button type="button" id="sbx-nav-absen" class="-mt-6 w-14 h-14 rounded-full bg-[#0D5C46] hover:bg-[#094736] text-white shadow-lg ring-4 ring-white flex flex-col items-center justify-center cursor-pointer active:scale-95 transition-transform"><span class="text-lg leading-none">📲</span><span class="text-[9px] font-extrabold">Absen</span></button>' +
             '<button type="button" id="sbx-nav-prof" class="flex flex-col items-center justify-center gap-0.5 min-w-16 py-1 cursor-pointer ' + (state.tab === 'PROFIL' ? 'text-[#0D5C46] font-extrabold' : 'text-slate-500 font-semibold') + '"><span class="text-lg leading-none">👤</span><span class="text-[11px]">Profil</span></button>' +
-            '</div></nav><div id="sbx-sheet-overlay" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center"></div></div>';
+            '</div></nav><div id="sbx-sheet-overlay" class="hidden fixed inset-0 z-50 bg-slate-950/75 flex items-end sm:items-center justify-center"></div></div>';
 
+          if (state.tab === 'BERANDA') renderLiveLeafletMap('sbx-home-map', 500, state.name);
           const clk = document.getElementById('sbx-hero-clock');
           this.clockTimer = setInterval(() => { if (clk) clk.textContent = getWibTimeDots(); }, 1000);
-          document.getElementById('sbx-close-dash')?.addEventListener('click', () => { this.stopAll(); container.classList.add('hidden'); });
+          document.getElementById('sbx-close-dash')?.addEventListener('click', () => { this.stopAll(); destroyMaps(); container.classList.add('hidden'); });
           document.getElementById('sbx-hdr-avatar')?.addEventListener('click', () => { state.tab = 'PROFIL'; persist(); renderScreen(); });
           document.getElementById('sbx-nav-home')?.addEventListener('click', () => { state.tab = 'BERANDA'; persist(); renderScreen(); });
           document.getElementById('sbx-nav-prof')?.addEventListener('click', () => { state.tab = 'PROFIL'; persist(); renderScreen(); });
@@ -6076,7 +6126,7 @@
           const openSheet = (innerHtml, onMount) => {
             const ov = document.getElementById('sbx-sheet-overlay');
             if (!ov) return;
-            ov.innerHTML = '<div class="w-full h-dvh sm:h-auto sm:max-h-[90dvh] sm:max-w-md bg-white sm:rounded-3xl flex flex-col overflow-hidden">' + innerHtml + '</div>';
+            ov.innerHTML = '<div class="w-full h-dvh sm:h-auto sm:max-h-[92dvh] sm:max-w-md bg-white sm:rounded-3xl flex flex-col overflow-hidden">' + innerHtml + '</div>';
             ov.classList.remove('hidden');
             ov.querySelector('#sbx-sheet-close')?.addEventListener('click', () => { stopCamOnly(); ov.classList.add('hidden'); });
             if (onMount) onMount(ov);
@@ -6087,47 +6137,98 @@
             const attType = state.checkInTime && !state.checkOutTime ? 'PULANG' : 'MASUK';
             const nowWib = new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
             const gpsLabel = gpsState.lat.toFixed(4) + ', ' + gpsState.lng.toFixed(4) + ' (±' + gpsState.acc + 'm)';
+            const radiusAllowed = method === 'QR' ? 500 : 150;
 
             openSheet(
-              '<div class="p-4 border-b border-slate-200 flex items-center justify-between"><h3 class="text-sm font-extrabold text-slate-900">Mesin Verifikasi Presensi (5 Tahap)</h3><button type="button" id="sbx-sheet-close" class="px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-bold cursor-pointer">Tutup</button></div>' +
-              '<div class="p-4 flex-1 overflow-y-auto space-y-3 text-left"><div id="sbx-step-rows" class="space-y-2 text-xs text-slate-700"></div><div id="sbx-receipt-box" class="hidden p-4 rounded-2xl bg-emerald-50 border-2 border-[#0D5C46] text-center space-y-1.5"></div></div>',
+              '<div id="sbx-radar-hud" class="w-full flex-1 flex flex-col justify-between p-5 text-white space-y-3 overflow-y-auto" style="background:linear-gradient(to bottom,#022332,#023246,#011B26)">' +
+              '<div class="flex items-center justify-between border-b border-cyan-500/25 pb-2.5">' +
+              '<div><span class="text-[10px] font-mono tracking-wider uppercase text-cyan-300 font-bold block">SAGA GEOFENCE RADAR v2.6</span>' +
+              '<h3 class="text-xs font-bold text-slate-200">' + esc(sourceLabel) + '</h3></div>' +
+              '<div class="text-right"><span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase border ' + (attType === 'PULANG' ? 'bg-amber-500/20 border-amber-400 text-amber-300' : 'bg-teal-500/20 border-teal-400 text-teal-300') + '">' + attType + '</span>' +
+              '<p class="text-[9px] font-mono text-slate-400 mt-0.5 truncate max-w-28">' + esc(state.name) + '</p></div></div>' +
+
+              '<div id="sbx-radar-scope" class="relative w-52 h-52 mx-auto flex items-center justify-center shrink-0">' +
+              '<div id="sbx-radar-ring" class="absolute inset-0 rounded-full border-2 border-cyan-500/50 bg-[#011a24]/80 transition-all duration-500"></div>' +
+              '<div class="absolute inset-8 rounded-full border border-cyan-500/20 pointer-events-none"></div>' +
+              '<div class="absolute inset-16 rounded-full border border-cyan-500/25 pointer-events-none"></div>' +
+              '<div class="absolute inset-x-0 top-1/2 h-px bg-cyan-500/20"></div><div class="absolute inset-y-0 left-1/2 w-px bg-cyan-500/20"></div>' +
+              '<span class="absolute top-1.5 text-[8px] font-mono font-bold text-cyan-400/70">U</span><span class="absolute bottom-1.5 text-[8px] font-mono font-bold text-cyan-400/70">S</span>' +
+              '<span class="absolute left-1.5 text-[8px] font-mono font-bold text-cyan-400/70">B</span><span class="absolute right-1.5 text-[8px] font-mono font-bold text-cyan-400/70">T</span>' +
+              '<div id="sbx-radar-beam" class="absolute inset-1 rounded-full animate-saga-radar-sweep pointer-events-none" style="background:conic-gradient(from 0deg, rgba(6,182,212,0.45) 0deg, rgba(6,182,212,0.12) 55deg, transparent 65deg)"></div>' +
+              '<div class="relative z-10 flex flex-col items-center"><div class="w-3.5 h-3.5 rounded-full bg-cyan-400 border-2 border-slate-900"></div><span class="text-[8px] font-mono font-black text-cyan-200 mt-1 bg-slate-950/80 px-1 rounded">SEKOLAH</span></div>' +
+              '<div class="absolute z-20 flex flex-col items-center" style="top:28%;left:64%">' +
+              '<div id="sbx-blip-ping" class="absolute -inset-2 rounded-full bg-amber-400/70 animate-saga-radar-ping"></div>' +
+              '<div id="sbx-blip-dot" class="relative w-4 h-4 rounded-full bg-amber-400 border-2 border-amber-200 flex items-center justify-center text-[9px] font-black text-slate-900">📍</div>' +
+              '<span class="mt-1 px-1.5 py-0.5 rounded bg-slate-950/90 border border-slate-700 text-[8px] font-mono font-extrabold text-amber-300">18m</span></div></div>' +
+
+              '<div id="sbx-radar-pill" class="py-2.5 px-3.5 rounded-2xl border bg-slate-800/70 border-slate-700 text-cyan-200 text-left transition-all duration-500">' +
+              '<p id="sbx-radar-st-title" class="text-xs font-black tracking-wide">MEMINDAI SINYAL SATELIT GPS...</p>' +
+              '<p id="sbx-radar-st-sub" class="text-[10px] text-slate-300">Sinkronisasi koordinat fisik &amp; anti-fake GPS</p></div>' +
+
+              '<div class="p-3 rounded-2xl bg-black/40 border border-cyan-500/20 font-mono text-[10px] space-y-1.5 text-slate-300">' +
+              '<div class="flex justify-between text-cyan-400 border-b border-white/10 pb-1"><span>TELEMETRI KOORDINAT</span><span id="sbx-hud-lock">PELACAKAN</span></div>' +
+              '<div class="grid grid-cols-2 gap-2"><div><span class="text-[9px] text-slate-500 block">Koordinat Lat/Lng:</span><strong class="text-slate-100">' + gpsState.lat.toFixed(6) + ', ' + gpsState.lng.toFixed(6) + '</strong></div>' +
+              '<div><span class="text-[9px] text-slate-500 block">Akurasi GPS HP:</span><strong class="text-slate-100">±' + gpsState.acc + ' meter</strong></div>' +
+              '<div><span class="text-[9px] text-slate-500 block">Jarak Fisik:</span><strong class="text-emerald-300">18 meter</strong></div>' +
+              '<div><span class="text-[9px] text-slate-500 block">Radius Diizinkan:</span><strong class="text-slate-100">Maksimal ' + radiusAllowed + 'm</strong></div></div></div>' +
+
+              '<div class="space-y-1"><div class="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden border border-cyan-500/20"><div id="sbx-radar-prog" class="h-full rounded-full transition-all duration-500 bg-cyan-400" style="width:35%"></div></div>' +
+              '<div class="flex justify-between text-[9px] font-mono text-slate-400"><span>Inisiasi</span><span id="sbx-radar-prog-lbl">Verifikasi...</span></div></div></div>' +
+
+              '<div id="sbx-map-receipt" class="hidden w-full flex-1 flex flex-col justify-between bg-white p-4 space-y-3 overflow-y-auto text-left">' +
+              '<div class="flex items-center justify-between border-b border-slate-200 pb-2.5">' +
+              '<div><div class="text-[10px] font-extrabold uppercase text-[#0D5C46]">Presensi ' + attType + ' Terverifikasi</div><h3 class="text-base font-extrabold text-slate-900">' + esc(state.name) + '</h3></div>' +
+              '<span class="px-2.5 py-1 rounded-full bg-emerald-100 text-[#0D5C46] text-xs font-extrabold">+10 Poin</span></div>' +
+              '<div id="sbx-receipt-map" class="w-full h-44 rounded-2xl border border-slate-200 overflow-hidden bg-slate-100"></div>' +
+              '<div class="grid grid-cols-2 gap-2 text-xs">' +
+              '<div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200"><div class="text-[10px] text-slate-500 font-bold">Waktu WIB</div><div class="font-extrabold text-slate-900 tabular-nums">' + nowWib + ' WIB</div></div>' +
+              '<div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200"><div class="text-[10px] text-slate-500 font-bold">Metode</div><div class="font-extrabold text-[#0D5C46]">' + (method === 'BIO' ? 'Sidik Jari HP' : 'Kamera QR 500m') + '</div></div>' +
+              '<div class="col-span-2 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-[#0D5C46] text-center">Status &amp; lokasi Anda sudah langsung tampil di layar proyektor!</div></div>' +
+              '<button type="button" id="sbx-done-home" class="w-full min-h-12 rounded-xl bg-[#0D5C46] hover:bg-[#094736] text-white text-sm font-extrabold cursor-pointer">Kembali ke Beranda</button></div>',
               (ov) => {
-                const stepsBox = ov.querySelector('#sbx-step-rows');
-                const recBox = ov.querySelector('#sbx-receipt-box');
-                const steps = [
-                  '1/5 ' + sourceLabel + ' · Guru: ' + state.name,
-                  '2/5 Sanitasi GPS: ' + Math.round(gpsState.lat * 1000000) + ' -> ' + gpsState.lat.toFixed(6) + ' (Anti-Fake GPS LOLOS)',
-                  '3/5 Validasi Duplikasi Harian (' + attType + ') LOLOS',
-                  state.offlineMode ? '4/5 Sinyal Offline -> Simpan Antrean IndexedDB Lokal' : '4/5 Sinkron PostgreSQL Cloud (' + nowWib + ' WIB)',
-                  '5/5 SELESAI! +10 Poin Disiplin · Mengirim ke layar proyektor...',
-                ];
-                let idx = 0;
-                const tick = () => {
-                  if (idx >= steps.length) {
-                    AudioEngine.playCloudSync();
-                    try { navigator.vibrate?.([35, 45, 55]); } catch (e) {}
-                    if (attType === 'MASUK') { state.checkInTime = nowWib + ' WIB'; state.checkInMethod = method === 'BIO' ? 'Sidik Jari HP' : 'Kamera QR 500m'; }
-                    else { state.checkOutTime = nowWib + ' WIB'; state.checkOutMethod = method === 'BIO' ? 'Sidik Jari HP' : 'Kamera QR 500m'; }
-                    state.points = Math.min(250, state.points + 10);
-                    state.unreadNotifs += 1;
-                    persist();
-                    dispatchMsg({ type: 'SANDBOX_CHECKIN', entry: { id: 'sbx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), name: state.name, school: state.school, attType, method, gpsLabel: state.offlineMode ? 'Offline IndexedDB Queue' : gpsLabel, offline: state.offlineMode, timeWib: nowWib } });
-                    if (recBox) {
-                      recBox.innerHTML = '<div class="text-xs font-extrabold uppercase text-[#0D5C46]">Presensi ' + attType + ' Berhasil!</div><div class="text-sm font-extrabold text-slate-900">' + esc(state.name) + '</div><div class="text-[11px] font-mono text-slate-600">' + nowWib + ' WIB · ' + esc(gpsLabel) + '</div><div class="text-xs font-bold text-[#0D5C46] pt-1">Nama Anda sudah tampil di layar proyektor! (+10 Poin)</div><button type="button" id="sbx-done-home" class="mt-2 w-full min-h-11 rounded-xl bg-[#0D5C46] text-white text-xs font-extrabold cursor-pointer">Kembali ke Beranda</button>';
-                      recBox.classList.remove('hidden');
-                      recBox.querySelector('#sbx-done-home')?.addEventListener('click', () => { ov.classList.add('hidden'); state.tab = 'BERANDA'; renderScreen(); });
-                    }
-                    return;
-                  }
-                  const d = document.createElement('div');
-                  d.className = 'p-2.5 rounded-xl border ' + (idx === 4 ? 'bg-emerald-50 border-emerald-200 font-extrabold text-[#0D5C46]' : 'bg-slate-50 border-slate-200 font-semibold');
-                  d.textContent = steps[idx];
-                  stepsBox?.appendChild(d);
-                  AudioEngine.playQrBeep();
-                  idx += 1;
-                  setTimeout(tick, 320);
-                };
-                tick();
+                AudioEngine.playRadarPing(true);
+                setTimeout(() => {
+                  const t = ov.querySelector('#sbx-radar-st-title');
+                  const p = ov.querySelector('#sbx-radar-prog');
+                  if (t) t.textContent = 'MENGUNCI RADIUS GEOFENCE...';
+                  if (p) p.style.width = '75%';
+                }, 700);
+                setTimeout(() => {
+                  const ring = ov.querySelector('#sbx-radar-ring');
+                  const beam = ov.querySelector('#sbx-radar-beam');
+                  const dot = ov.querySelector('#sbx-blip-dot');
+                  const ping = ov.querySelector('#sbx-blip-ping');
+                  const pill = ov.querySelector('#sbx-radar-pill');
+                  const t = ov.querySelector('#sbx-radar-st-title');
+                  const s = ov.querySelector('#sbx-radar-st-sub');
+                  const p = ov.querySelector('#sbx-radar-prog');
+                  const pl = ov.querySelector('#sbx-radar-prog-lbl');
+                  const hl = ov.querySelector('#sbx-hud-lock');
+                  if (ring) ring.className = 'absolute inset-0 rounded-full border-2 border-emerald-400 bg-emerald-950/30 transition-all duration-500';
+                  if (beam) beam.style.background = 'conic-gradient(from 0deg, rgba(16,185,129,0.5) 0deg, rgba(16,185,129,0.14) 55deg, transparent 65deg)';
+                  if (dot) { dot.className = 'relative w-4 h-4 rounded-full bg-emerald-500 border-2 border-white flex items-center justify-center text-[9px] text-white'; dot.textContent = '✓'; }
+                  if (ping) ping.className = 'absolute -inset-2 rounded-full bg-emerald-400/75 animate-saga-radar-ping';
+                  if (pill) pill.className = 'py-2.5 px-3.5 rounded-2xl border bg-emerald-500/20 border-emerald-400 text-emerald-200 text-left';
+                  if (t) t.textContent = 'STATUS: HIJAU • LOKASI TERVERIFIKASI';
+                  if (s) s.textContent = 'Titik presensi sah di dalam radius sekolah (18m <= ' + radiusAllowed + 'm)';
+                  if (p) { p.style.width = '100%'; p.className = 'h-full rounded-full transition-all duration-500 bg-emerald-400'; }
+                  if (pl) pl.textContent = 'Presensi Selesai';
+                  if (hl) hl.textContent = 'TERKUNCI';
+                  AudioEngine.playCloudSync();
+                  try { navigator.vibrate?.([35, 45, 55]); } catch (e) {}
+                }, 1450);
+                setTimeout(() => {
+                  if (attType === 'MASUK') { state.checkInTime = nowWib + ' WIB'; state.checkInMethod = method === 'BIO' ? 'Sidik Jari HP' : 'Kamera QR 500m'; }
+                  else { state.checkOutTime = nowWib + ' WIB'; state.checkOutMethod = method === 'BIO' ? 'Sidik Jari HP' : 'Kamera QR 500m'; }
+                  state.points = Math.min(250, state.points + 10);
+                  state.unreadNotifs += 1;
+                  persist();
+                  dispatchMsg({ type: 'SANDBOX_CHECKIN', entry: { id: 'sbx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), name: state.name, school: state.school, attType, method, gpsLabel: state.offlineMode ? 'Offline IndexedDB Queue' : gpsLabel, offline: state.offlineMode, timeWib: nowWib } });
+                  ov.querySelector('#sbx-radar-hud')?.classList.add('hidden');
+                  ov.querySelector('#sbx-map-receipt')?.classList.remove('hidden');
+                  renderLiveLeafletMap('sbx-receipt-map', radiusAllowed, state.name);
+                  ov.querySelector('#sbx-done-home')?.addEventListener('click', () => { ov.classList.add('hidden'); state.tab = 'BERANDA'; renderScreen(); });
+                }, 2300);
               }
             );
           };
@@ -6197,22 +6298,13 @@
 
           const openRadarSheet = () => {
             openSheet(
-              '<div class="p-4 border-b border-slate-200 flex items-center justify-between"><h3 class="text-sm font-extrabold text-slate-900">Verifikasi Radar GPS Sekolah</h3><button type="button" id="sbx-sheet-close" class="px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-bold cursor-pointer">Tutup</button></div>' +
-              '<div class="p-5 flex-1 flex flex-col items-center justify-center text-center space-y-3"><canvas id="sbx-radar-cv" width="140" height="140" class="w-36 h-36 rounded-2xl bg-[#0F2530]"></canvas><div class="text-xs font-mono font-bold text-slate-900">' + esc(gpsStr) + '</div><div class="text-xs text-slate-600">' + (gpsState.real ? 'Koordinat GPS asli perangkat Anda berhasil dikunci.' : 'Menggunakan titik koordinat acuan acara (izin GPS browser nonaktif).') + '</div></div>',
-              (ov) => {
-                const cv = ov.querySelector('#sbx-radar-cv'); const ctx = cv ? cv.getContext('2d') : null; let ang = 0;
-                const draw = () => {
-                  if (!ov.classList.contains('hidden') && ctx && cv) {
-                    const w = cv.width, h = cv.height, cx = w / 2, cy = h / 2; ctx.clearRect(0, 0, w, h); ctx.strokeStyle = 'rgba(44,201,143,0.35)';
-                    [20, 40, 60].forEach((r) => { ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); });
-                    ctx.fillStyle = 'rgba(44,201,143,0.18)'; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, 60, ang, ang + 0.7); ctx.closePath(); ctx.fill();
-                    ctx.fillStyle = '#F2B766'; ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fill();
-                    ctx.fillStyle = '#2CC98F'; ctx.beginPath(); ctx.arc(cx + 16, cy - 14, 6, 0, Math.PI * 2); ctx.fill();
-                    ang = (ang + 0.05) % (Math.PI * 2); this.radarRaf = requestAnimationFrame(draw);
-                  }
-                };
-                draw();
-              }
+              '<div class="p-4 border-b border-slate-200 flex items-center justify-between"><h3 class="text-sm font-extrabold text-slate-900">Peta &amp; Radar Lokasi Sekolah</h3><button type="button" id="sbx-sheet-close" class="px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-bold cursor-pointer">Tutup</button></div>' +
+              '<div class="p-4 flex-1 overflow-y-auto space-y-3 text-left">' +
+              '<div id="sbx-location-map" class="w-full h-64 rounded-2xl border border-slate-200 overflow-hidden bg-slate-100"></div>' +
+              '<div class="p-3 rounded-2xl bg-[#022332] text-white font-mono text-xs flex items-center justify-between gap-2">' +
+              '<div><div class="text-[10px] text-cyan-300">KOORDINAT GPS TERKUNCI</div><div class="font-bold">' + esc(gpsStr) + '</div></div>' +
+              '<span class="px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 text-[10px] font-extrabold border border-emerald-400">HIJAU • SAH</span></div></div>',
+              () => { renderLiveLeafletMap('sbx-location-map', 500, state.name); }
             );
           };
 
@@ -6220,6 +6312,7 @@
           document.getElementById('sbx-act-bio')?.addEventListener('click', openBioSheet);
           document.getElementById('sbx-nav-absen')?.addEventListener('click', openMethodChoiceSheet);
           document.getElementById('sbx-btn-radar')?.addEventListener('click', openRadarSheet);
+          document.getElementById('sbx-open-fullmap')?.addEventListener('click', openRadarSheet);
         };
         renderScreen();
       },
