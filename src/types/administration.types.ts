@@ -193,4 +193,16 @@ export const DEFAULT_ADMINISTRATION_MODULES: AdministrationModuleItem[] = [
     isEnabled: true,
     order: 10,
   },
+  {
+    id: 'pengimbasan_presentation_3d',
+    title: 'Bahan Presentasi 3D (Pengimbasan)',
+    category: 'AGENDA_REKAP',
+    description: 'Presentasi interaktif 3D Smart Absensi Guru (Karakter 3D Dafa Maulana, Simulator 5 Tahap, Radar GPS, & QR Demo)',
+    icon: '🎭',
+    colorClass: 'from-[#0E5A42] to-[#123344]',
+    badge: '3D Interaktif',
+    actionId: 'bahan_presentasi',
+    isEnabled: true,
+    order: 11,
+  },
 ];

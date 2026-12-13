@@ -56,6 +56,7 @@ export interface KepsekAdminHubTabViewProps {
   onOpenNotulen: () => void;
   onOpenGamePid: () => void;
   onOpenQrGenerator: () => void;
+  onOpenPresentation3D?: () => void;
   onOpenTeacherBoard: () => void;
   onOpenLocation: () => void;
   onOpenMyAttendance: () => void;
@@ -89,6 +90,7 @@ export const KepsekAdminHubTabView: React.FC<KepsekAdminHubTabViewProps> = ({
   onOpenNotulen,
   onOpenGamePid,
   onOpenQrGenerator,
+  onOpenPresentation3D,
   onOpenTeacherBoard,
   onOpenLocation,
   onOpenMyAttendance,
@@ -219,6 +221,19 @@ export const KepsekAdminHubTabView: React.FC<KepsekAdminHubTabViewProps> = ({
   ];
 
   const utilityItems: KepsekHubActionItem[] = [
+    ...(onOpenPresentation3D
+      ? [
+          {
+            id: 'bahan_presentasi',
+            title: 'Bahan Presentasi 3D (Pengimbasan)',
+            subtitle: 'Slide interaktif 3D Smart Absensi Guru + Simulator QR & Proyektor',
+            badge: '3D Interaktif',
+            tileClass: 'bg-emerald-50 border-emerald-200 text-[#0E5A42]',
+            icon: <SagaNotulenIcon className="w-6 h-6" />,
+            onClick: onOpenPresentation3D,
+          },
+        ]
+      : []),
     {
       id: 'poster_qr',
       title: 'Generator Poster QR Pintu',

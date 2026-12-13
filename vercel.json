@@ -58,7 +58,7 @@
       "destination": "/api/homeroom?action=:action"
     },
     {
-      "source": "/((?!api/).*)",
+      "source": "/((?!api/|presentasi-pengimbasan/|games/).*)",
       "destination": "/index.html"
     }
   ],

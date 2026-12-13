@@ -110,6 +110,7 @@ import { TeacherManagementTable } from '../../admin/components/TeacherManagement
 import { QRCodeGeneratorModal } from '../../admin/components/QRCodeGeneratorModal';
 import { AnonymousComplaintManagement } from '../../admin/components/AnonymousComplaintManagement';
 import { BroadcastAnnouncementView } from '../../admin/components/BroadcastAnnouncementView';
+import { PengimbasanPresentationModal } from '../../administration/components/PengimbasanPresentationModal';
 import { DevTestPage } from '../../admin/pages/DevTestPage';
 import { SarprasExecutiveView } from '../../sarpras/components/SarprasExecutiveView';
 import { BimtekManagementView } from '../../bimtek/components/BimtekManagementView';
@@ -227,6 +228,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
   const [isCertificateModalOpen, setIsCertificateModalOpen] = useState(false);
   const [isChangePinOpen, setIsChangePinOpen] = useState(false);
   const [isQuestionCorrectionOpen, setIsQuestionCorrectionOpen] = useState(false);
+  const [isPresentationModalOpen, setIsPresentationModalOpen] = useState(false);
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [isChangingPin, setIsChangingPin] = useState(false);
@@ -398,6 +400,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
     { id: 'kepsek_certificate', isOpen: isCertificateModalOpen, onClose: () => setIsCertificateModalOpen(false), title: 'Sertifikat Penghargaan' },
     { id: 'kepsek_change_pin', isOpen: isChangePinOpen, onClose: () => setIsChangePinOpen(false), title: 'Ubah PIN' },
     { id: 'kepsek_question_correction', isOpen: isQuestionCorrectionOpen, onClose: () => setIsQuestionCorrectionOpen(false), title: 'Koreksi Soal & Input Nilai' },
+    { id: 'kepsek_presentation_3d', isOpen: isPresentationModalOpen, onClose: () => setIsPresentationModalOpen(false), title: 'Bahan Presentasi 3D' },
     { id: 'kepsek_sub_layer', isOpen: activeTab === 'BERANDA' && berandaLayer !== 'HOME', onClose: handleCloseSubLayer, title: 'Sub Halaman Kepsek' },
   ]);
 
@@ -1891,6 +1894,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
             onOpenNotulen={() => openBerandaLayer('NOTULEN', 'ADMIN')}
             onOpenGamePid={() => openBerandaLayer('GAME_PID', 'ADMIN')}
             onOpenQrGenerator={() => setIsQrGeneratorOpen(true)}
+            onOpenPresentation3D={() => setIsPresentationModalOpen(true)}
             onOpenTeacherBoard={() => setIsTeacherBoardOpen(true)}
             onOpenLocation={() => setIsLocationModalOpen(true)}
             onOpenMyAttendance={() => {
@@ -2416,6 +2420,11 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
         isFullscreen={true}
         allRegisteredTeachers={teachers}
         allPointLogs={allTeacherPointLogs}
+      />
+
+      <PengimbasanPresentationModal
+        isOpen={isPresentationModalOpen}
+        onClose={() => setIsPresentationModalOpen(false)}
       />
 
       {isQuestionCorrectionOpen && user && (

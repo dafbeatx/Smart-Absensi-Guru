@@ -15,7 +15,7 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 3145728, // 3 MiB
         importScripts: ['sw-push-handler.js'],
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/presentasi-pengimbasan\//],
         runtimeCaching: [
           {
             urlPattern: /\/api\/auth\/.*/i,

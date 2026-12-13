@@ -43,6 +43,7 @@ import { BiometricEnrollmentPromptModal } from '../../guru/components/BiometricE
 import { StudentBehaviorView } from '../../guru/components/StudentBehaviorView';
 import { ClassroomEmergencyModal } from '../../guru/components/ClassroomEmergencyModal';
 import { AdministrationHubModal } from '../../administration/components/AdministrationHubModal';
+import { PengimbasanPresentationModal } from '../../administration/components/PengimbasanPresentationModal';
 import { ExamScheduleAndProctorModal } from '../../administration/components/ExamScheduleAndProctorModal';
 import { MeetingMinutesView } from '../../meeting-minutes/components/MeetingMinutesView';
 
@@ -510,6 +511,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
   });
   const [isPointHistoryModalOpen, setIsPointHistoryModalOpen] = useState(false);
   const [isAdministrationModalOpen, setIsAdministrationModalOpen] = useState(false);
+  const [isPresentationModalOpen, setIsPresentationModalOpen] = useState(false);
   const [guruOralAssignments, setGuruOralAssignments] = useState<OralExamAssignment[]>([]);
 
   useEffect(() => {
@@ -872,6 +874,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     { id: 'guru_celebration_modal', isOpen: isCelebrationModalOpen, onClose: () => setIsCelebrationModalOpen(false), title: 'Apresiasi Guru Teladan' },
     { id: 'guru_point_history', isOpen: isPointHistoryModalOpen, onClose: () => setIsPointHistoryModalOpen(false), title: 'Riwayat Poin Guru' },
     { id: 'guru_administration', isOpen: isAdministrationModalOpen, onClose: () => setIsAdministrationModalOpen(false), title: 'Hub Administrasi' },
+    { id: 'guru_presentation_3d', isOpen: isPresentationModalOpen, onClose: () => setIsPresentationModalOpen(false), title: 'Bahan Presentasi 3D' },
     { id: 'guru_exam_schedule', isOpen: isExamScheduleModalOpen, onClose: () => setIsExamScheduleModalOpen(false), title: 'Jadwal & Pengawas Ujian' },
     { id: 'guru_emergency', isOpen: isEmergencyModalOpen, onClose: () => setIsEmergencyModalOpen(false), title: 'Darurat Kelas / UKS' },
     { id: 'guru_preferences', isOpen: isPreferencesModalOpen, onClose: () => setIsPreferencesModalOpen(false), title: 'Preferensi Notifikasi' },
@@ -6120,6 +6123,9 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
             case 'materials':
               setIsTeachingMaterialsModalOpen(true);
               break;
+            case 'bahan_presentasi':
+              setIsPresentationModalOpen(true);
+              break;
             case 'jadwal':
               setIsScheduleModalOpen(true);
               break;
@@ -6179,6 +6185,12 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       <StudentRfidKioskModal
         isOpen={isStudentKioskOpen}
         onClose={() => setIsStudentKioskOpen(false)}
+      />
+
+      {/* Modal Bahan Presentasi 3D Interaktif */}
+      <PengimbasanPresentationModal
+        isOpen={isPresentationModalOpen}
+        onClose={() => setIsPresentationModalOpen(false)}
       />
 
       {/* Modal Pilihan Metode Presensi (Scan Barcode / QR vs Sidik Jari HP) */}

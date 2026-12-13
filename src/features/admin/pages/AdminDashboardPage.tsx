@@ -67,6 +67,7 @@ import { HomeroomModal } from '../../homeroom/components/HomeroomModal';
 import { TeachingMaterialsModal } from '../../guru/components/TeachingMaterialsModal';
 import { MeetingMinutesView } from '../../meeting-minutes/components/MeetingMinutesView';
 import { BroadcastAnnouncementView } from '../components/BroadcastAnnouncementView';
+import { PengimbasanPresentationModal } from '../../administration/components/PengimbasanPresentationModal';
 
 const OralExamAssessmentModal = React.lazy(() =>
   import('../../administration/components/OralExamAssessmentModal').then((m) => ({
@@ -97,6 +98,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
   const [isExamScheduleModalOpen, setIsExamScheduleModalOpen] = useState(false);
   const [isHomeroomModalOpen, setIsHomeroomModalOpen] = useState(false);
   const [isTeachingMaterialsModalOpen, setIsTeachingMaterialsModalOpen] = useState(false);
+  const [isPresentationModalOpen, setIsPresentationModalOpen] = useState(false);
   const [isLeaderboardModalOpen, setIsLeaderboardModalOpen] = useState(false);
   const [selectedCorrectionTeacher, setSelectedCorrectionTeacher] = useState<UserProfile | undefined>(undefined);
   const [selectedCorrectionDate, setSelectedCorrectionDate] = useState<string | undefined>(undefined);
@@ -544,6 +546,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
     { id: 'admin_exam_schedule', isOpen: isExamScheduleModalOpen, onClose: () => setIsExamScheduleModalOpen(false), title: 'Jadwal & Pengawas Ujian' },
     { id: 'admin_homeroom', isOpen: isHomeroomModalOpen, onClose: () => setIsHomeroomModalOpen(false), title: 'Wali Kelas Hub' },
     { id: 'admin_teaching_materials', isOpen: isTeachingMaterialsModalOpen, onClose: () => setIsTeachingMaterialsModalOpen(false), title: 'Bahan Ajar' },
+    { id: 'admin_presentation_3d', isOpen: isPresentationModalOpen, onClose: () => setIsPresentationModalOpen(false), title: 'Bahan Presentasi 3D' },
     { id: 'admin_leaderboard', isOpen: isLeaderboardModalOpen, onClose: () => setIsLeaderboardModalOpen(false), title: 'Papan Peringkat Kedisiplinan' },
     { id: 'admin_qr_generator', isOpen: isQrGeneratorOpen, onClose: () => setIsQrGeneratorOpen(false), title: 'Generator QR Poster' },
     { id: 'admin_test_runner', isOpen: isTestRunnerOpen, onClose: () => setIsTestRunnerOpen(false), title: 'Unit Test Runner' },
@@ -902,6 +905,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
                   setIsHomeroomModalOpen(true);
                 } else if (actionId === 'materials') {
                   setIsTeachingMaterialsModalOpen(true);
+                } else if (actionId === 'bahan_presentasi') {
+                  setIsPresentationModalOpen(true);
                 } else if (actionId === 'oral_exam') {
                   setActiveTab('ORAL_EXAM');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1327,6 +1332,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
         </React.Suspense>
       )}
 
+
+      {/* Modal Bahan Presentasi 3D Interaktif (Pengimbasan Smart Absensi) */}
+      <PengimbasanPresentationModal
+        isOpen={isPresentationModalOpen}
+        onClose={() => setIsPresentationModalOpen(false)}
+      />
 
       {/* Indikator Status Koneksi & Antrean Sinkronisasi Dexie.js */}
       <OfflineSyncIndicator />
