@@ -93,13 +93,14 @@ export class ExamCorrectionRepository {
    */
   public static async getSessionProgressSummary(
     sessionIds: string[],
-    token?: string
+    token?: string,
+    forceRefresh = false
   ): Promise<Record<string, number>> {
     if (!Array.isArray(sessionIds) || sessionIds.length === 0) return {};
     try {
       const provider = ProviderFactory.getProvider();
       if (typeof provider.getExamSessionProgressSummary === 'function') {
-        return await provider.getExamSessionProgressSummary(sessionIds, token);
+        return await provider.getExamSessionProgressSummary(sessionIds, token, forceRefresh);
       }
     } catch (err: any) {
       logger.warn('ExamCorrectionRepository', 'getSessionProgressSummary failed:', err?.message || err);

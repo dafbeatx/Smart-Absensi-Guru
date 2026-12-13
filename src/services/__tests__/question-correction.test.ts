@@ -1217,6 +1217,100 @@ export const runQuestionCorrectionTestSuite = async (): Promise<{
 
     await ExamCorrectionRepository.deleteSession(progSess1.id);
     await ExamCorrectionRepository.deleteSession(progSess2.id);
+
+    // ── Test 44: SupabaseProvider.getExamSessionProgressSummary paginates > 1,000 rows, handles > 250 sessions & ignores soft-deleted rows
+    const { SupabaseProvider } = await import('../../providers/supabase-provider.service');
+    const supaProvider = new SupabaseProvider();
+    const allManyIds = Array.from({ length: 280 }, (_, idx) => `sess_${String(idx + 1).padStart(3, '0')}`);
+    const info9AId = allManyIds[270];
+    const info7Id = allManyIds[274];
+
+    const mockRows: Array<{ id: number; session_id: string; is_deleted: boolean }> = [];
+    for (let i = 0; i < 1200; i++) {
+      mockRows.push({
+        id: i + 1,
+        session_id: i % 10 === 0 ? allManyIds[1] : allManyIds[0],
+        is_deleted: false,
+      });
+    }
+    for (let i = 0; i < 20; i++) {
+      mockRows.push({ id: 2000 + i, session_id: info9AId, is_deleted: false });
+    }
+    for (let i = 0; i < 4; i++) {
+      mockRows.push({ id: 2100 + i, session_id: info7Id, is_deleted: false });
+    }
+    mockRows.push({ id: 2200, session_id: info7Id, is_deleted: true });
+    mockRows.push({ id: 2201, session_id: info9AId, is_deleted: true });
+
+    let rpcFailMode = true;
+    let rangeQueriesExecuted = 0;
+    const fakeSupabaseClient = {
+      rpc: async (_fn: string, params: { p_session_ids: string[] | null }) => {
+        if (rpcFailMode) {
+          return { data: null, error: { message: 'function not installed' } };
+        }
+        const rpcCounts = new Map<string, number>();
+        for (const row of mockRows) {
+          if (row.is_deleted) continue;
+          if (!params.p_session_ids || params.p_session_ids.includes(row.session_id)) {
+            rpcCounts.set(row.session_id, (rpcCounts.get(row.session_id) || 0) + 1);
+          }
+        }
+        return {
+          data: Array.from(rpcCounts.entries()).map(([session_id, graded_count]) => ({
+            session_id,
+            graded_count,
+          })),
+          error: null,
+        };
+      },
+      from: (_table: string) => {
+        let filterSessionIds: string[] = [];
+        return {
+          select: (_cols: string) => ({
+            in: (_col: string, vals: string[]) => {
+              filterSessionIds = vals;
+              return {
+                order: (_orderCol: string) => ({
+                  range: async (from: number, to: number) => {
+                    rangeQueriesExecuted += 1;
+                    const matching = mockRows.filter((r) => filterSessionIds.includes(r.session_id));
+                    return { data: matching.slice(from, to + 1), error: null };
+                  },
+                }),
+              };
+            },
+          }),
+        };
+      },
+    };
+    (supaProvider as any).client = fakeSupabaseClient;
+
+    const paginatedCounts = await supaProvider.getExamSessionProgressSummary(allManyIds, undefined, true);
+    assert(
+      'Exam Progress 4: SupabaseProvider tidak terpotong batas 1.000 baris atau batas 250 sesi serta mengabaikan is_deleted',
+      paginatedCounts[info9AId] === 20 &&
+        paginatedCounts[info7Id] === 4 &&
+        rangeQueriesExecuted >= 3,
+      `info9A=${paginatedCounts[info9AId]}, info7=${paginatedCounts[info7Id]}, pages=${rangeQueriesExecuted}`
+    );
+
+    // ── Test 45: Fast SQL RPC path + forceRefresh cache bypass
+    rpcFailMode = false;
+    const beforeRangeQueries = rangeQueriesExecuted;
+    const rpcCountsResult = await supaProvider.getExamSessionProgressSummary(
+      [info9AId, info7Id, 'sess_empty'],
+      undefined,
+      true
+    );
+    assert(
+      'Exam Progress 5: RPC get_gm_session_graded_counts dipakai terlebih dahulu tanpa query tabel penuh & tetap akurat',
+      rpcCountsResult[info9AId] === 20 &&
+        rpcCountsResult[info7Id] === 4 &&
+        rpcCountsResult['sess_empty'] === 0 &&
+        rangeQueriesExecuted === beforeRangeQueries,
+      `rpc9A=${rpcCountsResult[info9AId]}, rpc7=${rpcCountsResult[info7Id]}, deltaQueries=${rangeQueriesExecuted - beforeRangeQueries}`
+    );
   } catch (err: any) {
     assert('Fatal Execution: Question Correction Test Suite threw an uncaught error', false, err?.message);
   }

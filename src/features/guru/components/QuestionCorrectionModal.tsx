@@ -88,6 +88,11 @@ import { UniversalExcelImportModal } from './UniversalExcelImportModal';
 import { QuestionCorrectionMobileView } from './QuestionCorrectionMobileView';
 import { ExamDocumentUploadBox } from './ExamDocumentUploadBox';
 import type { ParsedExamDocumentResult } from '../../../services/exam-document-parser.service';
+import {
+  computeSessionGradingProgress,
+  buildSubjectProgressCards,
+  computeOverallCorrectionSummary,
+} from '../../../utils/exam-progress.utils';
 
 const ExamQuestionCreatorModal = React.lazy(() =>
   import('./ExamQuestionCreatorModal').then((m) => ({
@@ -332,7 +337,11 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
         }
         if (res.data.length > 0) {
           setIsLoadingProgress(true);
-          ExamCorrectionRepository.getSessionProgressSummary(res.data.map((s) => s.id))
+          ExamCorrectionRepository.getSessionProgressSummary(
+            res.data.map((s) => s.id),
+            undefined,
+            isRetry
+          )
             .then((counts) => {
               setSessionGradedCountMap((prev) => ({ ...prev, ...counts }));
             })
@@ -1110,6 +1119,29 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
       );
     });
   }, [filteredSessionsBeforeSubject, sessionSubjectFilter]);
+
+  const userTeachingSubjectStr = useMemo(() => {
+    if (Array.isArray(currentUser?.teaching_assignment)) {
+      return currentUser.teaching_assignment[0] || '';
+    }
+    return currentUser?.teaching_assignment || '';
+  }, [currentUser?.teaching_assignment]);
+
+  const desktopSubjectCards = useMemo(
+    () =>
+      buildSubjectProgressCards(
+        filteredSessionsBeforeSubject,
+        sessionGradedCountMap,
+        classRosterCountMap,
+        userTeachingSubjectStr
+      ),
+    [filteredSessionsBeforeSubject, sessionGradedCountMap, classRosterCountMap, userTeachingSubjectStr]
+  );
+
+  const desktopOverallProgress = useMemo(
+    () => computeOverallCorrectionSummary(desktopSubjectCards),
+    [desktopSubjectCards]
+  );
 
   const sessionsWithKeyCount = useMemo(
     () => sessions.filter((s) => isSessionReadyForGrading(s)).length,
@@ -2029,7 +2061,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
   const [isImportingExcel, setIsImportingExcel] = useState(false);
 
   const handleUniversalExcelSuccess = async (newSession: ExamSessionRecord, msg: string) => {
-    await loadSessions();
+    await loadSessions(true);
     await handleSelectSession(newSession);
     setActiveTab('recap');
     setToastMessage({ text: msg, type: 'success' });
@@ -4455,13 +4487,170 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                     </div>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="space-y-4">
+                    {desktopSubjectCards.length > 0 && (
+                      <div className="bg-white border border-slate-200/90 rounded-2xl p-3.5 shadow-2xs space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className="w-7 h-7 rounded-lg bg-teal-50 border border-teal-200 text-teal-700 flex items-center justify-center shrink-0">
+                              <TrendingUp className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <h4 className="text-xs font-extrabold text-slate-900">
+                                Progres Penilaian Per Mapel
+                              </h4>
+                              <p className="text-[11px] text-slate-500 tabular-nums">
+                                {desktopOverallProgress.completedSessions}/{desktopOverallProgress.totalSessions} sesi selesai
+                                {' • '}
+                                {desktopOverallProgress.totalGraded}
+                                {desktopOverallProgress.totalExpected > 0 ? `/${desktopOverallProgress.totalExpected}` : ''} lembar siswa dinilai
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-black text-slate-800 tabular-nums">
+                              {desktopOverallProgress.overallPercentage}% Total
+                            </span>
+                            {sessionSubjectFilter !== 'ALL' && (
+                              <button
+                                type="button"
+                                onClick={() => setSessionSubjectFilter('ALL')}
+                                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-colors cursor-pointer"
+                              >
+                                Semua Mapel
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => loadSessions(true)}
+                              disabled={isLoadingProgress}
+                              className="px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-60"
+                              title="Muat ulang status penilaian terbaru dari cloud"
+                            >
+                              <RefreshCw className={`w-3 h-3 ${isLoadingProgress ? 'animate-spin' : ''}`} />
+                              <span>{isLoadingProgress ? 'Memuat...' : 'Segarkan'}</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2">
+                          {desktopSubjectCards.map((card) => {
+                            const isSelected =
+                              sessionSubjectFilter !== 'ALL' &&
+                              (sessionSubjectFilter === card.displayName || isSameSubject(sessionSubjectFilter, card.displayName));
+                            const badgeClass =
+                              card.status === 'DONE'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : card.status === 'IN_PROGRESS'
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : card.status === 'GRADED_NO_TARGET'
+                                ? 'bg-teal-50 text-teal-800 border-teal-200'
+                                : 'bg-slate-100 text-slate-600 border-slate-200';
+                            const badgeLabel =
+                              card.status === 'DONE'
+                                ? 'Selesai'
+                                : card.status === 'IN_PROGRESS'
+                                ? `${card.percentage}%`
+                                : card.status === 'GRADED_NO_TARGET'
+                                ? 'Terinput'
+                                : 'Belum';
+                            const barFillClass =
+                              card.status === 'DONE'
+                                ? 'bg-emerald-600'
+                                : card.status === 'IN_PROGRESS'
+                                ? 'bg-amber-500'
+                                : card.status === 'GRADED_NO_TARGET'
+                                ? 'bg-teal-600'
+                                : 'bg-slate-300';
+
+                            return (
+                              <button
+                                key={card.subjectKey}
+                                type="button"
+                                onClick={() => setSessionSubjectFilter(isSelected ? 'ALL' : card.displayName)}
+                                className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-teal-50/70 border-teal-500 ring-2 ring-teal-500/20'
+                                    : 'bg-slate-50/60 hover:bg-white border-slate-200 hover:border-teal-300'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-1.5 mb-1">
+                                  <span className="text-[10px] font-black tracking-wide text-slate-500 uppercase">
+                                    {card.shortCode}
+                                  </span>
+                                  <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold border tabular-nums ${badgeClass}`}>
+                                    {badgeLabel}
+                                  </span>
+                                </div>
+                                <div className="text-xs font-bold text-slate-900 truncate" title={card.displayName}>
+                                  {card.displayName}
+                                </div>
+                                <div className="mt-1.5 h-1.5 w-full rounded-full bg-slate-200 overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-full transition-all ${barFillClass}`}
+                                    style={{
+                                      width: `${
+                                        card.status === 'GRADED_NO_TARGET'
+                                          ? 100
+                                          : Math.min(100, Math.max(0, card.percentage))
+                                      }%`,
+                                    }}
+                                  />
+                                </div>
+                                <div className="mt-1.5 flex items-center justify-between text-[10px] text-slate-600 font-medium tabular-nums">
+                                  <span>
+                                    {card.gradedCount}
+                                    {card.expectedCount > 0 ? `/${card.expectedCount} siswa` : ' dinilai'}
+                                  </span>
+                                  <span>
+                                    {card.completedSessionCount}/{card.sessionCount} sesi
+                                  </span>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                     {filteredSessions.map((sess) => {
                       const keyCount = Array.isArray(sess.answer_key) ? sess.answer_key.length : 0;
                       const sessionFormat = resolveSessionExamFormat(sess.scoring_config, keyCount);
                       const hasKey = keyCount > 0;
                       const sessYear = resolveSessionAcademicYear(sess.academic_year, sess.session_name, sess.created_at);
                       const isYearActive = sessYear === '2026/2027';
+                      const progress = computeSessionGradingProgress(
+                        sess,
+                        sessionGradedCountMap,
+                        classRosterCountMap
+                      );
+                      const statusPillClass =
+                        progress.status === 'DONE'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : progress.status === 'IN_PROGRESS'
+                          ? 'bg-amber-50 text-amber-800 border-amber-200'
+                          : progress.status === 'GRADED_NO_TARGET'
+                          ? 'bg-teal-50 text-teal-800 border-teal-200'
+                          : 'bg-slate-100 text-slate-600 border-slate-200';
+                      const statusPillLabel =
+                        progress.status === 'DONE'
+                          ? 'Selesai Dinilai'
+                          : progress.status === 'IN_PROGRESS'
+                          ? 'Sedang Dinilai'
+                          : progress.status === 'GRADED_NO_TARGET'
+                          ? 'Ada Nilai'
+                          : isLoadingProgress
+                          ? 'Memuat...'
+                          : 'Belum Dinilai';
+                      const barFill =
+                        progress.status === 'DONE'
+                          ? 'bg-emerald-600'
+                          : progress.status === 'IN_PROGRESS'
+                          ? 'bg-amber-500'
+                          : progress.status === 'GRADED_NO_TARGET'
+                          ? 'bg-teal-600'
+                          : 'bg-slate-300';
 
                       return (
                         <div
@@ -4484,9 +4673,14 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                                   <span>{sessYear} • {sess.semester || 'Ganjil'}</span>
                                 </span>
                               </div>
-                              <span className="text-[10px] font-bold text-teal-700 shrink-0">
-                                KKM {sess.kkm}
-                              </span>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span className={`px-2 py-0.5 text-[10px] font-extrabold rounded-full border ${statusPillClass}`}>
+                                  {statusPillLabel}
+                                </span>
+                                <span className="text-[10px] font-bold text-teal-700 shrink-0 tabular-nums">
+                                  KKM {sess.kkm}
+                                </span>
+                              </div>
                             </div>
                             <h4 className="text-sm font-bold text-slate-900 group-hover:text-teal-700 transition-colors line-clamp-2">
                               {sess.session_name}
@@ -4526,6 +4720,39 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                                   Hanya PG
                                 </span>
                               )}
+                            </div>
+
+                            <div className="mt-3 p-2.5 rounded-xl bg-slate-50/90 border border-slate-200/80 space-y-1.5">
+                              <div className="flex items-center justify-between text-[11px] font-semibold text-slate-700 tabular-nums">
+                                <span>
+                                  {progress.expectedCount > 0
+                                    ? `${progress.gradedCount}/${progress.expectedCount} siswa dinilai`
+                                    : progress.gradedCount > 0
+                                    ? `${progress.gradedCount} siswa sudah dinilai`
+                                    : isLoadingProgress
+                                    ? 'Menghitung progres...'
+                                    : '0 siswa dinilai'}
+                                </span>
+                                <span className="font-extrabold text-slate-900">
+                                  {progress.expectedCount > 0
+                                    ? `${progress.percentage}%`
+                                    : progress.gradedCount > 0
+                                    ? 'Terinput'
+                                    : '0%'}
+                                </span>
+                              </div>
+                              <div className="h-1.5 w-full rounded-full bg-slate-200/90 overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full transition-all ${barFill}`}
+                                  style={{
+                                    width: `${
+                                      progress.status === 'GRADED_NO_TARGET'
+                                        ? 100
+                                        : Math.min(100, Math.max(0, progress.percentage))
+                                    }%`,
+                                  }}
+                                />
+                              </div>
                             </div>
                           </div>
 
@@ -4570,6 +4797,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
                         </div>
                       );
                     })}
+                    </div>
                   </div>
                 )}
               </>

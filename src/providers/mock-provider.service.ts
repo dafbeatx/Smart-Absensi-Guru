@@ -3965,7 +3965,11 @@ export class MockProvider implements IDataProvider {
     return true;
   }
 
-  public async getExamSessionProgressSummary(sessionIds: string[], _token?: string): Promise<Record<string, number>> {
+  public async getExamSessionProgressSummary(
+    sessionIds: string[],
+    _token?: string,
+    _forceRefresh = false
+  ): Promise<Record<string, number>> {
     const counts: Record<string, number> = {};
     if (!Array.isArray(sessionIds) || sessionIds.length === 0) return counts;
     const wanted = new Set(sessionIds);
@@ -3978,6 +3982,7 @@ export class MockProvider implements IDataProvider {
         const all: GradedStudentScoreRecord[] = JSON.parse(raw);
         if (Array.isArray(all)) {
           all.forEach((s) => {
+            if ((s as any)?.is_deleted === true) return;
             if (s.session_id && wanted.has(s.session_id)) {
               counts[s.session_id] = (counts[s.session_id] || 0) + 1;
             }

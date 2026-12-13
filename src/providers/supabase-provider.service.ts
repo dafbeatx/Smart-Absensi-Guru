@@ -8187,53 +8187,127 @@ export class SupabaseProvider implements IDataProvider {
     return true;
   }
 
-  public async getExamSessionProgressSummary(sessionIds: string[], _token?: string): Promise<Record<string, number>> {
-    const uniqueIds = Array.from(new Set((sessionIds || []).map((id) => String(id || '').trim()).filter(Boolean))).slice(0, 250);
+  public async getExamSessionProgressSummary(
+    sessionIds: string[],
+    _token?: string,
+    forceRefresh = false
+  ): Promise<Record<string, number>> {
+    const uniqueIds = Array.from(
+      new Set((sessionIds || []).map((id) => String(id || '').trim()).filter(Boolean))
+    );
     if (uniqueIds.length === 0) return {};
 
     const cacheKey = uniqueIds.slice().sort().join(',');
-    const cached = this.cachedExamProgressSummary.get(cacheKey);
-    if (cached && Date.now() - cached.timestamp < 180000) {
-      return cached.data;
+    if (forceRefresh) {
+      this.cachedExamProgressSummary.clear();
+    } else {
+      const cached = this.cachedExamProgressSummary.get(cacheKey);
+      if (cached && Date.now() - cached.timestamp < 180000) {
+        return cached.data;
+      }
     }
 
-    return this.dedupeRequest(`getExamSessionProgress_${cacheKey.length}_${uniqueIds[0]}`, async () => {
-      const counts: Record<string, number> = {};
-      for (const sid of uniqueIds) {
-        counts[sid] = 0;
-      }
-      try {
-        const { data, error } = await this.client
-          .from('gm_students')
-          .select('session_id')
-          .in('session_id', uniqueIds)
-          .limit(8000);
-
-        if (!error && Array.isArray(data)) {
-          for (const row of data) {
-            const sid = String((row as any).session_id || '');
-            if (sid) counts[sid] = (counts[sid] || 0) + 1;
-          }
-          this.cachedExamProgressSummary.set(cacheKey, { data: counts, timestamp: Date.now() });
-          return counts;
-        }
-      } catch (err) {
-        logger.warn('SupabaseProvider', 'getExamSessionProgressSummary fallback to local cache:', err);
-      }
-
-      if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    return this.dedupeRequest(
+      `getExamSessionProgress_${forceRefresh ? 'fresh_' : ''}${cacheKey.length}_${uniqueIds[0]}`,
+      async () => {
+        const counts: Record<string, number> = {};
+        const wantedSet = new Set(uniqueIds);
         for (const sid of uniqueIds) {
-          try {
-            const raw = window.localStorage.getItem(`smart_absensi_graded_${sid}`);
-            if (raw) {
-              const arr = JSON.parse(raw);
-              if (Array.isArray(arr)) counts[sid] = arr.length;
-            }
-          } catch {}
+          counts[sid] = 0;
         }
+
+        // 1. Primary path: Lean PostgreSQL GROUP BY RPC (~7 KB egress, zero 1000-row cap)
+        try {
+          if (typeof (this.client as any).rpc === 'function') {
+            const rpcPayload =
+              uniqueIds.length <= 500 ? { p_session_ids: uniqueIds } : { p_session_ids: null };
+            const { data: rpcData, error: rpcError } = await (this.client as any).rpc(
+              'get_gm_session_graded_counts',
+              rpcPayload
+            );
+            if (!rpcError && Array.isArray(rpcData)) {
+              for (const row of rpcData) {
+                const sid = String((row as any)?.session_id || '').trim();
+                if (sid && wantedSet.has(sid)) {
+                  counts[sid] = Math.max(0, Number((row as any)?.graded_count) || 0);
+                }
+              }
+              this.cachedExamProgressSummary.set(cacheKey, { data: counts, timestamp: Date.now() });
+              return counts;
+            }
+          }
+        } catch (rpcErr) {
+          logger.warn(
+            'SupabaseProvider',
+            'get_gm_session_graded_counts RPC unavailable, falling back to paginated range:',
+            rpcErr
+          );
+        }
+
+        // 2. Fallback path: Chunked deterministic .range() pagination past PostgREST 1,000-row hard limit
+        let hadAnySuccessfulFetch = false;
+        const CHUNK_SIZE = 150;
+        const PAGE_SIZE = 1000;
+        const MAX_ROWS_PER_CHUNK = 100000;
+
+        try {
+          for (let c = 0; c < uniqueIds.length; c += CHUNK_SIZE) {
+            const chunk = uniqueIds.slice(c, c + CHUNK_SIZE);
+            for (let from = 0; from < MAX_ROWS_PER_CHUNK; from += PAGE_SIZE) {
+              const { data, error } = await this.client
+                .from('gm_students')
+                .select('session_id, is_deleted')
+                .in('session_id', chunk)
+                .order('id', { ascending: true })
+                .range(from, from + PAGE_SIZE - 1);
+
+              if (error || !Array.isArray(data)) {
+                if (error) {
+                  logger.warn('SupabaseProvider', 'getExamSessionProgressSummary range page error:', error.message);
+                }
+                break;
+              }
+
+              hadAnySuccessfulFetch = true;
+              for (const row of data) {
+                if ((row as any)?.is_deleted === true) continue;
+                const sid = String((row as any)?.session_id || '').trim();
+                if (sid && wantedSet.has(sid)) {
+                  counts[sid] = (counts[sid] || 0) + 1;
+                }
+              }
+
+              if (data.length < PAGE_SIZE) {
+                break;
+              }
+            }
+          }
+
+          if (hadAnySuccessfulFetch) {
+            this.cachedExamProgressSummary.set(cacheKey, { data: counts, timestamp: Date.now() });
+            return counts;
+          }
+        } catch (err) {
+          logger.warn('SupabaseProvider', 'getExamSessionProgressSummary fallback to local cache:', err);
+        }
+
+        // 3. Offline local cache fallback
+        if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+          for (const sid of uniqueIds) {
+            try {
+              const raw = window.localStorage.getItem(`smart_absensi_graded_${sid}`);
+              if (raw) {
+                const arr = JSON.parse(raw);
+                if (Array.isArray(arr)) {
+                  counts[sid] = arr.filter((item) => item?.is_deleted !== true).length;
+                }
+              }
+            } catch {}
+          }
+        }
+        return counts;
       }
-      return counts;
-    });
+    );
   }
 
   public async getGradedStudents(sessionId: string, _token?: string): Promise<GradedStudentScoreRecord[]> {
