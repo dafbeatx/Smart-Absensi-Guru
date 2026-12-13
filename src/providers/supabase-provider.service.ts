@@ -226,6 +226,7 @@ export class SupabaseProvider implements IDataProvider {
   private teachingSchedulesCooldownUntil: number = 0;
   private cachedExamCommittees: Map<string, { data: ExamCommitteeMember[]; timestamp: number }> = new Map();
   private cachedExamSchedules: Map<string, { data: ExamScheduleData | null; timestamp: number }> = new Map();
+  private cachedExamProgressSummary: Map<string, { data: Record<string, number>; timestamp: number }> = new Map();
 
   // Schema migration resilience: auto-detect if teaching_assignment column exists in Supabase
   // Prevents 400 errors when the SQL migration (52) hasn't been run yet
@@ -290,6 +291,7 @@ export class SupabaseProvider implements IDataProvider {
     this.cachedTeachingSchedules.clear();
     this.cachedExamCommittees.clear();
     this.cachedExamSchedules.clear();
+    this.cachedExamProgressSummary.clear();
     this.cachedOralExamAssignments.clear();
     this.cachedOralExamSessions.clear();
     this.inFlightRequests.clear();
@@ -8161,6 +8163,7 @@ export class SupabaseProvider implements IDataProvider {
   }
 
   public async deleteExamSession(sessionId: string, _token?: string): Promise<boolean> {
+    this.cachedExamProgressSummary.clear();
     const { error } = await this.client.from('gm_sessions').delete().eq('id', sessionId);
     if (error) {
       logger.error('SupabaseProvider', 'deleteExamSession error:', error.message);
@@ -8182,6 +8185,55 @@ export class SupabaseProvider implements IDataProvider {
     } catch {}
 
     return true;
+  }
+
+  public async getExamSessionProgressSummary(sessionIds: string[], _token?: string): Promise<Record<string, number>> {
+    const uniqueIds = Array.from(new Set((sessionIds || []).map((id) => String(id || '').trim()).filter(Boolean))).slice(0, 250);
+    if (uniqueIds.length === 0) return {};
+
+    const cacheKey = uniqueIds.slice().sort().join(',');
+    const cached = this.cachedExamProgressSummary.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < 180000) {
+      return cached.data;
+    }
+
+    return this.dedupeRequest(`getExamSessionProgress_${cacheKey.length}_${uniqueIds[0]}`, async () => {
+      const counts: Record<string, number> = {};
+      for (const sid of uniqueIds) {
+        counts[sid] = 0;
+      }
+      try {
+        const { data, error } = await this.client
+          .from('gm_students')
+          .select('session_id')
+          .in('session_id', uniqueIds)
+          .limit(8000);
+
+        if (!error && Array.isArray(data)) {
+          for (const row of data) {
+            const sid = String((row as any).session_id || '');
+            if (sid) counts[sid] = (counts[sid] || 0) + 1;
+          }
+          this.cachedExamProgressSummary.set(cacheKey, { data: counts, timestamp: Date.now() });
+          return counts;
+        }
+      } catch (err) {
+        logger.warn('SupabaseProvider', 'getExamSessionProgressSummary fallback to local cache:', err);
+      }
+
+      if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+        for (const sid of uniqueIds) {
+          try {
+            const raw = window.localStorage.getItem(`smart_absensi_graded_${sid}`);
+            if (raw) {
+              const arr = JSON.parse(raw);
+              if (Array.isArray(arr)) counts[sid] = arr.length;
+            }
+          } catch {}
+        }
+      }
+      return counts;
+    });
   }
 
   public async getGradedStudents(sessionId: string, _token?: string): Promise<GradedStudentScoreRecord[]> {
@@ -8235,6 +8287,7 @@ export class SupabaseProvider implements IDataProvider {
   }
 
   public async saveGradedStudent(dto: SaveGradedStudentDTO, _token?: string): Promise<GradedStudentScoreRecord> {
+    this.cachedExamProgressSummary.clear();
     const studentUserId = dto.student_user_id || dto.id || `std_${Date.now()}`;
     const cleanName = dto.name.trim();
     const isDevMode = typeof import.meta !== 'undefined' && Boolean((import.meta as any).env?.DEV);
@@ -8316,6 +8369,7 @@ export class SupabaseProvider implements IDataProvider {
   }
 
   public async batchSaveGradedStudents(dto: BatchSaveGradesDTO, token?: string): Promise<BatchSaveGradesResult> {
+    this.cachedExamProgressSummary.clear();
     if (!dto.items || !Array.isArray(dto.items)) {
       throw new Error('INVALID_PAYLOAD: items wajib berupa array.');
     }
@@ -8421,6 +8475,7 @@ export class SupabaseProvider implements IDataProvider {
   }
 
   public async deleteGradedStudent(studentId: string, _token?: string): Promise<boolean> {
+    this.cachedExamProgressSummary.clear();
     if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
       const token = resolveClientAuthToken(_token);
       if (!token) {

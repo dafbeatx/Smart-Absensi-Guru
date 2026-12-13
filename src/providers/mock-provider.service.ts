@@ -3965,6 +3965,31 @@ export class MockProvider implements IDataProvider {
     return true;
   }
 
+  public async getExamSessionProgressSummary(sessionIds: string[], _token?: string): Promise<Record<string, number>> {
+    const counts: Record<string, number> = {};
+    if (!Array.isArray(sessionIds) || sessionIds.length === 0) return counts;
+    const wanted = new Set(sessionIds);
+    wanted.forEach((sid) => {
+      counts[sid] = 0;
+    });
+    const raw = safeGetStorage('smart_absensi_graded_students');
+    if (raw) {
+      try {
+        const all: GradedStudentScoreRecord[] = JSON.parse(raw);
+        if (Array.isArray(all)) {
+          all.forEach((s) => {
+            if (s.session_id && wanted.has(s.session_id)) {
+              counts[s.session_id] = (counts[s.session_id] || 0) + 1;
+            }
+          });
+        }
+      } catch {
+        // ignore parse error
+      }
+    }
+    return counts;
+  }
+
   public async getGradedStudents(sessionId: string, _token?: string): Promise<GradedStudentScoreRecord[]> {
     const raw = safeGetStorage('smart_absensi_graded_students');
     if (raw) {

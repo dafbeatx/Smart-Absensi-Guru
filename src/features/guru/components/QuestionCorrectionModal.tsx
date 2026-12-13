@@ -188,6 +188,37 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
   // Active Session Data (Students from directory & graded records)
   const [classStudents, setClassStudents] = useState<StudentItem[]>([]);
   const [gradedStudents, setGradedStudents] = useState<GradedStudentScoreRecord[]>([]);
+  const [sessionGradedCountMap, setSessionGradedCountMap] = useState<Record<string, number>>({});
+  const [isLoadingProgress, setIsLoadingProgress] = useState<boolean>(false);
+
+  const classRosterCountMap = useMemo<Record<string, number>>(() => {
+    const map: Record<string, number> = {};
+    if (!Array.isArray(allDirectoryStudents) || allDirectoryStudents.length === 0) return map;
+    let smaCount = 0;
+    let smpCount = 0;
+    allDirectoryStudents.forEach((stu) => {
+      const norm = normalizeClassCode(stu.className);
+      if (!norm) return;
+      map[norm] = (map[norm] || 0) + 1;
+      if (norm === 'SMA' || norm.startsWith('10') || norm.startsWith('11') || norm.startsWith('12')) {
+        smaCount += 1;
+      } else {
+        smpCount += 1;
+      }
+    });
+    if (smaCount > 0 && !map['SMA']) map['SMA'] = smaCount;
+    if (smpCount > 0 && !map['SMP']) map['SMP'] = smpCount;
+    map['ALL'] = allDirectoryStudents.length;
+    return map;
+  }, [allDirectoryStudents]);
+
+  useEffect(() => {
+    if (!activeSession?.id) return;
+    setSessionGradedCountMap((prev) => {
+      if (prev[activeSession.id] === gradedStudents.length) return prev;
+      return { ...prev, [activeSession.id]: gradedStudents.length };
+    });
+  }, [activeSession?.id, gradedStudents.length]);
 
   // Active Grading Sheet State
   const [selectedStudentName, setSelectedStudentName] = useState('');
@@ -291,17 +322,23 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
     setLoadState(isRetry ? 'RETRYING' : 'LOADING_SESSIONS');
     try {
       const res = await ExamCorrectionRepository.getSessionsWithStatus();
-      if (res.status === 'ok') {
+      if (res.status === 'ok' || res.status === 'offline_cache') {
         setSessions(res.data);
-        if (res.data.length === 0) {
-          setLoadState('EMPTY');
+        if (res.status === 'ok') {
+          setLoadState(res.data.length === 0 ? 'EMPTY' : 'READY');
         } else {
-          setLoadState('READY');
+          setLoadState('OFFLINE_CACHE');
+          setLoadErrorMessage(res.error || 'Memuat draft lokal (offline).');
         }
-      } else if (res.status === 'offline_cache') {
-        setSessions(res.data);
-        setLoadState('OFFLINE_CACHE');
-        setLoadErrorMessage(res.error || 'Memuat draft lokal (offline).');
+        if (res.data.length > 0) {
+          setIsLoadingProgress(true);
+          ExamCorrectionRepository.getSessionProgressSummary(res.data.map((s) => s.id))
+            .then((counts) => {
+              setSessionGradedCountMap((prev) => ({ ...prev, ...counts }));
+            })
+            .catch(() => {})
+            .finally(() => setIsLoadingProgress(false));
+        }
       } else {
         const errMsg = res.error || '';
         setLoadErrorMessage(errMsg);
@@ -3692,6 +3729,10 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
             }
           }}
           onResetGrading={() => resetGradingForm()}
+          sessionGradedCountMap={sessionGradedCountMap}
+          classRosterCountMap={classRosterCountMap}
+          isLoadingProgress={isLoadingProgress}
+          onRefreshSessions={() => loadSessions(true)}
           isReadOnly={isReadOnly}
           toastMessage={toastMessage}
         />

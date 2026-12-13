@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import {
   ArrowLeft,
   X,
@@ -9,6 +9,7 @@ import {
   Search,
   CheckCircle2,
   AlertCircle,
+  Clock,
   FileSpreadsheet,
   Sparkles,
   ChevronLeft,
@@ -50,14 +51,19 @@ import {
   isAnswerKeyMatch,
   resolveSessionExamFormat,
   resolveEffectiveEssayCount,
-  isSessionReadyForGrading,
 } from '../../../utils/scoring.utils';
 import {
   ALL_EXAM_SUBJECTS,
   isSameSubject,
-  normalizeSubjectName,
 } from '../../../config/school-subjects.config';
 import { resolveSessionAcademicYear, resolveSessionExamType } from '../../../utils/academic-year.utils';
+import {
+  buildSubjectProgressCards,
+  computeOverallCorrectionSummary,
+  computeSessionGradingProgress,
+  type CorrectionProgressStatus,
+  type SubjectProgressCardItem,
+} from '../../../utils/exam-progress.utils';
 
 export interface QuestionCorrectionMobileViewProps {
   activeTab: 'sessions' | 'grading' | 'recap' | 'grademaster_web';
@@ -135,20 +141,92 @@ export interface QuestionCorrectionMobileViewProps {
   onAutoPg100?: () => void;
   onResetGrading: () => void;
 
+  sessionGradedCountMap?: Record<string, number>;
+  classRosterCountMap?: Record<string, number>;
+  isLoadingProgress?: boolean;
+  onRefreshSessions?: () => void;
+
   isReadOnly?: boolean;
   toastMessage?: { text: string; type: 'success' | 'error' } | null;
 }
 
-interface SubjectCardItem {
-  subjectKey: string;
-  shortCode: string;
-  displayName: string;
-  category: 'Keagamaan' | 'Umum / Wajib' | 'Muatan Lokal';
-  sessionCount: number;
-  readyCount: number;
-  examTypesLabel: string;
-  isTeachingMatch: boolean;
+function getProgressStatusMeta(status: CorrectionProgressStatus) {
+  if (status === 'DONE') {
+    return {
+      label: 'Selesai',
+      pillClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      barClass: 'bg-[#0D5C46]',
+      strokeColor: '#0D5C46',
+    };
+  }
+  if (status === 'IN_PROGRESS' || status === 'GRADED_NO_TARGET') {
+    return {
+      label: status === 'GRADED_NO_TARGET' ? 'Ada Nilai' : 'Berjalan',
+      pillClass: 'bg-amber-50 text-amber-800 border-amber-200',
+      barClass: 'bg-amber-500',
+      strokeColor: '#D97706',
+    };
+  }
+  return {
+    label: 'Belum Dinilai',
+    pillClass: 'bg-slate-100 text-slate-600 border-slate-200',
+    barClass: 'bg-slate-300',
+    strokeColor: '#94A3B8',
+  };
 }
+
+const ProgressDonutRing: React.FC<{
+  percentage: number;
+  size?: number;
+  strokeWidth?: number;
+  strokeColor?: string;
+  trackColor?: string;
+  labelClassName?: string;
+}> = ({
+  percentage,
+  size = 44,
+  strokeWidth = 4.5,
+  strokeColor = '#0D5C46',
+  trackColor = '#E2E8F0',
+  labelClassName = 'text-[10px] font-black text-slate-800',
+}) => {
+  const clamped = Math.max(0, Math.min(100, Math.round(percentage)));
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference - (clamped / 100) * circumference;
+
+  return (
+    <div
+      className="relative inline-flex items-center justify-center shrink-0"
+      style={{ width: size, height: size }}
+      aria-label={`Progres ${clamped} persen`}
+    >
+      <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke={trackColor}
+          strokeWidth={strokeWidth}
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke={strokeColor}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={dashOffset}
+          className="transition-all duration-300"
+        />
+      </svg>
+      <span className={`absolute tabular-nums leading-none ${labelClassName}`}>{clamped}%</span>
+    </div>
+  );
+};
 
 function renderMobileSubjectIcon(shortCode: string, subjectName: string) {
   const key = `${shortCode} ${subjectName}`.toLowerCase();
@@ -234,6 +312,10 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
   onOpenBulkSync,
   onAutoPg100,
   onResetGrading,
+  sessionGradedCountMap = {},
+  classRosterCountMap = {},
+  isLoadingProgress = false,
+  onRefreshSessions,
   isReadOnly = false,
   toastMessage,
 }) => {
@@ -242,89 +324,39 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
   const [studentPickerSearch, setStudentPickerSearch] = useState('');
   const [recapSearch, setRecapSearch] = useState('');
   const [recapFilter, setRecapFilter] = useState<'ALL' | 'PASSED' | 'REMEDIAL'>('ALL');
+  const [subjectProgressFilter, setSubjectProgressFilter] = useState<'ALL' | 'PENDING' | 'DONE'>('ALL');
   const [isSaving, setIsSaving] = useState(false);
   const [isManualOverrideOpen, setIsManualOverrideOpen] = useState(false);
   const [showAllSessionsList, setShowAllSessionsList] = useState(false);
+  const questionRowRefs = useRef<Map<number, HTMLDivElement>>(new Map());
 
-  // Subject cards built from sessions matching active Class/Year/Semester/ExamType filters
+  // Subject progress cards built from sessions matching active filters + real graded counts
   const subjectGridSource = sessionsForSubjectGrid ?? sessions;
-  const mobileSubjectCards = useMemo<SubjectCardItem[]>(() => {
-    const grouped = new Map<
-      string,
-      {
-        subjectKey: string;
-        shortCode: string;
-        displayName: string;
-        category: 'Keagamaan' | 'Umum / Wajib' | 'Muatan Lokal';
-        orderIndex: number;
-        count: number;
-        readyCount: number;
-        examTypes: Set<string>;
-      }
-    >();
+  const mobileSubjectCards = useMemo<SubjectProgressCardItem[]>(
+    () =>
+      buildSubjectProgressCards(
+        subjectGridSource,
+        sessionGradedCountMap,
+        classRosterCountMap,
+        userTeachingSubject
+      ),
+    [subjectGridSource, sessionGradedCountMap, classRosterCountMap, userTeachingSubject]
+  );
 
-    subjectGridSource.forEach((sess) => {
-      const raw = (sess.subject || '').trim();
-      if (!raw) return;
+  const overallProgress = useMemo(
+    () => computeOverallCorrectionSummary(mobileSubjectCards),
+    [mobileSubjectCards]
+  );
 
-      const officialIdx = ALL_EXAM_SUBJECTS.findIndex((s) => isSameSubject(s.name, raw) || isSameSubject(s.label, raw));
-      const official = officialIdx >= 0 ? ALL_EXAM_SUBJECTS[officialIdx] : null;
-      const canonicalKey = official ? official.label : normalizeSubjectName(raw) || raw;
-      const shortCode = official ? official.code : raw;
-      const displayName = official ? official.name : raw;
-      const category = official ? official.category : 'Umum / Wajib';
-
-      let entry = grouped.get(canonicalKey.toLowerCase());
-      if (!entry) {
-        entry = {
-          subjectKey: canonicalKey,
-          shortCode,
-          displayName,
-          category,
-          orderIndex: officialIdx >= 0 ? officialIdx : 999,
-          count: 0,
-          readyCount: 0,
-          examTypes: new Set<string>(),
-        };
-        grouped.set(canonicalKey.toLowerCase(), entry);
-      }
-
-      entry.count += 1;
-      if (isSessionReadyForGrading(sess)) {
-        entry.readyCount += 1;
-      }
-      entry.examTypes.add(resolveSessionExamType(sess.exam_type, sess.session_name));
-    });
-
-    const cards: SubjectCardItem[] = Array.from(grouped.values())
-      .map((entry) => {
-        const typesArr = Array.from(entry.examTypes).slice(0, 2);
-        const isTeachingMatch = Boolean(
-          userTeachingSubject &&
-            (isSameSubject(userTeachingSubject, entry.subjectKey) ||
-              isSameSubject(userTeachingSubject, entry.displayName))
-        );
-        return {
-          subjectKey: entry.subjectKey,
-          shortCode: entry.shortCode,
-          displayName: entry.displayName,
-          category: entry.category,
-          sessionCount: entry.count,
-          readyCount: entry.readyCount,
-          examTypesLabel: typesArr.join(' • '),
-          isTeachingMatch,
-          orderIndex: entry.orderIndex,
-        };
-      })
-      .sort((a, b) => {
-        if (a.isTeachingMatch && !b.isTeachingMatch) return -1;
-        if (!a.isTeachingMatch && b.isTeachingMatch) return 1;
-        if (a.orderIndex !== b.orderIndex) return a.orderIndex - b.orderIndex;
-        return a.shortCode.localeCompare(b.shortCode);
-      });
-
-    return cards;
-  }, [subjectGridSource, userTeachingSubject]);
+  const filteredSubjectCards = useMemo(() => {
+    if (subjectProgressFilter === 'DONE') {
+      return mobileSubjectCards.filter((c) => c.status === 'DONE');
+    }
+    if (subjectProgressFilter === 'PENDING') {
+      return mobileSubjectCards.filter((c) => c.status !== 'DONE');
+    }
+    return mobileSubjectCards;
+  }, [mobileSubjectCards, subjectProgressFilter]);
 
   const hasActiveCriteriaFilter =
     sessionClassFilter !== 'ALL' ||
@@ -570,7 +602,7 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                 value={sessionSearchQuery}
                 onChange={(e) => setSessionSearchQuery(e.target.value)}
                 placeholder="Cari mapel, kelas, atau nama ujian..."
-                className="w-full h-11 bg-white border border-slate-200 rounded-xl pl-10 pr-9 text-sm sm:text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="w-full h-11 bg-white border border-slate-200 rounded-xl pl-10 pr-9 text-base sm:text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
               {sessionSearchQuery && (
                 <button
@@ -731,23 +763,118 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
               </div>
             )}
 
-            {/* ── LANDING: GRID IKON MATA PELAJARAN (KETUK MAPEL UNTUK LIHAT SESI) ── */}
+            {/* ── LANDING: PROGRES KOREKSI PER MAPEL (VISUAL + STATUS PER KELAS) ── */}
             {!showSessionListView ? (
               <div className="space-y-3">
-                <div className="flex items-center justify-between px-0.5">
-                  <div>
-                    <h2 className="text-sm font-black text-slate-900">Pilih Mata Pelajaran</h2>
-                    <p className="text-[11px] text-slate-500">
-                      Ketuk ikon mapel untuk membuka daftar sesi koreksi
-                    </p>
-                  </div>
-                  <span className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-700 shrink-0">
-                    {mobileSubjectCards.length} Mapel
-                  </span>
-                </div>
+                {/* 1. Overall Progress Overview Strip (SVG Donut + Segmented Bar) */}
+                {mobileSubjectCards.length > 0 && (
+                  <section
+                    aria-label="Ringkasan progres koreksi mapel"
+                    className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-3"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <ProgressDonutRing
+                          percentage={overallProgress.overallPercentage}
+                          size={52}
+                          strokeWidth={5}
+                          strokeColor={overallProgress.overallPercentage >= 100 ? '#0D5C46' : '#023246'}
+                          labelClassName="text-xs font-black text-[#023246]"
+                        />
+                        <div className="min-w-0">
+                          <h2 className="text-sm font-black text-slate-900 leading-tight truncate">
+                            Progres Penilaian Mapel
+                          </h2>
+                          <p className="text-[11px] font-medium text-slate-600 mt-0.5 tabular-nums">
+                            {overallProgress.totalExpected > 0
+                              ? `${overallProgress.totalGraded} / ${overallProgress.totalExpected} siswa dinilai`
+                              : `${overallProgress.totalGraded} siswa sudah dinilai`}
+                            {' • '}
+                            {overallProgress.completedSessions}/{overallProgress.totalSessions} sesi tuntas
+                          </p>
+                        </div>
+                      </div>
+
+                      {typeof onRefreshSessions === 'function' && (
+                        <button
+                          type="button"
+                          onClick={onRefreshSessions}
+                          disabled={isLoadingProgress}
+                          aria-label="Muat ulang progres koreksi"
+                          className="w-10 h-10 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 active:scale-95 flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-50"
+                        >
+                          <RefreshCw className={`w-4 h-4 ${isLoadingProgress ? 'animate-spin' : ''}`} />
+                        </button>
+                      )}
+                    </div>
+
+                    {overallProgress.totalSubjects > 0 && (
+                      <div className="space-y-1.5">
+                        <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden flex">
+                          {overallProgress.doneSubjects > 0 && (
+                            <div
+                              style={{
+                                width: `${(overallProgress.doneSubjects / overallProgress.totalSubjects) * 100}%`,
+                              }}
+                              className="h-full bg-[#0D5C46] transition-all duration-300"
+                            />
+                          )}
+                          {overallProgress.inProgressSubjects > 0 && (
+                            <div
+                              style={{
+                                width: `${(overallProgress.inProgressSubjects / overallProgress.totalSubjects) * 100}%`,
+                              }}
+                              className="h-full bg-amber-500 transition-all duration-300"
+                            />
+                          )}
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600 tabular-nums">
+                          <span className="inline-flex items-center gap-1 text-emerald-800">
+                            <span className="w-2 h-2 rounded-full bg-[#0D5C46]" aria-hidden="true" />
+                            Selesai: {overallProgress.doneSubjects}
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-amber-800">
+                            <span className="w-2 h-2 rounded-full bg-amber-500" aria-hidden="true" />
+                            Berjalan: {overallProgress.inProgressSubjects}
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-slate-600">
+                            <span className="w-2 h-2 rounded-full bg-slate-300" aria-hidden="true" />
+                            Belum: {overallProgress.notStartedSubjects}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-slate-100">
+                      {(
+                        [
+                          { key: 'ALL', label: `Semua (${mobileSubjectCards.length})` },
+                          {
+                            key: 'PENDING',
+                            label: `Belum (${overallProgress.inProgressSubjects + overallProgress.notStartedSubjects})`,
+                          },
+                          { key: 'DONE', label: `Selesai (${overallProgress.doneSubjects})` },
+                        ] as const
+                      ).map((tab) => (
+                        <button
+                          key={tab.key}
+                          type="button"
+                          onClick={() => setSubjectProgressFilter(tab.key)}
+                          className={`min-h-9 px-2 rounded-xl text-[11px] font-bold transition-colors cursor-pointer truncate ${
+                            subjectProgressFilter === tab.key
+                              ? 'bg-[#023246] text-white'
+                              : 'bg-slate-50 text-slate-700 border border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
 
                 {mobileSubjectCards.length === 0 ? (
-                  <div className="p-7 bg-white rounded-2xl border border-slate-200 text-center space-y-3 shadow-2xs">
+                  <div className="p-7 bg-white rounded-2xl border border-slate-200 text-center space-y-3">
                     <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto">
                       <BookOpen className="w-6 h-6" />
                     </div>
@@ -766,7 +893,7 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                         <button
                           type="button"
                           onClick={() => onResetAllFilters?.()}
-                          className="h-10 px-4 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold inline-flex items-center gap-1.5"
+                          className="h-11 px-4 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <ResetIcon className="w-3.5 h-3.5" />
                           <span>Reset Filter</span>
@@ -775,70 +902,159 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                       <button
                         type="button"
                         onClick={onOpenCreateSession}
-                        className="h-10 px-4 rounded-xl bg-teal-600 text-white text-xs font-black inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
+                        className="h-11 px-4 rounded-xl bg-[#0D5C46] text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <Plus className="w-4 h-4" />
                         <span>Buat Sesi Ujian</span>
                       </button>
                     </div>
                   </div>
+                ) : filteredSubjectCards.length === 0 ? (
+                  <div className="p-6 bg-white rounded-2xl border border-slate-200 text-center space-y-2.5">
+                    <p className="text-xs font-bold text-slate-700">
+                      {subjectProgressFilter === 'DONE'
+                        ? 'Belum ada mapel yang tuntas dinilai 100%.'
+                        : 'Semua mapel pada filter ini sudah selesai dinilai!'}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setSubjectProgressFilter('ALL')}
+                      className="h-10 px-4 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold cursor-pointer"
+                    >
+                      Lihat Semua Mapel
+                    </button>
+                  </div>
                 ) : (
                   <>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      {mobileSubjectCards.map((card) => (
-                        <button
-                          key={card.subjectKey}
-                          type="button"
-                          onClick={() => {
-                            if (typeof setSessionSubjectFilter === 'function') {
-                              setSessionSubjectFilter(card.subjectKey);
-                            } else {
-                              setShowAllSessionsList(true);
-                            }
-                          }}
-                          className={`bg-white rounded-2xl p-3.5 border text-left transition-all active:scale-98 shadow-2xs flex flex-col justify-between min-h-30 cursor-pointer ${
-                            card.isTeachingMatch
-                              ? 'border-teal-500 ring-1 ring-teal-500/20'
-                              : 'border-slate-200 hover:border-teal-300'
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-2 w-full">
-                            <div
-                              className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${getSubjectIconColors(
-                                card.category
-                              )}`}
-                            >
-                              {renderMobileSubjectIcon(card.shortCode, card.displayName)}
-                            </div>
-                            <span className="px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-[10px] font-black text-slate-700 shrink-0">
-                              {card.sessionCount} Sesi
-                            </span>
-                          </div>
+                    <div className="space-y-2.5">
+                      {filteredSubjectCards.map((card) => {
+                        const statusMeta = getProgressStatusMeta(card.status);
+                        return (
+                          <button
+                            key={card.subjectKey}
+                            type="button"
+                            onClick={() => {
+                              if (typeof setSessionSubjectFilter === 'function') {
+                                setSessionSubjectFilter(card.subjectKey);
+                              } else {
+                                setShowAllSessionsList(true);
+                              }
+                            }}
+                            className={`w-full bg-white rounded-2xl p-3.5 border text-left transition-colors active:scale-[0.995] space-y-2.5 cursor-pointer ${
+                              card.isTeachingMatch
+                                ? 'border-[#0D5C46] ring-1 ring-[#0D5C46]/20'
+                                : 'border-slate-200 hover:border-teal-400'
+                            }`}
+                          >
+                            {/* Row 1: Subject Identity + Status + Circular Progress Ring */}
+                            <div className="flex items-center justify-between gap-2.5">
+                              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                <div
+                                  className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${getSubjectIconColors(
+                                    card.category
+                                  )}`}
+                                >
+                                  {renderMobileSubjectIcon(card.shortCode, card.displayName)}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span className="text-sm font-black text-slate-900 truncate">
+                                      {card.shortCode}
+                                    </span>
+                                    {card.isTeachingMatch && (
+                                      <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[9px] font-black text-[#0D5C46] shrink-0">
+                                        Mapel Anda
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-[11px] font-medium text-slate-600 truncate">
+                                    {card.displayName} • {card.examTypesLabel || card.category}
+                                  </p>
+                                </div>
+                              </div>
 
-                          <div className="mt-2.5 space-y-0.5">
-                            <div className="text-sm font-black text-slate-900 leading-tight truncate">
-                              {card.shortCode}
-                            </div>
-                            <div className="text-[11px] font-medium text-slate-500 leading-snug line-clamp-2">
-                              {card.displayName}
-                            </div>
-                          </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span
+                                  className={`px-2 py-0.5 rounded-lg border text-[10px] font-bold flex items-center gap-1 ${statusMeta.pillClass}`}
+                                >
+                                  {card.status === 'DONE' ? (
+                                    <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                  ) : card.status === 'IN_PROGRESS' || card.status === 'GRADED_NO_TARGET' ? (
+                                    <Clock className="w-3 h-3 shrink-0" />
+                                  ) : null}
+                                  <span>{statusMeta.label}</span>
+                                </span>
 
-                          <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between gap-1 text-[10px]">
-                            <span className="font-bold text-teal-700 truncate">
-                              {card.examTypesLabel || card.category}
-                            </span>
-                            <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          </div>
-                        </button>
-                      ))}
+                                <ProgressDonutRing
+                                  percentage={card.percentage}
+                                  size={36}
+                                  strokeWidth={3.5}
+                                  strokeColor={statusMeta.strokeColor}
+                                  labelClassName="text-[9px] font-black text-slate-800"
+                                />
+                              </div>
+                            </div>
+
+                            {/* Row 2: Visual Progress Bar + Student & Class Totals */}
+                            <div className="space-y-1">
+                              <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                                <div
+                                  style={{ width: `${Math.max(card.gradedCount > 0 ? 4 : 0, card.percentage)}%` }}
+                                  className={`h-full rounded-full transition-all duration-300 ${statusMeta.barClass}`}
+                                />
+                              </div>
+                              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600 font-medium tabular-nums">
+                                <span className="truncate">
+                                  {card.expectedCount > 0
+                                    ? `${card.gradedCount} dari ${card.expectedCount} siswa dinilai`
+                                    : card.gradedCount > 0
+                                    ? `${card.gradedCount} siswa sudah dinilai`
+                                    : `0 siswa dinilai (${card.sessionCount} kelas)`}
+                                </span>
+                                <span className="text-slate-700 font-bold shrink-0">
+                                  {card.completedSessionCount}/{card.sessionCount} Kelas ✓
+                                </span>
+                              </div>
+                            </div>
+
+                            {/* Row 3: Per-Class Completion Matrix Pills */}
+                            {card.classBreakdowns.length > 0 && (
+                              <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-100">
+                                {card.classBreakdowns.map((cls) => (
+                                  <span
+                                    key={cls.className}
+                                    className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border tabular-nums inline-flex items-center gap-1 ${
+                                      cls.status === 'DONE'
+                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                        : cls.status === 'IN_PROGRESS' || cls.status === 'GRADED_NO_TARGET'
+                                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                        : 'bg-slate-50 text-slate-500 border-slate-200'
+                                    }`}
+                                  >
+                                    <span>Kls {cls.className}:</span>
+                                    <span>
+                                      {cls.status === 'DONE'
+                                        ? `✓ ${cls.gradedCount}`
+                                        : cls.expectedCount > 0
+                                        ? `${cls.gradedCount}/${cls.expectedCount}`
+                                        : cls.gradedCount > 0
+                                        ? `${cls.gradedCount} nilai`
+                                        : 'Belum'}
+                                    </span>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </button>
+                        );
+                      })}
                     </div>
 
                     {subjectGridSource.length > 0 && (
                       <button
                         type="button"
                         onClick={() => setShowAllSessionsList(true)}
-                        className="w-full h-10 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:text-teal-700 hover:border-teal-300 flex items-center justify-center gap-1.5 transition-colors"
+                        className="w-full h-11 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:text-teal-700 hover:border-teal-300 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                       >
                         <Layers className="w-3.5 h-3.5 text-slate-500" />
                         <span>Tampilkan Semua Sesi Langsung ({subjectGridSource.length})</span>
@@ -932,15 +1148,21 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                         sess.created_at
                       );
                       const resolvedType = resolveSessionExamType(sess.exam_type, sess.session_name);
+                      const sessProgress = computeSessionGradingProgress(
+                        sess,
+                        sessionGradedCountMap,
+                        classRosterCountMap
+                      );
+                      const sessStatusMeta = getProgressStatusMeta(sessProgress.status);
 
                       return (
                         <div
                           key={sess.id}
                           className={`bg-white rounded-2xl p-4 border transition-all shadow-2xs space-y-3 ${
-                            isSelected ? 'border-teal-500 ring-2 ring-teal-500/20' : 'border-slate-200'
+                            isSelected ? 'border-[#0D5C46] ring-2 ring-[#0D5C46]/20' : 'border-slate-200'
                           }`}
                         >
-                          {/* Top Badges */}
+                          {/* Top Badges & Grading Status */}
                           <div className="flex items-center justify-between gap-2 flex-wrap">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span className="px-2 py-0.5 rounded-lg bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-black uppercase">
@@ -949,14 +1171,20 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                               <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-800 border border-slate-200 text-[10px] font-black">
                                 Kelas {sess.class_name}
                               </span>
-                              <span className="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                              <span className="px-2 py-0.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 text-[10px] font-bold">
                                 {resolvedType}
                               </span>
                             </div>
 
-                            <span className="text-[10px] text-slate-500 font-semibold flex items-center gap-1">
-                              <Calendar className="w-3 h-3 text-slate-400" />
-                              {resolvedYear} • {sess.semester || 'Ganjil'}
+                            <span
+                              className={`px-2 py-0.5 rounded-lg border text-[10px] font-bold inline-flex items-center gap-1 ${sessStatusMeta.pillClass}`}
+                            >
+                              {sessProgress.status === 'DONE' ? (
+                                <CheckCircle2 className="w-3 h-3 shrink-0" />
+                              ) : sessProgress.status === 'IN_PROGRESS' || sessProgress.status === 'GRADED_NO_TARGET' ? (
+                                <Clock className="w-3 h-3 shrink-0" />
+                              ) : null}
+                              <span>{sessStatusMeta.label}</span>
                             </span>
                           </div>
 
@@ -965,18 +1193,61 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                             <h4 className="text-sm font-black text-slate-900 leading-snug">
                               {sess.session_name}
                             </h4>
-                            <p className="text-[11px] text-slate-500 mt-0.5">
-                              Format:{' '}
-                              {sessFormat === 'ESSAY_ONLY' ? (
-                                <strong className="text-indigo-700">100% Essay ({essayCount} Butir)</strong>
-                              ) : (
-                                <>
-                                  <strong>{keyCount} PG</strong>
-                                  {sessFormat === 'PG_AND_ESSAY' ? ` + ${essayCount} Essay` : ' (PG Saja)'}
-                                </>
-                              )}{' '}
-                              • KKM {sess.kkm || 75} • {sess.teacher}
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-600 mt-1">
+                              <span>
+                                {sessFormat === 'ESSAY_ONLY' ? (
+                                  <strong className="text-sky-800">100% Essay ({essayCount} Butir)</strong>
+                                ) : (
+                                  <>
+                                    <strong className="text-slate-800">{keyCount} PG</strong>
+                                    {sessFormat === 'PG_AND_ESSAY' ? ` + ${essayCount} Essay` : ' (PG Saja)'}
+                                  </>
+                                )}
+                              </span>
+                              <span aria-hidden="true">•</span>
+                              <span>KKM {sess.kkm || 75}</span>
+                              <span aria-hidden="true">•</span>
+                              <span className="inline-flex items-center gap-1">
+                                <Calendar className="w-3 h-3 text-slate-400" />
+                                {resolvedYear} ({sess.semester || 'Ganjil'})
+                              </span>
+                            </div>
+                            <p className="text-[11px] font-semibold text-slate-700 mt-1 flex items-center gap-1.5">
+                              <User className="w-3 h-3 text-slate-400 shrink-0" />
+                              <span className="truncate">Guru: {sess.teacher || 'Belum ditentukan'}</span>
                             </p>
+                          </div>
+
+                          {/* Real Student Grading Progress Bar */}
+                          <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+                            <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
+                              <span className="font-semibold text-slate-700">
+                                {sessProgress.expectedCount > 0
+                                  ? `${sessProgress.gradedCount} / ${sessProgress.expectedCount} siswa dinilai`
+                                  : `${sessProgress.gradedCount} siswa sudah dinilai`}
+                              </span>
+                              <span className="font-black text-slate-900">
+                                {sessProgress.expectedCount > 0
+                                  ? `${sessProgress.percentage}%`
+                                  : sessProgress.gradedCount > 0
+                                  ? 'Tercatat'
+                                  : '0%'}
+                              </span>
+                            </div>
+                            <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+                              <div
+                                style={{
+                                  width: `${
+                                    sessProgress.expectedCount > 0
+                                      ? Math.max(sessProgress.gradedCount > 0 ? 4 : 0, sessProgress.percentage)
+                                      : sessProgress.gradedCount > 0
+                                      ? 100
+                                      : 0
+                                  }%`,
+                                }}
+                                className={`h-full rounded-full transition-all duration-300 ${sessStatusMeta.barClass}`}
+                              />
+                            </div>
                           </div>
 
                           {/* Card Action Buttons */}
@@ -987,7 +1258,7 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                                 onSelectSession(sess);
                                 setActiveTab('grading');
                               }}
-                              className="h-10 rounded-xl bg-teal-600 hover:bg-teal-700 active:scale-98 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-xs cursor-pointer transition-all"
+                              className="h-11 rounded-xl bg-[#0D5C46] hover:bg-[#094333] active:scale-[0.98] text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-xs cursor-pointer transition-all"
                             >
                               <ClipboardList className="w-3.5 h-3.5" />
                               <span>Koreksi Siswa</span>
@@ -999,7 +1270,7 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                                 onSelectSession(sess);
                                 setActiveTab('recap');
                               }}
-                              className="h-10 rounded-xl bg-[#023246] hover:bg-[#034560] active:scale-98 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-xs cursor-pointer transition-all"
+                              className="h-11 rounded-xl bg-[#023246] hover:bg-[#034560] active:scale-[0.98] text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-xs cursor-pointer transition-all"
                             >
                               <TrendingUp className="w-3.5 h-3.5" />
                               <span>Rekap Nilai</span>
@@ -1011,7 +1282,7 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                             <button
                               type="button"
                               onClick={() => onOpenKeyEditorModal(sess)}
-                              className="text-teal-700 hover:underline font-bold flex items-center gap-1 min-h-8"
+                              className="text-teal-700 hover:underline font-bold flex items-center gap-1 min-h-9 cursor-pointer"
                             >
                               <Key className="w-3 h-3" />
                               <span>
@@ -1023,9 +1294,10 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                             <button
                               type="button"
                               onClick={() => onOpenEditSessionModal(sess)}
-                              className="text-slate-600 hover:text-slate-900 font-semibold min-h-8"
+                              className="text-slate-600 hover:text-slate-900 font-semibold min-h-9 inline-flex items-center gap-1 cursor-pointer"
                             >
-                              ⚙️ Konfigurasi
+                              <Edit3 className="w-3 h-3" />
+                              <span>Konfigurasi</span>
                             </button>
                           </div>
                         </div>
@@ -1043,18 +1315,19 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
           <div className="space-y-3.5 max-w-lg mx-auto w-full">
             {/* Student Navigator Card */}
             <div className="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-2xs space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider">
                   Siswa Aktif ({allClassStudents.length > 0 ? `${currentStudentIndex + 1} dari ${allClassStudents.length}` : '0'})
                 </span>
                 {currentGradedRecord ? (
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-black flex items-center gap-1">
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-black inline-flex items-center gap-1">
                     <CheckCircle2 className="w-3 h-3 text-emerald-600" />
                     <span>Sudah Dinilai: {currentGradedRecord.final_score}</span>
                   </span>
                 ) : (
-                  <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold">
-                    ⏳ Belum Dinilai
+                  <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold inline-flex items-center gap-1">
+                    <Clock className="w-3 h-3 text-amber-600" />
+                    <span>Belum Dinilai</span>
                   </span>
                 )}
               </div>
@@ -1072,9 +1345,10 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                   <ChevronLeft className="w-5 h-5" />
                 </button>
 
-                <div
+                <button
+                  type="button"
                   onClick={() => setIsStudentPickerOpen(true)}
-                  className="flex-1 min-h-11 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-teal-500 cursor-pointer flex items-center justify-between gap-2 transition-colors"
+                  className="flex-1 min-h-11 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-teal-500 text-left cursor-pointer flex items-center justify-between gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 >
                   <div className="min-w-0">
                     <p className="text-xs font-black text-slate-900 truncate">
@@ -1085,7 +1359,7 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                     </p>
                   </div>
                   <User className="w-4 h-4 text-slate-400 shrink-0" />
-                </div>
+                </button>
 
                 <button
                   type="button"
@@ -1098,20 +1372,44 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                   <ChevronRight className="w-5 h-5" />
                 </button>
               </div>
+
+              {/* Mini Class Completion Bar */}
+              {allClassStudents.length > 0 && (() => {
+                const classPct = Math.min(
+                  100,
+                  Math.round((gradedStudents.length / Math.max(1, allClassStudents.length)) * 100)
+                );
+                return (
+                  <div className="pt-2 border-t border-slate-100 space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-semibold text-slate-600 tabular-nums">
+                      <span>Progres Penilaian Kelas {activeSession.class_name}</span>
+                      <span className="font-black text-slate-800">
+                        {gradedStudents.length}/{allClassStudents.length} Siswa ({classPct}%)
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                      <div
+                        style={{ width: `${Math.max(gradedStudents.length > 0 ? 3 : 0, classPct)}%` }}
+                        className="h-full rounded-full bg-[#0D5C46] transition-all duration-300"
+                      />
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
-            {/* Live Score Preview Card (Mobile Sticky Indicator) */}
-            <div className="bg-linear-to-br from-[#023246] to-[#18536B] text-white p-4 rounded-2xl shadow-md space-y-2">
+            {/* Live Score Preview Card */}
+            <div className="bg-[#023246] text-white p-4 rounded-2xl border border-[#034560] shadow-xs space-y-2.5">
               <div className="flex items-center justify-between">
                 <div>
                   <span className="text-[10px] text-teal-200 font-bold uppercase tracking-wider block">
                     Total Nilai Siswa
                   </span>
-                  <div className="flex items-baseline gap-2 mt-0.5">
+                  <div className="flex items-baseline gap-2 mt-0.5 tabular-nums">
                     <span className="text-3xl font-black tracking-tight">{effectiveFinalScore}</span>
-                    <span className="text-xs text-cyan-200 font-semibold">/ 100</span>
+                    <span className="text-xs text-slate-300 font-semibold">/ 100</span>
                     <span
-                      className={`ml-2 px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                      className={`ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
                         effectiveFinalScore >= (activeSession.kkm || 75)
                           ? 'bg-emerald-400 text-slate-950'
                           : 'bg-rose-400 text-slate-950'
@@ -1131,16 +1429,16 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
               </div>
 
               {/* Breakdown PG & Essay */}
-              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/15 text-xs text-cyan-100/90 font-medium">
-                <div>
-                  <span className="text-[10px] text-cyan-200/70 block">Pilihan Ganda:</span>
+              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/15 text-xs text-slate-100 font-medium tabular-nums">
+                <div className="p-2 rounded-xl bg-white/10">
+                  <span className="text-[10px] text-teal-200 block">Pilihan Ganda</span>
                   <strong>{Math.round(calculation?.score || 0)}</strong>{' '}
-                  <span className="text-[10px]">
-                    ({calculation?.correct || 0} Benar, {calculation?.wrong || 0} Salah)
+                  <span className="text-[10px] text-slate-200">
+                    ({calculation?.correct || 0}B / {calculation?.wrong || 0}S)
                   </span>
                 </div>
-                <div>
-                  <span className="text-[10px] text-cyan-200/70 block">Uraian / Essay:</span>
+                <div className="p-2 rounded-xl bg-white/10">
+                  <span className="text-[10px] text-teal-200 block">Uraian / Essay</span>
                   <strong>{Math.round(calculation?.essayScore || 0)}</strong> Poin
                 </div>
               </div>
@@ -1206,7 +1504,7 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                     value={manualScore !== null ? manualScore : ''}
                     onChange={(e) => onManualScoreChange(e.target.value)}
                     placeholder="Contoh: 85"
-                    className="flex-1 h-11 px-3 bg-white border border-amber-300 rounded-xl text-sm font-black text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    className="flex-1 h-11 px-3 bg-white border border-amber-300 rounded-xl text-base sm:text-sm font-black text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
                   />
                   <div className="flex items-center gap-1">
                     {[75, 80, 85, 90, 100].map((num) => (
@@ -1241,10 +1539,63 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                   <ClipboardList className="w-4 h-4 text-teal-600" />
                   <span>Lembar Jawaban PG ({activeSession.answer_key.length} Soal)</span>
                 </h3>
-                <span className="text-[11px] text-slate-500 font-semibold">
+                <span className="text-[11px] text-slate-600 font-semibold tabular-nums">
                   {Object.keys(userAnswers).length} / {activeSession.answer_key.length} Terisi
                 </span>
               </div>
+
+              {/* Interactive PG OMR Question Map (Tap nomor untuk lompat cepat) */}
+              {activeSession.answer_key.length > 0 && (
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-slate-600">
+                    <span>Peta Butir Soal (Ketuk untuk lompat)</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-xs bg-emerald-600 inline-block" /> Benar
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-xs bg-rose-600 inline-block" /> Salah
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-xs bg-slate-300 inline-block" /> Kosong
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {activeSession.answer_key.map((keyOpt, idx) => {
+                      const qNum = idx + 1;
+                      const selectedOpt = userAnswers[qNum];
+                      const isAnswered = Boolean(selectedOpt);
+                      const isBonus = keyOpt.trim() === '*';
+                      const isCorrect = isBonus || isAnswerKeyMatch(selectedOpt, keyOpt);
+                      return (
+                        <button
+                          key={qNum}
+                          type="button"
+                          onClick={() => {
+                            questionRowRefs.current.get(qNum)?.scrollIntoView({
+                              behavior: 'smooth',
+                              block: 'center',
+                            });
+                          }}
+                          aria-label={`Lompat ke soal nomor ${qNum}`}
+                          className={`w-7 h-7 rounded-lg text-[10px] font-black border tabular-nums flex items-center justify-center cursor-pointer active:scale-90 transition-all ${
+                            isBonus
+                              ? 'bg-emerald-600 text-white border-emerald-700'
+                              : !isAnswered
+                              ? 'bg-white text-slate-600 border-slate-300 hover:border-teal-500'
+                              : isCorrect
+                              ? 'bg-emerald-600 text-white border-emerald-700'
+                              : 'bg-rose-600 text-white border-rose-700'
+                          }`}
+                        >
+                          {qNum}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Questions List */}
               <div className="space-y-2.5">
@@ -1258,6 +1609,13 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                   return (
                     <div
                       key={qNum}
+                      ref={(el) => {
+                        if (el) {
+                          questionRowRefs.current.set(qNum, el);
+                        } else {
+                          questionRowRefs.current.delete(qNum);
+                        }
+                      }}
                       className={`p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 ${
                         isBonus
                           ? 'bg-emerald-50/70 border-emerald-200'
@@ -1370,7 +1728,7 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                                   updated[idx] = val;
                                   setEssayScores(updated);
                                 }}
-                                className="w-16 h-8 text-center rounded-lg border border-slate-300 bg-white text-xs font-bold text-teal-800"
+                                className="w-16 h-10 text-center rounded-lg border border-slate-300 bg-white text-base sm:text-xs font-bold text-teal-800"
                               />
                               <span className="text-[11px] font-semibold text-slate-500">
                                 / {maxScorePerItem}
@@ -1430,7 +1788,7 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                 </span>
               </div>
 
-              <div className="grid grid-cols-4 gap-2 text-center">
+              <div className="grid grid-cols-4 gap-2 text-center tabular-nums">
                 <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
                   <span className="text-[10px] text-slate-500 block font-semibold">Rata-Rata</span>
                   <span className="text-sm font-black text-slate-900">{recapStats.avg}</span>
@@ -1450,6 +1808,44 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                   </span>
                 </div>
               </div>
+
+              {/* Ketuntasan vs Remedial Visual Distribution Bar */}
+              {gradedStudents.length > 0 && (() => {
+                const total = gradedStudents.length;
+                const passed = recapStats.passedCount;
+                const remedial = Math.max(0, total - passed);
+                const passPct = Math.round((passed / total) * 100);
+                const remedialPct = 100 - passPct;
+                return (
+                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] font-bold tabular-nums">
+                      <span className="text-emerald-800">
+                        Tuntas {passed} siswa ({passPct}%)
+                      </span>
+                      <span className="text-slate-500 text-[10px]">
+                        KKM {activeSession.kkm || 75}
+                      </span>
+                      <span className="text-rose-700">
+                        Remedial {remedial} siswa
+                      </span>
+                    </div>
+                    <div className="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden flex">
+                      {passPct > 0 && (
+                        <div
+                          style={{ width: `${passPct}%` }}
+                          className="h-full bg-[#0D5C46] transition-all duration-300"
+                        />
+                      )}
+                      {remedialPct > 0 && (
+                        <div
+                          style={{ width: `${remedialPct}%` }}
+                          className="h-full bg-rose-500 transition-all duration-300"
+                        />
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Action Buttons: Export & Sync */}
               <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100">
@@ -1485,7 +1881,7 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                   value={recapSearch}
                   onChange={(e) => setRecapSearch(e.target.value)}
                   placeholder="Cari siswa dalam rekap..."
-                  className="w-full h-11 bg-white border border-slate-200 rounded-xl pl-10 pr-3 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-600"
+                  className="w-full h-11 bg-white border border-slate-200 rounded-xl pl-10 pr-3 text-base sm:text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-600"
                 />
               </div>
 
@@ -1521,33 +1917,31 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                   return (
                     <div
                       key={st.id}
-                      className="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-2xs hover:border-teal-500 transition-all flex items-center justify-between gap-3"
+                      className="bg-white rounded-2xl p-2.5 border border-slate-200 shadow-2xs hover:border-teal-500 transition-all flex items-center justify-between gap-2"
                     >
-                      <div
+                      <button
+                        type="button"
                         onClick={() => onEditStudentScoreFromRecap(st)}
-                        className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
+                        className="flex items-center justify-between gap-3 min-w-0 flex-1 p-1 rounded-xl text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                       >
-                        <span className="w-7 h-7 rounded-lg bg-slate-100 text-slate-700 text-xs font-black flex items-center justify-center shrink-0">
-                          {idx + 1}
-                        </span>
-                        <div className="min-w-0">
-                          <h4 className="text-xs font-bold text-slate-900 truncate">{st.name}</h4>
-                          <p className="text-[10px] text-slate-500 mt-0.5">
-                            PG: {st.mcq_score} • Essay: {st.essay_score || 0} • {st.correct} Benar
-                          </p>
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <span className="w-7 h-7 rounded-lg bg-slate-100 text-slate-700 text-xs font-black flex items-center justify-center shrink-0 tabular-nums">
+                            {idx + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <h4 className="text-xs font-bold text-slate-900 truncate">{st.name}</h4>
+                            <p className="text-[10px] text-slate-500 mt-0.5 tabular-nums">
+                              PG: {st.mcq_score} • Essay: {st.essay_score || 0} • {st.correct} Benar
+                            </p>
+                          </div>
                         </div>
-                      </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
-                        <div
-                          onClick={() => onEditStudentScoreFromRecap(st)}
-                          className="text-right cursor-pointer"
-                        >
+                        <div className="text-right shrink-0 tabular-nums">
                           <span className="text-base font-black text-slate-900 block leading-tight">
                             {score}
                           </span>
                           <span
-                            className={`px-1.5 py-0.2 rounded text-[9px] font-black uppercase inline-block mt-0.5 ${
+                            className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase inline-block mt-0.5 ${
                               isPassed
                                 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                                 : 'bg-rose-50 text-rose-700 border border-rose-200'
@@ -1556,21 +1950,19 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                             {isPassed ? 'TUNTAS' : 'REMEDI'}
                           </span>
                         </div>
+                      </button>
 
-                        {!isReadOnly && typeof onDeleteGradedStudent === 'function' && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onDeleteGradedStudent(st.id);
-                            }}
-                            className="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center"
-                            title="Hapus Nilai Siswa"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
+                      {!isReadOnly && typeof onDeleteGradedStudent === 'function' && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteGradedStudent(st.id)}
+                          className="w-11 h-11 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center shrink-0 cursor-pointer"
+                          title="Hapus Nilai Siswa"
+                          aria-label={`Hapus Nilai ${st.name}`}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   );
                 })}
@@ -1591,7 +1983,7 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
               type="button"
               disabled={isSaving || !selectedStudentName.trim()}
               onClick={handleSaveWrapper}
-              className="w-full h-12 rounded-xl bg-linear-to-r from-teal-600 to-emerald-600 hover:brightness-105 active:scale-98 text-white text-xs font-black flex items-center justify-center gap-2 shadow-md cursor-pointer disabled:opacity-50 transition-all"
+              className="w-full h-12 rounded-xl bg-[#0D5C46] hover:bg-[#094333] active:scale-[0.98] text-white text-xs font-black flex items-center justify-center gap-2 shadow-sm cursor-pointer disabled:opacity-50 transition-all"
             >
               {isSaving ? (
                 <>
@@ -1678,9 +2070,10 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
               <button
                 type="button"
                 onClick={() => setIsStudentPickerOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500"
+                aria-label="Tutup daftar siswa"
+                className="w-11 h-11 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 cursor-pointer"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
 
@@ -1692,7 +2085,7 @@ export const QuestionCorrectionMobileView: React.FC<QuestionCorrectionMobileView
                 value={studentPickerSearch}
                 onChange={(e) => setStudentPickerSearch(e.target.value)}
                 placeholder="Ketik nama siswa..."
-                className="w-full h-11 bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-3 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-600"
+                className="w-full h-11 bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-3 text-base sm:text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </div>
 

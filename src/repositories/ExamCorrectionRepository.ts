@@ -88,6 +88,25 @@ export class ExamCorrectionRepository {
   /**
    * Saves or updates an exam session.
    */
+  /**
+   * Retrieves graded student counts per exam session ID (lightweight single batch query).
+   */
+  public static async getSessionProgressSummary(
+    sessionIds: string[],
+    token?: string
+  ): Promise<Record<string, number>> {
+    if (!Array.isArray(sessionIds) || sessionIds.length === 0) return {};
+    try {
+      const provider = ProviderFactory.getProvider();
+      if (typeof provider.getExamSessionProgressSummary === 'function') {
+        return await provider.getExamSessionProgressSummary(sessionIds, token);
+      }
+    } catch (err: any) {
+      logger.warn('ExamCorrectionRepository', 'getSessionProgressSummary failed:', err?.message || err);
+    }
+    return {};
+  }
+
   public static async saveSession(
     session: CreateExamSessionDTO,
     token?: string

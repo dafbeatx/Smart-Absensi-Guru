@@ -275,6 +275,7 @@ export interface IDataProvider {
   saveExamSession(session: CreateExamSessionDTO, token?: string): Promise<ExamSessionRecord>;
   deleteExamSession(sessionId: string, token?: string): Promise<boolean>;
   getGradedStudents(sessionId: string, token?: string): Promise<GradedStudentScoreRecord[]>;
+  getExamSessionProgressSummary?(sessionIds: string[], token?: string): Promise<Record<string, number>>;
   saveGradedStudent(data: SaveGradedStudentDTO, token?: string): Promise<GradedStudentScoreRecord>;
   batchSaveGradedStudents?(data: BatchSaveGradesDTO, token?: string): Promise<BatchSaveGradesResult>;
   deleteGradedStudent(studentId: string, token?: string): Promise<boolean>;

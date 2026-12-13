@@ -33,6 +33,12 @@ import {
 } from '../../utils/class.utils';
 import { SemesterGradingExcelService } from '../semester-grading-excel.service';
 import {
+  computeSessionGradingProgress,
+  buildSubjectProgressCards,
+  computeOverallCorrectionSummary,
+} from '../../utils/exam-progress.utils';
+import type { ExamSessionRecord } from '../../types/database.types';
+import {
   normalizeAcademicYearString,
   detectAcademicYearFromText,
   detectAcademicYearFromDate,
@@ -1071,6 +1077,146 @@ export const runQuestionCorrectionTestSuite = async (): Promise<{
         intentionalPgOnlyNorm.essayCount === 0,
       `fmt=${legacyPgEssayFormat}, count=${legacyPgEssayNorm.essayCount}, zeroKey=${legacyPgZeroEssayFormat}, essayOnly=${legacyEssayOnlyFormat}, pgOnly=${intentionalPgOnlyFormat}`
     );
+
+    // ── Test 50: Utilitas Progres Penilaian Per Sesi & Per Mapel (exam-progress.utils)
+    const makeMockSession = (
+      id: string,
+      subject: string,
+      className: string,
+      studentList: string[] = []
+    ): ExamSessionRecord => ({
+      id,
+      session_name: `ASAS ${subject} ${className}`,
+      teacher: 'Guru Test',
+      subject,
+      class_name: className,
+      school_level: 'SMP',
+      academic_year: '2026/2027',
+      semester: 'Ganjil',
+      exam_type: 'ASAS',
+      answer_key: ['A', 'B', 'C', 'D'],
+      student_list: studentList,
+      kkm: 75,
+      created_at: new Date().toISOString(),
+    });
+
+    const sessMtk7A = makeMockSession('s-mtk-7a', 'Matematika', '7A', ['S1', 'S2', 'S3', 'S4']);
+    const sessMtk7B = makeMockSession('s-mtk-7b', 'Matematika', '7B', []);
+    const sessIpa7A = makeMockSession('s-ipa-7a', 'IPA', '7A', []);
+    const sessBindoNoTarget = makeMockSession('s-bindo-8a', 'Bahasa Indonesia', '8A', []);
+
+    const progCountMap = {
+      's-mtk-7a': 4, // 4/4 -> DONE
+      's-mtk-7b': 2, // 2/5 -> IN_PROGRESS (dari classRosterCountMap['7B'] = 5)
+      's-ipa-7a': 0, // 0/4 -> NOT_STARTED
+      's-bindo-8a': 3, // no expected roster -> GRADED_NO_TARGET
+    };
+    const rosterMap = { '7A': 4, '7B': 5 };
+
+    const pMtk7A = computeSessionGradingProgress(sessMtk7A, progCountMap, rosterMap);
+    const pMtk7B = computeSessionGradingProgress(sessMtk7B, progCountMap, rosterMap);
+    const pIpa7A = computeSessionGradingProgress(sessIpa7A, progCountMap, rosterMap);
+    const pBindo = computeSessionGradingProgress(sessBindoNoTarget, progCountMap, rosterMap);
+
+    assert(
+      'Exam Progress 1: Status DONE, IN_PROGRESS, NOT_STARTED, dan GRADED_NO_TARGET terhitung jujur sesuai target rombel',
+      pMtk7A.status === 'DONE' &&
+        pMtk7A.percentage === 100 &&
+        pMtk7B.status === 'IN_PROGRESS' &&
+        pMtk7B.percentage === 40 &&
+        pIpa7A.status === 'NOT_STARTED' &&
+        pIpa7A.percentage === 0 &&
+        pBindo.status === 'GRADED_NO_TARGET' &&
+        pBindo.gradedCount === 3 &&
+        pBindo.expectedCount === 0,
+      `7A=${pMtk7A.status}(${pMtk7A.percentage}%), 7B=${pMtk7B.status}(${pMtk7B.percentage}%), IPA=${pIpa7A.status}, BINDO=${pBindo.status}`
+    );
+
+    const subjectCards = buildSubjectProgressCards(
+      [sessIpa7A, sessMtk7A, sessMtk7B],
+      progCountMap,
+      rosterMap,
+      'Matematika'
+    );
+    const mtkCard = subjectCards.find((c) => c.shortCode.toLowerCase().includes('mtk') || c.displayName === 'Matematika');
+    const overallProg = computeOverallCorrectionSummary(subjectCards);
+
+    assert(
+      'Exam Progress 2: Agregasi kartu per mapel memprioritaskan Mapel Anda dan menghitung breakdown kelas secara akurat',
+      subjectCards.length === 2 &&
+        subjectCards[0]?.isTeachingMatch === true &&
+        Boolean(mtkCard) &&
+        mtkCard!.gradedCount === 6 &&
+        mtkCard!.expectedCount === 9 &&
+        mtkCard!.completedSessionCount === 1 &&
+        mtkCard!.inProgressSessionCount === 1 &&
+        mtkCard!.classBreakdowns.length === 2 &&
+        overallProg.totalSessions === 3 &&
+        overallProg.completedSessions === 1 &&
+        overallProg.totalGraded === 6,
+      `cards=${subjectCards.length}, mtkGraded=${mtkCard?.gradedCount}/${mtkCard?.expectedCount}, overallSessions=${overallProg.completedSessions}/${overallProg.totalSessions}`
+    );
+
+    // ── Test 51: Repository & MockProvider getExamSessionProgressSummary
+    const progSess1 = await ExamCorrectionRepository.saveSession({
+      session_name: 'Progress Summary Sesi 1',
+      teacher: 'Guru Progres',
+      subject: 'Matematika',
+      class_name: '7A',
+      school_level: 'SMP',
+      answer_key: ['A', 'B', 'C', 'D'],
+      student_list: ['Ani', 'Budi'],
+      kkm: 75,
+    });
+    const progSess2 = await ExamCorrectionRepository.saveSession({
+      session_name: 'Progress Summary Sesi 2',
+      teacher: 'Guru Progres',
+      subject: 'IPA',
+      class_name: '7B',
+      school_level: 'SMP',
+      answer_key: ['A', 'B', 'C', 'D'],
+      student_list: ['Citra'],
+      kkm: 75,
+    });
+    await ExamCorrectionRepository.saveGradedStudent({
+      session_id: progSess1.id,
+      name: 'Ani',
+      mcq_answers: { 1: 'A', 2: 'B', 3: 'C', 4: 'D' },
+      mcq_score: 100,
+      essay_score: 0,
+      final_score: 100,
+      correct: 4,
+      wrong: 0,
+      csi: 0,
+      lps: 0,
+      essay_scores: [],
+    });
+    await ExamCorrectionRepository.saveGradedStudent({
+      session_id: progSess1.id,
+      name: 'Budi',
+      mcq_answers: { 1: 'A', 2: 'A', 3: 'A', 4: 'A' },
+      mcq_score: 25,
+      essay_score: 0,
+      final_score: 25,
+      correct: 1,
+      wrong: 3,
+      csi: 0,
+      lps: 0,
+      essay_scores: [],
+    });
+
+    const summaryMap = await ExamCorrectionRepository.getSessionProgressSummary([
+      progSess1.id,
+      progSess2.id,
+    ]);
+    assert(
+      'Exam Progress 3: ExamCorrectionRepository.getSessionProgressSummary menghitung jumlah siswa ternilai per session_id',
+      summaryMap[progSess1.id] === 2 && summaryMap[progSess2.id] === 0,
+      `s1=${summaryMap[progSess1.id]}, s2=${summaryMap[progSess2.id]}`
+    );
+
+    await ExamCorrectionRepository.deleteSession(progSess1.id);
+    await ExamCorrectionRepository.deleteSession(progSess2.id);
   } catch (err: any) {
     assert('Fatal Execution: Question Correction Test Suite threw an uncaught error', false, err?.message);
   }
