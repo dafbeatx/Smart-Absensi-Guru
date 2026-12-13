@@ -1596,8 +1596,8 @@
         this.renderer.outputEncoding = THREE.sRGBEncoding;
 
         this.scene = new THREE.Scene();
-        this.scene.background = new THREE.Color(0xE9EFEA);
-        this.scene.fog = new THREE.Fog(0xE9EFEA, 18, 46);
+        this.scene.background = new THREE.Color(0xE5ECEF);
+        this.scene.fog = new THREE.Fog(0xE5ECEF, 20, 48);
 
         this.camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
         this.camera.position.set(2.2, 2.3, 6.8);
@@ -1638,164 +1638,320 @@
       },
 
       buildSchoolEnvironment() {
-        // Courtyard Ground & Lawn
+        // Campus Grass Ground
         const lawn = new THREE.Mesh(
-          new THREE.PlaneGeometry(70, 70),
-          new THREE.MeshStandardMaterial({ color: 0xD5E2D4, roughness: 0.95 })
+          new THREE.PlaneGeometry(80, 80),
+          new THREE.MeshStandardMaterial({ color: 0x9BB295, roughness: 0.96 })
         );
         lawn.rotation.x = -Math.PI / 2;
-        lawn.position.y = -0.02;
+        lawn.position.y = -0.025;
         lawn.receiveShadow = true;
         this.scene.add(lawn);
 
-        // Paved Courtyard Ceremony Plaza
-        const plaza = new THREE.Mesh(
-          new THREE.BoxGeometry(11.5, 0.06, 8.2),
-          new THREE.MeshStandardMaterial({ color: 0xECEAE2, roughness: 0.9 })
+        // Concrete Apron + Painted Green & Terracotta Sports Court (Matching Real School Photo)
+        const court = new THREE.Mesh(
+          new THREE.BoxGeometry(15.6, 0.06, 9.8),
+          new THREE.MeshStandardMaterial({ color: 0x466F5A, roughness: 0.88 })
         );
-        plaza.position.set(1.2, 0.0, 0.5);
-        plaza.receiveShadow = true;
-        this.scene.add(plaza);
+        court.position.set(0.5, 0.0, 1.0);
+        court.receiveShadow = true;
+        this.scene.add(court);
 
-        // Court Line Markings
-        const lineMat = new THREE.MeshBasicMaterial({ color: 0xB8C7BE });
-        const courtRing = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.16, 40), lineMat);
-        courtRing.rotation.x = -Math.PI / 2;
-        courtRing.position.set(2.2, 0.035, 1.1);
-        this.scene.add(courtRing);
+        const terraCourtMat = new THREE.MeshStandardMaterial({ color: 0x9C5048, roughness: 0.88 });
+        const courtLineMat = new THREE.MeshBasicMaterial({ color: 0xEEF2F0 });
 
-        // School Building in Back-Right
+        // Center Terracotta Circle & White Ring
+        const centerDisc = new THREE.Mesh(new THREE.CircleGeometry(1.12, 36), terraCourtMat);
+        centerDisc.rotation.x = -Math.PI / 2;
+        centerDisc.position.set(0.2, 0.034, 1.0);
+        const centerRing = new THREE.Mesh(new THREE.RingGeometry(1.12, 1.19, 36), courtLineMat);
+        centerRing.rotation.x = -Math.PI / 2;
+        centerRing.position.set(0.2, 0.036, 1.0);
+        this.scene.add(centerDisc, centerRing);
+
+        // Midcourt Dividing Line & Outer White Court Boundary
+        const midLine = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.008, 8.8), courtLineMat);
+        midLine.position.set(0.2, 0.035, 1.0);
+        const topLine = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.008, 0.07), courtLineMat);
+        topLine.position.set(0.5, 0.035, -3.35);
+        const botLine = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.008, 0.07), courtLineMat);
+        botLine.position.set(0.5, 0.035, 5.35);
+        this.scene.add(midLine, topLine, botLine);
+
+        // Left & Right Terracotta Paint Keys + Three-Point Arcs
+        [-5.35, 6.2].forEach((kx, idx) => {
+          const dir = idx === 0 ? 1 : -1;
+          const keyCircle = new THREE.Mesh(new THREE.CircleGeometry(1.35, 32), terraCourtMat);
+          keyCircle.rotation.x = -Math.PI / 2;
+          keyCircle.position.set(kx, 0.034, 1.0);
+          const keyBorder = new THREE.Mesh(new THREE.RingGeometry(1.35, 1.42, 32), courtLineMat);
+          keyBorder.rotation.x = -Math.PI / 2;
+          keyBorder.position.set(kx, 0.036, 1.0);
+          const keyBox = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.007, 2.7), terraCourtMat);
+          keyBox.position.set(kx - dir * 0.65, 0.033, 1.0);
+          const keyEdge = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.008, 8.8), courtLineMat);
+          keyEdge.position.set(kx - dir * 1.35, 0.035, 1.0);
+          this.scene.add(keyCircle, keyBorder, keyBox, keyEdge);
+        });
+
+        // Left Basketball Hoop Stand + Futsal Goal Frame (from Photo Left)
+        const whiteSteelMat = new THREE.MeshStandardMaterial({ color: 0xECEFF1, roughness: 0.45, metalness: 0.2 });
+        const basketGroup = new THREE.Group();
+        basketGroup.position.set(-5.95, 0.03, 1.45);
+        const bPole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.05, 12), whiteSteelMat);
+        bPole.position.set(0, 1.525, 0);
+        bPole.castShadow = true;
+        const bArm = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.08), whiteSteelMat);
+        bArm.position.set(0.21, 2.78, 0);
+        const backboard = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.85, 1.25), whiteSteelMat);
+        backboard.position.set(0.44, 2.85, 0);
+        const innerTarget = new THREE.Mesh(
+          new THREE.BoxGeometry(0.07, 0.34, 0.48),
+          new THREE.MeshBasicMaterial({ color: 0x1A2E3B })
+        );
+        innerTarget.position.set(0.445, 2.76, 0);
+        const hoopRim = new THREE.Mesh(
+          new THREE.TorusGeometry(0.2, 0.025, 10, 20),
+          new THREE.MeshStandardMaterial({ color: 0xD84315, roughness: 0.4 })
+        );
+        hoopRim.rotation.x = Math.PI / 2;
+        hoopRim.position.set(0.67, 2.6, 0);
+        basketGroup.add(bPole, bArm, backboard, innerTarget, hoopRim);
+        this.scene.add(basketGroup);
+
+        const goalGroup = new THREE.Group();
+        goalGroup.position.set(-5.85, 0.03, -0.85);
+        [-0.9, 0.9].forEach((gz) => {
+          const gp = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.35, 10), whiteSteelMat);
+          gp.position.set(0, 0.675, gz);
+          gp.castShadow = true;
+          const backSupport = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.35, 8), whiteSteelMat);
+          backSupport.rotation.z = -0.38;
+          backSupport.position.set(-0.24, 0.64, gz);
+          goalGroup.add(gp, backSupport);
+        });
+        const crossbar = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.88, 10), whiteSteelMat);
+        crossbar.rotation.x = Math.PI / 2;
+        crossbar.position.set(0, 1.35, 0);
+        goalGroup.add(crossbar);
+        this.scene.add(goalGroup);
+
+        // Main 2-Story Blue/Cyan School Building with Right Exterior Staircase
         const bldg = new THREE.Group();
-        bldg.position.set(2.2, 0, -4.6);
+        bldg.position.set(1.65, 0, -5.4);
 
-        // Steps
-        for (let i = 0; i < 3; i++) {
-          const step = new THREE.Mesh(
-            new THREE.BoxGeometry(8.8 + i * 0.4, 0.14, 3.6 + i * 0.35),
-            new THREE.MeshStandardMaterial({ color: 0xD6D3C7, roughness: 0.85 })
+        const royalBlueMat = new THREE.MeshStandardMaterial({ color: 0x1055A2, roughness: 0.8 });
+        const skyCyanMat = new THREE.MeshStandardMaterial({ color: 0x45AEDF, roughness: 0.72 });
+        const gableBlueMat = new THREE.MeshStandardMaterial({ color: 0x1F86C4, roughness: 0.76 });
+        const soffitWhiteMat = new THREE.MeshStandardMaterial({ color: 0xE8EEF2, roughness: 0.88 });
+        const concreteMat = new THREE.MeshStandardMaterial({ color: 0xD3DAE0, roughness: 0.88 });
+        const frameDarkMat = new THREE.MeshStandardMaterial({ color: 0x1B2631, roughness: 0.55 });
+        const glassWinMat = new THREE.MeshStandardMaterial({ color: 0x22384A, roughness: 0.2, metalness: 0.25 });
+        const roofMaroonMat = new THREE.MeshStandardMaterial({ color: 0x9B3945, roughness: 0.68 });
+
+        // Concrete Ground Veranda Slab
+        const veranda = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.14, 1.25), concreteMat);
+        veranda.position.set(-0.2, 0.07, 1.95);
+        veranda.receiveShadow = true;
+        bldg.add(veranda);
+
+        // Floor 1 Main Royal Blue Volume
+        const floor1Wall = new THREE.Mesh(new THREE.BoxGeometry(11.2, 2.2, 3.5), royalBlueMat);
+        floor1Wall.position.set(-0.3, 1.22, -0.1);
+        floor1Wall.castShadow = true;
+        floor1Wall.receiveShadow = true;
+        bldg.add(floor1Wall);
+
+        // Floor 1 Dark Classroom Windows & Doors (5 Bays)
+        [-4.55, -2.55, -0.55, 1.45, 3.45].forEach((bx, idx) => {
+          const isDoor = idx === 2 || idx === 4;
+          const opening = new THREE.Mesh(
+            new THREE.BoxGeometry(isDoor ? 0.88 : 1.32, isDoor ? 1.85 : 0.92, 0.08),
+            glassWinMat
           );
-          step.position.y = 0.07 + (2 - i) * 0.12;
-          step.receiveShadow = true;
-          bldg.add(step);
+          opening.position.set(bx, isDoor ? 1.06 : 1.45, 1.66);
+          const trim = new THREE.Mesh(
+            new THREE.BoxGeometry(isDoor ? 0.98 : 1.42, isDoor ? 1.92 : 1.0, 0.05),
+            idx === 4 ? whiteSteelMat : frameDarkMat
+          );
+          trim.position.set(bx, isDoor ? 1.06 : 1.45, 1.63);
+          bldg.add(trim, opening);
+        });
+
+        // 2nd Floor Walkway Deck Slab (overhanging ground corridor)
+        const floor2Slab = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.16, 4.1), soffitWhiteMat);
+        floor2Slab.position.set(-0.2, 2.32, 0.18);
+        floor2Slab.receiveShadow = true;
+        bldg.add(floor2Slab);
+
+        // 2nd Floor Recessed Classroom Wall (lighter blue interior corridor wall)
+        const floor2Wall = new THREE.Mesh(new THREE.BoxGeometry(10.9, 2.22, 2.7), skyCyanMat);
+        floor2Wall.position.set(-0.35, 3.45, -0.52);
+        floor2Wall.castShadow = true;
+        floor2Wall.receiveShadow = true;
+        bldg.add(floor2Wall);
+
+        // 2nd Floor Dark Windows
+        [-4.55, -2.75, -0.95, 0.85, 2.65, 4.15].forEach((wx) => {
+          const winFrame = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.85, 0.08), frameDarkMat);
+          winFrame.position.set(wx, 3.55, 0.85);
+          const pane = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.74, 0.09), glassWinMat);
+          pane.position.set(wx, 3.55, 0.86);
+          bldg.add(winFrame, pane);
+        });
+
+        // Signature Sky-Cyan 2nd Floor Balcony Parapet & Columns
+        const parapet = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.92, 0.16), skyCyanMat);
+        parapet.position.set(-0.25, 2.84, 2.02);
+        parapet.castShadow = true;
+        bldg.add(parapet);
+
+        // Vertical Sky-Cyan Columns Supporting Overhang Roof
+        [-5.75, -3.9, -2.05, -0.2, 1.65, 3.5, 5.2].forEach((px) => {
+          const col = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.35, 0.22), skyCyanMat);
+          col.position.set(px, 3.52, 2.02);
+          col.castShadow = true;
+          bldg.add(col);
+        });
+
+        // White Corridor Ceiling Soffit + Sloped Maroon Metal Roof
+        const ceilingSoffit = new THREE.Mesh(new THREE.BoxGeometry(11.8, 0.1, 4.35), soffitWhiteMat);
+        ceilingSoffit.position.set(-0.2, 4.72, 0.15);
+        bldg.add(ceilingSoffit);
+
+        const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(11.9, 0.2, 4.55), roofMaroonMat);
+        roofSlab.rotation.x = 0.14;
+        roofSlab.position.set(-0.2, 5.02, 0.08);
+        roofSlab.castShadow = true;
+        bldg.add(roofSlab);
+
+        const fasciaFront = new THREE.Mesh(new THREE.BoxGeometry(11.95, 0.26, 0.14), roofMaroonMat);
+        fasciaFront.position.set(-0.2, 4.76, 2.28);
+        bldg.add(fasciaFront);
+
+        // Signature Right-End Tall Blue Stepped Gable Wall
+        const rightGable = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.65, 4.05), gableBlueMat);
+        rightGable.position.set(5.48, 3.92, -0.02);
+        rightGable.castShadow = true;
+        bldg.add(rightGable);
+
+        // Right-Side Exterior Concrete Staircase with White Ceramic Steps (Matching Photo Right Edge)
+        const stairGroup = new THREE.Group();
+        stairGroup.position.set(5.65, 0, 0.05);
+        const stairLandingBox = new THREE.Mesh(new THREE.BoxGeometry(1.35, 2.35, 1.3), royalBlueMat);
+        stairLandingBox.position.set(0.55, 1.175, -0.45);
+        stairLandingBox.castShadow = true;
+        const stairUpperWall = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.05, 1.95), gableBlueMat);
+        stairUpperWall.position.set(1.15, 2.15, 0.35);
+        const stairLowerCheek = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.15, 2.45), royalBlueMat);
+        stairLowerCheek.rotation.x = 0.62;
+        stairLowerCheek.position.set(1.15, 1.28, 1.15);
+        stairGroup.add(stairLandingBox, stairUpperWall, stairLowerCheek);
+
+        const whiteStepMat = new THREE.MeshStandardMaterial({ color: 0xEEF2F5, roughness: 0.4 });
+        for (let s = 0; s < 8; s++) {
+          const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.24, 0.32), whiteStepMat);
+          stepMesh.position.set(0.58, 0.14 + s * 0.26, 2.08 - s * 0.25);
+          stepMesh.castShadow = true;
+          stepMesh.receiveShadow = true;
+          stairGroup.add(stepMesh);
         }
+        bldg.add(stairGroup);
 
-        // Main Cream Wall
-        const wall = new THREE.Mesh(
-          new THREE.BoxGeometry(8.4, 2.8, 3.2),
-          new THREE.MeshStandardMaterial({ color: 0xF5F1E6, roughness: 0.85 })
-        );
-        wall.position.y = 1.82;
-        wall.castShadow = true;
-        wall.receiveShadow = true;
-        bldg.add(wall);
-
-        // Green Pillars
-        const pillarMat = new THREE.MeshStandardMaterial({ color: 0x0E5A42, roughness: 0.6 });
-        [-3.6, -1.3, 1.3, 3.6].forEach((px) => {
-          const pil = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.75, 0.32), pillarMat);
-          pil.position.set(px, 1.78, 1.72);
-          pil.castShadow = true;
-          bldg.add(pil);
-        });
-
-        // Double Entrance Door
-        const door = new THREE.Mesh(
-          new THREE.BoxGeometry(1.4, 1.95, 0.1),
-          new THREE.MeshStandardMaterial({ color: 0x123344, roughness: 0.5 })
-        );
-        door.position.set(0, 1.38, 1.6);
-        bldg.add(door);
-
-        // Glass Windows
-        const winMat = new THREE.MeshStandardMaterial({ color: 0x9AC3D4, roughness: 0.2, metalness: 0.15 });
-        [-2.45, 2.45].forEach((wx) => {
-          const win = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.05, 0.08), winMat);
-          win.position.set(wx, 1.85, 1.6);
-          bldg.add(win);
-        });
-
-        // Terracotta Pitched Roof
-        const roofMat = new THREE.MeshStandardMaterial({ color: 0xB64636, roughness: 0.72 });
-        const roof = new THREE.Mesh(new THREE.ConeGeometry(6.6, 1.8, 4), roofMat);
-        roof.rotation.y = Math.PI / 4;
-        roof.scale.set(1.02, 1.0, 0.52);
-        roof.position.y = 4.38;
-        roof.castShadow = true;
-        bldg.add(roof);
-
-        // School Signboard
+        // School Signboard mounted cleanly onto 2nd Floor Cyan Balcony Wall
         const sign = new THREE.Mesh(
-          new THREE.BoxGeometry(4.4, 1.05, 0.14),
+          new THREE.BoxGeometry(3.8, 0.72, 0.12),
           new THREE.MeshBasicMaterial({ map: Textures.createSchoolSignTexture() })
         );
-        sign.position.set(0, 2.75, 1.78);
+        sign.position.set(-0.2, 2.86, 2.12);
         bldg.add(sign);
+
+        // Front Raised Garden Planter + Tropical Shrubs along Ground Veranda
+        const planterCurb = new THREE.Mesh(
+          new THREE.BoxGeometry(8.6, 0.22, 0.56),
+          new THREE.MeshStandardMaterial({ color: 0x7A8378, roughness: 0.92 })
+        );
+        planterCurb.position.set(-0.6, 0.11, 2.72);
+        planterCurb.receiveShadow = true;
+        bldg.add(planterCurb);
+
+        const bushGreenMat = new THREE.MeshStandardMaterial({ color: 0x2F6E3D, roughness: 0.85 });
+        const bushRedMat = new THREE.MeshStandardMaterial({ color: 0x8C4328, roughness: 0.85 });
+        [-4.2, -3.5, -2.7, -1.3, 0.5, 1.4, 2.4, 3.2].forEach((sx, sIdx) => {
+          const shrub = new THREE.Mesh(
+            new THREE.DodecahedronGeometry(sIdx % 3 === 0 ? 0.38 : 0.26, 1),
+            sIdx % 2 === 0 ? bushGreenMat : bushRedMat
+          );
+          shrub.position.set(sx, sIdx % 3 === 0 ? 0.52 : 0.36, 2.72);
+          shrub.castShadow = true;
+          bldg.add(shrub);
+        });
 
         this.scene.add(bldg);
 
-        // Flagpole & Waving Merah Putih Flag
+        // White Flagpole + Waving Merah Putih Flag (Centered Front of Building, Seated at y = 0)
         const poleGroup = new THREE.Group();
-        poleGroup.position.set(-2.3, 0, -2.5);
+        poleGroup.position.set(-0.35, 0, -2.55);
         const poleBase = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.28, 0.34, 0.35, 16),
-          new THREE.MeshStandardMaterial({ color: 0xD6D3C7, roughness: 0.8 })
+          new THREE.CylinderGeometry(0.18, 0.24, 0.22, 16),
+          concreteMat
         );
-        poleBase.position.y = 0.175;
+        poleBase.position.y = 0.11;
         poleGroup.add(poleBase);
 
         const pole = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.035, 0.045, 4.7, 12),
-          new THREE.MeshStandardMaterial({ color: 0xCFD8DC, metalness: 0.6, roughness: 0.3 })
+          new THREE.CylinderGeometry(0.032, 0.042, 4.9, 12),
+          whiteSteelMat
         );
-        pole.position.y = 2.5;
+        pole.position.y = 2.55;
         pole.castShadow = true;
         poleGroup.add(pole);
 
         const segs = 10;
-        const flagW = 1.25;
+        const flagW = 1.18;
         const stripW = flagW / segs;
         for (let i = 0; i < segs; i++) {
           const stripPivot = new THREE.Group();
-          stripPivot.position.set(0.05 + i * stripW, 4.42, 0);
+          stripPivot.position.set(0.04 + i * stripW, 4.62, 0);
           const redMesh = new THREE.Mesh(
-            new THREE.BoxGeometry(stripW + 0.005, 0.38, 0.02),
+            new THREE.BoxGeometry(stripW + 0.005, 0.34, 0.02),
             new THREE.MeshStandardMaterial({ color: 0xC62828, roughness: 0.7 })
           );
-          redMesh.position.set(stripW / 2, 0.19, 0);
+          redMesh.position.set(stripW / 2, 0.17, 0);
           const whiteMesh = new THREE.Mesh(
-            new THREE.BoxGeometry(stripW + 0.005, 0.38, 0.02),
+            new THREE.BoxGeometry(stripW + 0.005, 0.34, 0.02),
             new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.7 })
           );
-          whiteMesh.position.set(stripW / 2, -0.19, 0);
+          whiteMesh.position.set(stripW / 2, -0.17, 0);
           stripPivot.add(redMesh, whiteMesh);
           poleGroup.add(stripPivot);
           this.flagStrips.push({ group: stripPivot, index: i });
         }
         this.scene.add(poleGroup);
 
-        // Swaying School Trees & Palms
-        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x795548, roughness: 0.9 });
-        const leafMatA = new THREE.MeshStandardMaterial({ color: 0x2E7D5B, roughness: 0.8 });
-        const leafMatB = new THREE.MeshStandardMaterial({ color: 0x4C9A6E, roughness: 0.8 });
+        // Swaying Tropical Coconut Palms & Foliage (Left & Right Background from Photo)
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x725444, roughness: 0.9 });
+        const leafMatA = new THREE.MeshStandardMaterial({ color: 0x2F6E47, roughness: 0.82 });
+        const leafMatB = new THREE.MeshStandardMaterial({ color: 0x4A8B5E, roughness: 0.82 });
         [
-          [-4.2, -3.5, 1.05],
-          [7.1, -3.2, 1.15],
-          [7.6, 1.2, 0.95],
-          [-4.8, 1.6, 0.9],
+          [-7.6, -3.8, 1.15],
+          [-6.9, -1.6, 0.95],
+          [9.2, -3.4, 1.15],
+          [8.6, 1.1, 0.9],
         ].forEach(([tx, tz, sc], idx) => {
           const t = new THREE.Group();
           t.position.set(tx, 0, tz);
           t.scale.setScalar(sc);
-          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 2.2, 8), trunkMat);
-          trunk.position.y = 1.1;
+          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.17, 2.5, 8), trunkMat);
+          trunk.position.y = 1.25;
           trunk.castShadow = true;
           t.add(trunk);
 
           const crown1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 1), idx % 2 === 0 ? leafMatA : leafMatB);
-          crown1.position.y = 2.6;
+          crown1.position.y = 2.8;
           crown1.castShadow = true;
           const crown2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.68, 1), leafMatB);
-          crown2.position.set(0.45, 2.25, 0.25);
+          crown2.position.set(0.45, 2.45, 0.25);
           t.add(crown1, crown2);
           this.scene.add(t);
           this.trees.push({ group: t, phase: idx * 1.4 });
@@ -2160,14 +2316,67 @@
           postR.position.x = 1.3;
           g.add(board, postL, postR);
 
+          const bellStand = new THREE.Group();
+          bellStand.position.set(-0.92, 0, 0.42);
+
+          // Grounded Stone Plinth & Base Collar (y = 0)
+          const plinth = new THREE.Mesh(
+            new THREE.BoxGeometry(0.54, 0.12, 0.54),
+            new THREE.MeshStandardMaterial({ color: 0xCFD6DB, roughness: 0.85 })
+          );
+          plinth.position.set(0, 0.06, 0);
+          plinth.castShadow = true;
+          plinth.receiveShadow = true;
+          const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.14, 0.1, 16), standMat);
+          collar.position.set(0, 0.17, 0);
+
+          // Main Vertical Steel Stand Post
+          const mainPost = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.044, 2.18, 14), standMat);
+          mainPost.position.set(0, 1.27, 0);
+          mainPost.castShadow = true;
+          const topFinial = new THREE.Mesh(new THREE.SphereGeometry(0.058, 14, 14), ochreMat);
+          topFinial.position.set(0, 2.38, 0);
+
+          // Horizontal Cantilever Bracket Arm + Gusset Brace
+          const topArm = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.055, 0.055), standMat);
+          topArm.position.set(0.24, 2.22, 0);
+          topArm.castShadow = true;
+          const braceStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.44, 10), standMat);
+          braceStrut.rotation.z = -Math.PI / 4;
+          braceStrut.position.set(0.14, 2.06, 0);
+          const armTip = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 12), ochreMat);
+          armTip.position.set(0.52, 2.22, 0);
+
+          // Hook Anchor & Sculpted Swinging Bronze School Bell
           this.bellGroup = new THREE.Group();
-          this.bellGroup.position.set(-0.85, 2.15, 0.45);
-          const arch = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 8), standMat);
-          arch.position.set(-0.3, -1.55, 0);
-          const bellCup = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.2, 0.24, 16), ochreMat);
-          bellCup.position.set(0, -0.14, 0);
-          this.bellGroup.add(bellCup);
-          g.add(arch, this.bellGroup);
+          this.bellGroup.position.set(0.42, 2.19, 0);
+
+          const brassMat = new THREE.MeshStandardMaterial({ color: 0xC88424, metalness: 0.45, roughness: 0.34 });
+          const hookRing = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.01, 10, 18), standMat);
+          hookRing.position.set(0, -0.025, 0);
+          const hangerRod = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.08, 10), standMat);
+          hangerRod.position.set(0, -0.075, 0);
+
+          const bellCrown = new THREE.Mesh(
+            new THREE.SphereGeometry(0.115, 22, 14, 0, Math.PI * 2, 0, Math.PI / 2),
+            brassMat
+          );
+          bellCrown.position.set(0, -0.155, 0);
+          const bellBody = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.115, 0.21, 0.24, 24),
+            brassMat
+          );
+          bellBody.position.set(0, -0.275, 0);
+          bellBody.castShadow = true;
+          const bellRim = new THREE.Mesh(new THREE.TorusGeometry(0.205, 0.024, 12, 24), brassMat);
+          bellRim.rotation.x = Math.PI / 2;
+          bellRim.position.set(0, -0.395, 0);
+          const bellClapper = new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 12), standMat);
+          bellClapper.position.set(0, -0.41, 0);
+
+          this.bellGroup.add(hookRing, hangerRod, bellCrown, bellBody, bellRim, bellClapper);
+          bellStand.add(plinth, collar, mainPost, topFinial, topArm, braceStrut, armTip, this.bellGroup);
+          g.add(bellStand);
         }
 
         // 1: Problem - Broken Wall Fingerprint + Cable + Error LED
