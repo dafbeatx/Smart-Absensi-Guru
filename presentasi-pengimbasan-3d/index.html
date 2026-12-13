@@ -157,21 +157,28 @@
 
   <!-- TOP PRESENTER CONTROL BAR -->
   <header class="fixed top-0 left-0 right-0 z-30 px-3 py-2.5 md:px-5 flex items-center justify-between gap-2 pointer-events-none">
-    <div class="pointer-events-auto editorial-bar rounded-xl px-3 py-1.5 flex items-center gap-2.5 min-w-0">
-      <div class="w-8 h-8 rounded-lg bg-[#0E5A42] text-white flex items-center justify-center shrink-0 font-display font-extrabold text-xs tracking-tight">
-        SA
-      </div>
+    <div class="pointer-events-auto flex items-center gap-2 min-w-0">
+      <button type="button" id="btn-embedded-back" title="Kembali ke Pusat Administrasi Web"
+        class="hidden editorial-bar min-h-[42px] px-3 py-1.5 rounded-xl bg-[#0F2530] text-white hover:bg-[#123344] text-xs font-extrabold items-center gap-1.5 shrink-0 cursor-pointer transition-colors">
+        <i data-lucide="arrow-left" class="w-4 h-4"></i>
+        <span>Kembali ke Web</span>
+      </button>
+      <div class="editorial-bar rounded-xl px-3 py-1.5 flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-[#0E5A42] text-white flex items-center justify-center shrink-0 font-display font-extrabold text-xs tracking-tight">
+          SA
+        </div>
       <div class="min-w-0 leading-tight">
         <div class="text-xs font-extrabold text-[#0F2530] truncate">SMP Terpadu Al-Ittihadiyah</div>
         <div class="text-[11px] text-[#4A606B] truncate hidden sm:block">Pengimbasan Gugus Ciampea · 14 Des 2026 · Dafa Maulana, S.Pd</div>
       </div>
+      </div>
     </div>
 
     <nav class="pointer-events-auto flex items-center gap-1.5 flex-wrap justify-end" aria-label="Kontrol Pemateri">
-      <button type="button" id="btn-avatar-modal" title="Menu Karakter 2.5D & Model 3D"
+      <button type="button" id="btn-avatar-modal" title="Menu Karakter 3D & Model GLB"
         class="editorial-bar min-h-[38px] px-2.5 py-1.5 rounded-xl text-xs font-semibold text-[#0F2530] hover:bg-[#F6F5F0] inline-flex items-center gap-1.5 transition-colors cursor-pointer">
         <i data-lucide="user-round" class="w-3.5 h-3.5 text-[#0E5A42]"></i>
-        <span class="hidden sm:inline">Karakter 2.5D</span>
+        <span class="hidden sm:inline">Karakter 3D</span>
       </button>
 
       <div class="relative">
@@ -377,15 +384,15 @@
             </div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button type="button" id="btn-mode-photo-dafa"
-              class="min-h-[42px] px-3 py-2 rounded-xl bg-[#0E5A42] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer">
-              <i data-lucide="user-check" class="w-4 h-4"></i>
-              <span>Foto Asli 3D (Pak Dafa)</span>
-            </button>
             <button type="button" id="btn-mode-3d-navy"
-              class="min-h-[42px] px-3 py-2 rounded-xl bg-white border border-[#123344] text-[#123344] hover:bg-[#123344] hover:text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
+              class="min-h-[42px] px-3 py-2 rounded-xl bg-[#0E5A42] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer">
               <i data-lucide="box" class="w-4 h-4"></i>
-              <span>Avatar 3D Seragam Navy</span>
+              <span>Karakter 3D Pak Dafa (Default)</span>
+            </button>
+            <button type="button" id="btn-mode-photo-dafa"
+              class="min-h-[42px] px-3 py-2 rounded-xl bg-white border border-[#123344] text-[#123344] hover:bg-[#123344] hover:text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
+              <i data-lucide="user-check" class="w-4 h-4"></i>
+              <span>Referensi Foto Cutout</span>
             </button>
           </div>
         </div>
@@ -449,7 +456,7 @@
         </div>
 
         <div class="flex items-center justify-between pt-1">
-          <span id="avatar-active-status" class="text-xs font-semibold text-[#0E5A42]">Aktif: Foto Asli 3D Diorama (Dafa Maulana, S.Pd)</span>
+          <span id="avatar-active-status" class="text-xs font-semibold text-[#0E5A42]">Aktif: Karakter 3D Pak Dafa (Seragam Navy Al-Ittihadiyah)</span>
           <button type="button" id="btn-reset-default-avatar" class="min-h-[38px] px-3.5 py-1.5 rounded-xl border border-[#DCDAD0] bg-[#F6F5F0] hover:bg-[#ECEAE0] text-xs font-bold text-[#0F2530] cursor-pointer">
             Kembali ke Karakter Default
           </button>
@@ -1178,138 +1185,140 @@
       drawPresenterHead(mood, blinking) {
         if (!this.headCanvas) {
           this.headCanvas = document.createElement('canvas');
-          this.headCanvas.width = 512;
+          this.headCanvas.width = 1024;
           this.headCanvas.height = 512;
           this.headTex = new THREE.CanvasTexture(this.headCanvas);
           this.headTex.anisotropy = 4;
         }
         const cv = this.headCanvas;
         const ctx = cv.getContext('2d');
-        ctx.clearRect(0, 0, 512, 512);
 
-        ctx.fillStyle = '#E2B48D';
-        ctx.fillRect(216, 372, 80, 90);
+        // Base skin tone across front/sides, hair across back/crown
+        ctx.fillStyle = '#DDA87E';
+        ctx.fillRect(0, 0, 1024, 512);
 
-        ctx.fillStyle = '#DCA97E';
+        // Dark neat hair on back of head (u < 0.30 or u > 0.70) & upper crown
+        ctx.fillStyle = '#181E24';
+        ctx.fillRect(0, 0, 316, 405);
+        ctx.fillRect(708, 0, 316, 405);
+        ctx.fillRect(0, 0, 1024, 148);
+
+        // Tapered sideburns framing temples smoothly
         ctx.beginPath();
-        ctx.ellipse(134, 265, 22, 34, 0, 0, Math.PI * 2);
-        ctx.ellipse(378, 265, 22, 34, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = '#E0AE84';
+        ctx.moveTo(316, 130); ctx.lineTo(366, 138); ctx.lineTo(352, 265); ctx.lineTo(316, 295); ctx.closePath(); ctx.fill();
         ctx.beginPath();
-        ctx.ellipse(256, 260, 120, 146, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#D5A077';
-        ctx.lineWidth = 4;
-        ctx.stroke();
+        ctx.moveTo(708, 130); ctx.lineTo(658, 138); ctx.lineTo(672, 265); ctx.lineTo(708, 295); ctx.closePath(); ctx.fill();
 
-        ctx.fillStyle = '#1E252B';
-        ctx.fillRect(136, 175, 26, 75);
-        ctx.fillRect(350, 175, 26, 75);
+        // Forehead & cheek warmth shading (centered around x = 512)
+        const cheekGradL = ctx.createRadialGradient(426, 286, 6, 426, 286, 44);
+        cheekGradL.addColorStop(0, mood === 'celebrate' ? 'rgba(208, 98, 78, 0.30)' : 'rgba(208, 114, 88, 0.18)');
+        cheekGradL.addColorStop(1, 'rgba(208, 114, 88, 0)');
+        ctx.fillStyle = cheekGradL;
+        ctx.fillRect(376, 236, 100, 100);
 
-        ctx.fillStyle = '#182026';
-        ctx.beginPath();
-        ctx.moveTo(132, 192);
-        ctx.quadraticCurveTo(140, 86, 195, 76);
-        ctx.lineTo(317, 76);
-        ctx.quadraticCurveTo(372, 86, 380, 192);
-        ctx.quadraticCurveTo(256, 208, 132, 192);
-        ctx.closePath();
-        ctx.fill();
+        const cheekGradR = ctx.createRadialGradient(598, 286, 6, 598, 286, 44);
+        cheekGradR.addColorStop(0, mood === 'celebrate' ? 'rgba(208, 98, 78, 0.30)' : 'rgba(208, 114, 88, 0.18)');
+        cheekGradR.addColorStop(1, 'rgba(208, 114, 88, 0)');
+        ctx.fillStyle = cheekGradR;
+        ctx.fillRect(548, 236, 100, 100);
 
-        ctx.strokeStyle = '#C8A252';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(138, 186);
-        ctx.quadraticCurveTo(256, 200, 374, 186);
-        ctx.stroke();
-
-        ctx.strokeStyle = '#1E252B';
-        ctx.lineWidth = 7;
+        // Eyebrows (thick neat natural Indonesian brows)
+        ctx.strokeStyle = '#1B2026';
+        ctx.lineWidth = 10;
         ctx.lineCap = 'round';
         if (mood === 'concerned') {
           ctx.beginPath();
-          ctx.moveTo(178, 228); ctx.lineTo(222, 218);
-          ctx.moveTo(290, 218); ctx.lineTo(334, 228);
-          ctx.stroke();
-        } else if (mood === 'celebrate') {
-          ctx.beginPath();
-          ctx.moveTo(178, 216); ctx.quadraticCurveTo(200, 204, 222, 214);
-          ctx.moveTo(290, 214); ctx.quadraticCurveTo(312, 204, 334, 216);
+          ctx.moveTo(426, 214); ctx.lineTo(482, 200);
+          ctx.moveTo(542, 200); ctx.lineTo(598, 214);
           ctx.stroke();
         } else {
           ctx.beginPath();
-          ctx.moveTo(178, 222); ctx.quadraticCurveTo(200, 213, 222, 222);
-          ctx.moveTo(290, 222); ctx.quadraticCurveTo(312, 213, 334, 222);
+          ctx.moveTo(424, 210); ctx.quadraticCurveTo(454, 194, 484, 206);
+          ctx.moveTo(540, 206); ctx.quadraticCurveTo(570, 194, 600, 210);
           ctx.stroke();
         }
 
+        // Expressive Eyes (warm squinting-smile arch like Pak Dafa.jpg)
         if (blinking) {
-          ctx.strokeStyle = '#1E252B';
-          ctx.lineWidth = 6;
+          ctx.strokeStyle = '#1B2026';
+          ctx.lineWidth = 7;
           ctx.beginPath();
-          ctx.moveTo(182, 256); ctx.quadraticCurveTo(202, 265, 222, 256);
-          ctx.moveTo(290, 256); ctx.quadraticCurveTo(310, 265, 330, 256);
+          ctx.moveTo(432, 240); ctx.quadraticCurveTo(456, 250, 480, 240);
+          ctx.moveTo(544, 240); ctx.quadraticCurveTo(568, 250, 592, 240);
           ctx.stroke();
         } else {
           ctx.fillStyle = '#FFFFFF';
           ctx.beginPath();
-          ctx.ellipse(202, 254, 20, 15, 0, 0, Math.PI * 2);
-          ctx.ellipse(310, 254, 20, 15, 0, 0, Math.PI * 2);
+          ctx.ellipse(456, 238, 23, 14, 0, 0, Math.PI * 2);
+          ctx.ellipse(568, 238, 23, 14, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          ctx.fillStyle = '#1B2832';
+          ctx.fillStyle = '#201B18';
           ctx.beginPath();
-          ctx.arc(204, 254, 10, 0, Math.PI * 2);
-          ctx.arc(312, 254, 10, 0, Math.PI * 2);
+          ctx.arc(458, 238, 11, 0, Math.PI * 2);
+          ctx.arc(566, 238, 11, 0, Math.PI * 2);
           ctx.fill();
 
           ctx.fillStyle = '#FFFFFF';
           ctx.beginPath();
-          ctx.arc(207, 250, 3.5, 0, Math.PI * 2);
-          ctx.arc(315, 250, 3.5, 0, Math.PI * 2);
+          ctx.arc(462, 234, 3.8, 0, Math.PI * 2);
+          ctx.arc(570, 234, 3.8, 0, Math.PI * 2);
           ctx.fill();
+
+          // Warm happy lower-eyelid curve
+          ctx.strokeStyle = '#9D6D4C';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(434, 249); ctx.quadraticCurveTo(456, 243, 478, 249);
+          ctx.moveTo(546, 249); ctx.quadraticCurveTo(568, 243, 590, 249);
+          ctx.stroke();
         }
 
-        ctx.fillStyle = mood === 'celebrate' ? 'rgba(214, 104, 83, 0.25)' : 'rgba(214, 120, 95, 0.14)';
-        ctx.beginPath();
-        ctx.ellipse(174, 300, 20, 11, 0, 0, Math.PI * 2);
-        ctx.ellipse(338, 300, 20, 11, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.strokeStyle = '#C99268';
+        // Soft nasolabial smile folds matching Pak Dafa.jpg broad smile
+        ctx.strokeStyle = 'rgba(155, 102, 68, 0.45)';
         ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.moveTo(256, 262);
-        ctx.lineTo(248, 302);
-        ctx.quadraticCurveTo(256, 309, 266, 302);
+        ctx.moveTo(462, 286); ctx.quadraticCurveTo(436, 314, 434, 344);
+        ctx.moveTo(562, 286); ctx.quadraticCurveTo(588, 314, 590, 344);
         ctx.stroke();
 
-        if (mood === 'celebrate') {
-          ctx.fillStyle = '#8C352C';
+        // Neat signature mustache (kumis tipis)
+        ctx.fillStyle = 'rgba(28, 32, 38, 0.85)';
+        ctx.beginPath();
+        ctx.moveTo(464, 320);
+        ctx.quadraticCurveTo(512, 302, 560, 320);
+        ctx.quadraticCurveTo(512, 316, 464, 320);
+        ctx.fill();
+
+        // Broad friendly smile or concerned expression
+        if (mood === 'concerned') {
+          ctx.strokeStyle = '#6D3B32';
+          ctx.lineWidth = 7;
           ctx.beginPath();
-          ctx.moveTo(212, 334);
-          ctx.quadraticCurveTo(256, 384, 300, 334);
-          ctx.closePath();
-          ctx.fill();
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(226, 334, 60, 12);
-        } else if (mood === 'concerned') {
-          ctx.strokeStyle = '#6E3B33';
-          ctx.lineWidth = 6;
-          ctx.beginPath();
-          ctx.moveTo(222, 348);
-          ctx.quadraticCurveTo(256, 336, 290, 348);
+          ctx.moveTo(476, 346);
+          ctx.quadraticCurveTo(512, 332, 548, 346);
           ctx.stroke();
         } else {
-          ctx.strokeStyle = '#6E3B33';
-          ctx.lineWidth = 6;
+          // Broad joyful white-toothed smile like Pak Dafa.jpg!
+          ctx.fillStyle = '#FFFFFF';
           ctx.beginPath();
-          ctx.moveTo(218, 336);
-          ctx.quadraticCurveTo(256, 366, 294, 336);
+          ctx.moveTo(460, 330);
+          ctx.quadraticCurveTo(512, 338, 564, 330);
+          ctx.quadraticCurveTo(552, 372, 512, 374);
+          ctx.quadraticCurveTo(472, 372, 460, 330);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.strokeStyle = '#8F3F34';
+          ctx.lineWidth = 6;
           ctx.stroke();
         }
+
+        // Light neat chin goatee/stubble
+        ctx.fillStyle = 'rgba(28, 32, 38, 0.55)';
+        ctx.beginPath();
+        ctx.ellipse(512, 396, 26, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
 
         if (this.headTex) this.headTex.needsUpdate = true;
         return this.headTex;
@@ -1672,7 +1681,7 @@
         const roof = new THREE.Mesh(new THREE.ConeGeometry(6.6, 1.8, 4), roofMat);
         roof.rotation.y = Math.PI / 4;
         roof.scale.set(1.02, 1.0, 0.52);
-        roof.position.y = 4.05;
+        roof.position.y = 4.38;
         roof.castShadow = true;
         bldg.add(roof);
 
@@ -1681,7 +1690,7 @@
           new THREE.BoxGeometry(4.4, 1.05, 0.14),
           new THREE.MeshBasicMaterial({ map: Textures.createSchoolSignTexture() })
         );
-        sign.position.set(0, 3.15, 1.75);
+        sign.position.set(0, 2.75, 1.78);
         bldg.add(sign);
 
         this.scene.add(bldg);
@@ -1776,31 +1785,171 @@
 
       buildPresenterCharacter() {
         this.presenterRoot = new THREE.Group();
-        this.presenterRoot.position.set(0.65, 0.04, 1.35);
+        this.presenterRoot.position.set(0.58, 0.04, 1.35);
 
         const shadowDisc = new THREE.Mesh(
-          new THREE.CircleGeometry(0.66, 28),
-          new THREE.MeshBasicMaterial({ color: 0x0F2530, transparent: true, opacity: 0.18 })
+          new THREE.CircleGeometry(0.56, 28),
+          new THREE.MeshBasicMaterial({ color: 0x0F2530, transparent: true, opacity: 0.16 })
         );
         shadowDisc.rotation.x = -Math.PI / 2;
         shadowDisc.position.y = 0.01;
         this.presenterRoot.add(shadowDisc);
 
-        const baseStep = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.56, 0.62, 0.12, 28),
-          new THREE.MeshStandardMaterial({ color: 0x0E5A42, roughness: 0.65 })
-        );
-        baseStep.position.y = 0.06;
-        baseStep.receiveShadow = true;
-        this.presenterRoot.add(baseStep);
+        // DEFAULT ACTIVE: TRUE 3D SCULPTED CHARACTER (Mirip Wajah & Seragam Dafa Maulana, S.Pd)
+        this.defaultCharGroup = new THREE.Group();
+        this.defaultCharGroup.visible = true;
 
+        const pantsMat = new THREE.MeshStandardMaterial({ color: 0x131F2E, roughness: 0.78 });
+        const shoeMat = new THREE.MeshStandardMaterial({ color: 0x181B20, roughness: 0.52 });
+        const navyMat = new THREE.MeshStandardMaterial({ color: 0x1A2E44, roughness: 0.72 });
+        const skinMat = new THREE.MeshStandardMaterial({ color: 0xDDA87E, roughness: 0.68 });
+        const peciMat = new THREE.MeshStandardMaterial({ color: 0x14181E, roughness: 0.88 });
+
+        // Articulated Legs & Shoes (standing firmly on y=0)
+        [-0.13, 0.13].forEach((lx) => {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.072, 0.78, 16), pantsMat);
+          leg.position.set(lx, 0.43, 0);
+          leg.castShadow = true;
+          const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.09, 0.25), shoeMat);
+          shoe.position.set(lx, 0.045, 0.045);
+          shoe.castShadow = true;
+          this.defaultCharGroup.add(leg, shoe);
+        });
+
+        // Waist Belt
+        const belt = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.07, 0.28), shoeMat);
+        belt.position.set(0, 0.84, 0);
+        this.defaultCharGroup.add(belt);
+
+        // Sculpted 3D Torso (Navy Tactical Uniform)
+        const torsoMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.25, 0.68, 20), navyMat);
+        torsoMesh.scale.set(1.06, 1.0, 0.56);
+        torsoMesh.position.set(0, 1.21, 0);
+        torsoMesh.castShadow = true;
+        this.defaultCharGroup.add(torsoMesh);
+
+        // High-res Chest Uniform Details Plane curved flush on front torso
+        const chestDetails = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.56, 0.64),
+          new THREE.MeshBasicMaterial({ map: Textures.createPresenterTorsoTexture(), transparent: true })
+        );
+        chestDetails.position.set(0, 1.21, 0.162);
+        this.defaultCharGroup.add(chestDetails);
+
+        // Raised 3D Front Pockets & Shoulder Epaulets
+        [-0.13, 0.13].forEach((px) => {
+          const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.03), navyMat);
+          pocket.position.set(px, 1.18, 0.16);
+          const epaulet = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.035, 0.08), navyMat);
+          epaulet.position.set(px * 1.85, 1.54, 0);
+          epaulet.rotation.z = px > 0 ? -0.18 : 0.18;
+          this.defaultCharGroup.add(pocket, epaulet);
+        });
+
+        // 3D Neck + Shirt Collar Flaps
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.092, 0.16, 16), skinMat);
+        neck.position.set(0, 1.61, 0.01);
+        this.defaultCharGroup.add(neck);
+
+        const collarL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.04), navyMat);
+        collarL.position.set(-0.08, 1.56, 0.11);
+        collarL.rotation.set(0.25, -0.35, -0.45);
+        const collarR = collarL.clone();
+        collarR.position.x = 0.08;
+        collarR.rotation.set(0.25, 0.35, 0.45);
+        this.defaultCharGroup.add(collarL, collarR);
+
+        // Left Arm (with blue provincial patch + wristwatch)
+        const armLGroup = new THREE.Group();
+        armLGroup.position.set(-0.34, 1.48, 0);
+        const upperArmL = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.064, 0.32, 14), navyMat);
+        upperArmL.position.set(-0.03, -0.14, 0.02);
+        upperArmL.rotation.z = -0.18;
+        const foreArmL = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.056, 0.28, 14), navyMat);
+        foreArmL.position.set(0.05, -0.32, 0.12);
+        foreArmL.rotation.set(-0.7, 0, 0.55);
+        const watch = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.04, 14), shoeMat);
+        watch.position.set(0.11, -0.37, 0.19);
+        watch.rotation.set(-0.7, 0, 0.55);
+        const handL = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 12), skinMat);
+        handL.position.set(0.16, -0.41, 0.24);
+        const bluePatch = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.07, 0.07), new THREE.MeshStandardMaterial({ color: 0x0284C7 }));
+        bluePatch.position.set(-0.09, -0.09, 0.02);
+        armLGroup.add(upperArmL, foreArmL, watch, handL, bluePatch);
+        this.defaultCharGroup.add(armLGroup);
+
+        // Right Arm (Animated wave/present + Merah Putih Flag Patch!)
+        this.armRightGroup = new THREE.Group();
+        this.armRightGroup.position.set(0.34, 1.48, 0);
+        const upperArmR = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.064, 0.34, 14), navyMat);
+        upperArmR.position.set(0.04, -0.15, 0.02);
+        upperArmR.rotation.z = 0.22;
+        const foreArmR = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.056, 0.28, 14), navyMat);
+        foreArmR.position.set(0.06, -0.36, 0.10);
+        foreArmR.rotation.x = -0.65;
+        const palmR = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 12), skinMat);
+        palmR.position.set(0.06, -0.46, 0.20);
+        const flagRed = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.045, 0.095), new THREE.MeshStandardMaterial({ color: 0xC62828 }));
+        flagRed.position.set(0.105, -0.06, 0.02);
+        const flagWhite = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.045, 0.095), new THREE.MeshStandardMaterial({ color: 0xFFFFFF }));
+        flagWhite.position.set(0.105, -0.105, 0.02);
+        this.armRightGroup.add(upperArmR, foreArmR, palmR, flagRed, flagWhite);
+        this.defaultCharGroup.add(this.armRightGroup);
+
+        // TRUE 3D SCULPTED HEAD GROUP (Face UV Sphere + 3D Nose + 3D Ears + 3D Peci)
+        this.head3DGroup = new THREE.Group();
+        this.head3DGroup.position.set(0, 1.87, 0.02);
+
+        const headTex = Textures.drawPresenterHead('happy', false);
+        const headSphere = new THREE.Mesh(
+          new THREE.SphereGeometry(0.255, 36, 28),
+          new THREE.MeshStandardMaterial({ map: headTex, roughness: 0.72, metalness: 0.02 })
+        );
+        headSphere.scale.set(0.92, 1.08, 0.94);
+        headSphere.rotation.y = -Math.PI / 2;
+        headSphere.castShadow = true;
+        this.headMesh = headSphere;
+
+        // 3D Sculpted Nose protruding gently from center face
+        const noseBridge = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.032, 0.085, 10), skinMat);
+        noseBridge.position.set(0, -0.005, 0.24);
+        noseBridge.rotation.x = -0.22;
+        const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.031, 12, 12), skinMat);
+        noseTip.position.set(0, -0.042, 0.255);
+
+        // 3D Ears
+        const earL = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 12), skinMat);
+        earL.scale.set(0.42, 0.85, 0.55);
+        earL.position.set(-0.232, -0.02, 0);
+        const earR = earL.clone();
+        earR.position.x = 0.232;
+
+        // 3D Black Velvet Peci (rounded cylinder + crown cap sitting authentically)
+        const peciGroup = new THREE.Group();
+        peciGroup.position.set(0, 0.21, -0.015);
+        peciGroup.rotation.x = -0.08;
+        const peciWall = new THREE.Mesh(new THREE.CylinderGeometry(0.225, 0.236, 0.20, 32), peciMat);
+        peciWall.scale.set(0.95, 1.0, 1.06);
+        peciWall.castShadow = true;
+        const peciTop = new THREE.Mesh(new THREE.CylinderGeometry(0.215, 0.225, 0.03, 32), peciMat);
+        peciTop.scale.set(0.95, 1.0, 1.06);
+        peciTop.position.y = 0.11;
+        peciGroup.add(peciWall, peciTop);
+
+        this.head3DGroup.add(headSphere, noseBridge, noseTip, earL, earR, peciGroup);
+        this.defaultCharGroup.add(this.head3DGroup);
+
+        // 3D Nameplate on Stage Base in Front
         const plate = new THREE.Mesh(
-          new THREE.BoxGeometry(0.84, 0.21, 0.06),
+          new THREE.BoxGeometry(0.74, 0.17, 0.04),
           new THREE.MeshBasicMaterial({ map: Textures.createPresenterNameplateTexture() })
         );
-        plate.position.set(0, 0.14, 0.44);
-        this.presenterRoot.add(plate);
+        plate.position.set(0, 0.085, 0.38);
+        this.defaultCharGroup.add(plate);
 
+        this.presenterRoot.add(this.defaultCharGroup);
+
+        // OPTIONAL: Reference Photo Cutout Diorama (accessible in Karakter 3D menu)
         this.photoDafaDefaultGroup = new THREE.Group();
         const dafaImg = new Image();
         dafaImg.onload = () => {
@@ -1810,83 +1959,16 @@
           const aspect = dafaImg.width / Math.max(1, dafaImg.height);
           const h = 2.18;
           const w = h * aspect;
-
-          const backCard = new THREE.Mesh(
-            new THREE.PlaneGeometry(w * 1.01, h * 1.01),
-            new THREE.MeshBasicMaterial({ map: tex, color: 0x0D1F30, transparent: true, alphaTest: 0.15, opacity: 0.45, side: THREE.DoubleSide })
-          );
-          backCard.position.set(-0.02, h / 2 + 0.08, -0.035);
-
           const frontCard = new THREE.Mesh(
             new THREE.PlaneGeometry(w, h),
             new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide })
           );
-          frontCard.position.set(0, h / 2 + 0.08, 0.03);
-          this.photoDafaDefaultGroup.add(backCard, frontCard);
+          frontCard.position.set(0, h / 2 + 0.04, 0.02);
+          this.photoDafaDefaultGroup.add(frontCard);
         };
         dafaImg.src = Textures.DAFA_PHOTO_URI;
-        this.photoDafaDefaultGroup.visible = true;
+        this.photoDafaDefaultGroup.visible = false;
         this.presenterRoot.add(this.photoDafaDefaultGroup);
-
-        this.defaultCharGroup = new THREE.Group();
-        this.defaultCharGroup.visible = false;
-        const pantsMat = new THREE.MeshStandardMaterial({ color: 0x101E2C, roughness: 0.8 });
-        [-0.14, 0.14].forEach((lx) => {
-          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.72, 12), pantsMat);
-          leg.position.set(lx, 0.44, 0);
-          leg.castShadow = true;
-          const shoe = new THREE.Mesh(
-            new THREE.BoxGeometry(0.16, 0.09, 0.24),
-            new THREE.MeshStandardMaterial({ color: 0x161B20, roughness: 0.6 })
-          );
-          shoe.position.set(lx, 0.125, 0.04);
-          this.defaultCharGroup.add(leg, shoe);
-        });
-
-        const torsoBack = new THREE.Mesh(
-          new THREE.BoxGeometry(0.74, 0.92, 0.22),
-          new THREE.MeshStandardMaterial({ color: 0x1A2E44, roughness: 0.78 })
-        );
-        torsoBack.position.set(0, 1.23, -0.04);
-        torsoBack.castShadow = true;
-        this.defaultCharGroup.add(torsoBack);
-
-        const torsoFront = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.86, 1.08),
-          new THREE.MeshBasicMaterial({ map: Textures.createPresenterTorsoTexture(), transparent: true, side: THREE.DoubleSide })
-        );
-        torsoFront.position.set(0, 1.22, 0.08);
-        this.defaultCharGroup.add(torsoFront);
-
-        const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x1A2E44, roughness: 0.75 });
-        const handMat = new THREE.MeshStandardMaterial({ color: 0xE0AE84, roughness: 0.7 });
-        const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.062, 0.56, 10), sleeveMat);
-        armL.position.set(-0.45, 1.28, 0.04);
-        armL.rotation.z = 0.22;
-        const flagRed = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.06, 0.11), new THREE.MeshStandardMaterial({ color: 0xC62828 }));
-        flagRed.position.set(-0.52, 1.46, 0.04);
-        const flagWhite = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.06, 0.11), new THREE.MeshStandardMaterial({ color: 0xFFFFFF }));
-        flagWhite.position.set(-0.52, 1.40, 0.04);
-        this.defaultCharGroup.add(armL, flagRed, flagWhite);
-
-        this.armRightGroup = new THREE.Group();
-        this.armRightGroup.position.set(0.43, 1.54, 0.04);
-        const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.062, 0.54, 10), sleeveMat);
-        armR.position.set(0.08, -0.22, 0);
-        armR.rotation.z = -0.35;
-        const palmR = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 12), handMat);
-        palmR.position.set(0.18, -0.47, 0.04);
-        this.armRightGroup.add(armR, palmR);
-        this.defaultCharGroup.add(this.armRightGroup);
-
-        const headTex = Textures.drawPresenterHead('happy', false);
-        this.headMesh = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.76, 0.76),
-          new THREE.MeshBasicMaterial({ map: headTex, transparent: true, side: THREE.DoubleSide })
-        );
-        this.headMesh.position.set(0, 2.0, 0.15);
-        this.defaultCharGroup.add(this.headMesh);
-        this.presenterRoot.add(this.defaultCharGroup);
 
         this.photoCharGroup = new THREE.Group();
         this.photoCharGroup.visible = false;
@@ -1896,7 +1978,7 @@
         this.glbCharGroup.visible = false;
         this.presenterRoot.add(this.glbCharGroup);
 
-        this.avatarMode = 'photo_dafa';
+        this.avatarMode = 'default';
         this.scene.add(this.presenterRoot);
       },
 
@@ -1921,7 +2003,7 @@
           new THREE.PlaneGeometry(w, h),
           new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide })
         );
-        card.position.set(0, h / 2 + 0.08, 0.04);
+        card.position.set(0, h / 2 + 0.04, 0.04);
         this.photoCharGroup.add(card);
         this.setDafaAvatarVariant('photo');
       },
@@ -1949,7 +2031,7 @@
             const maxAxis = Math.max(size.x, size.y, size.z, 0.001);
             const scaleFactor = 2.15 / maxAxis;
             model.scale.setScalar(scaleFactor);
-            model.position.set(-center.x * scaleFactor, -box.min.y * scaleFactor + 0.1, -center.z * scaleFactor);
+            model.position.set(-center.x * scaleFactor, -box.min.y * scaleFactor, -center.z * scaleFactor);
             model.traverse((node) => {
               if (node.isMesh) {
                 node.castShadow = true;
@@ -1977,7 +2059,7 @@
 
       resetDefaultAvatar() {
         this.glbMixer = null;
-        this.setDafaAvatarVariant('photo_dafa');
+        this.setDafaAvatarVariant('default');
       },
 
       buildHeroPhone() {
@@ -2113,7 +2195,7 @@
         {
           const g = this.propGroups[3];
           this.slide4QrPad = new THREE.Group();
-          this.slide4QrPad.position.set(-0.55, 1.0, 0.1);
+          this.slide4QrPad.position.set(-0.72, 1.05, -0.15);
           const qrBoard = new THREE.Mesh(
             new THREE.BoxGeometry(0.92, 1.2, 0.08),
             new THREE.MeshBasicMaterial({ map: Textures.createQrPosterTexture() })
@@ -2122,7 +2204,7 @@
           this.slide4QrPad.add(qrBoard);
 
           this.slide4BioPad = new THREE.Group();
-          this.slide4BioPad.position.set(1.55, 1.0, 0.1);
+          this.slide4BioPad.position.set(2.05, 1.05, 0.15);
           const bioPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.52, 0.14, 24), standMat);
           bioPlate.rotation.x = Math.PI / 2;
           const bioRing = new THREE.Mesh(
@@ -2489,7 +2571,7 @@
         }
 
         // Presenter natural blink & subtle turn
-        if (this.avatarMode === 'default' && this.headMesh) {
+        if (this.avatarMode === 'default' && this.head3DGroup) {
           if (t >= this.nextBlinkAt) {
             this.blinkUntil = t + 0.14;
             this.nextBlinkAt = t + 2.8 + Math.random() * 2.4;
@@ -2498,8 +2580,9 @@
             this.blinkUntil = 0;
             Textures.drawPresenterHead(this.presenterMood, false);
           }
-          this.headMesh.rotation.y = Math.sin(t * 0.85) * 0.1;
-          this.headMesh.position.y = 1.92 + Math.sin(t * 2.0) * 0.015;
+          this.head3DGroup.rotation.y = Math.sin(t * 0.85) * 0.14;
+          this.head3DGroup.rotation.x = Math.sin(t * 1.4) * 0.035;
+          this.head3DGroup.position.y = 1.87 + Math.sin(t * 2.0) * 0.012;
         }
 
         if (this.armRightGroup) {
@@ -3767,24 +3850,30 @@
         );
       });
 
-      document.getElementById('btn-mode-photo-dafa')?.addEventListener('click', () => {
-        ThreeStage.setDafaAvatarVariant('photo_dafa');
-        avatarStatus.textContent = 'Aktif: Foto Asli 3D Diorama (Dafa Maulana, S.Pd)';
-        avatarModal.classList.add('hidden');
-        showToast('Karakter Foto Asli 3D Pak Dafa diaktifkan.');
+      document.getElementById('btn-embedded-back')?.addEventListener('click', () => {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: 'SAGA_CLOSE_PRESENTATION' }, '*');
+        }
       });
 
       document.getElementById('btn-mode-3d-navy')?.addEventListener('click', () => {
         ThreeStage.setDafaAvatarVariant('default');
-        avatarStatus.textContent = 'Aktif: Avatar 3D Seragam Navy (Dafa Maulana, S.Pd)';
+        avatarStatus.textContent = 'Aktif: Karakter 3D Pak Dafa (Seragam Navy Al-Ittihadiyah)';
         avatarModal.classList.add('hidden');
-        showToast('Avatar 3D Seragam Navy Pak Dafa diaktifkan.');
+        showToast('Karakter 3D Pak Dafa diaktifkan.');
+      });
+
+      document.getElementById('btn-mode-photo-dafa')?.addEventListener('click', () => {
+        ThreeStage.setDafaAvatarVariant('photo_dafa');
+        avatarStatus.textContent = 'Aktif: Referensi Foto Cutout Dafa Maulana, S.Pd';
+        avatarModal.classList.add('hidden');
+        showToast('Referensi Foto Cutout ditampilkan.');
       });
 
       document.getElementById('btn-reset-default-avatar')?.addEventListener('click', () => {
         ThreeStage.resetDefaultAvatar();
-        avatarStatus.textContent = 'Aktif: Foto Asli 3D Diorama (Dafa Maulana, S.Pd)';
-        showToast('Karakter kembali ke Foto Asli 3D Pak Dafa.');
+        avatarStatus.textContent = 'Aktif: Karakter 3D Pak Dafa (Seragam Navy Al-Ittihadiyah)';
+        showToast('Karakter kembali ke Karakter 3D Pak Dafa.');
       });
 
       // QR Modal close
@@ -3852,6 +3941,16 @@
 
     // Required: Start animation loop & initialization on window.onload
     window.onload = function () {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('embedded') === '1') {
+          const backBtn = document.getElementById('btn-embedded-back');
+          if (backBtn) {
+            backBtn.classList.remove('hidden');
+            backBtn.classList.add('inline-flex');
+          }
+        }
+      } catch (e) {}
       ThreeStage.init();
       bindUiControls();
       goToSlide(0, true);
