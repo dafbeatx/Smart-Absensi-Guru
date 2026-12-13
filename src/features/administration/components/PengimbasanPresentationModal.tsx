@@ -51,7 +51,7 @@ export const PengimbasanPresentationModal: React.FC<PengimbasanPresentationModal
         src={PRESENTATION_EMBEDDED_URL}
         title="Presentasi 3D Interaktif Smart Absensi Guru"
         className="w-full h-full border-0 block bg-[#F6F5F0]"
-        allow="geolocation; fullscreen"
+        allow="camera; geolocation; fullscreen"
       />
     </div>,
     document.body

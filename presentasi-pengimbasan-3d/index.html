@@ -175,6 +175,12 @@
     </div>
 
     <nav class="pointer-events-auto flex items-center gap-1.5 flex-wrap justify-end" aria-label="Kontrol Pemateri">
+      <button type="button" id="btn-gesture-toggle" title="Kontrol Geser Slide via Gerakan Tangan (G)"
+        class="editorial-bar min-h-[38px] px-2.5 py-1.5 rounded-xl text-xs font-semibold text-[#0F2530] hover:bg-[#F6F5F0] inline-flex items-center gap-1.5 transition-colors cursor-pointer">
+        <i data-lucide="hand" class="w-3.5 h-3.5 text-[#0E5A42]"></i>
+        <span class="hidden sm:inline" id="gesture-btn-label">Gerak Tangan</span>
+      </button>
+
       <button type="button" id="btn-avatar-modal" title="Menu Karakter 3D & Model GLB"
         class="editorial-bar min-h-[38px] px-2.5 py-1.5 rounded-xl text-xs font-semibold text-[#0F2530] hover:bg-[#F6F5F0] inline-flex items-center gap-1.5 transition-colors cursor-pointer">
         <i data-lucide="user-round" class="w-3.5 h-3.5 text-[#0E5A42]"></i>
@@ -514,6 +520,38 @@
       <span id="footer-shortcut-hint" class="font-medium tabular-nums">Navigasi: ← → / Spasi · P: Proyektor · S: Standby · N: Catatan</span>
     </div>
   </footer>
+
+  <!-- HAND GESTURE WEBCAM WIDGET (Hidden by default until Gerak Tangan enabled) -->
+  <aside id="gesture-widget" class="hidden fixed right-3 md:right-6 bottom-16 z-40 w-56 editorial-surface rounded-2xl overflow-hidden">
+    <div class="px-3 py-2 bg-[#123344] text-white flex items-center justify-between gap-2">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+        <span id="gesture-mode-badge" class="text-[10px] font-bold uppercase tracking-wider truncate">Menyiapkan Sensor...</span>
+      </div>
+      <button type="button" id="btn-close-gesture" aria-label="Matikan kamera gerak tangan" class="w-6 h-6 rounded-md hover:bg-white/15 flex items-center justify-center cursor-pointer">
+        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+      </button>
+    </div>
+
+    <div class="relative w-full aspect-[4/3] bg-[#0F2530] overflow-hidden">
+      <video id="gesture-video" autoplay playsinline muted class="w-full h-full object-cover -scale-x-100"></video>
+      <canvas id="gesture-overlay-canvas" width="320" height="240" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+      <div class="absolute inset-x-1.5 bottom-1.5 flex items-center justify-between text-[9px] font-bold text-white pointer-events-none">
+        <span class="px-1.5 py-0.5 rounded bg-black/60">← Mundur</span>
+        <span class="px-1.5 py-0.5 rounded bg-black/60">Lanjut →</span>
+      </div>
+      <div id="gesture-feedback-pill" class="hidden absolute top-2 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-lg bg-[#0E5A42] text-white text-[10px] font-extrabold shadow-md whitespace-nowrap"></div>
+    </div>
+
+    <div class="p-2 bg-[#FAF9F5] border-t border-[#DCDAD0] flex items-center justify-between gap-1.5 text-[10px]">
+      <button type="button" id="btn-gesture-sens" class="px-2 py-1 rounded-lg bg-white border border-[#DCDAD0] font-bold text-[#0F2530] cursor-pointer">
+        Peka: Sedang
+      </button>
+      <button type="button" id="btn-gesture-invert" class="px-2 py-1 rounded-lg bg-white border border-[#DCDAD0] font-bold text-[#123344] cursor-pointer">
+        Balik Arah
+      </button>
+    </div>
+  </aside>
 
   <!-- TOAST NOTIFICATION (Replaces alert/confirm) -->
   <div id="toast-container" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none space-y-2"></div>
@@ -3712,6 +3750,11 @@
     }
 
     function bindUiControls() {
+      document.getElementById('btn-gesture-toggle')?.addEventListener('click', () => HandGestureController.toggle());
+      document.getElementById('btn-close-gesture')?.addEventListener('click', () => HandGestureController.stop());
+      document.getElementById('btn-gesture-sens')?.addEventListener('click', () => HandGestureController.cycleSensitivity());
+      document.getElementById('btn-gesture-invert')?.addEventListener('click', () => HandGestureController.toggleInvert());
+
       document.getElementById('btn-prev')?.addEventListener('click', () => goToSlide(currentSlideIdx - 1));
       document.getElementById('btn-next')?.addEventListener('click', () => goToSlide(currentSlideIdx + 1));
 
@@ -3851,6 +3894,7 @@
       });
 
       document.getElementById('btn-embedded-back')?.addEventListener('click', () => {
+        HandGestureController.stop();
         if (window.parent && window.parent !== window) {
           window.parent.postMessage({ type: 'SAGA_CLOSE_PRESENTATION' }, '*');
         }
@@ -3906,6 +3950,8 @@
           toggleStandby();
         } else if (e.key.toLowerCase() === 'n') {
           notesDrawer.classList.toggle('hidden');
+        } else if (e.key.toLowerCase() === 'g') {
+          HandGestureController.toggle();
         } else if (e.key.toLowerCase() === 'f') {
           toggleFullscreen();
         } else if (e.key === 'Escape') {
@@ -3939,7 +3985,332 @@
       }, { passive: true });
     }
 
+
+    // =========================================================================
+    // 8. HAND GESTURE SWIPE CONTROLLER (AI MediaPipe Hands + Offline Motion)
+    // =========================================================================
+    const HandGestureController = {
+      active: false,
+      stream: null,
+      video: null,
+      overlayCanvas: null,
+      overlayCtx: null,
+      motionCanvas: null,
+      motionCtx: null,
+      prevGray: null,
+      handsInstance: null,
+      usingAi: false,
+      aiBusy: false,
+      inverted: false,
+      sensitivityLevel: 'medium', // 'high' | 'medium' | 'low'
+      history: [],
+      cooldownUntil: 0,
+      rafId: null,
+      feedbackTimer: null,
+
+      getThreshold() {
+        if (this.sensitivityLevel === 'high') return 0.13;
+        if (this.sensitivityLevel === 'low') return 0.25;
+        return 0.18;
+      },
+
+      cycleSensitivity() {
+        const order = ['medium', 'high', 'low'];
+        const next = order[(order.indexOf(this.sensitivityLevel) + 1) % order.length];
+        this.sensitivityLevel = next;
+        const label = next === 'high' ? 'Tinggi' : next === 'low' ? 'Rendah' : 'Sedang';
+        const btn = document.getElementById('btn-gesture-sens');
+        if (btn) btn.textContent = 'Peka: ' + label;
+        showToast('Sensitivitas geser tangan: ' + label);
+      },
+
+      toggleInvert() {
+        this.inverted = !this.inverted;
+        const btn = document.getElementById('btn-gesture-invert');
+        if (btn) {
+          btn.classList.toggle('bg-[#123344]', this.inverted);
+          btn.classList.toggle('text-white', this.inverted);
+        }
+        showToast(this.inverted ? 'Arah geser tangan dibalik.' : 'Arah geser tangan normal.');
+      },
+
+      async toggle() {
+        if (this.active) {
+          this.stop();
+          return;
+        }
+        await this.start();
+      },
+
+      async start() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showToast('Kamera tidak didukung pada browser ini.', 'warn');
+          return;
+        }
+        this.video = document.getElementById('gesture-video');
+        this.overlayCanvas = document.getElementById('gesture-overlay-canvas');
+        this.overlayCtx = this.overlayCanvas ? this.overlayCanvas.getContext('2d') : null;
+        if (!this.motionCanvas) {
+          this.motionCanvas = document.createElement('canvas');
+          this.motionCanvas.width = 48;
+          this.motionCanvas.height = 36;
+          this.motionCtx = this.motionCanvas.getContext('2d', { willReadFrequently: true });
+        }
+
+        try {
+          this.stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 } },
+            audio: false,
+          });
+          this.video.srcObject = this.stream;
+          await this.video.play();
+        } catch (err) {
+          showToast('Izin kamera ditolak atau kamera sedang dipakai aplikasi lain.', 'warn');
+          return;
+        }
+
+        this.active = true;
+        this.history = [];
+        this.prevGray = null;
+        this.usingAi = false;
+        document.getElementById('gesture-widget')?.classList.remove('hidden');
+        this.updateTopButton(true);
+        this.setBadge('Sensor Gerak Aktif');
+        showToast('Kontrol Geser Tangan aktif. Ayunkan tangan di depan kamera untuk pindah slide.');
+
+        this.loadMediaPipeAsync();
+        this.loop();
+      },
+
+      stop() {
+        this.active = false;
+        if (this.rafId) {
+          cancelAnimationFrame(this.rafId);
+          this.rafId = null;
+        }
+        if (this.stream) {
+          this.stream.getTracks().forEach((tr) => tr.stop());
+          this.stream = null;
+        }
+        if (this.video) {
+          this.video.srcObject = null;
+        }
+        document.getElementById('gesture-widget')?.classList.add('hidden');
+        this.updateTopButton(false);
+        showToast('Kamera gerak tangan dimatikan.');
+      },
+
+      updateTopButton(on) {
+        const btn = document.getElementById('btn-gesture-toggle');
+        const lbl = document.getElementById('gesture-btn-label');
+        if (btn) {
+          btn.classList.toggle('bg-[#0E5A42]', on);
+          btn.classList.toggle('text-white', on);
+        }
+        if (lbl) lbl.textContent = on ? 'Tangan Aktif' : 'Gerak Tangan';
+      },
+
+      setBadge(txt) {
+        const el = document.getElementById('gesture-mode-badge');
+        if (el) el.textContent = txt;
+      },
+
+      showDirectionFeedback(text, isNext) {
+        const pill = document.getElementById('gesture-feedback-pill');
+        if (!pill) return;
+        pill.textContent = text;
+        pill.className = 'absolute top-2 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-lg text-white text-[10px] font-extrabold shadow-md whitespace-nowrap ' +
+          (isNext ? 'bg-[#0E5A42]' : 'bg-[#123344]');
+        if (this.feedbackTimer) clearTimeout(this.feedbackTimer);
+        this.feedbackTimer = setTimeout(() => {
+          pill.classList.add('hidden');
+        }, 900);
+      },
+
+      loadMediaPipeAsync() {
+        if (this.handsInstance) {
+          this.usingAi = true;
+          this.setBadge('AI Hand 21-Titik');
+          return;
+        }
+        const initHands = () => {
+          if (!this.active || !window.Hands) return;
+          try {
+            const hands = new window.Hands({
+              locateFile: (file) => 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/' + file,
+            });
+            hands.setOptions({
+              maxNumHands: 1,
+              modelComplexity: 0,
+              minDetectionConfidence: 0.62,
+              minTrackingConfidence: 0.55,
+            });
+            hands.onResults((res) => this.onAiResults(res));
+            this.handsInstance = hands;
+            this.usingAi = true;
+            this.setBadge('AI Hand 21-Titik');
+          } catch (e) {
+            this.usingAi = false;
+            this.setBadge('Sensor Gerak (Offline)');
+          }
+        };
+
+        if (window.Hands) {
+          initHands();
+          return;
+        }
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js';
+        s.async = true;
+        const timer = setTimeout(() => {
+          if (!this.usingAi && this.active) this.setBadge('Sensor Gerak (Offline)');
+        }, 3800);
+        s.onload = () => {
+          clearTimeout(timer);
+          initHands();
+        };
+        s.onerror = () => {
+          clearTimeout(timer);
+          if (this.active) this.setBadge('Sensor Gerak (Offline)');
+        };
+        document.head.appendChild(s);
+      },
+
+      pushTrackPoint(mirroredX, label) {
+        const now = performance.now();
+        this.history.push({ x: mirroredX, t: now });
+        while (this.history.length && now - this.history[0].t > 360) {
+          this.history.shift();
+        }
+        if (now < this.cooldownUntil || this.history.length < 4) return;
+
+        const first = this.history[0];
+        const last = this.history[this.history.length - 1];
+        const dx = last.x - first.x;
+        const dt = Math.max(1, last.t - first.t);
+        const thr = this.getThreshold();
+
+        if (Math.abs(dx) >= thr && dt <= 360) {
+          // On mirrored view: dx < 0 (hand moves right-to-left) feels like pushing slide forward (Next)
+          let step = dx < 0 ? 1 : -1;
+          if (this.inverted) step = -step;
+
+          this.cooldownUntil = now + 950;
+          this.history = [];
+          if (step > 0) {
+            if (currentSlideIdx < SLIDES.length - 1) {
+              goToSlide(currentSlideIdx + 1);
+              this.showDirectionFeedback('Geser Lanjut ->', true);
+            }
+          } else {
+            if (currentSlideIdx > 0) {
+              goToSlide(currentSlideIdx - 1);
+              this.showDirectionFeedback('<- Geser Mundur', false);
+            }
+          }
+        }
+      },
+
+      onAiResults(results) {
+        if (!this.active || !this.overlayCtx) return;
+        const ctx = this.overlayCtx;
+        const w = this.overlayCanvas.width;
+        const h = this.overlayCanvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        const lmList = results && results.multiHandLandmarks && results.multiHandLandmarks[0];
+        if (!lmList) return;
+
+        // Draw crisp palm skeleton in mirrored coordinates
+        const pairs = [
+          [0,1],[1,2],[2,3],[3,4],
+          [0,5],[5,6],[6,7],[7,8],
+          [5,9],[9,10],[10,11],[11,12],
+          [9,13],[13,14],[14,15],[15,16],
+          [13,17],[17,18],[18,19],[19,20],[0,17]
+        ];
+        ctx.strokeStyle = '#34D399';
+        ctx.lineWidth = 2;
+        pairs.forEach(([a, b]) => {
+          const pA = lmList[a], pB = lmList[b];
+          ctx.beginPath();
+          ctx.moveTo((1 - pA.x) * w, pA.y * h);
+          ctx.lineTo((1 - pB.x) * w, pB.y * h);
+          ctx.stroke();
+        });
+        ctx.fillStyle = '#FFFFFF';
+        lmList.forEach((p, idx) => {
+          ctx.beginPath();
+          ctx.arc((1 - p.x) * w, p.y * h, idx === 9 ? 5 : 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        const palm = lmList[9];
+        this.pushTrackPoint(1 - palm.x, 'AI');
+      },
+
+      runOfflineMotionTracker() {
+        if (!this.motionCtx || !this.video || this.video.readyState < 2) return;
+        const mw = 48, mh = 36;
+        this.motionCtx.drawImage(this.video, 0, 0, mw, mh);
+        const frame = this.motionCtx.getImageData(0, 0, mw, mh).data;
+        const gray = new Uint8Array(mw * mh);
+        for (let i = 0; i < mw * mh; i++) {
+          const o = i * 4;
+          gray[i] = (frame[o] * 3 + frame[o + 1] * 6 + frame[o + 2]) / 10;
+        }
+        if (this.prevGray) {
+          let sumX = 0, weightSum = 0, activePx = 0;
+          for (let i = 0; i < gray.length; i++) {
+            const diff = Math.abs(gray[i] - this.prevGray[i]);
+            if (diff > 26) {
+              const x = i % mw;
+              const mirroredX = 1 - x / mw;
+              sumX += mirroredX * diff;
+              weightSum += diff;
+              activePx++;
+            }
+          }
+          if (this.overlayCtx) {
+            const w = this.overlayCanvas.width;
+            const h = this.overlayCanvas.height;
+            this.overlayCtx.clearRect(0, 0, w, h);
+            if (activePx >= 18 && weightSum > 0) {
+              const cx = sumX / weightSum;
+              this.overlayCtx.fillStyle = '#F59E0B';
+              this.overlayCtx.beginPath();
+              this.overlayCtx.arc(cx * w, h * 0.5, 11, 0, Math.PI * 2);
+              this.overlayCtx.fill();
+              this.pushTrackPoint(cx, 'MOTION');
+            }
+          }
+        }
+        this.prevGray = gray;
+      },
+
+      async loop() {
+        if (!this.active) return;
+        if (this.video && this.video.readyState >= 2) {
+          if (this.usingAi && this.handsInstance && !this.aiBusy) {
+            this.aiBusy = true;
+            try {
+              await this.handsInstance.send({ image: this.video });
+            } catch (e) {
+              this.usingAi = false;
+              this.setBadge('Sensor Gerak (Offline)');
+            } finally {
+              this.aiBusy = false;
+            }
+          } else if (!this.usingAi) {
+            this.runOfflineMotionTracker();
+          }
+        }
+        this.rafId = requestAnimationFrame(() => this.loop());
+      },
+    };
+
     // Required: Start animation loop & initialization on window.onload
+    window.addEventListener('pagehide', () => { if (HandGestureController.active) HandGestureController.stop(); });
     window.onload = function () {
       try {
         const params = new URLSearchParams(window.location.search);
