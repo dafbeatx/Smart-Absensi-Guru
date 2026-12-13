@@ -175,10 +175,70 @@
     </div>
 
     <nav class="pointer-events-auto flex items-center gap-1.5 flex-wrap justify-end" aria-label="Kontrol Pemateri">
-      <button type="button" id="btn-gesture-toggle" title="Kontrol Geser Slide via Gerakan Tangan (G)"
+      <button type="button" id="btn-gesture-toggle" title="Kontrol Gerakan Tangan 3D &amp; Laser Udara (G)"
         class="editorial-bar min-h-[38px] px-2.5 py-1.5 rounded-xl text-xs font-semibold text-[#0F2530] hover:bg-[#F6F5F0] inline-flex items-center gap-1.5 transition-colors cursor-pointer">
         <i data-lucide="hand" class="w-3.5 h-3.5 text-[#0E5A42]"></i>
         <span class="hidden sm:inline" id="gesture-btn-label">Gerak Tangan</span>
+      </button>
+
+      <div class="relative">
+        <button type="button" id="btn-laser-toggle" title="Laser Pointer &amp; Spidol Proyektor (L)"
+          class="editorial-bar min-h-[38px] px-2.5 py-1.5 rounded-xl text-xs font-semibold text-[#0F2530] hover:bg-[#F6F5F0] inline-flex items-center gap-1.5 transition-colors cursor-pointer">
+          <i data-lucide="mouse-pointer-click" class="w-3.5 h-3.5 text-[#B64636]"></i>
+          <span class="hidden md:inline" id="laser-btn-label">Laser</span>
+        </button>
+        <div id="laser-popover" class="hidden absolute right-0 mt-2 w-60 editorial-surface rounded-2xl p-3 z-50 space-y-2">
+          <div class="flex items-center justify-between border-b border-[#DCDAD0] pb-1.5">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-[#0F2530]">Pointer &amp; Spidol</span>
+            <button type="button" id="btn-close-laser-pop" aria-label="Tutup menu pointer" class="w-6 h-6 rounded-md hover:bg-[#F6F5F0] flex items-center justify-center cursor-pointer">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+          <div class="grid grid-cols-3 gap-1 text-[11px]">
+            <button type="button" data-lmode="off" class="laser-mode-btn min-h-9 px-2 rounded-lg bg-[#0F2530] text-white font-bold cursor-pointer">Mati</button>
+            <button type="button" data-lmode="laser" class="laser-mode-btn min-h-9 px-2 rounded-lg bg-[#F6F5F0] text-[#0F2530] font-bold cursor-pointer">Laser</button>
+            <button type="button" data-lmode="draw" class="laser-mode-btn min-h-9 px-2 rounded-lg bg-[#F6F5F0] text-[#0F2530] font-bold cursor-pointer">Spidol</button>
+          </div>
+          <button type="button" id="btn-clear-draw" class="w-full min-h-9 rounded-lg border border-[#DCDAD0] hover:bg-[#F6F5F0] text-[11px] font-bold text-[#0F2530] cursor-pointer">
+            Hapus Coretan (C)
+          </button>
+        </div>
+      </div>
+
+      <div class="relative">
+        <button type="button" id="btn-voice-toggle" title="Kontrol Suara &amp; Takarir Langsung (V)"
+          class="editorial-bar min-h-[38px] px-2.5 py-1.5 rounded-xl text-xs font-semibold text-[#0F2530] hover:bg-[#F6F5F0] inline-flex items-center gap-1.5 transition-colors cursor-pointer">
+          <i data-lucide="mic" class="w-3.5 h-3.5 text-[#123344]"></i>
+          <span class="hidden lg:inline" id="voice-btn-label">Suara</span>
+        </button>
+        <div id="voice-popover" class="hidden absolute right-0 mt-2 w-72 editorial-surface rounded-2xl p-3.5 z-50 space-y-2.5">
+          <div class="flex items-center justify-between border-b border-[#DCDAD0] pb-1.5">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-[#0F2530]">Suara &amp; Takarir (id-ID)</span>
+            <button type="button" id="btn-close-voice-pop" aria-label="Tutup menu suara" class="w-6 h-6 rounded-md hover:bg-[#F6F5F0] flex items-center justify-center cursor-pointer">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+          <button type="button" id="btn-voice-power" class="w-full min-h-10 px-3 rounded-xl bg-[#0E5A42] hover:bg-[#0B4734] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer">
+            <i data-lucide="mic" class="w-3.5 h-3.5"></i>
+            <span id="voice-power-text">Aktifkan Perintah Suara</span>
+          </button>
+          <div class="flex items-center justify-between pt-1">
+            <span class="text-xs font-semibold text-[#0F2530]">Tampilkan Takarir Proyektor</span>
+            <button type="button" id="toggle-subtitles" role="switch" aria-checked="true"
+              class="w-10 h-5 rounded-full bg-[#0E5A42] relative transition-colors cursor-pointer shrink-0">
+              <span class="block w-3.5 h-3.5 rounded-full bg-white translate-x-5 transition-transform"></span>
+            </button>
+          </div>
+          <p class="text-[10px] text-[#4A606B] leading-relaxed">
+            Perintah: <strong>"Lanjut"</strong>, <strong>"Kembali"</strong>, <strong>"Bunyikan bel"</strong>, <strong>"Simulasi hujan"</strong>, <strong>"Tampilkan QR"</strong>.
+          </p>
+        </div>
+      </div>
+
+      <button type="button" id="btn-remote-modal" title="Remote HP Pemateri &amp; Live Polling QR (R)"
+        class="editorial-bar min-h-[38px] px-2.5 py-1.5 rounded-xl text-xs font-semibold text-[#0F2530] hover:bg-[#F6F5F0] inline-flex items-center gap-1.5 transition-colors cursor-pointer">
+        <i data-lucide="smartphone" class="w-3.5 h-3.5 text-[#0E5A42]"></i>
+        <span class="hidden xl:inline">Remote &amp; Poll</span>
       </button>
 
       <button type="button" id="btn-avatar-modal" title="Menu Karakter 3D & Model GLB"
@@ -489,8 +549,13 @@
         <p id="fullscreen-qr-url-label" class="mt-2.5 text-xs font-bold text-[#123344] break-all max-w-xs"></p>
       </div>
 
+      <div class="flex flex-wrap items-center justify-center gap-1.5">
+        <button type="button" id="btn-qr-mode-app" class="min-h-9 px-3 rounded-lg bg-[#0E5A42] text-white text-xs font-bold cursor-pointer">QR Aplikasi Utama</button>
+        <button type="button" id="btn-qr-mode-sandbox" class="min-h-9 px-3 rounded-lg bg-[#F6F5F0] border border-[#DCDAD0] text-[#0F2530] text-xs font-bold cursor-pointer">QR Coba 60 Detik (Tanpa Login)</button>
+        <button type="button" id="btn-qr-mode-poll" class="min-h-9 px-3 rounded-lg bg-[#F6F5F0] border border-[#DCDAD0] text-[#123344] text-xs font-bold cursor-pointer">QR Live Polling</button>
+      </div>
       <p class="text-xs text-[#4A606B]">
-        Arahkan kamera HP atau pemindai Smart Absensi untuk mencoba simulasi langsung bersama pemateri <strong>Dafa Maulana, S.Pd</strong>.
+        Arahkan kamera HP atau pemindai Smart Absensi untuk mencoba langsung bersama pemateri <strong>Dafa Maulana, S.Pd</strong>.
       </p>
     </div>
   </div>
@@ -537,8 +602,8 @@
       <video id="gesture-video" autoplay playsinline muted class="w-full h-full object-cover -scale-x-100"></video>
       <canvas id="gesture-overlay-canvas" width="320" height="240" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
       <div class="absolute inset-x-1.5 bottom-1.5 flex items-center justify-between text-[9px] font-bold text-white pointer-events-none">
-        <span class="px-1.5 py-0.5 rounded bg-black/60">← Mundur</span>
-        <span class="px-1.5 py-0.5 rounded bg-black/60">Lanjut →</span>
+        <span class="px-1.5 py-0.5 rounded bg-black/65">Geser · 1-Jari Laser · Cubit 3D</span>
+        <span class="px-1.5 py-0.5 rounded bg-[#0E5A42]/90">Tahan ✋ Aksi</span>
       </div>
       <div id="gesture-feedback-pill" class="hidden absolute top-2 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-lg bg-[#0E5A42] text-white text-[10px] font-extrabold shadow-md whitespace-nowrap"></div>
     </div>
@@ -552,6 +617,60 @@
       </button>
     </div>
   </aside>
+
+  <!-- FULLSCREEN LASER POINTER & ANNOTATION CANVAS -->
+  <canvas id="laser-canvas" class="fixed inset-0 z-[25] pointer-events-none"></canvas>
+
+  <!-- ACTIVE PEN DRAW BANNER -->
+  <div id="draw-mode-banner" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-[35] editorial-surface rounded-full px-4 py-1.5 flex items-center gap-2.5 border border-[#B64636]/40">
+    <span class="w-2.5 h-2.5 rounded-full bg-[#B64636]"></span>
+    <span class="text-xs font-bold text-[#0F2530]">Mode Spidol Aktif · Coret layar untuk menyorot</span>
+    <button type="button" id="btn-draw-clear-inline" class="px-2 py-0.5 rounded-md bg-[#F6F5F0] text-[11px] font-bold text-[#0F2530] cursor-pointer">Bersihkan</button>
+    <button type="button" id="btn-draw-done" class="px-2.5 py-0.5 rounded-md bg-[#0F2530] text-white text-[11px] font-bold cursor-pointer">Selesai</button>
+  </div>
+
+  <!-- LIVE VOICE SUBTITLE BAR -->
+  <div id="voice-subtitle-bar" class="hidden fixed bottom-16 left-1/2 -translate-x-1/2 z-30 px-4 pointer-events-none max-w-2xl w-full flex justify-center">
+    <div id="voice-subtitle-text" class="px-4 py-2 rounded-xl bg-[#0F2530]/95 text-white text-xs sm:text-sm font-semibold shadow-lg text-center border border-white/15">
+      Mendengarkan suara pemateri...
+    </div>
+  </div>
+
+  <!-- REMOTE HP & AUDIENCE POLL PAIRING MODAL -->
+  <div id="remote-modal" class="hidden fixed inset-0 z-50 bg-[#0F2530]/75 flex items-center justify-center p-4">
+    <div class="editorial-surface rounded-2xl max-w-2xl w-full max-h-[90dvh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-[#DCDAD0] flex items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-extrabold text-[#0F2530]">Remote HP Pemateri &amp; Live Polling Audiens</h2>
+          <p class="text-xs text-[#4A606B]">Pin Ruang: <strong id="remote-room-code" class="text-[#0E5A42] font-mono">SAGA-0000</strong> · <span id="remote-conn-status">Menyiapkan Koneksi P2P &amp; Lokal...</span></p>
+        </div>
+        <button type="button" id="btn-close-remote-modal" aria-label="Tutup menu remote" class="w-9 h-9 rounded-xl border border-[#DCDAD0] hover:bg-[#F6F5F0] flex items-center justify-center cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 overflow-y-auto custom-scroll grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="p-4 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] flex flex-col items-center text-center space-y-2.5">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-[#0E5A42]">1. Remote HP Pemateri</div>
+          <canvas id="remote-qr-canvas" width="220" height="220" class="w-44 h-44 bg-white rounded-xl border border-[#DCDAD0] p-1.5"></canvas>
+          <p class="text-[11px] text-[#4A606B] leading-relaxed">Scan pakai HP Anda untuk geser slide, touchpad laser pointer, &amp; picu simulasi 3D dari panggung.</p>
+          <button type="button" id="btn-open-local-remote" class="w-full min-h-9 px-3 rounded-xl bg-[#0E5A42] hover:bg-[#0B4734] text-white text-xs font-bold cursor-pointer">
+            Buka Simulasi Remote (Lokal)
+          </button>
+        </div>
+        <div class="p-4 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] flex flex-col items-center text-center space-y-2.5">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-[#123344]">2. QR Live Polling Audiens</div>
+          <canvas id="poll-qr-canvas" width="220" height="220" class="w-44 h-44 bg-white rounded-xl border border-[#DCDAD0] p-1.5"></canvas>
+          <p class="text-[11px] text-[#4A606B] leading-relaxed">Peserta scan dari kursi untuk memilih kendala absensi; grafik batang 3D di Slide 2 langsung bergerak live.</p>
+          <button type="button" id="btn-open-local-poll" class="w-full min-h-9 px-3 rounded-xl bg-[#123344] hover:bg-[#0F2530] text-white text-xs font-bold cursor-pointer">
+            Buka Form Voting (Uji Lokal)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DEDICATED FULL-SCREEN MOBILE MODE SHELL (?remote= / ?poll= / ?sandbox=) -->
+  <div id="companion-app-shell" class="hidden fixed inset-0 z-50 bg-[#F6F5F0] flex flex-col overflow-hidden"></div>
 
   <!-- TOAST NOTIFICATION (Replaces alert/confirm) -->
   <div id="toast-container" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none space-y-2"></div>
@@ -1537,7 +1656,11 @@
       bellGroup: null,
       bellSwingUntil: 0,
       problemLedMat: null,
+      slide2PollBars: [],
+      slide2PollTargets: [0.35, 0.25, 0.2, 0.2],
       slide3Bars: [],
+      slide3OldTarget: 1.8,
+      slide3NewTarget: 0.12,
       slide3Laser: null,
       slide4QrPad: null,
       slide4BioPad: null,
@@ -2525,6 +2648,24 @@
           const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.95, 8), terraMat);
           cord.position.set(0.55, 0.48, -0.26);
           g.add(wallPanel, fpBox, sensorPad, led, cord);
+
+          // Live Audience Poll 3D Plinth + 4 Bar Columns
+          const pollBase = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.1, 0.55), standMat);
+          pollBase.position.set(-0.55, 0.05, 0.22);
+          pollBase.castShadow = true;
+          g.add(pollBase);
+          const pollColors = [0xB64636, 0xB86B11, 0x123344, 0x0E5A42];
+          for (let b = 0; b < 4; b++) {
+            const pBar = new THREE.Mesh(
+              new THREE.BoxGeometry(0.24, 1.0, 0.24),
+              new THREE.MeshStandardMaterial({ color: pollColors[b], roughness: 0.5 })
+            );
+            pBar.position.set(-1.0 + b * 0.3, 0.1 + 0.18, 0.22);
+            pBar.scale.y = 0.35;
+            pBar.castShadow = true;
+            g.add(pBar);
+            this.slide2PollBars.push(pBar);
+          }
         }
 
         // 2: Zero-Hardware QR Poster Stand + 3D Comparative Bar Chart
@@ -2797,15 +2938,23 @@
         this.waveUntil = performance.now() + 1400;
       },
 
+      setSlide2PollCounts(counts) {
+        if (!Array.isArray(counts) || counts.length !== 4) return;
+        const maxC = Math.max(1, ...counts);
+        for (let i = 0; i < 4; i++) {
+          const norm = 0.18 + (counts[i] / maxC) * 1.45;
+          this.slide2PollTargets[i] = norm;
+        }
+      },
+
       setSlide3Comparison(metric, mode) {
-        if (this.slide3Bars.length !== 2) return;
-        const [oldBar, newBar] = this.slide3Bars;
-        const oldTargetH = mode === 'new' ? 0.35 : metric === 'cost' ? 2.0 : metric === 'queue' ? 1.7 : 1.5;
-        const newTargetH = metric === 'cost' ? 0.14 : 0.25;
-        oldBar.scale.y = oldTargetH / 1.8;
-        oldBar.position.y = (oldTargetH) / 2;
-        newBar.scale.y = newTargetH / 0.12;
-        newBar.position.y = (newTargetH) / 2;
+        this.slide3OldTarget = mode === 'new' ? 0.35 : metric === 'cost' ? 2.0 : metric === 'queue' ? 1.7 : 1.5;
+        this.slide3NewTarget = metric === 'cost' ? 0.14 : 0.25;
+      },
+
+      setSlide3RoiScale(savingsMillion) {
+        this.slide3OldTarget = Math.min(2.6, Math.max(0.85, 0.85 + (savingsMillion / 16) * 1.65));
+        this.slide3NewTarget = 0.12;
       },
 
       setGamifyPoints(pts) {
@@ -2993,6 +3142,26 @@
         } else if (this.bellGroup) {
           this.bellGroup.rotation.z *= 0.9;
         }
+        if (this.slide2PollBars.length === 4 && this.propGroups[1]?.visible) {
+          for (let i = 0; i < 4; i++) {
+            const bar = this.slide2PollBars[i];
+            const tgt = this.slide2PollTargets[i] || 0.2;
+            bar.scale.y += (tgt - bar.scale.y) * 0.12;
+            bar.position.y = 0.1 + bar.scale.y / 2;
+          }
+        }
+        if (this.slide3Bars.length === 2 && this.propGroups[2]?.visible) {
+          const [oldBar, newBar] = this.slide3Bars;
+          const oldCurH = oldBar.scale.y * 1.8;
+          const nextOldH = oldCurH + (this.slide3OldTarget - oldCurH) * 0.12;
+          oldBar.scale.y = nextOldH / 1.8;
+          oldBar.position.y = nextOldH / 2;
+
+          const newCurH = newBar.scale.y * 0.12;
+          const nextNewH = newCurH + (this.slide3NewTarget - newCurH) * 0.12;
+          newBar.scale.y = nextNewH / 0.12;
+          newBar.position.y = nextNewH / 2;
+        }
         if (this.slide3Laser && this.propGroups[2]?.visible) {
           this.slide3Laser.position.y = 1.55 + Math.sin(t * 3.5) * 0.42;
         }
@@ -3162,10 +3331,25 @@
                 <div class="text-[11px] text-[#4A606B] mt-0.5">Tarik log mentah, cocokkan surat izin kertas, dan hitung keterlambatan manual.</div>
               </button>
             </div>
+
+            <div class="p-3 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#0F2530]">
+                  Live Polling Audiens (<span id="s2-poll-total" class="tabular-nums text-[#0E5A42]">0</span> Suara · Grafik 3D)
+                </div>
+                <div class="flex flex-wrap gap-1">
+                  <button type="button" id="s2-poll-qr-btn" class="px-2 py-1 rounded-lg bg-[#123344] text-white text-[10px] font-bold cursor-pointer">QR Poll</button>
+                  <button type="button" id="s2-poll-sim-btn" class="px-2 py-1 rounded-lg bg-[#0E5A42] text-white text-[10px] font-bold cursor-pointer">+ Simulasi</button>
+                  <button type="button" id="s2-poll-reset-btn" class="px-2 py-1 rounded-lg bg-white border border-[#DCDAD0] text-[#0F2530] text-[10px] font-bold cursor-pointer">Reset</button>
+                </div>
+              </div>
+              <div id="s2-poll-bars" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10px] font-bold tabular-nums"></div>
+            </div>
           `;
         },
         onEnter() {
           Textures.updatePhoneScreen(this.phoneCfg);
+          if (window.PollController) window.PollController.renderSlide2Bars();
         },
         bind(root) {
           const labels = [
@@ -3184,12 +3368,23 @@
               });
               btn.classList.add('border-[#B64636]', 'bg-[#FDF6F4]');
               Textures.updatePhoneScreen({ mode: 'problem', sub: labels[idx] });
+              if (window.PollController) window.PollController.vote(idx);
               AudioEngine.playRadarPing(false);
               if (ThreeStage.problemLedMat) {
                 ThreeStage.problemLedMat.color.setHex(idx % 2 === 0 ? 0xFF3B30 : 0xF59E0B);
               }
             });
           });
+          root.querySelector('#s2-poll-qr-btn')?.addEventListener('click', () => {
+            if (window.RemoteBridgeController) window.RemoteBridgeController.openFullscreenPollQr();
+          });
+          root.querySelector('#s2-poll-sim-btn')?.addEventListener('click', () => {
+            if (window.PollController) window.PollController.simulateRoomBatch();
+          });
+          root.querySelector('#s2-poll-reset-btn')?.addEventListener('click', () => {
+            if (window.PollController) window.PollController.reset();
+          });
+          if (window.PollController) window.PollController.renderSlide2Bars();
         }
       },
       {
@@ -3250,6 +3445,33 @@
                 </tbody>
               </table>
             </div>
+
+            <div class="p-3 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-extrabold uppercase tracking-wider text-[#0F2530]">Kalkulator Penghematan Sekolah</span>
+                <span id="s3-roi-hours" class="px-2 py-0.5 rounded-full bg-[#E8F3EE] text-[#0E5A42] text-[10px] font-extrabold tabular-nums">Hemat 49 Jam Kerja/Thn</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px]">
+                <div>
+                  <div class="flex justify-between font-semibold text-[#0F2530] mb-1">
+                    <label for="s3-roi-teachers">Jumlah Guru/Staf</label>
+                    <span id="s3-roi-teachers-val" class="font-extrabold text-[#0E5A42] tabular-nums">35 Guru</span>
+                  </div>
+                  <input id="s3-roi-teachers" type="range" min="10" max="100" step="5" value="35" class="w-full h-2 rounded-lg bg-[#DCDAD0]" />
+                </div>
+                <div>
+                  <div class="flex justify-between font-semibold text-[#0F2530] mb-1">
+                    <label for="s3-roi-units">Mesin Absen Dihindari</label>
+                    <span id="s3-roi-units-val" class="font-extrabold text-[#B86B11] tabular-nums">2 Unit</span>
+                  </div>
+                  <input id="s3-roi-units" type="range" min="1" max="4" step="1" value="2" class="w-full h-2 rounded-lg bg-[#DCDAD0]" />
+                </div>
+              </div>
+              <div class="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-[#DCDAD0] text-xs">
+                <span class="font-semibold text-[#4A606B]">Estimasi Penghematan Tahun ke-1:</span>
+                <strong id="s3-roi-money" class="text-sm font-extrabold text-[#0E5A42] tabular-nums">Rp 9.525.000</strong>
+              </div>
+            </div>
           `;
         },
         onEnter() {
@@ -3268,6 +3490,25 @@
               AudioEngine.playQrBeep();
             });
           });
+          const tSlider = root.querySelector('#s3-roi-teachers');
+          const uSlider = root.querySelector('#s3-roi-units');
+          const tVal = root.querySelector('#s3-roi-teachers-val');
+          const uVal = root.querySelector('#s3-roi-units-val');
+          const moneyEl = root.querySelector('#s3-roi-money');
+          const hoursEl = root.querySelector('#s3-roi-hours');
+          const updateRoi = () => {
+            const teachers = Number(tSlider?.value || 35);
+            const units = Number(uSlider?.value || 2);
+            const totalRp = units * 3250000 + units * 900000 + teachers * 35000;
+            const hoursSaved = Math.round(teachers * 1.4);
+            if (tVal) tVal.textContent = teachers + ' Guru';
+            if (uVal) uVal.textContent = units + ' Unit';
+            if (moneyEl) moneyEl.textContent = 'Rp ' + totalRp.toLocaleString('id-ID');
+            if (hoursEl) hoursEl.textContent = 'Hemat ' + hoursSaved + ' Jam Kerja/Thn';
+            ThreeStage.setSlide3RoiScale(totalRp / 1000000);
+          };
+          tSlider?.addEventListener('input', updateRoi);
+          uSlider?.addEventListener('input', updateRoi);
         }
       },
       {
@@ -3822,14 +4063,18 @@
                   Salin
                 </button>
               </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
                 <button type="button" id="btn-open-qr-demo" class="min-h-11 px-3 py-2 rounded-xl bg-[#0E5A42] hover:bg-[#0B4734] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm">
                   <i data-lucide="qr-code" class="w-4 h-4"></i>
-                  <span>Tampilkan QR Layar Penuh</span>
+                  <span>QR Layar Penuh</span>
+                </button>
+                <button type="button" id="btn-open-sandbox-60" class="min-h-11 px-3 py-2 rounded-xl bg-[#B86B11] hover:bg-[#9B580B] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm">
+                  <i data-lucide="play-circle" class="w-4 h-4"></i>
+                  <span>Sandbox 60 Detik</span>
                 </button>
                 <button type="button" id="btn-real-gps-demo" class="min-h-11 px-3 py-2 rounded-xl bg-[#123344] hover:bg-[#0F2530] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm">
                   <i data-lucide="locate-fixed" class="w-4 h-4"></i>
-                  <span>Uji GPS Asli Perangkat Ini</span>
+                  <span>Uji GPS Asli</span>
                 </button>
               </div>
               <div id="s10-gps-result" class="hidden p-2 rounded-lg bg-white border border-[#DCDAD0] text-[11px] font-semibold text-[#0F2530] tabular-nums"></div>
@@ -3899,8 +4144,11 @@
           root.querySelector('#btn-open-qr-demo')?.addEventListener('click', () => {
             const url = (urlInput && urlInput.value.trim()) || 'https://smart-absensi-guru.vercel.app';
             window.__sagaDemoUrl = url;
-            openQrFullscreenModal(url);
+            openQrFullscreenModal(url, 'app');
             AudioEngine.playQrBeep();
+          });
+          root.querySelector('#btn-open-sandbox-60')?.addEventListener('click', () => {
+            if (window.SandboxSimulator) window.SandboxSimulator.openModal();
           });
         }
       }
@@ -3922,16 +4170,86 @@
       return m + ':' + s;
     }
 
-    function openQrFullscreenModal(url) {
+    function getCompanionBaseUrl() {
+      if (window.location && window.location.protocol.startsWith('http')) {
+        return window.location.origin + window.location.pathname;
+      }
+      return 'https://smart-absensi-guru.vercel.app/presentasi-pengimbasan/index.html';
+    }
+
+    function openQrFullscreenModal(url, qrMode) {
       const modal = document.getElementById('qr-fullscreen-modal');
       const cv = document.getElementById('fullscreen-qr-canvas');
       const lbl = document.getElementById('fullscreen-qr-url-label');
       if (!modal || !cv) return;
+      const mode = qrMode || 'app';
+      let targetUrl = url || window.__sagaDemoUrl || 'https://smart-absensi-guru.vercel.app';
+      if (mode === 'sandbox') {
+        targetUrl = getCompanionBaseUrl() + '?sandbox=1';
+      } else if (mode === 'poll') {
+        targetUrl = getCompanionBaseUrl() + '?poll=' + encodeURIComponent(window.RemoteBridgeController ? window.RemoteBridgeController.roomId : 'SAGA2026');
+      }
       const ctx = cv.getContext('2d');
-      drawQrMatrixOnContext(ctx, url, 0, 0, cv.width, '#0F2530', '#FFFFFF');
-      if (lbl) lbl.textContent = url;
+      drawQrMatrixOnContext(ctx, targetUrl, 0, 0, cv.width, '#0F2530', '#FFFFFF');
+      if (lbl) lbl.textContent = targetUrl;
+
+      const btnApp = document.getElementById('btn-qr-mode-app');
+      const btnSandbox = document.getElementById('btn-qr-mode-sandbox');
+      const btnPoll = document.getElementById('btn-qr-mode-poll');
+      const baseBtn = 'min-h-9 px-3 rounded-lg bg-[#F6F5F0] border border-[#DCDAD0] text-[#0F2530] text-xs font-bold cursor-pointer';
+      const activeBtn = 'min-h-9 px-3 rounded-lg bg-[#0E5A42] text-white text-xs font-bold cursor-pointer';
+      if (btnApp) btnApp.className = mode === 'app' ? activeBtn : baseBtn;
+      if (btnSandbox) btnSandbox.className = mode === 'sandbox' ? activeBtn : baseBtn;
+      if (btnPoll) btnPoll.className = mode === 'poll' ? activeBtn : baseBtn;
+
       modal.classList.remove('hidden');
-      ThreeStage.updateDemoQrUrl(url);
+      ThreeStage.updateDemoQrUrl(targetUrl);
+    }
+
+    function triggerCurrentSlidePrimaryAction() {
+      const s = currentSlideIdx;
+      if (s === 0) {
+        AudioEngine.playSchoolBell();
+        ThreeStage.triggerBell();
+        showToast('Bel sekolah dibunyikan (Gestur / Remote).');
+      } else if (s === 1) {
+        if (window.PollController) window.PollController.simulateRoomBatch();
+      } else if (s === 2) {
+        ThreeStage.setSlide3Comparison('cost', 'smart');
+        AudioEngine.playQrBeep();
+      } else if (s === 3) {
+        const btns = document.querySelectorAll('#slide-content .s4-mode');
+        if (btns[1] && btns[0]) {
+          const isQrActive = btns[0].className.includes('bg-[#0E5A42]');
+          (isQrActive ? btns[1] : btns[0]).click();
+        }
+      } else if (s === 4) {
+        const slider = document.getElementById('s5-slider');
+        if (slider) {
+          slider.value = Number(slider.value) >= 200 ? '140' : '240';
+          slider.dispatchEvent(new Event('input'));
+        }
+      } else if (s === 5) {
+        const btns = document.querySelectorAll('#slide-content .s6-btn');
+        if (btns[1] && btns[0]) {
+          const isSafe = btns[0].className.includes('bg-[#0E5A42]');
+          (isSafe ? btns[1] : btns[0]).click();
+        }
+      } else if (s === 6) {
+        document.getElementById('s7-run-sim')?.click();
+      } else if (s === 7) {
+        const rainBtn = document.querySelector('#slide-content [data-eco="rain"]');
+        const sunBtn = document.querySelector('#slide-content [data-eco="sun"]');
+        if (rainBtn && sunBtn) {
+          const currentlyRain = ThreeStage.rainDrops[0] && ThreeStage.rainDrops[0].visible;
+          (currentlyRain ? sunBtn : rainBtn).click();
+        }
+      } else if (s === 8) {
+        document.querySelector('#slide-content [data-exp="PDF"]')?.click();
+      } else if (s === 9) {
+        openQrFullscreenModal(window.__sagaDemoUrl || 'https://smart-absensi-guru.vercel.app', 'app');
+      }
+      if (window.RemoteBridgeController) window.RemoteBridgeController.broadcastState();
     }
 
     function animateCountUps(root) {
@@ -4034,6 +4352,7 @@
       if (slide.onEnter) slide.onEnter();
       if (withSound) AudioEngine.playMorphTransition();
 
+      if (window.RemoteBridgeController) window.RemoteBridgeController.broadcastState();
       requestAnimationFrame(() => {
         card.classList.remove('is-morphing');
       });
@@ -4151,7 +4470,7 @@
 
       // Audio Popover
       const audioPop = document.getElementById('audio-popover');
-      document.getElementById('btn-audio-toggle')?.addEventListener('click', () => audioPop.classList.toggle('hidden'));
+      document.getElementById('btn-audio-toggle')?.addEventListener('click', () => { laserPop?.classList.add('hidden'); voicePop?.classList.add('hidden'); audioPop.classList.toggle('hidden'); });
       document.getElementById('btn-close-audio')?.addEventListener('click', () => audioPop.classList.add('hidden'));
 
       const volSlider = document.getElementById('audio-volume-slider');
@@ -4267,12 +4586,49 @@
         showToast('Karakter kembali ke Karakter 3D Pak Dafa.');
       });
 
-      // QR Modal close
+      const laserPop = document.getElementById('laser-popover');
+      document.getElementById('btn-laser-toggle')?.addEventListener('click', () => { audioPop?.classList.add('hidden'); voicePop?.classList.add('hidden'); laserPop.classList.toggle('hidden'); });
+      document.getElementById('btn-close-laser-pop')?.addEventListener('click', () => laserPop.classList.add('hidden'));
+      document.querySelectorAll('.laser-mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          LaserPenController.setMode(btn.getAttribute('data-lmode'));
+          laserPop.classList.add('hidden');
+        });
+      });
+      document.getElementById('btn-clear-draw')?.addEventListener('click', () => {
+        LaserPenController.clearStrokes();
+        showToast('Coretan spidol dibersihkan.');
+      });
+      document.getElementById('btn-draw-clear-inline')?.addEventListener('click', () => LaserPenController.clearStrokes());
+      document.getElementById('btn-draw-done')?.addEventListener('click', () => LaserPenController.setMode('off'));
+
+      const voicePop = document.getElementById('voice-popover');
+      document.getElementById('btn-voice-toggle')?.addEventListener('click', () => { audioPop?.classList.add('hidden'); laserPop?.classList.add('hidden'); voicePop.classList.toggle('hidden'); });
+      document.getElementById('btn-close-voice-pop')?.addEventListener('click', () => voicePop.classList.add('hidden'));
+      document.getElementById('btn-voice-power')?.addEventListener('click', () => VoiceCommandController.toggle());
+      document.getElementById('toggle-subtitles')?.addEventListener('click', () => VoiceCommandController.toggleSubtitles());
+
+      document.getElementById('btn-remote-modal')?.addEventListener('click', () => RemoteBridgeController.openModal());
+      document.getElementById('btn-close-remote-modal')?.addEventListener('click', () => {
+        document.getElementById('remote-modal')?.classList.add('hidden');
+      });
+      document.getElementById('btn-open-local-remote')?.addEventListener('click', () => {
+        const w = window.open(getCompanionBaseUrl() + '?remote=' + encodeURIComponent(RemoteBridgeController.roomId), '_blank', 'width=430,height=820');
+        if (!w) showToast('Izinkan pop-up browser atau pindai QR di sebelah kiri lewat HP.', 'ochre');
+      });
+      document.getElementById('btn-open-local-poll')?.addEventListener('click', () => {
+        const w = window.open(getCompanionBaseUrl() + '?poll=' + encodeURIComponent(RemoteBridgeController.roomId), '_blank', 'width=430,height=760');
+        if (!w) showToast('Izinkan pop-up browser atau tampilkan QR Layar Penuh.', 'ochre');
+      });
+
       const qrModal = document.getElementById('qr-fullscreen-modal');
       document.getElementById('btn-close-qr-modal')?.addEventListener('click', () => qrModal.classList.add('hidden'));
       qrModal?.addEventListener('click', (e) => {
         if (e.target === qrModal) qrModal.classList.add('hidden');
       });
+      document.getElementById('btn-qr-mode-app')?.addEventListener('click', () => openQrFullscreenModal(window.__sagaDemoUrl, 'app'));
+      document.getElementById('btn-qr-mode-sandbox')?.addEventListener('click', () => openQrFullscreenModal(window.__sagaDemoUrl, 'sandbox'));
+      document.getElementById('btn-qr-mode-poll')?.addEventListener('click', () => openQrFullscreenModal(window.__sagaDemoUrl, 'poll'));
 
       // Keyboard navigation
       window.addEventListener('keydown', (e) => {
@@ -4299,14 +4655,27 @@
           notesDrawer.classList.toggle('hidden');
         } else if (e.key.toLowerCase() === 'g') {
           HandGestureController.toggle();
+        } else if (e.key.toLowerCase() === 'l') {
+          const next = LaserPenController.mode === 'off' ? 'laser' : LaserPenController.mode === 'laser' ? 'draw' : 'off';
+          LaserPenController.setMode(next);
+        } else if (e.key.toLowerCase() === 'c') {
+          LaserPenController.clearStrokes();
+        } else if (e.key.toLowerCase() === 'v') {
+          VoiceCommandController.toggle();
+        } else if (e.key.toLowerCase() === 'r') {
+          RemoteBridgeController.openModal();
         } else if (e.key.toLowerCase() === 'f') {
           toggleFullscreen();
         } else if (e.key === 'Escape') {
           mapModal.classList.add('hidden');
           avatarModal.classList.add('hidden');
           qrModal.classList.add('hidden');
+          document.getElementById('remote-modal')?.classList.add('hidden');
+          laserPop.classList.add('hidden');
+          voicePop.classList.add('hidden');
           audioPop.classList.add('hidden');
           notesDrawer.classList.add('hidden');
+          if (LaserPenController.mode !== 'off') LaserPenController.setMode('off');
           if (document.body.classList.contains('focus-3d')) toggleFocus3D(false);
           if (document.body.classList.contains('standby-mode')) toggleStandby(false);
         }
@@ -4592,8 +4961,82 @@
           ctx.fill();
         });
 
+        const now = performance.now();
+        const wrist = lmList[0];
+        const thumbTip = lmList[4];
+        const indexTip = lmList[8];
+        const dist2D = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+        const isExt = (tipIdx, pipIdx) => dist2D(lmList[tipIdx], wrist) > dist2D(lmList[pipIdx], wrist) * 1.12;
+
+        const idxOpen = isExt(8, 6);
+        const midOpen = isExt(12, 10);
+        const ringOpen = isExt(16, 14);
+        const pinkyOpen = isExt(20, 18);
+        const pinchDist = dist2D(thumbTip, indexTip);
+        const mx = 1 - indexTip.x;
+        const my = indexTip.y;
+
+        // Gesture A: Pinch -> Rotate & Zoom 3D Stage in mid-air
+        if (pinchDist < 0.055 && !midOpen && !ringOpen) {
+          this.palmHoldStart = 0;
+          if (this.lastPinchPos) {
+            const dyaw = (mx - this.lastPinchPos.x) * 3.4;
+            const dpitch = (my - this.lastPinchPos.y) * 2.1;
+            ThreeStage.userOrbitYaw += dyaw;
+            ThreeStage.userOrbitPitch = Math.max(-0.35, Math.min(0.45, ThreeStage.userOrbitPitch + dpitch));
+          }
+          this.lastPinchPos = { x: mx, y: my };
+          this.setBadge('Cubit: Putar 3D');
+          return;
+        }
+        this.lastPinchPos = null;
+
+        // Gesture B: 1-Finger Pointing Only -> Air Laser Pointer
+        if (idxOpen && !midOpen && !ringOpen && !pinkyOpen) {
+          this.palmHoldStart = 0;
+          this.setBadge('Laser Udara (1 Jari)');
+          if (window.LaserPenController) {
+            window.LaserPenController.moveNormalized(mx, my);
+          }
+          return;
+        }
+
+        // Gesture C: Open Palm Held Still 1.1s -> Trigger Slide Primary Action
         const palm = lmList[9];
-        this.pushTrackPoint(1 - palm.x, 'AI');
+        const px = 1 - palm.x;
+        const py = palm.y;
+        if (idxOpen && midOpen && ringOpen && pinkyOpen) {
+          if (!this.palmAnchor) this.palmAnchor = { x: px, y: py };
+          const stillDist = Math.hypot(px - this.palmAnchor.x, py - this.palmAnchor.y);
+          if (stillDist < 0.045) {
+            if (!this.palmHoldStart) this.palmHoldStart = now;
+            const holdMs = now - this.palmHoldStart;
+            const pct = Math.min(1, holdMs / 1100);
+            ctx.strokeStyle = '#0E5A42';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(px * w, py * h, 18, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
+            ctx.stroke();
+            if (pct >= 1 && now >= (this.actionCooldownUntil || 0)) {
+              this.actionCooldownUntil = now + 2600;
+              this.palmHoldStart = 0;
+              this.history = [];
+              triggerCurrentSlidePrimaryAction();
+              this.showDirectionFeedback('Aksi Slide!', true);
+              return;
+            }
+          } else {
+            this.palmAnchor = { x: px, y: py };
+            this.palmHoldStart = now;
+          }
+        } else {
+          this.palmHoldStart = 0;
+          this.palmAnchor = null;
+        }
+
+        // Gesture D: Horizontal Swipe Left / Right -> Slide Navigation
+        this.setBadge('AI Hand 21-Titik');
+        this.pushTrackPoint(px, 'AI');
       },
 
       runOfflineMotionTracker() {
@@ -4656,11 +5099,658 @@
       },
     };
 
+    // =========================================================================
+    // 9. VIRTUAL LASER POINTER & AUTO-FADING SPIDOL ANNOTATOR
+    // =========================================================================
+    const LaserPenController = {
+      mode: 'off',
+      canvas: null,
+      ctx: null,
+      pointer: { x: 0, y: 0, until: 0 },
+      trail: [],
+      strokes: [],
+      activeStroke: null,
+      drawingNow: false,
+      rafStarted: false,
+
+      init() {
+        this.canvas = document.getElementById('laser-canvas');
+        if (!this.canvas) return;
+        this.ctx = this.canvas.getContext('2d');
+        const resize = () => {
+          this.canvas.width = window.innerWidth;
+          this.canvas.height = window.innerHeight;
+        };
+        resize();
+        window.addEventListener('resize', resize);
+
+        window.addEventListener('pointermove', (e) => {
+          if (this.mode === 'laser') {
+            this.movePixel(e.clientX, e.clientY);
+          } else if (this.mode === 'draw' && this.drawingNow && this.activeStroke) {
+            this.activeStroke.points.push({ x: e.clientX, y: e.clientY });
+          }
+        });
+
+        this.canvas.addEventListener('pointerdown', (e) => {
+          if (this.mode !== 'draw') return;
+          this.drawingNow = true;
+          this.activeStroke = { points: [{ x: e.clientX, y: e.clientY }], ts: performance.now() };
+          this.strokes.push(this.activeStroke);
+        });
+        window.addEventListener('pointerup', () => {
+          this.drawingNow = false;
+          this.activeStroke = null;
+        });
+
+        if (!this.rafStarted) {
+          this.rafStarted = true;
+          this.loop();
+        }
+      },
+
+      setMode(nextMode) {
+        this.mode = nextMode || 'off';
+        const banner = document.getElementById('draw-mode-banner');
+        const btn = document.getElementById('btn-laser-toggle');
+        const lbl = document.getElementById('laser-btn-label');
+        if (this.canvas) {
+          this.canvas.classList.toggle('pointer-events-auto', this.mode === 'draw');
+          this.canvas.classList.toggle('pointer-events-none', this.mode !== 'draw');
+          this.canvas.style.cursor = this.mode === 'draw' ? 'crosshair' : 'default';
+        }
+        if (banner) banner.classList.toggle('hidden', this.mode !== 'draw');
+        if (btn) {
+          btn.classList.toggle('bg-[#B64636]', this.mode !== 'off');
+          btn.classList.toggle('text-white', this.mode !== 'off');
+        }
+        if (lbl) lbl.textContent = this.mode === 'laser' ? 'Laser ON' : this.mode === 'draw' ? 'Spidol ON' : 'Laser';
+
+        document.querySelectorAll('.laser-mode-btn').forEach((b) => {
+          const act = b.getAttribute('data-lmode') === this.mode;
+          b.className = 'laser-mode-btn min-h-9 px-2 rounded-lg font-bold cursor-pointer ' + (act ? 'bg-[#0F2530] text-white' : 'bg-[#F6F5F0] text-[#0F2530]');
+        });
+      },
+
+      movePixel(x, y) {
+        const now = performance.now();
+        this.pointer = { x, y, until: now + 900 };
+        this.trail.push({ x, y, t: now });
+        while (this.trail.length > 18) this.trail.shift();
+      },
+
+      moveNormalized(nx, ny) {
+        this.movePixel(Math.max(0, Math.min(1, nx)) * window.innerWidth, Math.max(0, Math.min(1, ny)) * window.innerHeight);
+      },
+
+      clearStrokes() {
+        this.strokes = [];
+      },
+
+      loop() {
+        if (this.ctx && this.canvas) {
+          const now = performance.now();
+          const ctx = this.ctx;
+          ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+
+          this.strokes = this.strokes.filter((s) => now - s.ts < 5500);
+          this.strokes.forEach((st) => {
+            if (st.points.length < 2) return;
+            const age = now - st.ts;
+            const alpha = age > 4200 ? Math.max(0, 1 - (age - 4200) / 1300) : 0.92;
+            ctx.strokeStyle = 'rgba(182, 70, 54, ' + alpha.toFixed(2) + ')';
+            ctx.lineWidth = 4;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.beginPath();
+            ctx.moveTo(st.points[0].x, st.points[0].y);
+            for (let i = 1; i < st.points.length; i++) ctx.lineTo(st.points[i].x, st.points[i].y);
+            ctx.stroke();
+          });
+
+          this.trail = this.trail.filter((pt) => now - pt.t < 420);
+          for (let i = 1; i < this.trail.length; i++) {
+            const p0 = this.trail[i - 1], p1 = this.trail[i];
+            const a = Math.max(0, 1 - (now - p1.t) / 420) * 0.55;
+            ctx.strokeStyle = 'rgba(182, 70, 54, ' + a.toFixed(2) + ')';
+            ctx.lineWidth = 3;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+          }
+
+          if (now < this.pointer.until) {
+            const p = this.pointer;
+            ctx.strokeStyle = '#B64636';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 13, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = '#B64636';
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 5.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        requestAnimationFrame(() => this.loop());
+      },
+    };
+    window.LaserPenController = LaserPenController;
+
+    // =========================================================================
+    // 10. LIVE AUDIENCE POLL CONTROLLER (Slide 2 + 3D Bars)
+    // =========================================================================
+    const PollController = {
+      counts: [4, 3, 2, 1],
+      labels: ['Mesin Fisik', 'Fake GPS', 'WiFi Putus', 'Rekap Manual'],
+      colors: ['#B64636', '#B86B11', '#123344', '#0E5A42'],
+
+      vote(idx) {
+        if (!Number.isInteger(idx) || idx < 0 || idx > 3) return;
+        this.counts[idx] += 1;
+        this.syncVisuals();
+      },
+
+      simulateRoomBatch() {
+        const weights = [9, 7, 5, 4];
+        for (let i = 0; i < 4; i++) {
+          this.counts[i] += weights[i] + Math.floor(Math.random() * 4);
+        }
+        this.syncVisuals();
+        AudioEngine.playCloudSync();
+        showToast('Suara polling ruangan masuk & Grafik 3D diperbarui.');
+      },
+
+      reset() {
+        this.counts = [0, 0, 0, 0];
+        this.syncVisuals();
+      },
+
+      syncVisuals() {
+        ThreeStage.setSlide2PollCounts(this.counts);
+        this.renderSlide2Bars();
+      },
+
+      renderSlide2Bars() {
+        const box = document.getElementById('s2-poll-bars');
+        const totEl = document.getElementById('s2-poll-total');
+        if (!box) return;
+        const total = this.counts.reduce((a, b) => a + b, 0);
+        if (totEl) totEl.textContent = String(total);
+        box.innerHTML = this.counts.map((c, idx) => {
+          const pct = total > 0 ? Math.round((c / total) * 100) : 0;
+          return '<div class="p-2 rounded-lg bg-white border border-[#DCDAD0]">' +
+            '<div class="flex justify-between text-[#0F2530]"><span>' + this.labels[idx] + '</span><span>' + pct + '%</span></div>' +
+            '<div class="h-1.5 w-full bg-[#ECEAE2] rounded-full mt-1 overflow-hidden"><div class="h-full rounded-full" style="width:' + pct + '%;background:' + this.colors[idx] + '"></div></div>' +
+            '</div>';
+        }).join('');
+      },
+    };
+    window.PollController = PollController;
+
+    // =========================================================================
+    // 11. VOICE COMMAND CONTROLLER (Web Speech API id-ID + Live Subtitles)
+    // =========================================================================
+    const VoiceCommandController = {
+      active: false,
+      subtitlesEnabled: true,
+      recognition: null,
+      lastCmdAt: 0,
+
+      toggle() {
+        if (this.active) this.stop();
+        else this.start();
+      },
+
+      toggleSubtitles() {
+        this.subtitlesEnabled = !this.subtitlesEnabled;
+        const sw = document.getElementById('toggle-subtitles');
+        if (sw) {
+          sw.setAttribute('aria-checked', String(this.subtitlesEnabled));
+          sw.className = 'w-10 h-5 rounded-full relative transition-colors cursor-pointer shrink-0 ' + (this.subtitlesEnabled ? 'bg-[#0E5A42]' : 'bg-[#CBD2D6]');
+          sw.querySelector('span').style.transform = this.subtitlesEnabled ? 'translateX(1.25rem)' : 'translateX(0.2rem)';
+        }
+        document.getElementById('voice-subtitle-bar')?.classList.toggle('hidden', !(this.active && this.subtitlesEnabled));
+      },
+
+      start() {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) {
+          showToast('Browser ini belum mendukung kontrol suara (gunakan Chrome / Edge).', 'ochre');
+          return;
+        }
+        try {
+          const rec = new SR();
+          rec.lang = 'id-ID';
+          rec.continuous = true;
+          rec.interimResults = true;
+          rec.onresult = (event) => {
+            const last = event.results[event.results.length - 1];
+            const transcript = String(last[0]?.transcript || '').trim();
+            const subEl = document.getElementById('voice-subtitle-text');
+            if (subEl && transcript) subEl.textContent = transcript;
+            if (last.isFinal || transcript.length >= 6) {
+              this.handleSpokenText(transcript.toLowerCase());
+            }
+          };
+          rec.onerror = (ev) => {
+            if (ev && (ev.error === 'not-allowed' || ev.error === 'service-not-allowed')) {
+              this.stop();
+              showToast('Izin mikrofon ditolak browser.', 'ochre');
+            }
+          };
+          rec.onend = () => {
+            if (this.active) {
+              try { rec.start(); } catch (e) { this.stop(); }
+            }
+          };
+          rec.start();
+          this.recognition = rec;
+          this.active = true;
+          this.updateUi(true);
+          showToast('Kontrol suara Bahasa Indonesia aktif.');
+        } catch (err) {
+          showToast('Mikrofon tidak dapat dimulai pada konteks ini.', 'ochre');
+        }
+      },
+
+      stop() {
+        this.active = false;
+        try { this.recognition?.stop(); } catch (e) {}
+        this.recognition = null;
+        this.updateUi(false);
+      },
+
+      updateUi(on) {
+        const btn = document.getElementById('btn-voice-toggle');
+        const lbl = document.getElementById('voice-btn-label');
+        const pwr = document.getElementById('voice-power-text');
+        const subBar = document.getElementById('voice-subtitle-bar');
+        if (btn) {
+          btn.classList.toggle('bg-[#0E5A42]', on);
+          btn.classList.toggle('text-white', on);
+        }
+        if (lbl) lbl.textContent = on ? 'Suara ON' : 'Suara';
+        if (pwr) pwr.textContent = on ? 'Matikan Kontrol Suara' : 'Aktifkan Perintah Suara';
+        if (subBar) subBar.classList.toggle('hidden', !(on && this.subtitlesEnabled));
+      },
+
+      handleSpokenText(txt) {
+        const now = performance.now();
+        if (now - this.lastCmdAt < 1800) return;
+        const exec = (fn, msg) => {
+          this.lastCmdAt = now;
+          fn();
+          if (msg) showToast('Suara: ' + msg);
+        };
+        if (txt.includes('lanjut') || txt.includes('berikut') || txt.includes('next')) {
+          exec(() => goToSlide(currentSlideIdx + 1), 'Slide berikutnya');
+        } else if (txt.includes('kembali') || txt.includes('sebelum') || txt.includes('mundur')) {
+          exec(() => goToSlide(currentSlideIdx - 1), 'Slide sebelumnya');
+        } else if (txt.includes('bel')) {
+          exec(() => { AudioEngine.playSchoolBell(); ThreeStage.triggerBell(); }, 'Bel sekolah');
+        } else if (txt.includes('hujan')) {
+          exec(() => { goToSlide(7); setTimeout(() => document.querySelector('#slide-content [data-eco="rain"]')?.click(), 220); }, 'Simulasi hujan');
+        } else if (txt.includes('tampilkan qr') || txt.includes('kode qr')) {
+          exec(() => openQrFullscreenModal(window.__sagaDemoUrl, 'app'), 'QR Live Demo');
+        } else if (txt.includes('fokus')) {
+          exec(() => toggleFocus3D(), 'Toggle Fokus 3D');
+        } else if (txt.includes('laser')) {
+          exec(() => LaserPenController.setMode(LaserPenController.mode === 'laser' ? 'off' : 'laser'), 'Laser Pointer');
+        }
+      },
+    };
+    window.VoiceCommandController = VoiceCommandController;
+
+    // =========================================================================
+    // 12. REMOTE HP PEMATERI & P2P AUDIENCE BRIDGE (?remote= & ?poll=)
+    // =========================================================================
+    const RemoteBridgeController = {
+      roomId: '',
+      bc: null,
+      peer: null,
+      conns: [],
+
+      initHost() {
+        try {
+          const saved = sessionStorage.getItem('saga_pres_room') || String(1000 + Math.floor(Math.random() * 8999));
+          sessionStorage.setItem('saga_pres_room', saved);
+          this.roomId = saved;
+        } catch (e) {
+          this.roomId = '2026';
+        }
+        try {
+          if (window.BroadcastChannel) {
+            this.bc = new BroadcastChannel('saga_pres_' + this.roomId);
+            this.bc.onmessage = (ev) => this.handleIncoming(ev.data);
+          }
+        } catch (e) {}
+        window.addEventListener('storage', (ev) => {
+          if (ev.key === 'saga_pres_msg_' + this.roomId && ev.newValue) {
+            try { this.handleIncoming(JSON.parse(ev.newValue)); } catch (e) {}
+          }
+        });
+      },
+
+      initPeerHostOnce() {
+        if (this.peer || !window.navigator.onLine) return;
+        const setSt = (msg) => {
+          const el = document.getElementById('remote-conn-status');
+          if (el) el.textContent = msg;
+        };
+        const attachPeer = () => {
+          if (!window.Peer || this.peer) return;
+          try {
+            const peer = new window.Peer('sagahost-' + this.roomId);
+            peer.on('open', () => setSt('Siap Pairing HP (P2P + Lokal)'));
+            peer.on('connection', (conn) => {
+              this.conns.push(conn);
+              setSt('Terhubung (' + this.conns.length + ' perangkat)');
+              conn.on('open', () => conn.send({ type: 'STATE', idx: currentSlideIdx, total: SLIDES.length, title: SLIDES[currentSlideIdx]?.title || '', notes: SLIDES[currentSlideIdx]?.notes || '' }));
+              conn.on('data', (d) => this.handleIncoming(d));
+              conn.on('close', () => {
+                this.conns = this.conns.filter((c) => c !== conn);
+                setSt(this.conns.length ? ('Terhubung (' + this.conns.length + ' perangkat)') : 'Siap Pairing HP');
+              });
+            });
+            peer.on('error', () => setSt('Mode Lokal Siap (Tab/Jaringan)'));
+            this.peer = peer;
+          } catch (e) {
+            setSt('Mode Lokal Siap');
+          }
+        };
+        if (window.Peer) { attachPeer(); return; }
+        const s = document.createElement('script');
+        s.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+        s.async = true;
+        s.onload = attachPeer;
+        s.onerror = () => setSt('Mode Offline Lokal Siap');
+        document.head.appendChild(s);
+      },
+
+      handleIncoming(msg) {
+        if (!msg || typeof msg !== 'object') return;
+        if (msg.type === 'NEXT') goToSlide(currentSlideIdx + 1);
+        else if (msg.type === 'PREV') goToSlide(currentSlideIdx - 1);
+        else if (msg.type === 'GOTO' && typeof msg.idx === 'number') goToSlide(msg.idx);
+        else if (msg.type === 'ACTION') triggerCurrentSlidePrimaryAction();
+        else if (msg.type === 'FOCUS') toggleFocus3D();
+        else if (msg.type === 'STANDBY') toggleStandby();
+        else if (msg.type === 'QR_DEMO') openQrFullscreenModal(window.__sagaDemoUrl, 'app');
+        else if (msg.type === 'CLEAR_LASER') LaserPenController.clearStrokes();
+        else if (msg.type === 'LASER_MOVE') LaserPenController.moveNormalized(msg.nx, msg.ny);
+        else if (msg.type === 'REQ_STATE') this.broadcastState();
+        else if (msg.type === 'POLL_VOTE') {
+          PollController.vote(Number(msg.optionIndex));
+          AudioEngine.playQrBeep();
+        }
+      },
+
+      broadcastState() {
+        const payload = {
+          type: 'STATE',
+          idx: currentSlideIdx,
+          total: SLIDES.length,
+          title: SLIDES[currentSlideIdx]?.title || '',
+          notes: SLIDES[currentSlideIdx]?.notes || '',
+        };
+        try { this.bc?.postMessage(payload); } catch (e) {}
+        try { localStorage.setItem('saga_pres_state_' + this.roomId, JSON.stringify({ ...payload, _t: Date.now() })); } catch (e) {}
+        this.conns.forEach((c) => { try { if (c.open) c.send(payload); } catch (e) {} });
+      },
+
+      openModal() {
+        const modal = document.getElementById('remote-modal');
+        const codeEl = document.getElementById('remote-room-code');
+        const rCv = document.getElementById('remote-qr-canvas');
+        const pCv = document.getElementById('poll-qr-canvas');
+        if (codeEl) codeEl.textContent = 'SAGA-' + this.roomId;
+        const base = getCompanionBaseUrl();
+        if (rCv) drawQrMatrixOnContext(rCv.getContext('2d'), base + '?remote=' + this.roomId, 0, 0, rCv.width, '#0F2530', '#FFFFFF');
+        if (pCv) drawQrMatrixOnContext(pCv.getContext('2d'), base + '?poll=' + this.roomId, 0, 0, pCv.width, '#123344', '#FFFFFF');
+        modal?.classList.remove('hidden');
+        this.initPeerHostOnce();
+      },
+
+      openFullscreenPollQr() {
+        openQrFullscreenModal(window.__sagaDemoUrl, 'poll');
+      },
+
+      mountMobileRemoteShell(roomId) {
+        const shell = document.getElementById('companion-app-shell');
+        if (!shell) return;
+        shell.classList.remove('hidden');
+        shell.innerHTML =
+          '<header class="bg-[#0F2530] text-white px-4 py-3 flex items-center justify-between shrink-0">' +
+          '<div><div class="text-[10px] font-bold uppercase tracking-wider text-emerald-300">Remote HP Pemateri · SAGA-' + roomId + '</div><div id="rem-status" class="text-xs font-extrabold">Menghubungkan...</div></div>' +
+          '<span id="rem-slide-num" class="px-2.5 py-1 rounded-lg bg-white/15 text-xs font-extrabold tabular-nums">1 / 10</span></header>' +
+          '<main class="flex-1 overflow-y-auto p-4 space-y-3 max-w-md w-full mx-auto">' +
+          '<div class="p-3 rounded-xl bg-white border border-[#DCDAD0]"><div id="rem-title" class="text-sm font-extrabold text-[#0F2530]">Slide 1</div><div id="rem-notes" class="text-xs text-[#4A606B] mt-1 leading-relaxed">Siap mengontrol presentasi proyektor.</div></div>' +
+          '<div id="rem-touchpad" class="h-44 rounded-2xl bg-[#123344] text-white flex flex-col items-center justify-center text-center p-4 touch-none select-none border-2 border-[#0E5A42]">' +
+          '<div class="text-xs font-extrabold uppercase tracking-wider text-emerald-300">Touchpad Laser Pointer Proyektor</div>' +
+          '<div class="text-[11px] text-white/80 mt-1">Geser jari di area ini untuk menggerakkan titik laser merah di layar aula</div></div>' +
+          '<div class="grid grid-cols-2 gap-2">' +
+          '<button type="button" data-rcmd="ACTION" class="min-h-11 rounded-xl bg-[#B86B11] text-white text-xs font-extrabold cursor-pointer">Picu Aksi Slide</button>' +
+          '<button type="button" data-rcmd="QR_DEMO" class="min-h-11 rounded-xl bg-[#123344] text-white text-xs font-extrabold cursor-pointer">Tampilkan QR</button>' +
+          '<button type="button" data-rcmd="FOCUS" class="min-h-10 rounded-xl bg-white border border-[#DCDAD0] text-[#0F2530] text-xs font-bold cursor-pointer">Fokus 3D</button>' +
+          '<button type="button" data-rcmd="STANDBY" class="min-h-10 rounded-xl bg-white border border-[#DCDAD0] text-[#0F2530] text-xs font-bold cursor-pointer">Standby</button>' +
+          '</div></main>' +
+          '<footer class="p-3 bg-white border-t border-[#DCDAD0] grid grid-cols-2 gap-2.5 shrink-0 max-w-md w-full mx-auto">' +
+          '<button type="button" data-rcmd="PREV" class="h-12 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] text-[#0F2530] text-sm font-extrabold cursor-pointer">← Sebelumnya</button>' +
+          '<button type="button" data-rcmd="NEXT" class="h-12 rounded-xl bg-[#0E5A42] text-white text-sm font-extrabold cursor-pointer">Berikutnya →</button></footer>';
+
+        const bc = window.BroadcastChannel ? new BroadcastChannel('saga_pres_' + roomId) : null;
+        let peerConn = null;
+        const sendCmd = (obj) => {
+          try { bc?.postMessage(obj); } catch (e) {}
+          try { if (peerConn && peerConn.open) peerConn.send(obj); } catch (e) {}
+          try { localStorage.setItem('saga_pres_msg_' + roomId, JSON.stringify({ ...obj, _t: Date.now() })); } catch (e) {}
+        };
+        const applyRemoteState = (st) => {
+          if (!st || st.type !== 'STATE') return;
+          document.getElementById('rem-slide-num').textContent = (st.idx + 1) + ' / ' + st.total;
+          document.getElementById('rem-title').textContent = st.title;
+          document.getElementById('rem-notes').textContent = st.notes;
+        };
+        if (bc) bc.onmessage = (e) => applyRemoteState(e.data);
+        window.addEventListener('storage', (ev) => {
+          if (ev.key === 'saga_pres_state_' + roomId && ev.newValue) {
+            try { applyRemoteState(JSON.parse(ev.newValue)); } catch (e) {}
+          }
+        });
+        try {
+          const initial = localStorage.getItem('saga_pres_state_' + roomId);
+          if (initial) applyRemoteState(JSON.parse(initial));
+        } catch (e) {}
+        sendCmd({ type: 'REQ_STATE' });
+        document.getElementById('rem-status').textContent = 'Siap Lokal (Aktif)';
+
+        if (window.navigator.onLine) {
+          const ps = document.createElement('script');
+          ps.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+          ps.onload = () => {
+            try {
+              const p = new window.Peer();
+              p.on('open', () => {
+                const c = p.connect('sagahost-' + roomId);
+                c.on('open', () => { peerConn = c; document.getElementById('rem-status').textContent = 'Terhubung P2P Proyektor'; });
+                c.on('data', applyRemoteState);
+              });
+            } catch (e) {}
+          };
+          document.head.appendChild(ps);
+        }
+
+        shell.querySelectorAll('[data-rcmd]').forEach((b) => {
+          b.addEventListener('click', () => sendCmd({ type: b.getAttribute('data-rcmd') }));
+        });
+        const pad = document.getElementById('rem-touchpad');
+        pad?.addEventListener('pointermove', (e) => {
+          if (e.buttons === 0 && e.pointerType === 'mouse') return;
+          const r = pad.getBoundingClientRect();
+          sendCmd({ type: 'LASER_MOVE', nx: (e.clientX - r.left) / r.width, ny: (e.clientY - r.top) / r.height });
+        });
+      },
+
+      mountAudiencePollShell(roomId) {
+        const shell = document.getElementById('companion-app-shell');
+        if (!shell) return;
+        shell.classList.remove('hidden');
+        const opts = [
+          '01 · Antrean & Sensor Mesin Fingerprint',
+          '02 · Celah Titip Absen & Fake GPS',
+          '03 · Sinyal WiFi Tidak Stabil di Sekolah',
+          '04 · Rekap Manual & Izin Kertas',
+        ];
+        shell.innerHTML =
+          '<header class="bg-[#123344] text-white px-4 py-3 shrink-0"><div class="text-[10px] font-bold uppercase tracking-wider text-emerald-300">Live Polling Pengimbasan</div><h1 class="text-sm font-extrabold">Kendala Utama Absensi di Sekolah Anda?</h1></header>' +
+          '<main class="flex-1 p-4 space-y-2.5 max-w-md w-full mx-auto flex flex-col justify-center">' +
+          opts.map((label, i) => '<button type="button" data-pidx="' + i + '" class="min-h-14 p-3.5 rounded-2xl bg-white border border-[#DCDAD0] hover:border-[#0E5A42] text-left text-xs font-extrabold text-[#0F2530] cursor-pointer shadow-sm">' + label + '</button>').join('') +
+          '<div id="poll-done-msg" class="hidden p-4 rounded-2xl bg-[#E8F3EE] border border-[#0E5A42] text-xs font-bold text-[#0E5A42] text-center">Suara Anda berhasil dikirim ke layar utama proyektor! Terima kasih Bapak/Ibu.</div>' +
+          '</main>';
+
+        const bc = window.BroadcastChannel ? new BroadcastChannel('saga_pres_' + roomId) : null;
+        let peerConn = null;
+        if (window.navigator.onLine) {
+          const ps = document.createElement('script');
+          ps.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+          ps.onload = () => {
+            try {
+              const p = new window.Peer();
+              p.on('open', () => {
+                const c = p.connect('sagahost-' + roomId);
+                c.on('open', () => { peerConn = c; });
+              });
+            } catch (e) {}
+          };
+          document.head.appendChild(ps);
+        }
+        shell.querySelectorAll('[data-pidx]').forEach((b) => {
+          b.addEventListener('click', () => {
+            const idx = Number(b.getAttribute('data-pidx'));
+            const msg = { type: 'POLL_VOTE', optionIndex: idx };
+            try { bc?.postMessage(msg); } catch (e) {}
+            try { if (peerConn && peerConn.open) peerConn.send(msg); } catch (e) {}
+            try { localStorage.setItem('saga_pres_msg_' + roomId, JSON.stringify({ ...msg, _t: Date.now() })); } catch (e) {}
+            shell.querySelectorAll('[data-pidx]').forEach((x) => { x.disabled = true; x.classList.add('opacity-45'); });
+            b.classList.remove('opacity-45');
+            b.classList.add('border-[#0E5A42]', 'bg-[#E8F3EE]');
+            document.getElementById('poll-done-msg')?.classList.remove('hidden');
+          });
+        });
+      },
+    };
+    window.RemoteBridgeController = RemoteBridgeController;
+
+    // =========================================================================
+    // 13. SANDBOX SIMULATOR 60 DETIK (TANPA LOGIN UNTUK AUDIENS)
+    // =========================================================================
+    const SandboxSimulator = {
+      openModal() {
+        const shell = document.getElementById('companion-app-shell');
+        if (!shell) return;
+        this.mount(shell, true);
+      },
+
+      mount(container, allowClose) {
+        container.classList.remove('hidden');
+        container.innerHTML =
+          '<header class="bg-[#0E5A42] text-white px-4 py-3 flex items-center justify-between shrink-0">' +
+          '<div><div class="text-[10px] font-bold uppercase tracking-wider text-emerald-200">Uji Coba 60 Detik · Tanpa Login</div><h1 class="text-sm font-extrabold">Sandbox Presensi Smart Absensi Guru</h1></div>' +
+          (allowClose ? '<button type="button" id="sbx-close" class="min-h-9 px-3 rounded-lg bg-white/15 text-xs font-bold cursor-pointer">Tutup</button>' : '') +
+          '</header>' +
+          '<main class="flex-1 overflow-y-auto p-4 space-y-3 max-w-md w-full mx-auto">' +
+          '<div class="p-3.5 rounded-2xl bg-white border border-[#DCDAD0] space-y-2.5">' +
+          '<label class="block text-[11px] font-bold uppercase text-[#4A606B]" for="sbx-name">Nama Guru Peserta</label>' +
+          '<input id="sbx-name" type="text" value="Guru Tamu Pengimbasan" class="w-full h-11 px-3 rounded-xl border border-[#DCDAD0] text-sm font-bold text-[#0F2530]" />' +
+          '<div class="grid grid-cols-2 gap-2 text-xs font-bold">' +
+          '<button type="button" id="sbx-m-qr" class="min-h-11 rounded-xl bg-[#0E5A42] text-white cursor-pointer">Scan QR (500m)</button>' +
+          '<button type="button" id="sbx-m-bio" class="min-h-11 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] text-[#0F2530] cursor-pointer">Sidik Jari HP</button>' +
+          '</div>' +
+          '<label class="flex items-center justify-between pt-1 text-xs font-semibold text-[#0F2530] cursor-pointer">' +
+          '<span>Simulasikan Kondisi Sinyal WiFi Putus (Offline)</span>' +
+          '<input id="sbx-offline" type="checkbox" class="w-4 h-4 accent-[#B86B11]" /></label>' +
+          '</div>' +
+          '<button type="button" id="sbx-submit" class="w-full h-12 rounded-2xl bg-[#0F2530] text-white text-sm font-extrabold cursor-pointer shadow-sm">Jalankan 5 Tahap Presensi Sekarang</button>' +
+          '<div id="sbx-log" class="p-3.5 rounded-2xl bg-white border border-[#DCDAD0] space-y-1.5 text-xs text-[#4A606B] hidden"></div>' +
+          '</main>';
+
+        if (allowClose) {
+          document.getElementById('sbx-close')?.addEventListener('click', () => container.classList.add('hidden'));
+        }
+        let method = 'QR';
+        const btnQr = document.getElementById('sbx-m-qr');
+        const btnBio = document.getElementById('sbx-m-bio');
+        btnQr?.addEventListener('click', () => {
+          method = 'QR';
+          btnQr.className = 'min-h-11 rounded-xl bg-[#0E5A42] text-white cursor-pointer';
+          btnBio.className = 'min-h-11 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] text-[#0F2530] cursor-pointer';
+        });
+        btnBio?.addEventListener('click', () => {
+          method = 'BIO';
+          btnBio.className = 'min-h-11 rounded-xl bg-[#123344] text-white cursor-pointer';
+          btnQr.className = 'min-h-11 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] text-[#0F2530] cursor-pointer';
+        });
+        document.getElementById('sbx-submit')?.addEventListener('click', () => {
+          const nama = (document.getElementById('sbx-name')?.value || 'Guru Tamu').trim();
+          const off = Boolean(document.getElementById('sbx-offline')?.checked);
+          const log = document.getElementById('sbx-log');
+          if (!log) return;
+          log.classList.remove('hidden');
+          const nowWib = new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+          const steps = [
+            '1/5 Validasi Identitas (' + nama + ') & ' + (method === 'QR' ? 'Seed QR Poster 500 m OK' : 'WebAuthn Sidik Jari OK'),
+            '2/5 Sanitasi GPS: -6613144 -> -6.613144 (Anti-Fake GPS LOLOS)',
+            '3/5 Cek Duplikasi Harian: Belum ada presensi hari ini',
+            off ? '4/5 Sinyal mati -> Antrean IndexedDB Offline siap sinkron' : '4/5 Terkirim ke PostgreSQL Cloud (' + nowWib + ' WIB)',
+            '5/5 SELESAI! Status: HADIR (+10 Poin Disiplin · Simulasi Berhasil)',
+          ];
+          log.innerHTML = '';
+          let i = 0;
+          const runStep = () => {
+            if (i >= steps.length) { AudioEngine.playCloudSync(); return; }
+            const row = document.createElement('div');
+            row.className = i === 4 ? 'font-extrabold text-[#0E5A42]' : 'font-semibold text-[#0F2530]';
+            row.textContent = steps[i];
+            log.appendChild(row);
+            AudioEngine.playQrBeep();
+            i += 1;
+            if (i < steps.length) setTimeout(runStep, 420);
+          };
+          runStep();
+        });
+      },
+    };
+    window.SandboxSimulator = SandboxSimulator;
+
     // Required: Start animation loop & initialization on window.onload
-    window.addEventListener('pagehide', () => { if (HandGestureController.active) HandGestureController.stop(); });
+    window.addEventListener('pagehide', () => {
+      if (HandGestureController.active) HandGestureController.stop();
+      if (VoiceCommandController.active) VoiceCommandController.stop();
+    });
     window.onload = function () {
       try {
         const params = new URLSearchParams(window.location.search);
+        const remRoom = params.get('remote');
+        const pollRoom = params.get('poll');
+        const sandboxMode = params.get('sandbox');
+        if (remRoom) {
+          RemoteBridgeController.mountMobileRemoteShell(remRoom);
+          if (window.lucide) window.lucide.createIcons();
+          return;
+        }
+        if (pollRoom) {
+          RemoteBridgeController.mountAudiencePollShell(pollRoom);
+          if (window.lucide) window.lucide.createIcons();
+          return;
+        }
+        if (sandboxMode === '1') {
+          SandboxSimulator.mount(document.getElementById('companion-app-shell'), false);
+          if (window.lucide) window.lucide.createIcons();
+          return;
+        }
         if (params.get('embedded') === '1') {
           const backBtn = document.getElementById('btn-embedded-back');
           if (backBtn) {
@@ -4669,6 +5759,9 @@
           }
         }
       } catch (e) {}
+
+      RemoteBridgeController.initHost();
+      LaserPenController.init();
       ThreeStage.init();
       bindUiControls();
       goToSlide(0, true);
