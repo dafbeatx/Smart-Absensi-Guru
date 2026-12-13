@@ -1,6 +1,15 @@
 {
   "headers": [
     {
+      "source": "/(index.html|version.json)?",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, no-store, must-revalidate"
+        }
+      ]
+    },
+    {
       "source": "/(sw.js|sw-push-handler.js|registerSW.js)",
       "headers": [
         {
@@ -58,7 +67,7 @@
       "destination": "/api/homeroom?action=:action"
     },
     {
-      "source": "/((?!api/|presentasi-pengimbasan/|games/).*)",
+      "source": "/((?!api/|assets/|presentasi-pengimbasan/|games/).*)",
       "destination": "/index.html"
     }
   ],

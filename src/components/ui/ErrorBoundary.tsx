@@ -29,20 +29,61 @@ export class ErrorBoundary extends Component<Props, State> {
     };
   }
 
+  private isChunkFetchError(msg: string): boolean {
+    const m = (msg || '').toLowerCase();
+    return (
+      m.includes('failed to fetch dynamically imported module') ||
+      m.includes('importing a module script failed') ||
+      m.includes('loading chunk') ||
+      m.includes('error loading dynamically imported module')
+    );
+  }
+
+  private async purgeSwAndHardReload(): Promise<void> {
+    try {
+      if (typeof window !== 'undefined' && 'caches' in window) {
+        const names = await caches.keys();
+        await Promise.all(names.map((n) => caches.delete(n)));
+      }
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+    } catch {
+      // ignore
+    }
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('_v', String(Date.now()));
+      window.location.replace(url.toString());
+    }
+  }
+
   public componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
     logger.error('ErrorBoundary', 'React Component Crash Caught:', {
       error: error.message,
       componentStack: errorInfo.componentStack,
     });
+
+    if (this.isChunkFetchError(error.message)) {
+      try {
+        const lastTry = Number(sessionStorage.getItem('saga_eb_chunk_recover') || '0');
+        if (!lastTry || Date.now() - lastTry > 30000) {
+          sessionStorage.setItem('saga_eb_chunk_recover', String(Date.now()));
+          void this.purgeSwAndHardReload();
+        }
+      } catch {
+        // ignore
+      }
+    }
   }
 
   public handleReload = (): void => {
-    window.location.reload();
+    void this.purgeSwAndHardReload();
   };
 
   public handleClearCacheAndReload = (): void => {
     try {
-      // Clear corrupt cache items that may cause component re-render crashes
       const keysToClear = [
         'smart_absensi_teachers',
         'smart_absensi_teaching_schedules',
@@ -56,7 +97,7 @@ export class ErrorBoundary extends Component<Props, State> {
     } catch {
       // ignore
     }
-    window.location.reload();
+    void this.purgeSwAndHardReload();
   };
 
   public handleLogoutAndReset = (): void => {

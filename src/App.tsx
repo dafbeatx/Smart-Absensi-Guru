@@ -29,13 +29,29 @@ function lazyRetry<T extends React.ComponentType<any>>(
   chunkName: string
 ): React.LazyExoticComponent<T> {
   return React.lazy(() =>
-    factory().catch((err: unknown) => {
+    factory().catch(async (err: unknown) => {
       const key = `chunk_retry_${chunkName}`;
-      if (!sessionStorage.getItem(key)) {
-        sessionStorage.setItem(key, '1');
-        window.location.reload();
+      const prevTs = Number(sessionStorage.getItem(key) || '0');
+      if (!prevTs || Date.now() - prevTs > 30000) {
+        sessionStorage.setItem(key, String(Date.now()));
+        try {
+          if ('caches' in window) {
+            const names = await caches.keys();
+            await Promise.all(names.map((n) => caches.delete(n)));
+          }
+          if ('serviceWorker' in navigator) {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(regs.map((r) => r.unregister()));
+          }
+        } catch {
+          // ignore
+        }
+        const url = new URL(window.location.href);
+        url.searchParams.set('_v', String(Date.now()));
+        window.location.replace(url.toString());
+        return new Promise<never>(() => {});
       }
-      throw err; // re-throw so ErrorBoundary still catches if reload didn't help
+      throw err; // re-throw so ErrorBoundary catches if offline or persistent
     })
   );
 }
