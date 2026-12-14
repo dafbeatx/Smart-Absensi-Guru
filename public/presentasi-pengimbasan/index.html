@@ -29,6 +29,7 @@
 
     * { box-sizing: border-box; }
     .hidden { display: none !important; }
+    .leaflet-container { isolation: isolate !important; z-index: 1 !important; }
 
     html, body {
       margin: 0;
@@ -6927,7 +6928,7 @@
             '<div class="w-full max-w-md mx-auto text-center pt-3 border-t border-slate-100">' +
             '<p class="text-xs text-slate-500">Lupa PIN demo? <strong class="text-[#0D5C46]">Gunakan PIN default 123456.</strong></p></div></div>' +
             '<button type="button" id="sbx-ai-fab-login" aria-label="Buka Tanya SAGA Bantuan AI" class="fixed bottom-4 right-4 z-30 min-h-11 px-4 rounded-full bg-[#0E5A42] hover:bg-[#0B4734] text-white text-xs font-extrabold shadow-lg border-2 border-white flex items-center gap-1.5 cursor-pointer"><span>🎙️</span><span>Tanya SAGA</span></button>' +
-            '<div id="sbx-sheet-overlay" class="hidden fixed inset-0 z-50 bg-slate-950/75 flex items-end sm:items-center justify-center"></div></div>';
+            '<div id="sbx-sheet-overlay" class="hidden fixed inset-0 z-[999] bg-slate-950/75 flex items-end sm:items-center justify-center"></div></div>';
 
           document.getElementById('sbx-close-top')?.addEventListener('click', () => { this.stopAll(); stopAiAll(); container.classList.add('hidden'); });
           document.getElementById('sbx-ai-fab-login')?.addEventListener('click', openDemoAiSheet);
@@ -7046,7 +7047,7 @@
               '<section class="bg-white rounded-2xl border border-slate-200 overflow-hidden text-left">' +
               '<div class="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2"><div><h3 class="text-xs font-extrabold text-slate-900">Peta &amp; Radius Geofence Sekolah</h3><p class="text-[10px] text-slate-500 font-mono">' + esc(gpsStr) + '</p></div>' +
               '<button type="button" id="sbx-open-fullmap" class="px-2.5 py-1 rounded-lg bg-emerald-50 text-[#0D5C46] border border-emerald-200 text-[10px] font-extrabold cursor-pointer">Lihat Radar</button></div>' +
-              '<div id="sbx-home-map" class="w-full h-44 bg-slate-100"></div></section>';
+              '<div id="sbx-home-map" class="relative z-0 isolate w-full h-44 bg-slate-100 overflow-hidden"></div></section>';
           } else {
             bodyHtml =
               '<section class="bg-white p-5 rounded-2xl border border-slate-200 space-y-4">' +
@@ -7075,7 +7076,7 @@
             '<button type="button" id="sbx-nav-home" class="flex flex-col items-center justify-center gap-0.5 min-w-16 py-1 cursor-pointer ' + (state.tab === 'BERANDA' ? 'text-[#0D5C46] font-extrabold' : 'text-slate-500 font-semibold') + '"><span class="text-lg leading-none">🏠</span><span class="text-[11px]">Beranda</span></button>' +
             '<button type="button" id="sbx-nav-absen" class="-mt-6 w-14 h-14 rounded-full bg-[#0D5C46] hover:bg-[#094736] text-white shadow-lg ring-4 ring-white flex flex-col items-center justify-center cursor-pointer active:scale-95 transition-transform"><span class="text-lg leading-none">📲</span><span class="text-[9px] font-extrabold">Absen</span></button>' +
             '<button type="button" id="sbx-nav-prof" class="flex flex-col items-center justify-center gap-0.5 min-w-16 py-1 cursor-pointer ' + (state.tab === 'PROFIL' ? 'text-[#0D5C46] font-extrabold' : 'text-slate-500 font-semibold') + '"><span class="text-lg leading-none">👤</span><span class="text-[11px]">Profil</span></button>' +
-            '</div></nav><button type="button" id="sbx-ai-fab" aria-label="Buka Tanya SAGA Bantuan AI" class="fixed bottom-20 right-4 z-30 min-h-11 px-3.5 rounded-full bg-[#0E5A42] hover:bg-[#0B4734] text-white text-xs font-extrabold shadow-lg border-2 border-white flex items-center gap-1.5 cursor-pointer"><span>🎙️</span><span>Tanya SAGA</span></button><div id="sbx-sheet-overlay" class="hidden fixed inset-0 z-50 bg-slate-950/75 flex items-end sm:items-center justify-center"></div></div>';
+            '</div></nav><button type="button" id="sbx-ai-fab" aria-label="Buka Tanya SAGA Bantuan AI" class="fixed bottom-20 right-4 z-30 min-h-11 px-3.5 rounded-full bg-[#0E5A42] hover:bg-[#0B4734] text-white text-xs font-extrabold shadow-lg border-2 border-white flex items-center gap-1.5 cursor-pointer"><span>🎙️</span><span>Tanya SAGA</span></button><div id="sbx-sheet-overlay" class="hidden fixed inset-0 z-[999] bg-slate-950/75 flex items-end sm:items-center justify-center"></div></div>';
 
           if (state.tab === 'BERANDA') renderLiveLeafletMap('sbx-home-map', 500, state.name);
           const clk = document.getElementById('sbx-hero-clock');
@@ -7144,7 +7145,7 @@
               '<div class="flex items-center justify-between border-b border-slate-200 pb-2.5">' +
               '<div><div class="text-[10px] font-extrabold uppercase text-[#0D5C46]">Presensi ' + attType + ' Terverifikasi</div><h3 class="text-base font-extrabold text-slate-900">' + esc(state.name) + '</h3></div>' +
               '<span class="px-2.5 py-1 rounded-full bg-emerald-100 text-[#0D5C46] text-xs font-extrabold">+10 Poin</span></div>' +
-              '<div id="sbx-receipt-map" class="w-full h-44 rounded-2xl border border-slate-200 overflow-hidden bg-slate-100"></div>' +
+              '<div id="sbx-receipt-map" class="relative z-0 isolate w-full h-44 rounded-2xl border border-slate-200 overflow-hidden bg-slate-100"></div>' +
               '<div class="grid grid-cols-2 gap-2 text-xs">' +
               '<div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200"><div class="text-[10px] text-slate-500 font-bold">Waktu WIB</div><div class="font-extrabold text-slate-900 tabular-nums">' + nowWib + ' WIB</div></div>' +
               '<div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200"><div class="text-[10px] text-slate-500 font-bold">Metode</div><div class="font-extrabold text-[#0D5C46]">' + (method === 'BIO' ? 'Sidik Jari HP' : 'Kamera QR 500m') + '</div></div>' +
@@ -7265,7 +7266,7 @@
             openSheet(
               '<div class="p-4 border-b border-slate-200 flex items-center justify-between"><h3 class="text-sm font-extrabold text-slate-900">Peta &amp; Radar Lokasi Sekolah</h3><button type="button" id="sbx-sheet-close" class="px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-bold cursor-pointer">Tutup</button></div>' +
               '<div class="p-4 flex-1 overflow-y-auto space-y-3 text-left">' +
-              '<div id="sbx-location-map" class="w-full h-64 rounded-2xl border border-slate-200 overflow-hidden bg-slate-100"></div>' +
+              '<div id="sbx-location-map" class="relative z-0 isolate w-full h-64 rounded-2xl border border-slate-200 overflow-hidden bg-slate-100"></div>' +
               '<div class="p-3 rounded-2xl bg-[#022332] text-white font-mono text-xs flex items-center justify-between gap-2">' +
               '<div><div class="text-[10px] text-cyan-300">KOORDINAT GPS TERKUNCI</div><div class="font-bold">' + esc(gpsStr) + '</div></div>' +
               '<span class="px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 text-[10px] font-extrabold border border-emerald-400">HIJAU • SAH</span></div></div>',

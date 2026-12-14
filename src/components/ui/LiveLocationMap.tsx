@@ -332,8 +332,8 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
   const isInsideSafeZone = calculatedDistance !== null ? calculatedDistance <= allowedRadius : true;
 
   return (
-    <div className={`relative rounded-2xl overflow-hidden border border-slate-700/50 shadow-md ${className}`}>
-      <div ref={containerRef} style={{ height, width: '100%' }} className="z-0 bg-slate-900" />
+    <div className={`relative isolate z-0 rounded-2xl overflow-hidden border border-slate-700/50 shadow-md ${className}`}>
+      <div ref={containerRef} style={{ height, width: '100%' }} className="relative isolate z-0 bg-slate-900" />
 
       {/* Gojek Style Top Floating HUD */}
       <div className="absolute top-2.5 inset-x-2.5 z-10 flex items-center justify-between pointer-events-none gap-2">
