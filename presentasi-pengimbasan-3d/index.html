@@ -6622,8 +6622,275 @@
           if (this.camStream) { try { this.camStream.getTracks().forEach((t) => t.stop()); } catch (e) {} this.camStream = null; }
         };
 
+        const aiState = {
+          ttsEnabled: true,
+          twoWayConvo: true,
+          showSettings: false,
+          listening: false,
+          speaking: false,
+          loading: false,
+          voiceURI: '',
+          rate: 1.0,
+          pitch: 1.0,
+          preset: 'ramah',
+          rec: null,
+          speakingUntil: 0,
+          resumeTimer: null,
+          messages: [
+            {
+              sender: 'ai',
+              text: 'Halo! Saya SAGA (Bantuan AI Demo). Agar tidak ketinggalan pertanyaan, pilih Pertanyaan Saran di bawah, ketik, atau tekan Mic untuk saling bercakap dengan suara.',
+              time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+            },
+          ],
+        };
+
+        const aiPresets = {
+          ramah: { label: 'Ramah', rate: 1.0, pitch: 1.0 },
+          wibawa: { label: 'Wibawa', rate: 0.92, pitch: 0.8 },
+          ceria: { label: 'Ceria', rate: 1.12, pitch: 1.18 },
+          pelan: { label: 'Pelan', rate: 0.86, pitch: 0.95 },
+        };
+
+        const stopAiCapture = () => {
+          if (aiState.resumeTimer) { clearTimeout(aiState.resumeTimer); aiState.resumeTimer = null; }
+          if (aiState.rec) {
+            try { aiState.rec.abort ? aiState.rec.abort() : aiState.rec.stop(); } catch (e) {}
+            aiState.rec = null;
+          }
+          aiState.listening = false;
+        };
+
+        const stopAiSpeech = () => {
+          aiState.speakingUntil = 0;
+          aiState.speaking = false;
+          if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+        };
+
+        const stopAiAll = () => { stopAiCapture(); stopAiSpeech(); };
+
+        const getDemoSuggestions = () => state.loggedIn ? [
+          { tag: 'Solusi Cepat', label: 'Kenapa Barcode / GPS Ditolak?', prompt: 'Kenapa scan QR bisa ditolak atau GPS terbaca di luar radius?' },
+          { tag: 'Gamifikasi', label: 'Syarat 200 Poin Sidik Jari', prompt: 'Bagaimana syarat membuka fitur Sidik Jari HP minimal 200 poin per bulan?' },
+          { tag: 'Mode Offline', label: 'Uji Mode Offline di Demo', prompt: 'Bagaimana cara kerja absen offline saat WiFi atau sinyal sekolah mati?' },
+          { tag: 'Keamanan', label: 'Cegah Fake GPS & Sanitasi', prompt: 'Bagaimana sistem mencegah Fake GPS dan menyaring koordinat salah?' },
+        ] : [
+          { tag: 'Panduan Awal', label: 'PIN Default Demo Berapa?', prompt: 'Apa PIN default demo dan bagaimana cara login memakai NPP atau nomor WhatsApp?' },
+          { tag: 'Metode Presensi', label: 'Scan QR Poster (500m)', prompt: 'Apa fungsi buffer radius 500m saat Scan QR Poster pintu sekolah?' },
+          { tag: 'Mode Offline', label: 'Absen Saat Sinyal Mati', prompt: 'Apakah guru tetap bisa presensi kalau internet sekolah sedang putus?' },
+          { tag: 'Keamanan', label: 'Izin GPS, Kamera & Notif', prompt: 'Kenapa Smart Absensi mewajibkan izin lokasi GPS, kamera, dan notifikasi?' },
+        ];
+
+        const buildDemoLocalAi = (qRaw) => {
+          const q = String(qRaw || '').toLowerCase();
+          if (/pin|login|masuk|npp|123456/.test(q)) return 'Untuk mencoba Demo, isi Nama, Asal Sekolah, lalu masukkan PIN default 123456. Pada aplikasi asli, guru login dengan NPP atau nomor HP terdaftar.';
+          if (/poster|500|radius|barcode|qr|ditolak/.test(q)) return 'Scan QR Poster pintu sekolah memakai toleransi radius 500 meter agar tetap lolos saat sinyal GPS dalam gedung melemah, sambil tetap mencatat koordinat GPS asli guru.';
+          if (/200|poin|sidik jari|biometrik/.test(q)) return 'Setiap presensi tepat waktu memberi 10 poin disiplin. Setelah mencapai minimal 200 poin per bulan, fitur Sidik Jari HP (WebAuthn) pada radius 50-100m terbuka otomatis.';
+          if (/offline|wifi|sinyal|mati|putus/.test(q)) return 'Saat sinyal atau WiFi sekolah putus, presensi tersimpan aman di antrean offline IndexedDB pada HP guru dan otomatis sinkron ke server ketika terhubung kembali.';
+          if (/gps|fake|palsu|sanitasi|izin|notifikasi|kamera/.test(q)) return 'Permission Guard memastikan izin Lokasi GPS, Kamera, dan Notifikasi aktif. Fake GPS ditolak otomatis, dan koordinat tanpa desimal seperti -6613144 disanitasi menjadi -6.613144.';
+          if (/halo|hai|pagi|siang|terima kasih|makasih/.test(q)) return 'Halo! Senang bisa membantu di Live Demo Smart Absensi Guru. Silakan tanya apa saja atau langsung coba Scan QR dan Sidik Jari!';
+          return 'Terkait "' + String(qRaw || '').trim() + '": Smart Absensi Guru berjalan langsung di HP tanpa mesin fisik, memakai QR Poster 500m, Sidik Jari WebAuthn 200 poin, dan antrean offline IndexedDB.';
+        };
+
+        const openDemoAiSheet = () => {
+          const ov = document.getElementById('sbx-sheet-overlay');
+          if (!ov) return;
+
+          const speakDemoText = (text, autoContinue) => {
+            if (!aiState.ttsEnabled || !window.speechSynthesis || !text) return;
+            try {
+              stopAiCapture();
+              window.speechSynthesis.cancel();
+              const clean = String(text).replace(/[*_#`]/g, '').replace(/\s+/g, ' ').trim();
+              if (!clean) return;
+              const utt = new SpeechSynthesisUtterance(clean);
+              const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+              let picked = aiState.voiceURI ? voices.find((v) => (v.voiceURI || v.name) === aiState.voiceURI) : null;
+              if (!picked) picked = voices.find((v) => /id[-_]?id|indonesian/i.test((v.lang || '') + ' ' + (v.name || ''))) || null;
+              if (picked) { utt.voice = picked; utt.lang = picked.lang || 'id-ID'; } else { utt.lang = 'id-ID'; }
+              utt.rate = aiState.rate; utt.pitch = aiState.pitch;
+              aiState.speakingUntil = performance.now() + Math.min(14000, Math.max(2500, (clean.length * 75) / utt.rate));
+              aiState.speaking = true;
+              renderAiInner();
+              utt.onend = () => {
+                aiState.speakingUntil = performance.now() + 900;
+                aiState.speaking = false;
+                renderAiInner();
+                if (autoContinue && aiState.twoWayConvo && !ov.classList.contains('hidden')) {
+                  aiState.resumeTimer = setTimeout(() => {
+                    if (aiState.twoWayConvo && !ov.classList.contains('hidden')) startDemoMic();
+                  }, 450);
+                }
+              };
+              utt.onerror = () => { aiState.speaking = false; aiState.speakingUntil = 0; renderAiInner(); };
+              window.speechSynthesis.speak(utt);
+            } catch (e) { aiState.speaking = false; }
+          };
+
+          const startDemoMic = () => {
+            const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SR) { showToast('Browser belum mendukung mikrofon bicara (gunakan Chrome / Edge).', 'ochre'); return; }
+            stopAiSpeech();
+            stopAiCapture();
+            try {
+              const rec = new SR();
+              rec.lang = 'id-ID'; rec.continuous = false; rec.interimResults = true;
+              let done = false;
+              rec.onresult = (ev) => {
+                if (performance.now() < aiState.speakingUntil) return;
+                const last = ev.results[ev.results.length - 1];
+                const txt = String(last?.[0]?.transcript || '').trim();
+                const interimEl = ov.querySelector('#sbx-ai-interim');
+                if (interimEl && txt) interimEl.textContent = txt;
+                if (last?.isFinal && !done && txt) {
+                  done = true;
+                  stopAiCapture();
+                  sendDemoAiMsg(txt, true);
+                }
+              };
+              rec.onerror = () => { stopAiCapture(); renderAiInner(); };
+              rec.onend = () => { aiState.rec = null; aiState.listening = false; renderAiInner(); };
+              aiState.rec = rec;
+              aiState.listening = true;
+              renderAiInner();
+              rec.start();
+            } catch (e) { stopAiCapture(); renderAiInner(); }
+          };
+
+          const sendDemoAiMsg = async (rawQ, fromVoice) => {
+            const q = String(rawQ || '').trim();
+            if (!q || aiState.loading) return;
+            const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+            aiState.messages.push({ sender: 'user', text: q, time: nowStr });
+            aiState.loading = true;
+            renderAiInner();
+
+            let ans = buildDemoLocalAi(q);
+            if (window.navigator.onLine) {
+              try {
+                const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                const tm = ctrl ? setTimeout(() => ctrl.abort(), 6500) : null;
+                const res = await fetch('https://smart-absensi-guru-eight.vercel.app/api/ai', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  signal: ctrl ? ctrl.signal : undefined,
+                  body: JSON.stringify({
+                    temperature: 0.35,
+                    max_tokens: 200,
+                    messages: [
+                      { role: 'system', content: 'Anda SAGA (Smart Absensi Guru Assistant) pada Live Demo. Jawab ramah dalam Bahasa Indonesia maksimal 3 kalimat lisan tanpa markdown. Fakta: PIN demo 123456, QR Poster radius 500m, Sidik Jari HP WebAuthn 50-100m terbuka >= 200 poin/bulan, Offline IndexedDB Queue, Anti-Fake GPS & sanitasi koordinat.' },
+                      { role: 'user', content: q },
+                    ],
+                  }),
+                });
+                if (tm) clearTimeout(tm);
+                if (res && res.ok) {
+                  const data = await res.json();
+                  if (data && data.success && data.content) ans = String(data.content).replace(/[*_#`]/g, '').trim();
+                }
+              } catch (e) {}
+            }
+
+            aiState.loading = false;
+            aiState.messages.push({ sender: 'ai', text: ans, time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) });
+            renderAiInner();
+            if (aiState.ttsEnabled) speakDemoText(ans, Boolean(fromVoice && aiState.twoWayConvo));
+          };
+
+          const renderAiInner = () => {
+            const suggs = getDemoSuggestions();
+            const voices = window.speechSynthesis?.getVoices ? window.speechSynthesis.getVoices() : [];
+            const sortedV = [...voices].sort((a, b) => (/id[-_]?id|indonesian/i.test((a.lang || '') + ' ' + (a.name || '')) ? 0 : 1) - (/id[-_]?id|indonesian/i.test((b.lang || '') + ' ' + (b.name || '')) ? 0 : 1));
+            const settingsHtml = aiState.showSettings ? (
+              '<div class="px-4 py-3 bg-[#F6F5F0] border-b border-[#DCDAD0] space-y-2 text-xs text-left shrink-0">' +
+              '<div class="flex items-center justify-between"><span class="font-bold text-[#0F2530] uppercase text-[11px]">Pengaturan Suara SAGA</span>' +
+              '<button type="button" id="sbx-ai-test-voice" class="px-2.5 py-1 rounded-lg bg-[#0E5A42] text-white text-[11px] font-bold cursor-pointer">Tes Suara</button></div>' +
+              '<select id="sbx-ai-voice-sel" class="w-full h-9 px-2 rounded-lg bg-white border border-[#DCDAD0] text-[11px] font-semibold text-[#0F2530]">' +
+              '<option value="">Suara Otomatis (Indonesia)</option>' +
+              sortedV.map((v) => '<option value="' + esc(v.voiceURI || v.name) + '"' + ((aiState.voiceURI === (v.voiceURI || v.name)) ? ' selected' : '') + '>' + esc(v.name) + (v.lang ? ' (' + esc(v.lang) + ')' : '') + '</option>').join('') +
+              '</select>' +
+              '<div class="grid grid-cols-4 gap-1">' +
+              Object.keys(aiPresets).map((k) => '<button type="button" data-ai-preset="' + k + '" class="min-h-8 rounded-lg text-[10px] font-bold border cursor-pointer ' + (aiState.preset === k ? 'bg-[#0E5A42] text-white border-[#0E5A42]' : 'bg-white text-[#0F2530] border-[#DCDAD0]') + '">' + aiPresets[k].label + '</button>').join('') +
+              '</div>' +
+              '<div class="grid grid-cols-2 gap-2 text-[10px]">' +
+              '<div><div class="flex justify-between"><span>Cepat</span><span>' + aiState.rate.toFixed(2) + 'x</span></div><input id="sbx-ai-rate" type="range" min="0.75" max="1.35" step="0.05" value="' + aiState.rate + '" class="w-full accent-[#0E5A42]" /></div>' +
+              '<div><div class="flex justify-between"><span>Nada</span><span>' + aiState.pitch.toFixed(2) + '</span></div><input id="sbx-ai-pitch" type="range" min="0.65" max="1.45" step="0.05" value="' + aiState.pitch + '" class="w-full accent-[#0E5A42]" /></div>' +
+              '</div>' +
+              '<label class="flex items-center justify-between gap-2 pt-1 border-t border-[#DCDAD0] text-[11px] font-semibold text-[#0F2530] cursor-pointer"><span>Auto-dengar lanjut setelah SAGA jawab</span><input id="sbx-ai-twoway" type="checkbox"' + (aiState.twoWayConvo ? ' checked' : '') + ' class="w-4 h-4 accent-[#0E5A42]" /></label>' +
+              '</div>'
+            ) : '';
+
+            const suggCards = aiState.messages.length === 1 ? (
+              '<div class="bg-white border border-[#DCDAD0] rounded-2xl p-3 space-y-2 text-left">' +
+              '<div class="text-[11px] font-extrabold text-[#0E5A42] uppercase tracking-wider">✨ Pertanyaan Saran Untuk Anda</div>' +
+              suggs.map((s) => '<button type="button" data-ai-prompt="' + esc(s.prompt) + '" class="w-full text-left p-2.5 rounded-xl bg-[#FAF9F5] hover:bg-[#E8F3EE] border border-[#DCDAD0] cursor-pointer"><div class="text-[10px] font-bold uppercase text-[#B86B11]">' + esc(s.tag) + '</div><div class="text-xs font-semibold text-[#0F2530]">' + esc(s.prompt) + '</div></button>').join('') +
+              '</div>'
+            ) : '';
+
+            ov.innerHTML =
+              '<div class="w-full h-dvh sm:h-auto sm:max-h-[92dvh] sm:max-w-md bg-white sm:rounded-3xl flex flex-col overflow-hidden">' +
+              '<div class="bg-[#0E5A42] text-white px-4 py-3 flex items-center justify-between gap-2 shrink-0">' +
+              '<div class="text-left min-w-0"><h3 class="text-sm font-extrabold truncate">Tanya SAGA · Bantuan AI</h3><p class="text-[11px] text-emerald-100 truncate">' + (aiState.listening ? 'Mendengarkan suara Anda...' : aiState.speaking ? 'SAGA berbicara...' : 'Suara 2 Arah & Pertanyaan Saran') + '</p></div>' +
+              '<div class="flex items-center gap-1.5 shrink-0">' +
+              '<button type="button" id="sbx-ai-tts-btn" class="min-h-10 w-10 rounded-xl bg-white/15 hover:bg-white/25 text-sm font-bold cursor-pointer">' + (aiState.ttsEnabled ? '🔊' : '🔇') + '</button>' +
+              '<button type="button" id="sbx-ai-cfg-btn" class="min-h-10 w-10 rounded-xl text-sm font-bold cursor-pointer ' + (aiState.showSettings ? 'bg-[#B86B11]' : 'bg-white/15 hover:bg-white/25') + '">⚙️</button>' +
+              '<button type="button" id="sbx-sheet-close" class="min-h-10 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-extrabold cursor-pointer">Tutup</button>' +
+              '</div></div>' +
+              settingsHtml +
+              '<div class="px-3 py-2 bg-[#FAF9F5] border-b border-slate-200 flex gap-1.5 overflow-x-auto text-[11px] shrink-0">' +
+              suggs.map((s) => '<button type="button" data-ai-prompt="' + esc(s.prompt) + '" class="min-h-8 px-2.5 py-1 bg-white hover:bg-[#E8F3EE] text-[#0F2530] border border-[#DCDAD0] rounded-full shrink-0 font-semibold cursor-pointer">' + esc(s.label) + '</button>').join('') +
+              '</div>' +
+              '<div id="sbx-ai-scroll" class="flex-1 p-3.5 overflow-y-auto space-y-2.5 bg-[#F6F5F0]/70 min-h-0">' +
+              aiState.messages.map((m) => (
+                '<div class="flex ' + (m.sender === 'user' ? 'justify-end' : 'justify-start') + '">' +
+                '<div class="max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm text-left leading-relaxed ' + (m.sender === 'user' ? 'bg-[#0E5A42] text-white rounded-br-none' : 'bg-white text-[#0F2530] border border-[#DCDAD0] rounded-bl-none') + '">' +
+                '<p class="whitespace-pre-wrap">' + esc(m.text) + '</p>' +
+                '<div class="flex items-center justify-between gap-2 mt-1">' +
+                (m.sender === 'ai' ? '<button type="button" data-ai-say="' + esc(m.text) + '" class="text-[11px] font-bold text-[#0E5A42] hover:underline cursor-pointer">' + (aiState.speaking ? '⏹ Stop Suara' : '🔊 Dengarkan') + '</button>' : '<span></span>') +
+                '<span class="text-[10px] opacity-70 tabular-nums">' + esc(m.time) + '</span></div></div></div>'
+              )).join('') +
+              suggCards +
+              (aiState.listening ? '<div class="flex justify-end"><div class="px-3.5 py-2 rounded-2xl bg-[#E8F3EE] border border-[#0E5A42]/40 text-xs text-[#0E5A42] font-bold flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-rose-600 animate-pulse"></span><span id="sbx-ai-interim">Silakan berbicara...</span></div></div>' : '') +
+              (aiState.loading ? '<div class="flex justify-start"><div class="px-3.5 py-2 rounded-2xl bg-white border border-[#DCDAD0] text-xs text-slate-600">SAGA menyiapkan jawaban...</div></div>' : '') +
+              '</div>' +
+              '<form id="sbx-ai-form" class="p-3 bg-white border-t border-slate-200 flex gap-2 items-center shrink-0">' +
+              '<button type="button" id="sbx-ai-mic-btn" aria-label="Bicara ke SAGA" class="min-h-11 w-11 rounded-xl border flex items-center justify-center text-base cursor-pointer shrink-0 ' + (aiState.listening ? 'bg-rose-600 text-white border-rose-600 animate-pulse' : 'bg-[#FAF9F5] text-[#0E5A42] border-[#DCDAD0]') + '">' + (aiState.listening ? '⏹' : '🎙️') + '</button>' +
+              '<input id="sbx-ai-input" type="text" placeholder="Ketik atau tekan 🎙️ untuk bicara..." class="flex-1 min-w-0 h-11 px-3 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] text-base sm:text-sm font-medium text-[#0F2530]" />' +
+              '<button type="submit" class="h-11 px-4 rounded-xl bg-[#0E5A42] hover:bg-[#0B4734] text-white text-xs font-extrabold cursor-pointer shrink-0">Kirim</button>' +
+              '</form></div>';
+
+            ov.classList.remove('hidden');
+            const scr = ov.querySelector('#sbx-ai-scroll');
+            if (scr) scr.scrollTop = scr.scrollHeight;
+            ov.querySelector('#sbx-sheet-close')?.addEventListener('click', () => { stopAiAll(); ov.classList.add('hidden'); });
+            ov.querySelector('#sbx-ai-tts-btn')?.addEventListener('click', () => { aiState.ttsEnabled = !aiState.ttsEnabled; if (!aiState.ttsEnabled) stopAiSpeech(); renderAiInner(); });
+            ov.querySelector('#sbx-ai-cfg-btn')?.addEventListener('click', () => { aiState.showSettings = !aiState.showSettings; renderAiInner(); });
+            ov.querySelector('#sbx-ai-mic-btn')?.addEventListener('click', () => { if (aiState.listening) { stopAiCapture(); renderAiInner(); } else startDemoMic(); });
+            ov.querySelector('#sbx-ai-test-voice')?.addEventListener('click', () => { aiState.ttsEnabled = true; speakDemoText('Halo, saya Asisten SAGA siap mendampingi Anda.', false); });
+            ov.querySelector('#sbx-ai-voice-sel')?.addEventListener('change', (e) => { aiState.voiceURI = e.target.value; });
+            ov.querySelectorAll('[data-ai-preset]').forEach((b) => b.addEventListener('click', () => {
+              const k = b.getAttribute('data-ai-preset');
+              if (aiPresets[k]) { aiState.preset = k; aiState.rate = aiPresets[k].rate; aiState.pitch = aiPresets[k].pitch; renderAiInner(); }
+            }));
+            ov.querySelector('#sbx-ai-rate')?.addEventListener('input', (e) => { aiState.rate = Number(e.target.value) || 1.0; aiState.preset = 'custom'; });
+            ov.querySelector('#sbx-ai-pitch')?.addEventListener('input', (e) => { aiState.pitch = Number(e.target.value) || 1.0; aiState.preset = 'custom'; });
+            ov.querySelector('#sbx-ai-twoway')?.addEventListener('change', (e) => { aiState.twoWayConvo = Boolean(e.target.checked); });
+            ov.querySelectorAll('[data-ai-prompt]').forEach((b) => b.addEventListener('click', () => sendDemoAiMsg(b.getAttribute('data-ai-prompt'), false)));
+            ov.querySelectorAll('[data-ai-say]').forEach((b) => b.addEventListener('click', () => { if (aiState.speaking) { stopAiSpeech(); renderAiInner(); } else speakDemoText(b.getAttribute('data-ai-say'), false); }));
+            ov.querySelector('#sbx-ai-form')?.addEventListener('submit', (e) => {
+              e.preventDefault();
+              const inp = ov.querySelector('#sbx-ai-input');
+              const val = inp ? inp.value.trim() : '';
+              if (val) { if (inp) inp.value = ''; sendDemoAiMsg(val, false); }
+            });
+          };
+
+          renderAiInner();
+        };
+
         const renderScreen = () => {
           this.stopAll();
+          stopAiAll();
           if (!state.loggedIn) renderLogin();
           else renderDashboard();
         };
@@ -6658,9 +6925,12 @@
             '<button type="submit" class="w-full h-12 rounded-xl bg-[#0D5C46] hover:bg-[#094736] text-white text-sm font-extrabold cursor-pointer shadow-sm transition-colors">MASUK KE APLIKASI</button>' +
             '</form></div>' +
             '<div class="w-full max-w-md mx-auto text-center pt-3 border-t border-slate-100">' +
-            '<p class="text-xs text-slate-500">Lupa PIN demo? <strong class="text-[#0D5C46]">Gunakan PIN default 123456.</strong></p></div></div></div>';
+            '<p class="text-xs text-slate-500">Lupa PIN demo? <strong class="text-[#0D5C46]">Gunakan PIN default 123456.</strong></p></div></div>' +
+            '<button type="button" id="sbx-ai-fab-login" aria-label="Buka Tanya SAGA Bantuan AI" class="fixed bottom-4 right-4 z-30 min-h-11 px-4 rounded-full bg-[#0E5A42] hover:bg-[#0B4734] text-white text-xs font-extrabold shadow-lg border-2 border-white flex items-center gap-1.5 cursor-pointer"><span>🎙️</span><span>Tanya SAGA</span></button>' +
+            '<div id="sbx-sheet-overlay" class="hidden fixed inset-0 z-50 bg-slate-950/75 flex items-end sm:items-center justify-center"></div></div>';
 
-          document.getElementById('sbx-close-top')?.addEventListener('click', () => { this.stopAll(); container.classList.add('hidden'); });
+          document.getElementById('sbx-close-top')?.addEventListener('click', () => { this.stopAll(); stopAiAll(); container.classList.add('hidden'); });
+          document.getElementById('sbx-ai-fab-login')?.addEventListener('click', openDemoAiSheet);
           const pinInput = document.getElementById('sbx-in-pin');
           const togglePinBtn = document.getElementById('sbx-toggle-pin');
           togglePinBtn?.addEventListener('click', () => {
@@ -6796,7 +7066,7 @@
             '<div class="flex items-center gap-3 min-w-0 flex-1"><button type="button" id="sbx-hdr-avatar" class="w-11 h-11 rounded-full border border-slate-200 bg-[#0D5C46] text-white flex items-center justify-center font-bold text-sm shrink-0 cursor-pointer">' + esc(initial) + '</button>' +
             '<div class="min-w-0 flex-1 text-left"><h1 class="text-sm font-bold text-[#0F172A] leading-tight truncate">' + getGreeting() + ', ' + esc(state.name) + ' ✓</h1>' +
             '<p class="text-[11px] text-slate-600 leading-tight truncate mt-0.5">' + esc(state.school) + ' • ' + getWibDateLabel() + '</p></div></div>' +
-            '<div class="flex items-center gap-1.5 shrink-0">' + (allowClose ? '<button type="button" id="sbx-close-dash" class="min-h-9 px-2.5 rounded-xl bg-slate-100 text-slate-800 text-[11px] font-bold cursor-pointer">Tutup</button>' : '') +
+            '<div class="flex items-center gap-1.5 shrink-0"><button type="button" id="sbx-btn-ai" aria-label="Buka Tanya SAGA Bantuan AI" class="min-h-9 px-2.5 rounded-xl bg-[#E8F3EE] hover:bg-[#D5EBE1] text-[#0E5A42] border border-[#0E5A42]/30 text-[11px] font-extrabold cursor-pointer flex items-center gap-1"><span>🎙️</span><span>SAGA</span></button>' + (allowClose ? '<button type="button" id="sbx-close-dash" class="min-h-9 px-2.5 rounded-xl bg-slate-100 text-slate-800 text-[11px] font-bold cursor-pointer">Tutup</button>' : '') +
             '<button type="button" id="sbx-btn-notif" aria-label="Notifikasi" class="relative w-10 h-10 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center cursor-pointer"><span>🔔</span>' +
             (state.unreadNotifs > 0 ? '<span class="absolute -top-0.5 -right-0.5 min-w-5 h-5 px-1 rounded-full bg-[#DC2626] text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white">' + state.unreadNotifs + '</span>' : '') +
             '</button></div></div></header>' +
@@ -6805,7 +7075,7 @@
             '<button type="button" id="sbx-nav-home" class="flex flex-col items-center justify-center gap-0.5 min-w-16 py-1 cursor-pointer ' + (state.tab === 'BERANDA' ? 'text-[#0D5C46] font-extrabold' : 'text-slate-500 font-semibold') + '"><span class="text-lg leading-none">🏠</span><span class="text-[11px]">Beranda</span></button>' +
             '<button type="button" id="sbx-nav-absen" class="-mt-6 w-14 h-14 rounded-full bg-[#0D5C46] hover:bg-[#094736] text-white shadow-lg ring-4 ring-white flex flex-col items-center justify-center cursor-pointer active:scale-95 transition-transform"><span class="text-lg leading-none">📲</span><span class="text-[9px] font-extrabold">Absen</span></button>' +
             '<button type="button" id="sbx-nav-prof" class="flex flex-col items-center justify-center gap-0.5 min-w-16 py-1 cursor-pointer ' + (state.tab === 'PROFIL' ? 'text-[#0D5C46] font-extrabold' : 'text-slate-500 font-semibold') + '"><span class="text-lg leading-none">👤</span><span class="text-[11px]">Profil</span></button>' +
-            '</div></nav><div id="sbx-sheet-overlay" class="hidden fixed inset-0 z-50 bg-slate-950/75 flex items-end sm:items-center justify-center"></div></div>';
+            '</div></nav><button type="button" id="sbx-ai-fab" aria-label="Buka Tanya SAGA Bantuan AI" class="fixed bottom-20 right-4 z-30 min-h-11 px-3.5 rounded-full bg-[#0E5A42] hover:bg-[#0B4734] text-white text-xs font-extrabold shadow-lg border-2 border-white flex items-center gap-1.5 cursor-pointer"><span>🎙️</span><span>Tanya SAGA</span></button><div id="sbx-sheet-overlay" class="hidden fixed inset-0 z-50 bg-slate-950/75 flex items-end sm:items-center justify-center"></div></div>';
 
           if (state.tab === 'BERANDA') renderLiveLeafletMap('sbx-home-map', 500, state.name);
           const clk = document.getElementById('sbx-hero-clock');
@@ -7008,6 +7278,8 @@
           document.getElementById('sbx-nav-absen')?.addEventListener('click', openMethodChoiceSheet);
           document.getElementById('sbx-btn-radar')?.addEventListener('click', openRadarSheet);
           document.getElementById('sbx-open-fullmap')?.addEventListener('click', openRadarSheet);
+          document.getElementById('sbx-btn-ai')?.addEventListener('click', openDemoAiSheet);
+          document.getElementById('sbx-ai-fab')?.addEventListener('click', openDemoAiSheet);
         };
         renderScreen();
       },
