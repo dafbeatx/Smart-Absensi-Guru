@@ -354,7 +354,7 @@
         <span class="hidden xl:inline" id="focus-3d-label">Fokus 3D</span>
       </button>
 
-      <button type="button" id="btn-slidemap" title="Peta Slide (1-10)"
+      <button type="button" id="btn-slidemap" title="Peta Slide (1-15)"
         class="editorial-bar min-h-[38px] px-2.5 py-1.5 rounded-xl text-xs font-semibold text-[#0F2530] hover:bg-[#F6F5F0] inline-flex items-center gap-1.5 transition-colors cursor-pointer">
         <i data-lucide="layout-grid" class="w-3.5 h-3.5 text-[#123344]"></i>
         <span class="hidden 2xl:inline">Peta Slide</span>
@@ -400,7 +400,7 @@
       <div class="accent-top-strip w-full shrink-0"></div>
       <div class="px-5 pt-4 pb-2.5 border-b border-[#ECEAE2] flex items-center justify-between gap-3 shrink-0">
         <span id="slide-kicker" class="text-[11px] font-bold uppercase tracking-wider text-[#0E5A42] truncate">SMP TERPADU AL-ITTIHADIYAH</span>
-        <span id="slide-badge-num" class="tabular-nums text-xs font-bold text-[#4A606B] shrink-0">1 / 10</span>
+        <span id="slide-badge-num" class="tabular-nums text-xs font-bold text-[#4A606B] shrink-0">1 / 15</span>
       </div>
 
       <div id="slide-body-scroll" class="px-5 py-4 overflow-y-auto custom-scroll flex-1 space-y-3">
@@ -454,7 +454,7 @@
     <div class="editorial-surface rounded-2xl max-w-3xl w-full max-h-[85dvh] flex flex-col overflow-hidden">
       <div class="px-5 py-3.5 border-b border-[#DCDAD0] flex items-center justify-between">
         <div>
-          <h2 class="text-base font-extrabold text-[#0F2530]">Peta 10 Slide Presentasi</h2>
+          <h2 class="text-base font-extrabold text-[#0F2530]">Peta 15 Slide Presentasi</h2>
           <p class="text-xs text-[#4A606B]">Pilih slide mana saja untuk melompat langsung dengan transisi morph.</p>
         </div>
         <button type="button" id="btn-close-slidemap" aria-label="Tutup peta slide" class="w-9 h-9 rounded-xl border border-[#DCDAD0] hover:bg-[#F6F5F0] flex items-center justify-center cursor-pointer">
@@ -637,7 +637,7 @@
       <div class="w-24 h-1.5 rounded-full bg-[#E5E3DB] overflow-hidden">
         <div id="global-progress-bar" class="progress-fill h-full rounded-full" style="width: 10%"></div>
       </div>
-      <span id="footer-shortcut-hint" class="font-medium tabular-nums">Navigasi: ← → / Spasi · P: Proyektor · S: Standby · N: Catatan</span>
+      <span id="footer-shortcut-hint" class="font-medium tabular-nums">Navigasi: ← → / Spasi · 1–0 / End · P: Proyektor · S: Standby · N: Catatan</span>
     </div>
   </footer>
 
@@ -1366,6 +1366,16 @@
             ? (opts.offline ? 'INDEXEDDB OFFLINE QUEUE' : 'POSTGRESQL CLOUD AKTIF')
             : mode === 'ecosystem'
             ? (opts.rain ? 'CUACA PULANG: HUJAN' : 'EKOSISTEM HARIAN GURU')
+            : mode === 'privacy'
+            ? 'PERMISSION GUARD & RLS'
+            : mode === 'saga_voice'
+            ? 'TANYA SAGA (SUARA 2 ARAH)'
+            : mode === 'spmi'
+            ? 'SPMI & PIAGAM DISIPLIN'
+            : mode === 'ecosystem_hub'
+            ? 'PORTAL SEKOLAH TERPADU'
+            : mode === 'roadmap'
+            ? 'IMPLEMENTASI 7 HARI'
             : 'DAILY ATTENDANCE TRACKER';
           ctx.fillText(heading, 256, 286);
 
@@ -1754,6 +1764,15 @@
       clouds: [],
       rainDrops: [],
       sunOrb: null,
+      privacyOrbs: [],
+      privacyLockShackle: null,
+      sagaVoiceRings: [],
+      sagaBellPacket: null,
+      spmiTrophy: null,
+      spmiPillars: [],
+      portalMonoliths: [],
+      roadmapSteps: [],
+      roadmapBeaconMat: null,
 
       // Presenter Character
       presenterRoot: null,
@@ -2674,7 +2693,7 @@
       },
 
       buildSlideProps() {
-        for (let i = 0; i < 10; i++) {
+        for (let i = 0; i < 15; i++) {
           const g = new THREE.Group();
           g.visible = i === 0;
           g.position.set(2.35, 0.04, 0.2);
@@ -2934,9 +2953,9 @@
           g.add(base, ring, this.radarSweep, this.radarBeacon);
         }
 
-        // 6: 5-Stage Pipeline + Capsule + Cloud vs IndexedDB Vault
+        // 7 (moved): 5-Stage Pipeline + Capsule + Cloud vs IndexedDB Vault
         {
-          const g = this.propGroups[6];
+          const g = this.propGroups[7];
           const rail = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.08, 0.25), standMat);
           rail.position.set(0.45, 0.55, 0.0);
           g.add(rail);
@@ -2966,9 +2985,9 @@
           g.add(this.pipelineCapsule, this.pipelineCloud, this.pipelineVault);
         }
 
-        // 7: Ecosystem (Admin Laptop + Sync Packet + Weather Cloud/Sun)
+        // 9 (moved): Ecosystem (Admin Laptop + Sync Packet + Weather Cloud/Sun)
         {
-          const g = this.propGroups[7];
+          const g = this.propGroups[9];
           const desk = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.1, 0.9), woodMat);
           desk.position.set(1.25, 0.75, 0.1);
           const deskLeg = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.72, 0.7), standMat);
@@ -3005,9 +3024,9 @@
           g.add(desk, deskLeg, laptopBase, laptopLid, this.syncPacket, this.weatherCloud);
         }
 
-        // 8: Principal Tracker 3D Bar Chart + Exported Report Sheet
+        // 10 (moved): Principal Tracker 3D Bar Chart + Exported Report Sheet
         {
-          const g = this.propGroups[8];
+          const g = this.propGroups[10];
           const base = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.12, 1.1), standMat);
           base.position.set(0.75, 0.06, -0.15);
           g.add(base);
@@ -3032,9 +3051,9 @@
           g.add(this.trackerSheet);
         }
 
-        // 9: Closing Live Demo QR Podium Stand
+        // 14 (moved): Closing Live Demo QR Podium Stand
         {
-          const g = this.propGroups[9];
+          const g = this.propGroups[14];
           const podium = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.95, 0.65), standMat);
           podium.position.set(0.35, 0.475, 0.15);
           podium.castShadow = true;
@@ -3046,6 +3065,124 @@
           board.position.set(0.35, 1.75, 0.15);
           board.castShadow = true;
           g.add(podium, board);
+        }
+
+        // 6: Privacy, Permission Guard (GPS, Notif, Camera) & Local Biometric Vault
+        {
+          const g = this.propGroups[6];
+          const vaultBase = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.28, 0.16, 28), standMat);
+          vaultBase.position.set(0.55, 0.08, 0.1);
+          const vaultBody = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.85, 0.42), standMat);
+          vaultBody.position.set(0.55, 0.58, 0.1);
+          vaultBody.castShadow = true;
+          this.privacyLockShackle = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.055, 12, 24, Math.PI), greenMat.clone());
+          this.privacyLockShackle.position.set(0.55, 1.12, 0.1);
+          g.add(vaultBase, vaultBody, this.privacyLockShackle);
+
+          this.privacyOrbs = [];
+          const orbX = [-0.55, 0.55, 1.65];
+          for (let k = 0; k < 3; k++) {
+            const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.9, 14), standMat);
+            ped.position.set(orbX[k], 0.45, 0.65);
+            const orb = new THREE.Mesh(
+              new THREE.SphereGeometry(0.22, 16, 16),
+              new THREE.MeshStandardMaterial({ color: 0x0E5A42, roughness: 0.35 })
+            );
+            orb.position.set(orbX[k], 1.15, 0.65);
+            g.add(ped, orb);
+            this.privacyOrbs.push(orb);
+          }
+        }
+
+        // 8: Tanya SAGA Voice Assistant Rings & Cross-Device Notification Sync
+        {
+          const g = this.propGroups[8];
+          const centerStand = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.05, 0.14, 30), standMat);
+          centerStand.position.set(0.5, 0.07, 0.1);
+          g.add(centerStand);
+          this.sagaVoiceRings = [];
+          for (let r = 0; r < 3; r++) {
+            const ring = new THREE.Mesh(
+              new THREE.TorusGeometry(0.42 + r * 0.28, 0.032, 10, 32),
+              r === 1 ? ochreMat : greenMat
+            );
+            ring.rotation.x = Math.PI / 2;
+            ring.position.set(0.5, 0.8 + r * 0.28, 0.1);
+            g.add(ring);
+            this.sagaVoiceRings.push(ring);
+          }
+          const hpNode = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.58, 0.08), standMat);
+          hpNode.position.set(-0.75, 0.95, 0.3);
+          const pcNode = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.5, 0.08), standMat);
+          pcNode.position.set(1.75, 0.95, -0.15);
+          this.sagaBellPacket = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 14), ochreMat);
+          this.sagaBellPacket.position.set(0.5, 1.25, 0.15);
+          g.add(hpNode, pcNode, this.sagaBellPacket);
+        }
+
+        // 11: SPMI Impact & Juara 1 Discipline Trophy Pedestal
+        {
+          const g = this.propGroups[11];
+          const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.14, 0.95), standMat);
+          plinth.position.set(0.65, 0.07, 0);
+          g.add(plinth);
+          this.spmiPillars = [];
+          const heights = [0.85, 1.25, 1.65];
+          heights.forEach((h, idx) => {
+            const col = new THREE.Mesh(new THREE.BoxGeometry(0.36, h, 0.36), idx === 2 ? greenMat : standMat);
+            col.position.set(-0.2 + idx * 0.55, 0.14 + h / 2, -0.15);
+            col.castShadow = true;
+            g.add(col);
+            this.spmiPillars.push(col);
+          });
+          this.spmiTrophy = new THREE.Group();
+          this.spmiTrophy.position.set(1.45, 0.55, 0.25);
+          const cupBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.22, 16), standMat);
+          const cupStem = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 0.42, 12), ochreMat);
+          cupStem.position.y = 0.32;
+          const cupBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.16, 0.42, 18), ochreMat);
+          cupBowl.position.y = 0.68;
+          this.spmiTrophy.add(cupBase, cupStem, cupBowl);
+          g.add(this.spmiTrophy);
+        }
+
+        // 12: Integrated Portal Trio (Schedule, Official QR Document, Fast Exam Correction)
+        {
+          const g = this.propGroups[12];
+          this.portalMonoliths = [];
+          const colors = [standMat, greenMat, ochreMat];
+          for (let m = 0; m < 3; m++) {
+            const cardMesh = new THREE.Mesh(new THREE.BoxGeometry(0.66, 1.25, 0.12), colors[m].clone());
+            cardMesh.position.set(-0.45 + m * 0.95, 0.72, m === 1 ? 0.2 : -0.15);
+            cardMesh.castShadow = true;
+            g.add(cardMesh);
+            this.portalMonoliths.push(cardMesh);
+          }
+          const bridgeBar = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.06, 0.08), standMat);
+          bridgeBar.position.set(0.5, 0.12, 0);
+          g.add(bridgeBar);
+        }
+
+        // 13: 7-Day Implementation Roadmap Steps + Ready Gate
+        {
+          const g = this.propGroups[13];
+          this.roadmapSteps = [];
+          for (let s = 0; s < 4; s++) {
+            const h = 0.35 + s * 0.34;
+            const st = new THREE.Mesh(new THREE.BoxGeometry(0.46, h, 0.46), greenMat.clone());
+            st.position.set(-0.55 + s * 0.58, h / 2, 0.15);
+            st.castShadow = true;
+            g.add(st);
+            this.roadmapSteps.push(st);
+          }
+          this.roadmapBeaconMat = new THREE.MeshStandardMaterial({ color: 0x0E5A42, roughness: 0.35 });
+          const gatePillL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.85, 0.12), standMat);
+          gatePillL.position.set(1.55, 0.92, -0.15);
+          const gatePillR = gatePillL.clone();
+          gatePillR.position.x = 2.25;
+          const gateTop = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.22, 0.18), this.roadmapBeaconMat);
+          gateTop.position.set(1.9, 1.88, -0.15);
+          g.add(gatePillL, gatePillR, gateTop);
         }
       },
 
@@ -3188,6 +3325,42 @@
         if (!this.demoQrBoardMat) return;
         this.demoQrBoardMat.map = Textures.createQrPosterTexture(url);
         this.demoQrBoardMat.needsUpdate = true;
+      },
+
+      setPrivacyGuards(gpsOk, notifOk, camOk) {
+        const flags = [gpsOk, notifOk, camOk];
+        this.privacyOrbs.forEach((orb, idx) => {
+          orb.material.color.setHex(flags[idx] ? 0x0E5A42 : 0xB64636);
+        });
+        const allOk = gpsOk && notifOk && camOk;
+        if (this.privacyLockShackle) {
+          this.privacyLockShackle.position.y = allOk ? 1.24 : 1.12;
+          this.privacyLockShackle.rotation.z = allOk ? -0.38 : 0;
+          this.privacyLockShackle.material.color.setHex(allOk ? 0x0E5A42 : 0xB64636);
+        }
+        this.presenterMood = allOk ? 'happy' : 'concerned';
+        Textures.drawPresenterHead(this.presenterMood, false);
+      },
+
+      setPortalModule(activeIdx) {
+        this.portalMonoliths.forEach((m, idx) => {
+          m.scale.y = idx === activeIdx ? 1.18 : 0.88;
+          m.position.y = idx === activeIdx ? 0.84 : 0.62;
+        });
+      },
+
+      setRoadmapStep(doneCount) {
+        this.roadmapSteps.forEach((st, idx) => {
+          st.material.color.setHex(idx < doneCount ? 0x0E5A42 : 0xCBD2D6);
+        });
+        if (this.roadmapBeaconMat) {
+          this.roadmapBeaconMat.color.setHex(doneCount >= 4 ? 0x16A34A : 0xB86B11);
+        }
+        if (doneCount >= 4) {
+          this.waveUntil = performance.now() + 1400;
+          this.presenterMood = 'celebrate';
+          Textures.drawPresenterHead('celebrate', false);
+        }
       },
 
       resetUserOrbit() {
@@ -3344,7 +3517,7 @@
         if (this.radarSweep && this.propGroups[5]?.visible) {
           this.radarSweep.rotation.y += dt * 1.8;
         }
-        if (this.pipelineCapsule && this.propGroups[6]?.visible) {
+        if (this.pipelineCapsule && this.propGroups[7]?.visible) {
           if (nowMs < this.pipelineAnimateUntil) {
             const p = 1 - (this.pipelineAnimateUntil - nowMs) / 2600;
             if (p < 0.78) {
@@ -3360,14 +3533,19 @@
             this.pipelineCapsule.position.y = 0.82 + Math.sin(t * 2.2) * 0.05;
           }
         }
-        if (this.syncPacket && this.propGroups[7]?.visible) {
+        if (this.syncPacket && this.propGroups[9]?.visible) {
           const arc = (t * 0.75) % 1;
           this.syncPacket.position.set(0.2 + arc * 1.05, 1.1 + Math.sin(arc * Math.PI) * 0.75, 0.35 - arc * 0.2);
         }
-        if (this.trackerSheet && this.trackerSheet.visible && this.propGroups[8]?.visible) {
+        if (this.trackerSheet && this.trackerSheet.visible && this.propGroups[10]?.visible) {
           this.trackerSheet.position.y += (this.trackerSheetTargetY - this.trackerSheet.position.y) * 0.12;
         }
 
+        if (this.propGroups[8]?.visible && this.sagaVoiceRings.length) {
+          this.sagaVoiceRings.forEach((rg, i) => { const s = 1 + Math.sin(t * 3.2 - i * 0.9) * 0.08; rg.scale.set(s, s, 1); });
+          if (this.sagaBellPacket) { const a = (t * 0.85) % 1; this.sagaBellPacket.position.x = -0.65 + a * 2.3; this.sagaBellPacket.position.y = 1.05 + Math.sin(a * Math.PI) * 0.65; }
+        }
+        if (this.spmiTrophy && this.propGroups[11]?.visible) { this.spmiTrophy.rotation.y = t * 0.75; }
         // Hero Phone Spring Physics + Gentle Hover
         const ps = this.phoneSpring;
         [ps.px, ps.vx] = this.springVal(ps.px, ps.vx, ps.goalPos.x, dt, 48, 11);
@@ -3468,7 +3646,7 @@
                 <span>Bunyikan Bel &amp; Sapa Audiens</span>
               </button>
               <button type="button" data-action="next" class="min-h-[42px] px-4 py-2 rounded-xl border border-[#123344] text-[#123344] hover:bg-[#123344] hover:text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors">
-                <span>Mulai Materi (10 Slide)</span>
+                <span>Mulai Materi (15 Slide)</span>
               </button>
             </div>
           `;
@@ -3487,7 +3665,7 @@
       {
         id: 1,
         accent: '#B64636',
-        kicker: 'LATAR BELAKANG MASALAH · SLIDE 2 / 10',
+        kicker: 'LATAR BELAKANG MASALAH · SLIDE 2 / 15',
         title: 'Mengapa Absensi Sekolah Sering Menjadi Masalah Harian?',
         sceneLabel: 'Simulasi Kendala Mesin Fisik & Jaringan',
         mood: 'concerned',
@@ -3582,7 +3760,7 @@
       {
         id: 2,
         accent: '#0E5A42',
-        kicker: 'NILAI JUAL UTAMA 01 · SLIDE 3 / 10',
+        kicker: 'NILAI JUAL UTAMA 01 · SLIDE 3 / 15',
         title: 'Zero-Hardware: Rp 0 Biaya Mesin Fisik, Cukup Poster & HP Guru',
         sceneLabel: 'Poster QR Resmi Pintu Sekolah & Grafik Pembanding 3D',
         mood: 'happy',
@@ -3706,7 +3884,7 @@
       {
         id: 3,
         accent: '#123344',
-        kicker: 'FLEKSIBILITAS PENGGUNAAN · SLIDE 4 / 10',
+        kicker: 'FLEKSIBILITAS PENGGUNAAN · SLIDE 4 / 15',
         title: 'Dua Metode Presensi dalam Satu Aplikasi Mobile Guru',
         sceneLabel: 'Hero HP 3D + Simulasi Scan QR Poster vs Sidik Jari HP',
         mood: 'happy',
@@ -3771,7 +3949,7 @@
       {
         id: 4,
         accent: '#B86B11',
-        kicker: 'NILAI JUAL UTAMA 02 · SLIDE 5 / 10',
+        kicker: 'NILAI JUAL UTAMA 02 · SLIDE 5 / 15',
         title: 'Gamifikasi Disiplin: Kumpulkan 200 Poin untuk Membuka Sidik Jari HP',
         sceneLabel: 'Menara Poin 3D, Gembok & Perbandingan Radius 500 m vs 50-100 m',
         mood: 'happy',
@@ -3849,7 +4027,7 @@
       {
         id: 5,
         accent: '#123344',
-        kicker: 'NILAI JUAL UTAMA 03 · SLIDE 6 / 10',
+        kicker: 'NILAI JUAL UTAMA 03 · SLIDE 6 / 15',
         title: 'Keamanan Anti-Curang Berlapis & Radar Verifikasi Lokasi',
         sceneLabel: 'Kubah Radar Geofence 3D & 4 Lapis Proteksi',
         mood: 'happy',
@@ -3950,7 +4128,79 @@
       {
         id: 6,
         accent: '#0E5A42',
-        kicker: 'KEANDALAN SISTEM · SLIDE 7 / 10',
+        kicker: 'PRIVASI & PERMISSION GUARD · SLIDE 7 / 15',
+        title: 'Privasi Guru Terjaga: Biometrik Lokal, RLS Cloud & Permission Guard',
+        sceneLabel: 'Brankas Biometrik Lokal + 3 Penjaga Izin Perangkat',
+        mood: 'happy',
+        camPos: [1.55, 2.35, 7.15],
+        lookAt: [-0.25, 1.4, 0],
+        phonePose: { pos: { x: 1.4, y: 1.5, z: 1.45 }, rot: { x: 0, y: -0.28, z: 0 }, scale: 0.94 },
+        phoneCfg: { mode: 'privacy', sub: 'Permission Guard: 3/3 Izin Sah', lines: ['• Sidik jari hanya di chip HP', '• PostgreSQL RLS isolasi akun', '• Standar ID NPP & PIN 6-Digit'] },
+        notes: 'Slide 7: Jawab kekhawatiran guru soal privasi HP pribadi. Sidik jari diproses WebAuthn secara lokal di perangkat (tidak pernah dikirim ke server), kamera hanya menyala saat scan QR, dan database dilindungi PostgreSQL Row Level Security.',
+        render() {
+          return `
+            <div class="p-3 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] space-y-2">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-[#123344]">Uji Simulasi Permission Guard (Wajib 3 Izin Aktif)</div>
+              <div class="grid grid-cols-3 gap-1.5 text-xs">
+                <button type="button" data-perm="gps" class="s7p-btn min-h-10 px-2 rounded-lg bg-[#0E5A42] text-white font-bold cursor-pointer">GPS: ON</button>
+                <button type="button" data-perm="notif" class="s7p-btn min-h-10 px-2 rounded-lg bg-[#0E5A42] text-white font-bold cursor-pointer">Notif: ON</button>
+                <button type="button" data-perm="cam" class="s7p-btn min-h-10 px-2 rounded-lg bg-[#0E5A42] text-white font-bold cursor-pointer">Kamera: ON</button>
+              </div>
+              <div id="s7p-status" class="p-2 rounded-lg bg-[#E8F3EE] border border-[#0E5A42]/30 text-xs font-bold text-[#0E5A42]">
+                Brankas Sistem Terbuka: Seluruh izin aman &amp; siap presensi.
+              </div>
+            </div>
+            <div class="space-y-2 text-xs">
+              <div class="p-3 rounded-xl bg-white border border-[#DCDAD0]">
+                <div class="font-extrabold text-[#0E5A42]">Sensor Sidik Jari Lokal (WebAuthn Hardware Key)</div>
+                <p class="text-[#4A606B] mt-0.5">HP hanya mengirim token kriptografi sah, data biometrik tidak pernah meninggalkan ponsel guru.</p>
+              </div>
+              <div class="p-3 rounded-xl bg-white border border-[#DCDAD0]">
+                <div class="font-extrabold text-[#123344]">PostgreSQL RLS &amp; Identitas Resmi NPP</div>
+                <p class="text-[#4A606B] mt-0.5">Hak akses data dikunci ketat per peran (Guru, Admin, Kepsek) menggunakan standar Nomor Pokok Pegawai.</p>
+              </div>
+            </div>
+          `;
+        },
+        onEnter() {
+          Textures.updatePhoneScreen(this.phoneCfg);
+          ThreeStage.setPrivacyGuards(true, true, true);
+        },
+        bind(root) {
+          const perm = { gps: true, notif: true, cam: true };
+          const statusEl = root.querySelector('#s7p-status');
+          root.querySelectorAll('.s7p-btn').forEach((b) => {
+            b.addEventListener('click', () => {
+              const k = b.getAttribute('data-perm');
+              perm[k] = !perm[k];
+              const lbl = k === 'gps' ? 'GPS' : k === 'notif' ? 'Notif' : 'Kamera';
+              b.textContent = lbl + ': ' + (perm[k] ? 'ON' : 'OFF');
+              b.className = 's7p-btn min-h-10 px-2 rounded-lg font-bold cursor-pointer ' + (perm[k] ? 'bg-[#0E5A42] text-white' : 'bg-[#B64636] text-white');
+              const ok = perm.gps && perm.notif && perm.cam;
+              ThreeStage.setPrivacyGuards(perm.gps, perm.notif, perm.cam);
+              AudioEngine.playLockClick(ok);
+              if (statusEl) {
+                statusEl.className = ok
+                  ? 'p-2 rounded-lg bg-[#E8F3EE] border border-[#0E5A42]/30 text-xs font-bold text-[#0E5A42]'
+                  : 'p-2 rounded-lg bg-[#FDECEC] border border-[#B64636]/40 text-xs font-bold text-[#B64636]';
+                statusEl.textContent = ok
+                  ? 'Brankas Sistem Terbuka: Seluruh izin aman & siap presensi.'
+                  : 'Diblokir Permission Guard: Lengkapi izin yang masih OFF agar absen sah.';
+              }
+              Textures.updatePhoneScreen({
+                mode: 'privacy',
+                offline: !ok,
+                sub: ok ? 'Permission Guard: 3/3 Sah' : 'Blokir: Ada Izin Dimatikan',
+                lines: ['• GPS: ' + (perm.gps ? 'AKTIF' : 'DITOLAK'), '• Notifikasi: ' + (perm.notif ? 'AKTIF' : 'DITOLAK'), '• Kamera: ' + (perm.cam ? 'AKTIF' : 'DITOLAK')],
+              });
+            });
+          });
+        }
+      },
+      {
+        id: 7,
+        accent: '#0E5A42',
+        kicker: 'KEANDALAN SISTEM · SLIDE 8 / 15',
         title: 'Arsitektur 5 Tahap Anti-Gagal & Antrean Offline Saat Sinyal Drop',
         sceneLabel: 'Jalur Pipa 5 Tahap 3D: Supabase Cloud vs Brankas IndexedDB',
         mood: 'happy',
@@ -4069,9 +4319,65 @@
         }
       },
       {
-        id: 7,
+        id: 8,
         accent: '#0E5A42',
-        kicker: 'EKOSISTEM HARIAN GURU · SLIDE 8 / 10',
+        kicker: 'PENDAMPING CERDAS & SINKRONISASI · SLIDE 9 / 15',
+        title: 'Asisten Suara "Tanya SAGA" & Notifikasi Lintas Perangkat',
+        sceneLabel: 'Gelombang Suara SAGA & Paket Sinkronisasi HP <-> Laptop',
+        mood: 'happy',
+        camPos: [1.6, 2.35, 7.1],
+        lookAt: [-0.25, 1.45, 0],
+        phonePose: { pos: { x: 1.45, y: 1.48, z: 1.45 }, rot: { x: 0, y: -0.25, z: 0 }, scale: 0.94 },
+        phoneCfg: { mode: 'saga_voice', sub: 'Asisten Suara 2 Arah Aktif', lines: ['• Tanya SAGA diawali pertanyaan saran', '• Atur suara: Ramah / Wibawa / Ceria', '• Status dibaca HP = Laptop 100%'] },
+        notes: 'Slide 9: Tunjukkan nilai tambah modern: guru tidak bingung bertanya ke Admin karena ada Asisten Suara Tanya SAGA dengan pertanyaan saran dan audio dua arah, serta status notifikasi yang selalu sinkron antara HP dan Laptop.',
+        render() {
+          return `
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" id="s9-test-voice" class="min-h-10 px-3.5 py-2 rounded-xl bg-[#0E5A42] hover:bg-[#0B4734] text-white text-xs font-extrabold cursor-pointer">
+                🔊 Uji Sapaan Suara SAGA
+              </button>
+              <button type="button" id="s9-test-sync" class="min-h-10 px-3.5 py-2 rounded-xl bg-[#123344] text-white text-xs font-extrabold cursor-pointer">
+                🔔 Simulasi Sinkron Lintas Perangkat
+              </button>
+            </div>
+            <div class="space-y-2 text-xs">
+              <div class="p-3 rounded-xl bg-white border border-[#DCDAD0]">
+                <div class="font-extrabold text-[#0E5A42]">Tanya SAGA: Pertanyaan Saran + Percakapan Suara 2 Arah</div>
+                <p class="text-[#4A606B] mt-0.5">Tersedia sejak halaman login &amp; Demo. Guru dapat mengetik atau berbicara langsung dengan suara yang dapat disesuaikan.</p>
+              </div>
+              <div class="p-3 rounded-xl bg-white border border-[#DCDAD0]">
+                <div class="font-extrabold text-[#123344]">Cross-Device Sync (HP Android &amp; Laptop Admin)</div>
+                <p class="text-[#4A606B] mt-0.5">Status dibaca/belum pada pengumuman dan foto profil tersinkronisasi 100% tanpa reset saat browser dimuat ulang.</p>
+              </div>
+            </div>
+            <div id="s9-sync-badge" class="p-2.5 rounded-xl bg-[#E8F3EE] border border-[#0E5A42]/30 text-xs font-bold text-[#0E5A42]">
+              Status Sinkron: Laptop Admin ⇄ HP Guru Terhubung Real-Time
+            </div>
+          `;
+        },
+        onEnter() { Textures.updatePhoneScreen(this.phoneCfg); },
+        bind(root) {
+          root.querySelector('#s9-test-voice')?.addEventListener('click', () => {
+            AudioEngine.playJarvisWake();
+            ThreeStage.pulseHoloLock();
+            if (window.VoiceCommandController) {
+              VoiceCommandController.speak('Halo Bapak dan Ibu guru, saya Asisten SAGA siap menjawab pertanyaan seputar Smart Absensi Guru.');
+            }
+            showToast('Asisten SAGA menyapa audiens.');
+          });
+          root.querySelector('#s9-test-sync')?.addEventListener('click', () => {
+            AudioEngine.playCloudSync();
+            ThreeStage.pulseHoloLock();
+            const el = root.querySelector('#s9-sync-badge');
+            if (el) el.textContent = 'Tersinkron (' + new Date().toLocaleTimeString('id-ID') + ' WIB): Pengumuman & Foto Profil seragam di semua perangkat.';
+            Textures.updatePhoneScreen({ mode: 'saga_voice', sub: 'Sinkron HP = Laptop Berhasil', lines: ['• 100% Read/Unread Sync', '• Foto Profil Admin langsung tampil', '• Suara Personal TTS aktif'] });
+          });
+        }
+      },
+      {
+        id: 9,
+        accent: '#0E5A42',
+        kicker: 'EKOSISTEM HARIAN GURU · SLIDE 10 / 15',
         title: 'Terhubung dengan Izin Digital, Pengingat Pulang & Cuaca Sekolah',
         sceneLabel: 'Sinkronisasi HP Guru <-> Laptop Admin & Cuaca Sekolah',
         mood: 'happy',
@@ -4141,9 +4447,9 @@
         }
       },
       {
-        id: 8,
+        id: 10,
         accent: '#123344',
-        kicker: 'MANFAAT KEPALA SEKOLAH & OPERATOR · SLIDE 9 / 10',
+        kicker: 'MANFAAT KEPALA SEKOLAH & OPERATOR · SLIDE 11 / 15',
         title: 'Pantau Kehadiran Live & Ekspor Laporan PDF / Excel Tanpa Lembur',
         sceneLabel: 'Grafik Batang Kehadiran 3D & Dokumen Audit PDF/Excel',
         mood: 'happy',
@@ -4220,9 +4526,176 @@
         }
       },
       {
-        id: 9,
+        id: 11,
+        accent: '#B86B11',
+        kicker: 'PENGUATAN SPMI SEKOLAH · SLIDE 12 / 15',
+        title: 'Dampak Nyata SPMI: Early Warning & Piagam Juara Disiplin Bulanan',
+        sceneLabel: 'Pilar Mutu SPMI + Piala Apresiasi Guru Disiplin',
+        mood: 'celebrate',
+        camPos: [1.65, 2.35, 7.1],
+        lookAt: [-0.25, 1.4, 0],
+        phonePose: { pos: { x: 1.45, y: 1.48, z: 1.45 }, rot: { x: 0, y: -0.28, z: 0 }, scale: 0.94 },
+        phoneCfg: { mode: 'spmi', sub: 'Mutu PTK & Apresiasi Terukur', lines: ['• Bukti dukung Standar PTK SPMI', '• Early Warning pembinaan dini', '• Piagam Juara 1 Disiplin Otomatis'] },
+        notes: 'Slide 12: Kaitkan erat dengan tema acara Penguatan SPMI. Sekolah mendapat data akurat Standar PTK sekaligus membangun budaya positif melalui apresiasi Piagam Juara 1 Disiplin Bulanan dari Kepala Sekolah.',
+        render() {
+          return `
+            <div class="grid grid-cols-3 gap-2 text-center">
+              <div class="p-2.5 rounded-xl bg-[#FBF3E4] border border-[#B86B11]/30">
+                <div class="text-lg font-extrabold text-[#B86B11] tabular-nums" data-countup="100" data-suffix="%">0%</div>
+                <div class="text-[10px] font-bold text-[#4A606B]">Jejak Audit SPMI</div>
+              </div>
+              <div class="p-2.5 rounded-xl bg-[#E8F3EE] border border-[#0E5A42]/30">
+                <div class="text-lg font-extrabold text-[#0E5A42]">EWS</div>
+                <div class="text-[10px] font-bold text-[#4A606B]">Deteksi Dini Telat</div>
+              </div>
+              <div class="p-2.5 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0]">
+                <div class="text-lg font-extrabold text-[#123344]">Juara 1</div>
+                <div class="text-[10px] font-bold text-[#4A606B]">Piagam Bulanan</div>
+              </div>
+            </div>
+            <div class="p-3 rounded-xl bg-white border border-[#DCDAD0] space-y-2 text-xs">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-extrabold text-[#0F2530]">Pratinjau Penghargaan Disiplin Bulanan</span>
+                <button type="button" id="s12-cert-btn" class="min-h-8 px-2.5 rounded-lg bg-[#B86B11] text-white text-[11px] font-bold cursor-pointer">Tampilkan Piagam</button>
+              </div>
+              <div id="s12-cert-box" class="hidden p-3 rounded-xl bg-[#FBF3E4] border border-[#B86B11] text-[#0F2530]">
+                <div class="text-[10px] font-extrabold uppercase tracking-wider text-[#B86B11]">Piagam Penghargaan Resmi Kepala Sekolah</div>
+                <div class="text-sm font-extrabold mt-0.5">Juara 1 Kedisiplinan Guru · Bulan Ini</div>
+                <p class="text-[11px] text-[#4A606B] mt-0.5">Dianugerahkan otomatis berdasarkan rekap poin tertinggi &amp; ketepatan waktu presensi.</p>
+              </div>
+              <p class="text-[#4A606B]">Pembinaan berlangsung humanis dengan peringatan dini sebelum keterlambatan menumpuk di akhir semester.</p>
+            </div>
+          `;
+        },
+        onEnter() { Textures.updatePhoneScreen(this.phoneCfg); },
+        bind(root) {
+          root.querySelector('#s12-cert-btn')?.addEventListener('click', () => {
+            root.querySelector('#s12-cert-box')?.classList.toggle('hidden');
+            AudioEngine.playLockClick(true);
+            ThreeStage.waveUntil = performance.now() + 1400;
+            showToast('Pratinjau Piagam Juara 1 Disiplin Bulanan ditampilkan.');
+          });
+        }
+      },
+      {
+        id: 12,
+        accent: '#123344',
+        kicker: 'NILAI TAMBAH PORTAL · SLIDE 13 / 15',
+        title: 'Satu Ekosistem Sekolah: Jadwal Piket, Verifikasi QR Surat & Koreksi Cepat',
+        sceneLabel: '3 Pilar Terpadu dalam Satu Portal Sekolah',
+        mood: 'happy',
+        camPos: [1.65, 2.35, 7.15],
+        lookAt: [-0.25, 1.4, 0],
+        phonePose: { pos: { x: 1.45, y: 1.48, z: 1.45 }, rot: { x: 0, y: -0.25, z: 0 }, scale: 0.94 },
+        phoneCfg: { mode: 'ecosystem_hub', sub: 'Semua Fitur dalam 1 Akun', lines: ['• Jadwal Mengajar & Guru Piket', '• Verifikasi QR Keaslian Dokumen', '• Koreksi PG A-D & Esai 1-4'] },
+        notes: 'Slide 13: Sampaikan nilai jual tambahan: sekolah tidak perlu membayar atau menginstal banyak aplikasi terpisah karena Smart Absensi sudah siap terintegrasi dengan jadwal piket, QR verifikasi surat resmi, dan koreksi cepat soal ujian.',
+        render() {
+          return `
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" data-hub="0" class="s13-btn min-h-9 px-3 rounded-lg bg-[#123344] text-white text-xs font-bold cursor-pointer">1. Jadwal &amp; Piket</button>
+              <button type="button" data-hub="1" class="s13-btn min-h-9 px-3 rounded-lg bg-white border border-[#DCDAD0] text-[#0F2530] text-xs font-bold cursor-pointer">2. QR Dokumen Resmi</button>
+              <button type="button" data-hub="2" class="s13-btn min-h-9 px-3 rounded-lg bg-white border border-[#DCDAD0] text-[#0F2530] text-xs font-bold cursor-pointer">3. Koreksi Soal Cepat</button>
+            </div>
+            <div id="s13-detail" class="p-3.5 rounded-xl bg-white border border-[#DCDAD0] text-xs space-y-1.5">
+              <div class="font-extrabold text-[#123344]">Terintegrasi Penuh Jadwal Mengajar &amp; Piket Harian</div>
+              <p class="text-[#4A606B]">Daftar hadir langsung selaras dengan jam mengajar serta jadwal piket harian guru agar KBM tetap berjalan lancar.</p>
+            </div>
+            <div class="p-2.5 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] text-[11px] text-[#4A606B]">
+              <strong>Efisien:</strong> Cukup 1 akun NPP untuk kebutuhan presensi, administrasi surat ber-QR sah, hingga penilaian ujian.
+            </div>
+          `;
+        },
+        onEnter() {
+          Textures.updatePhoneScreen(this.phoneCfg);
+          ThreeStage.setPortalModule(0);
+        },
+        bind(root) {
+          const info = [
+            { title: 'Jadwal Mengajar & Piket Terpadu', desc: 'Daftar hadir langsung terhubung dengan jam mengajar dan tugas piket harian guru.', sub: 'Modul: Jadwal & Piket Aktif', lines: ['• Pengingat jam mengajar otomatis', '• Pantau guru piket harian', '• Terhubung pengajuan izin'] },
+            { title: 'Verifikasi QR Keaslian Dokumen & Surat PDF', desc: 'Setiap laporan & surat resmi memiliki kode QR publik yang dapat dipindai untuk membuktikan keaslian tanpa pemalsuan.', sub: 'Modul: Verifikasi Dokumen QR', lines: ['• Tanda tangan digital ber-QR', '• Cek keaslian publik 1 kali scan', '• Arsip resmi siap audit'] },
+            { title: 'Papan Koreksi Soal Cepat (PG A–D & Esai 1–4)', desc: 'Guru dapat menilai langsung dari HP Infinix/Android dengan papan ketik A-D & 1-4 plus auto-save draf agar nilai tidak hilang.', sub: 'Modul: Koreksi Ujian Mobile', lines: ['• Pilihan ganda global A - B - C - D', '• Skor Esai 1 - 4 otomatis', '• Progres nilai real-time per mapel'] },
+          ];
+          const det = root.querySelector('#s13-detail');
+          const btns = root.querySelectorAll('.s13-btn');
+          btns.forEach((b) => {
+            b.addEventListener('click', () => {
+              const i = Number(b.getAttribute('data-hub'));
+              btns.forEach((x) => { x.className = 's13-btn min-h-9 px-3 rounded-lg bg-white border border-[#DCDAD0] text-[#0F2530] text-xs font-bold cursor-pointer'; });
+              b.className = 's13-btn min-h-9 px-3 rounded-lg bg-[#123344] text-white text-xs font-bold cursor-pointer';
+              ThreeStage.setPortalModule(i);
+              AudioEngine.playQrBeep();
+              if (det && info[i]) {
+                det.innerHTML = '<div class="font-extrabold text-[#123344]">' + info[i].title + '</div><p class="text-[#4A606B]">' + info[i].desc + '</p>';
+                Textures.updatePhoneScreen({ mode: 'ecosystem_hub', sub: info[i].sub, lines: info[i].lines });
+              }
+            });
+          });
+        }
+      },
+      {
+        id: 13,
         accent: '#0E5A42',
-        kicker: 'PENUTUP & LIVE DEMO · SLIDE 10 / 10',
+        kicker: 'SIAP ADOPSI SEKOLAH IMBAS · SLIDE 14 / 15',
+        title: 'Peta Jalan Implementasi 7 Hari di Sekolah Imbas',
+        sceneLabel: 'Tangga 4 Langkah Go-Live & Gerbang Kesiapan Sekolah',
+        mood: 'happy',
+        camPos: [1.65, 2.35, 7.2],
+        lookAt: [-0.2, 1.4, 0],
+        phonePose: { pos: { x: 1.45, y: 1.48, z: 1.45 }, rot: { x: 0, y: -0.28, z: 0 }, scale: 0.94 },
+        phoneCfg: { mode: 'roadmap', sub: 'Target Go-Live: 7 Hari Kerja', lines: ['• Hari 1-2: Set koordinat & NPP', '• Hari 3: Cetak Poster QR A4', '• Hari 4-7: Uji coba & Go-Live'] },
+        notes: 'Slide 14: Berikan panduan konkret bagi Kepala Sekolah/Operator yang ingin langsung meniru di sekolah masing-masing. Total persiapan hanya butuh 7 hari tanpa beli mesin baru.',
+        render() {
+          return `
+            <div class="p-3 rounded-xl bg-[#F6F5F0] border border-[#DCDAD0] flex items-center justify-between gap-2 text-xs">
+              <span>Progres Simulasi Kesiapan Sekolah Imbas: <strong id="s14-pct" class="text-[#0E5A42] tabular-nums">100%</strong></span>
+              <span class="px-2 py-0.5 rounded bg-[#E8F3EE] text-[#0E5A42] font-bold">Modal Kertas A4</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <button type="button" data-step="1" class="s14-step text-left p-2.5 rounded-xl bg-[#E8F3EE] border border-[#0E5A42] cursor-pointer">
+                <div class="font-extrabold text-[#0E5A42]">Hari 1–2 · Setup Cloud</div>
+                <div class="text-[#4A606B] mt-0.5">Input koordinat gerbang, jam kerja &amp; daftar NPP guru.</div>
+              </button>
+              <button type="button" data-step="2" class="s14-step text-left p-2.5 rounded-xl bg-[#E8F3EE] border border-[#0E5A42] cursor-pointer">
+                <div class="font-extrabold text-[#0E5A42]">Hari 3 · Cetak Poster QR</div>
+                <div class="text-[#4A606B] mt-0.5">Print A4 Poster QR pintu sekolah &amp; laminasi rapi.</div>
+              </button>
+              <button type="button" data-step="3" class="s14-step text-left p-2.5 rounded-xl bg-[#E8F3EE] border border-[#0E5A42] cursor-pointer">
+                <div class="font-extrabold text-[#0E5A42]">Hari 4–5 · Sosialisasi 15 Menit</div>
+                <div class="text-[#4A606B] mt-0.5">Guru login PIN default 123456 lalu buat PIN pribadi.</div>
+              </button>
+              <button type="button" data-step="4" class="s14-step text-left p-2.5 rounded-xl bg-[#E8F3EE] border border-[#0E5A42] cursor-pointer">
+                <div class="font-extrabold text-[#0E5A42]">Hari 6–7 · Go-Live Serentak</div>
+                <div class="text-[#4A606B] mt-0.5">Absensi berjalan normal &amp; Kepsek pantau live.</div>
+              </button>
+            </div>
+          `;
+        },
+        onEnter() {
+          Textures.updatePhoneScreen(this.phoneCfg);
+          ThreeStage.setRoadmapStep(4);
+        },
+        bind(root) {
+          const pctEl = root.querySelector('#s14-pct');
+          const btns = root.querySelectorAll('.s14-step');
+          btns.forEach((b) => {
+            b.addEventListener('click', () => {
+              const st = Number(b.getAttribute('data-step')) || 1;
+              btns.forEach((x) => {
+                const n = Number(x.getAttribute('data-step'));
+                x.className = 's14-step text-left p-2.5 rounded-xl border cursor-pointer ' + (n <= st ? 'bg-[#E8F3EE] border-[#0E5A42]' : 'bg-white border-[#DCDAD0] opacity-70');
+              });
+              if (pctEl) pctEl.textContent = (st * 25) + '%';
+              ThreeStage.setRoadmapStep(st);
+              AudioEngine.playCloudSync();
+              Textures.updatePhoneScreen({ mode: 'roadmap', sub: 'Tahap ' + st + ' dari 4 (' + (st * 25) + '%)', lines: ['• Kesiapan: ' + (st * 25) + '%', '• Tanpa mesin fisik Rp 0', '• Siap uji coba di Slide 15'] });
+            });
+          });
+        }
+      },
+      {
+        id: 14,
+        accent: '#0E5A42',
+        kicker: 'PENUTUP & LIVE DEMO · SLIDE 15 / 15',
         title: 'Siap Menerapkan Absensi Digital yang Hemat & Terukur di Sekolah Anda?',
         sceneLabel: 'Podium QR Live Demo & Selebrasi Pengimbasan',
         mood: 'celebrate',
@@ -4490,8 +4963,8 @@
         b.type = 'button';
         b.setAttribute('aria-label', 'Lompat ke slide ' + (i + 1));
         b.className = i === currentSlideIdx
-          ? 'w-6 h-2.5 rounded-full bg-[#0E5A42] transition-all cursor-pointer'
-          : 'w-2.5 h-2.5 rounded-full bg-[#D0CEC3] hover:bg-[#8A979C] transition-all cursor-pointer';
+          ? 'w-5 h-2 rounded-full bg-[#0E5A42] transition-all cursor-pointer'
+          : 'w-2 h-2 rounded-full bg-[#D0CEC3] hover:bg-[#8A979C] transition-all cursor-pointer';
         b.addEventListener('click', () => goToSlide(i));
         dotsEl.appendChild(b);
       }
@@ -4866,6 +5339,8 @@
           goToSlide(Number(e.key) - 1);
         } else if (e.key === '0') {
           goToSlide(9);
+        } else if (e.key === 'End') {
+          goToSlide(SLIDES.length - 1);
         } else if (e.key.toLowerCase() === 'p') {
           toggleProjector();
         } else if (e.key.toLowerCase() === 's') {
@@ -5713,10 +6188,15 @@
         { idx: 3, kw: /metode|poster|qr|sidik jari|webauthn|dua jalur/, ans: "Ada dua jalur resmi: Scan QR Poster pintu sekolah dengan buffer radius 500 meter saat sinyal dalam gedung lemah, serta Sidik Jari HP pada radius ketat 50-100 meter." },
         { idx: 4, kw: /gamifikasi|poin|reward|lencana|disiplin/, ans: "Sistem gamifikasi memberi 10 poin disiplin per presensi tepat waktu. Guru dengan minimal 200 poin per bulan otomatis membuka akses cepat Sidik Jari HP." },
         { idx: 5, kw: /keamanan|gps palsu|fake|curang|sanitasi|device|uuid/, ans: "Keamanan berlapis memakai Deteksi Fake GPS, Device UUID Binding per akun, serta auto-sanitasi koordinat seperti -6613144 menjadi -6.613144." },
-        { idx: 6, kw: /offline|sinyal|antrean|indexeddb|mesin|tahap/, ans: "Saat internet sekolah putus, Mesin 5 Tahap menyimpan presensi di IndexedDB Offline Queue pada HP guru dan otomatis sinkron begitu sinyal kembali." },
-        { idx: 7, kw: /cuaca|hujan|notifikasi|sinkron|pengumuman/, ans: "Dasbor guru dilengkapi prakiraan cuaca sekolah serta sinkronisasi notifikasi real-time lintas perangkat antara Laptop Admin dan HP Guru." },
-        { idx: 8, kw: /rekap|laporan|kepsek|kepala sekolah|pdf|excel/, ans: "Kepala Sekolah dan Tata Usaha memperoleh tracker kehadiran harian real-time plus ekspor laporan resmi berformat PDF dan Excel." },
-        { idx: 9, kw: /penutup|sandbox|uji coba|demo|pin/, ans: "Audiens dapat mencoba Live Demo Sandbox langsung lewat QR di Slide 10 memakai PIN default 123456 hingga feed tampil langsung ke layar proyektor." },
+        { idx: 6, kw: /privasi|permission|izin perangkat|rls|biometrik lokal/, ans: "Privasi guru dilindungi Permission Guard, PostgreSQL RLS, serta WebAuthn lokal di HP sehingga sidik jari guru tidak pernah dikirim ke server." },
+        { idx: 7, kw: /offline|sinyal|antrean|indexeddb|tahap/, ans: "Saat internet sekolah putus, Mesin 5 Tahap menyimpan presensi di IndexedDB Offline Queue pada HP guru dan otomatis sinkron begitu sinyal kembali." },
+        { idx: 8, kw: /tanya saga|asisten suara|voice|sinkron notifikasi/, ans: "Fitur Tanya SAGA menyediakan pertanyaan saran dan percakapan suara 2 arah sejak halaman login, sementara notifikasi tersinkron 100% antara HP dan Laptop." },
+        { idx: 9, kw: /cuaca|hujan|pengingat pulang|izin digital/, ans: "Dasbor guru dilengkapi prakiraan cuaca jam pulang sekolah, pengingat otomatis, serta pengajuan izin dan koreksi absen digital tanpa kertas." },
+        { idx: 10, kw: /rekap|laporan|kepsek|kepala sekolah|pdf|excel/, ans: "Kepala Sekolah dan Tata Usaha memperoleh tracker kehadiran harian real-time plus ekspor laporan resmi berformat PDF dan Excel." },
+        { idx: 11, kw: /spmi|piagam|juara|early warning|budaya/, ans: "Data presensi langsung mendukung Standar PTK SPMI lengkap dengan Early Warning System dan Piagam Juara 1 Disiplin Bulanan otomatis." },
+        { idx: 12, kw: /terpadu|portal|jadwal|piket|koreksi|surat/, ans: "Dalam satu akun NPP, sekolah mendapat integrasi jadwal piket, verifikasi QR keaslian surat PDF, dan papan koreksi soal PG A-D maupun Esai 1-4." },
+        { idx: 13, kw: /peta jalan|roadmap|implementasi|7 hari|imbas/, ans: "Implementasi di sekolah imbas hanya butuh 7 hari: setup koordinat dan NPP, cetak Poster QR A4, sosialisasi 15 menit pakai PIN 123456, lalu Go-Live." },
+        { idx: 14, kw: /penutup|sandbox|uji coba|demo|pin/, ans: "Audiens dapat mencoba Live Demo Sandbox langsung lewat QR di Slide 15 memakai PIN default 123456 hingga feed tampil langsung ke layar proyektor." },
       ],
 
       init() {
@@ -6154,7 +6634,7 @@
           exec(() => { goToSlide(5); setTimeout(() => { const b = document.querySelectorAll("#slide-content .s6-btn"); if (b[1]) b[1].click(); }, 240); }, "Simulasi Fake GPS", "Menguji pertahanan anti fake GPS pada radar geofencing.");
           return "fake_gps";
         }
-        if (/\bhujan\b/.test(txt) && /simulasi|cuaca|slide|buka/.test(txt)) { exec(() => { goToSlide(7); setTimeout(() => document.querySelector('#slide-content [data-eco="rain"]')?.click(), 220); }, "Simulasi hujan", "Menampilkan pratinjau presensi cuaca hujan."); return "rain"; }
+        if (/\bhujan\b/.test(txt) && /simulasi|cuaca|slide|buka/.test(txt)) { exec(() => { goToSlide(9); setTimeout(() => document.querySelector('#slide-content [data-eco="rain"]')?.click(), 220); }, "Simulasi hujan", "Menampilkan pratinjau presensi cuaca hujan."); return "rain"; }
         if (/\b(tampilkan qr|kode qr|buka sandbox)\b/.test(txt)) { exec(() => openQrFullscreenModal(getSandboxDemoUrl(), "sandbox"), "QR Sandbox Live", "Menampilkan kode QR Live Demo Sandbox."); return "qr"; }
         if (/\b(mode fokus|fokus 3d)\b/.test(txt)) { exec(() => toggleFocus3D(), "Toggle Fokus 3D"); return "focus"; }
         if (/\b(nyalakan laser|matikan laser|laser pointer)\b/.test(txt)) { exec(() => LaserPenController.setMode(LaserPenController.mode === "laser" ? "off" : "laser"), "Laser Pointer"); return "laser"; }
@@ -6167,10 +6647,15 @@
             { idx: 3, re: /metode|scan|poster|sidik jari|webauthn|slide empat|slide 4\b/, label: "Dua Metode Presensi" },
             { idx: 4, re: /gamifikasi|poin|lencana|reward|slide lima|slide 5\b/, label: "Gamifikasi Poin" },
             { idx: 5, re: /keamanan|radar|sanitasi|device|slide enam|slide 6\b/, label: "Keamanan & Radar" },
-            { idx: 6, re: /offline|mesin|lima tahap|sinyal|indexeddb|slide tujuh|slide 7\b/, label: "Mesin 5 Tahap & Offline" },
-            { idx: 7, re: /cuaca|ekosistem|notifikasi|slide delapan|slide 8\b/, label: "Ekosistem & Cuaca" },
-            { idx: 8, re: /rekap|laporan|kepsek|pdf|excel|slide sembilan|slide 9\b/, label: "Laporan Kepsek" },
-            { idx: 9, re: /penutup|terima kasih|sandbox|slide sepuluh|slide 10\b/, label: "Penutup & Sandbox" },
+            { idx: 6, re: /privasi|permission|rls|slide tujuh|slide 7\b/, label: "Privasi & Permission Guard" },
+            { idx: 7, re: /offline|mesin|lima tahap|sinyal|indexeddb|slide delapan|slide 8\b/, label: "Mesin 5 Tahap & Offline" },
+            { idx: 8, re: /tanya saga|asisten suara|sinkron|slide sembilan|slide 9\b/, label: "Tanya SAGA & Sinkronisasi" },
+            { idx: 9, re: /cuaca|ekosistem|izin|slide sepuluh|slide 10\b/, label: "Ekosistem Harian & Cuaca" },
+            { idx: 10, re: /rekap|laporan|kepsek|pdf|excel|slide sebelas|slide 11\b/, label: "Laporan Kepsek" },
+            { idx: 11, re: /spmi|piagam|juara|early warning|slide dua belas|slide duabelas|slide 12\b/, label: "SPMI & Piagam Disiplin" },
+            { idx: 12, re: /terpadu|portal|piket|koreksi|surat|slide tiga belas|slide tigabelas|slide 13\b/, label: "Portal Sekolah Terpadu" },
+            { idx: 13, re: /peta jalan|roadmap|implementasi|7 hari|imbas|slide empat belas|slide empatbelas|slide 14\b/, label: "Peta Jalan 7 Hari" },
+            { idx: 14, re: /penutup|terima kasih|sandbox|slide lima belas|slide limabelas|slide 15\b/, label: "Penutup & Sandbox" },
           ];
           for (const t of topics) {
             if (t.re.test(txt)) { exec(() => goToSlide(t.idx), t.label, "Membuka slide " + t.label + "."); return "topic_" + t.idx; }
