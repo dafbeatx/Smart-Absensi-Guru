@@ -18,6 +18,8 @@ import {
   resolveEffectiveEssayCount,
   normalizeScoringConfig,
   isSessionReadyForGrading,
+  shouldUpgradeEmptySessionToPgAndEssay,
+  upgradeEmptySessionsToPgAndEssay,
 } from '../../utils/scoring.utils';
 import { DEFAULT_ESSAY_COUNT } from '../../types/database.types';
 import { parseExamDocumentBytes } from '../exam-document-parser.service';
@@ -1380,6 +1382,70 @@ export const runQuestionCorrectionTestSuite = async (): Promise<{
         doneAll === true &&
         notDoneAll === false,
       `grid4=${grid4.join(',')}, doneAll=${doneAll}`
+    );
+
+    // ── Test 55: Default Global PG + Essay & Upgrade Hanya Sesi Kosong (0 Data Siswa)
+    const fallbackUnconfigured = resolveSessionExamFormat(undefined, 40);
+    const fallbackEmptyCfg = resolveSessionExamFormat({}, 40);
+    const docPgOnlyNoEssayText = await parseExamDocumentBytes('KJ_INF_8B.docx', docxMissingKey);
+
+    const mockEmptyPgOnlySession: ExamSessionRecord = makeMockSession('sess_empty_pg', 'Informatika', '8B', []);
+    mockEmptyPgOnlySession.scoring_config = {
+      format: 'PG_ONLY',
+      pgWeight: 1,
+      essayWeight: 0,
+      essayCount: 0,
+      essayMaxScore: 0,
+      sourceFileName: 'INFORMATIKA_8B.docx',
+    };
+
+    const mockGradedPgOnlySession: ExamSessionRecord = makeMockSession('sess_graded_pg', 'PAI', '9A', []);
+    mockGradedPgOnlySession.scoring_config = {
+      format: 'PG_ONLY',
+      pgWeight: 1,
+      essayWeight: 0,
+      essayCount: 0,
+      essayMaxScore: 0,
+    };
+
+    const mockEmptyEssayOnlySession: ExamSessionRecord = makeMockSession('sess_empty_essay', 'Biologi', 'SMA', []);
+    mockEmptyEssayOnlySession.answer_key = [];
+    mockEmptyEssayOnlySession.scoring_config = {
+      format: 'ESSAY_ONLY',
+      pgWeight: 0,
+      essayWeight: 1,
+      essayCount: 15,
+      essayMaxScore: 100,
+    };
+
+    const upgradeResult = upgradeEmptySessionsToPgAndEssay(
+      [mockEmptyPgOnlySession, mockGradedPgOnlySession, mockEmptyEssayOnlySession],
+      { sess_empty_pg: 0, sess_graded_pg: 20, sess_empty_essay: 0 }
+    );
+    const upEmpty = upgradeResult.sessions.find((s) => s.id === 'sess_empty_pg');
+    const keptGraded = upgradeResult.sessions.find((s) => s.id === 'sess_graded_pg');
+    const keptEssayOnly = upgradeResult.sessions.find((s) => s.id === 'sess_empty_essay');
+
+    assert(
+      'Global PG+Essay 1: Default unconfigured & parser PG menjadi PG_AND_ESSAY, dan auto-upgrade hanya mengubah sesi kosong (0 siswa)',
+      fallbackUnconfigured === 'PG_AND_ESSAY' &&
+        fallbackEmptyCfg === 'PG_AND_ESSAY' &&
+        docPgOnlyNoEssayText.suggestedFormat === 'PG_AND_ESSAY' &&
+        docPgOnlyNoEssayText.detectedEssayCount === 5 &&
+        docPgOnlyNoEssayText.pgWeightPercent === 70 &&
+        docPgOnlyNoEssayText.essayWeightPercent === 30 &&
+        shouldUpgradeEmptySessionToPgAndEssay(mockEmptyPgOnlySession, 0) === true &&
+        shouldUpgradeEmptySessionToPgAndEssay(mockGradedPgOnlySession, 20) === false &&
+        upgradeResult.upgradedSessions.length === 1 &&
+        upEmpty?.scoring_config?.format === 'PG_AND_ESSAY' &&
+        upEmpty?.scoring_config?.pgWeight === 0.7 &&
+        upEmpty?.scoring_config?.essayWeight === 0.3 &&
+        upEmpty?.scoring_config?.essayCount === 5 &&
+        upEmpty?.scoring_config?.essayMaxScore === 20 &&
+        upEmpty?.scoring_config?.sourceFileName === 'INFORMATIKA_8B.docx' &&
+        keptGraded?.scoring_config?.format === 'PG_ONLY' &&
+        keptEssayOnly?.scoring_config?.format === 'ESSAY_ONLY',
+      `unconf=${fallbackUnconfigured}, docFmt=${docPgOnlyNoEssayText.suggestedFormat}, upgraded=${upgradeResult.upgradedSessions.length}, emptyFmt=${upEmpty?.scoring_config?.format}, gradedFmt=${keptGraded?.scoring_config?.format}`
     );
   } catch (err: any) {
     assert('Fatal Execution: Question Correction Test Suite threw an uncaught error', false, err?.message);

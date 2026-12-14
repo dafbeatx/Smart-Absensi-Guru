@@ -4197,7 +4197,7 @@ export class MockProvider implements IDataProvider {
         is_public: true,
         answer_key: [],
         student_list: studentNames,
-        scoring_config: { pgWeight: 1, essayWeight: 0, essayMaxScore: 0, essayCount: 0 },
+        scoring_config: { format: 'PG_AND_ESSAY', pgWeight: 0.7, essayWeight: 0.3, essayMaxScore: 20, essayCount: 5 },
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };

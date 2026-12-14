@@ -234,7 +234,6 @@ export class UniversalExcelGradingService {
       );
 
       const rows: UniversalExcelStudentRow[] = [];
-      const hasEssay = headerInfo.essayColIndex >= 0 || headerInfo.subEssayColIndices.length > 0;
 
       for (let r = headerInfo.headerRowIndex + 1; r < rawGrid.length; r++) {
         const rowData = rawGrid[r];
@@ -365,7 +364,7 @@ export class UniversalExcelGradingService {
           detectedAcademicYear: globalAcademicYear || AdministrationRepository.getActiveAcademicYear() || '2026/2027',
           detectedSemester: globalSemester || (AdministrationRepository.getActiveSemester() === 'GENAP' ? 'Genap' : 'Ganjil'),
           detectedKkm: globalKkm || 75,
-          detectedFormat: hasEssay ? 'PG_AND_ESSAY' : 'PG_ONLY',
+          detectedFormat: 'PG_AND_ESSAY',
           detectedFormatDescription: desc,
           rows,
         });
@@ -507,7 +506,7 @@ export class UniversalExcelGradingService {
 
     let targetSession: ExamSessionRecord;
 
-    const format = sessionConfig.format || sessionConfig.examFormat || 'PG_ONLY';
+    const format = sessionConfig.format || sessionConfig.examFormat || 'PG_AND_ESSAY';
 
     if (mode === 'UPDATE_EXISTING' && existingSessionId) {
       const found = await ExamCorrectionRepository.getSessionById(existingSessionId);
@@ -534,6 +533,7 @@ export class UniversalExcelGradingService {
         semester: sessionConfig.semester || 'Ganjil',
         kkm: Number(sessionConfig.kkm) || 75,
         scoring_config: {
+          format,
           pgWeight: format === 'PG_ONLY' ? 1.0 : 0.7,
           essayWeight: format === 'PG_ONLY' ? 0.0 : 0.3,
           essayMaxScore: format === 'PG_ONLY' ? 0 : 20,

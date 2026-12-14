@@ -65,6 +65,7 @@ import {
   resolveSessionExamFormat,
   resolveEffectiveEssayCount,
   isSessionReadyForGrading,
+  upgradeEmptySessionsToPgAndEssay,
 } from '../../../utils/scoring.utils';
 import { normalizeClassCode, resolveSchoolLevel } from '../../../utils/class.utils';
 import { logger } from '../../../utils/logger.utils';
@@ -337,6 +338,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
   const isOpenRef = useRef<boolean>(isOpen);
   isOpenRef.current = isOpen;
   const prevIsOpenRef = useRef<boolean>(isOpen);
+  const autoUpgradedSessionIdsRef = useRef<Set<string>>(new Set());
   const hasRestoredDraftRef = useRef<boolean>(false);
 
   const flushCorrectionDraft = useCallback(() => {
@@ -450,6 +452,43 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
           )
             .then((counts) => {
               setSessionGradedCountMap((prev) => ({ ...prev, ...counts }));
+              if (res.status === 'ok' && counts && typeof counts === 'object') {
+                const { sessions: nextSessions, upgradedSessions } = upgradeEmptySessionsToPgAndEssay(
+                  res.data,
+                  counts
+                );
+                if (upgradedSessions.length > 0) {
+                  setSessions(nextSessions);
+                  upgradedSessions.forEach((uSess) => {
+                    if (autoUpgradedSessionIdsRef.current.has(uSess.id)) return;
+                    autoUpgradedSessionIdsRef.current.add(uSess.id);
+                    ExamCorrectionRepository.getSessionById(uSess.id)
+                      .then((fullDetail) => {
+                        const source = fullDetail || uSess;
+                        return ExamCorrectionRepository.saveSession({
+                          id: source.id,
+                          session_name: source.session_name,
+                          teacher: source.teacher,
+                          subject: source.subject,
+                          class_name: source.class_name,
+                          class_code: source.class_code || normalizeClassCode(source.class_name),
+                          owner_user_id: source.owner_user_id,
+                          school_level: resolveSchoolLevel(source.class_name, source.school_level),
+                          answer_key: source.answer_key || [],
+                          student_list: source.student_list || [],
+                          kkm: source.kkm || 75,
+                          academic_year: source.academic_year || '2026/2027',
+                          semester: source.semester || 'Ganjil',
+                          exam_type: source.exam_type || 'ASAS',
+                          scoring_config: uSess.scoring_config,
+                        });
+                      })
+                      .catch((err) => {
+                        logger.warn('QuestionCorrectionModal', 'Auto-upgrade empty session skipped:', err);
+                      });
+                  });
+                }
+              }
             })
             .catch(() => {})
             .finally(() => setIsLoadingProgress(false));
@@ -634,17 +673,21 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
       setSemester(result.suggestedSemester);
     }
 
-    setExamFormat(result.suggestedFormat);
-    setCreatePgWeight(result.pgWeightPercent);
-    setCreateEssayWeight(result.essayWeightPercent);
+    const resolvedCreateFormat: ExamSessionFormat =
+      result.suggestedFormat === 'ESSAY_ONLY' ? 'ESSAY_ONLY' : 'PG_AND_ESSAY';
+    setExamFormat(resolvedCreateFormat);
+    setCreatePgWeight(resolvedCreateFormat === 'ESSAY_ONLY' ? 0 : (result.pgWeightPercent > 0 && result.pgWeightPercent < 100 ? result.pgWeightPercent : 70));
+    setCreateEssayWeight(resolvedCreateFormat === 'ESSAY_ONLY' ? 100 : (result.essayWeightPercent > 0 && result.essayWeightPercent < 100 ? result.essayWeightPercent : 30));
     setCreateEssayCount(
-      result.suggestedFormat === 'PG_ONLY'
-        ? 0
-        : result.detectedEssayCount > 0
-        ? result.detectedEssayCount
-        : DEFAULT_ESSAY_COUNT
+      result.detectedEssayCount > 0 ? result.detectedEssayCount : DEFAULT_ESSAY_COUNT
     );
-    setCreateEssayMaxScore(result.essayMaxScore > 0 ? result.essayMaxScore : (result.suggestedFormat === 'ESSAY_ONLY' ? 100 : 20));
+    setCreateEssayMaxScore(
+      result.essayMaxScore > 0
+        ? result.essayMaxScore
+        : resolvedCreateFormat === 'ESSAY_ONLY'
+        ? 100
+        : 20
+    );
     setCreateEssayRubrics(result.essayRubrics || []);
 
     const finalKeyStr = overrideKeyString !== undefined ? overrideKeyString : result.formattedKeyString;
@@ -674,7 +717,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
     result: ParsedExamDocumentResult,
     overrideKeyString?: string
   ) => {
-    setEditingSessionFormat(result.suggestedFormat);
+    setEditingSessionFormat(result.suggestedFormat === 'ESSAY_ONLY' ? 'ESSAY_ONLY' : 'PG_AND_ESSAY');
     const finalKeyStr = overrideKeyString !== undefined ? overrideKeyString : result.formattedKeyString;
     if (result.suggestedFormat === 'ESSAY_ONLY') {
       setQuickKeyInput('');
@@ -1436,7 +1479,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
 
   const activeSessionFormat = activeSession
     ? resolveSessionExamFormat(activeSession.scoring_config, activeSession.answer_key?.length || 0)
-    : 'PG_ONLY';
+    : 'PG_AND_ESSAY';
   const activeEffectiveEssayCount = activeSession
     ? resolveEffectiveEssayCount(activeSession.scoring_config, activeSession.answer_key?.length || 0)
     : 0;
@@ -1600,7 +1643,7 @@ export const QuestionCorrectionModal: React.FC<QuestionCorrectionModalProps> = (
     );
     const targetFmt = targetSession
       ? resolveSessionExamFormat(targetSession.scoring_config, targetSession.answer_key?.length || 0)
-      : 'PG_ONLY';
+      : 'PG_AND_ESSAY';
     setUserAnswers({});
     originalStudentAnswersRef.current = {};
     originalStudentEssayScoresRef.current = [];

@@ -1416,23 +1416,28 @@ function extractEssayAndWeightConfig(
     (pgCount === 0 &&
       /\b(?:e\s*s\s*s\s*a\s*y|esai|u\s*r\s*a\s*i\s*a\s*n|terjemah|menyusun\s+kalimat)\b/i.test(fullText));
 
-  const essayCount = hasEssaySignal
-    ? explicitDeclaredCount > 0
+  // Global default: PG + Essay (5 Essay, 70/30, maks 20) kecuali naskah murni Essay (0 PG)
+  const isPureEssayDoc = pgCount === 0 && hasEssaySignal;
+  const essayCount =
+    explicitDeclaredCount > 0
       ? explicitDeclaredCount
-      : DEFAULT_ESSAY_COUNT
-    : 0;
+      : DEFAULT_ESSAY_COUNT;
 
   // When 0 PG detected -> ESSAY_ONLY (100% Essay)
-  if (pgCount === 0 && essayCount > 0) {
+  if (isPureEssayDoc) {
     pgWeightPercent = 0;
     essayWeightPercent = 100;
     if (essayMaxScore === 20 || essayMaxScore === 0) {
       essayMaxScore = 100;
     }
-  } else if (pgCount > 0 && essayCount === 0) {
-    pgWeightPercent = 100;
-    essayWeightPercent = 0;
-    essayMaxScore = 0;
+  } else {
+    if (pgWeightPercent <= 0 || pgWeightPercent >= 100) {
+      pgWeightPercent = 70;
+      essayWeightPercent = 30;
+    }
+    if (essayMaxScore <= 0) {
+      essayMaxScore = 20;
+    }
   }
 
   const trimmedRubrics = essayRubrics
@@ -1538,12 +1543,10 @@ export function analyzeExtractedExamContent(
   // 2. Essay & Weight Extraction (separate scoring mechanism for Essay)
   const essayMeta = extractEssayAndWeightConfig(fullText, extracted.tables, detectedMcqCount);
 
-  // Determine canonical format
-  let suggestedFormat: ExamSessionFormat = 'PG_ONLY';
-  if (detectedMcqCount === 0 && essayMeta.essayCount > 0) {
+  // Determine canonical format (Global Default: PG_AND_ESSAY)
+  let suggestedFormat: ExamSessionFormat = 'PG_AND_ESSAY';
+  if (detectedMcqCount === 0 && essayMeta.essayWeightPercent === 100 && essayMeta.essayCount > 0) {
     suggestedFormat = 'ESSAY_ONLY';
-  } else if (detectedMcqCount > 0 && essayMeta.essayCount > 0) {
-    suggestedFormat = 'PG_AND_ESSAY';
   }
 
   // Determine overall extraction status

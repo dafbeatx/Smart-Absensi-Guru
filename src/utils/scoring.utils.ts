@@ -2,6 +2,7 @@ import {
   DEFAULT_ESSAY_COUNT,
   DEFAULT_SCORING_CONFIG,
   type ExamSessionFormat,
+  type ExamSessionRecord,
   type ScoringConfig,
   type StudentCalculationResult,
 } from '../types/database.types';
@@ -465,7 +466,15 @@ export function resolveSessionExamFormat(
   if (hasExplicitEssayConfig && config?.pgWeight === undefined && config?.essayWeight === undefined) {
     return 'PG_AND_ESSAY';
   }
-  return 'PG_ONLY';
+  if (
+    answerKeyLength > 0 &&
+    config?.pgWeight === 1 &&
+    (config?.essayWeight ?? 0) === 0 &&
+    (config?.essayCount ?? 0) === 0
+  ) {
+    return 'PG_ONLY';
+  }
+  return 'PG_AND_ESSAY';
 }
 
 /**
@@ -561,6 +570,91 @@ export function normalizeScoringConfig(
     ...(config?.sourceFileName ? { sourceFileName: config.sourceFileName } : {}),
     ...(config?.keyWarnings ? { keyWarnings: config.keyWarnings } : {}),
   };
+}
+
+/**
+ * Builds the canonical global default PG + Essay ScoringConfig (70% PG, 30% Essay, 5 items @ max 20),
+ * preserving valid custom PG_AND_ESSAY weights/metadata when present.
+ */
+export function buildDefaultPgAndEssayScoringConfig(
+  prevConfig?: Partial<ScoringConfig> | null
+): ScoringConfig {
+  const rawPgW = Number(prevConfig?.pgWeight);
+  const hasCustomSplit = Number.isFinite(rawPgW) && rawPgW > 0 && rawPgW < 1;
+  const pgWeight = hasCustomSplit ? rawPgW : DEFAULT_SCORING_CONFIG.pgWeight;
+  const essayWeight = hasCustomSplit
+    ? Number((1 - pgWeight).toFixed(2))
+    : DEFAULT_SCORING_CONFIG.essayWeight;
+  const rawCount = Number(prevConfig?.essayCount);
+  const essayCount = Number.isFinite(rawCount) && rawCount > 0 ? Math.round(rawCount) : DEFAULT_ESSAY_COUNT;
+  const rawMax = Number(prevConfig?.essayMaxScore);
+  const essayMaxScore =
+    Number.isFinite(rawMax) && rawMax > 0 && rawMax < 100
+      ? rawMax
+      : DEFAULT_SCORING_CONFIG.essayMaxScore;
+
+  return {
+    format: 'PG_AND_ESSAY',
+    pgWeight,
+    essayWeight,
+    essayMaxScore,
+    essayCount,
+    ...(prevConfig?.essayRubrics?.length ? { essayRubrics: prevConfig.essayRubrics } : {}),
+    ...(prevConfig?.sourceFileName ? { sourceFileName: prevConfig.sourceFileName } : {}),
+    ...(prevConfig?.keyWarnings?.length ? { keyWarnings: prevConfig.keyWarnings } : {}),
+  };
+}
+
+/**
+ * Determines whether an exam session should be upgraded to the global default PG_AND_ESSAY format:
+ * - Strictly requires gradedCount === 0 (never modifies sessions that already have student data).
+ * - Leaves pure ESSAY_ONLY sessions with 0 PG keys untouched so grading readiness stays intact.
+ */
+export function shouldUpgradeEmptySessionToPgAndEssay(
+  session: Pick<ExamSessionRecord, 'answer_key' | 'scoring_config'>,
+  gradedCount: number
+): boolean {
+  if ((Number(gradedCount) || 0) > 0) return false;
+
+  const keyLen = Array.isArray(session.answer_key) ? session.answer_key.length : 0;
+  const cfg = session.scoring_config;
+  const resolvedFmt = resolveSessionExamFormat(cfg, keyLen);
+
+  if (keyLen === 0 && resolvedFmt === 'ESSAY_ONLY') {
+    return false;
+  }
+
+  return (
+    resolvedFmt !== 'PG_AND_ESSAY' ||
+    cfg?.format !== 'PG_AND_ESSAY' ||
+    (cfg?.essayCount ?? 0) <= 0 ||
+    (cfg?.essayMaxScore ?? 0) <= 0
+  );
+}
+
+/**
+ * Upgrades empty (ungraded) sessions to global default PG_AND_ESSAY immutably,
+ * leaving every session with existing student grades untouched.
+ */
+export function upgradeEmptySessionsToPgAndEssay(
+  sessions: ExamSessionRecord[],
+  gradedCountMap: Record<string, number>
+): { sessions: ExamSessionRecord[]; upgradedSessions: ExamSessionRecord[] } {
+  const upgradedSessions: ExamSessionRecord[] = [];
+  const nextSessions = sessions.map((session) => {
+    const gradedCount = Math.max(0, Number(gradedCountMap[session.id] ?? 0));
+    if (!shouldUpgradeEmptySessionToPgAndEssay(session, gradedCount)) {
+      return session;
+    }
+    const nextSession: ExamSessionRecord = {
+      ...session,
+      scoring_config: buildDefaultPgAndEssayScoringConfig(session.scoring_config),
+    };
+    upgradedSessions.push(nextSession);
+    return nextSession;
+  });
+
+  return { sessions: nextSessions, upgradedSessions };
 }
 
 /**

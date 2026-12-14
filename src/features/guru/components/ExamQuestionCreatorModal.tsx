@@ -461,6 +461,7 @@ export const ExamQuestionCreatorModal: React.FC<ExamQuestionCreatorModalProps> =
         answer_key: answerKey,
         student_list: studentList,
         scoring_config: {
+          format: 'PG_AND_ESSAY',
           pgWeight: generatedData.category === 'EKSAK' ? 0.6 : 0.7,
           essayWeight: generatedData.category === 'EKSAK' ? 0.4 : 0.3,
           essayMaxScore: Math.round(100 / Math.max(1, generatedData.essayQuestions.length || DEFAULT_ESSAY_COUNT)),
