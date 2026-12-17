@@ -126,11 +126,11 @@ export const StudentPlanDetailDrawer: React.FC<StudentPlanDetailDrawerProps> = (
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
+      className="fixed inset-0 z-70 flex items-stretch md:items-center justify-center bg-slate-900/60 p-0 md:p-4"
       role="dialog"
       aria-modal="true"
     >
-      <div className="bg-white w-full max-w-lg h-full flex flex-col shadow-2xl border-l border-slate-200 animate-in slide-in-from-right duration-250">
+      <div className="bg-white w-full h-dvh md:h-[90dvh] md:max-w-120 md:rounded-2xl flex flex-col shadow-2xl border-0 md:border md:border-slate-200 overflow-hidden">
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">

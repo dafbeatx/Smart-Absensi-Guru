@@ -1,21 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  Award,
+  ArrowLeft,
   BookOpen,
   CheckCircle2,
+  ChevronRight,
   ClipboardCheck,
   Edit3,
   Eye,
   Globe,
-  GraduationCap,
   HeartHandshake,
   RefreshCw,
   Search,
-  Sparkles,
   Users,
   X,
 } from 'lucide-react';
+import type { UserProfile } from '../../../types/database.types';
 import type {
   HomeroomClassProgressSummary,
   HomeroomOverview,
@@ -24,7 +24,6 @@ import type {
   PlanStatus,
   StudentDevelopmentStatus,
 } from '../../../types/homeroom.types';
-import type { UserProfile } from '../../../types/database.types';
 import { HomeroomRepository } from '../../../repositories/HomeroomRepository';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useBackHandler, BACK_PRIORITIES } from '../../../hooks/useBackNavigation';
@@ -51,24 +50,17 @@ type PlanFilterStatus = 'all' | 'draft' | 'pending' | 'verified' | 'needs_revisi
 const DEFAULT_CLASSES = ['7', '8A', '8B', '9A', '9B', 'SMA'];
 
 const PLAN_STATUS_LABELS: Record<PlanStatus, { label: string; className: string }> = {
-  draft: { label: 'Draft', className: 'bg-slate-100 text-slate-700 border-slate-200' },
-  submitted: { label: 'Diajukan', className: 'bg-sky-50 text-sky-800 border-sky-200' },
-  pending_verification: { label: 'Menunggu Verifikasi', className: 'bg-amber-50 text-amber-800 border-amber-200' },
-  verified: { label: 'Terverifikasi', className: 'bg-emerald-50 text-[#0D5C46] border-emerald-200' },
-  needs_revision: { label: 'Perlu Revisi', className: 'bg-rose-50 text-rose-800 border-rose-200' },
+  draft: { label: 'Belum Dikirim', className: 'bg-slate-100 text-slate-700 border-slate-200' },
+  submitted: { label: 'Sudah Dikirim', className: 'bg-sky-50 text-sky-900 border-sky-200' },
+  pending_verification: { label: 'Menunggu Dicek', className: 'bg-amber-50 text-amber-900 border-amber-200' },
+  verified: { label: 'Sudah Disetujui', className: 'bg-emerald-50 text-[#0D5C46] border-emerald-200' },
+  needs_revision: { label: 'Perlu Diubah', className: 'bg-rose-50 text-rose-800 border-rose-200' },
 };
 
 const DEV_STATUS_BADGE: Record<StudentDevelopmentStatus, { label: string; className: string }> = {
   BERPRESTASI: { label: 'Berprestasi', className: 'bg-emerald-50 text-[#0D5C46] border-emerald-200' },
-  BAIK: { label: 'Perkembangan Baik', className: 'bg-slate-100 text-slate-700 border-slate-200' },
-  PERLU_PENDAMPINGAN: { label: 'Perlu Pendampingan', className: 'bg-amber-50 text-amber-900 border-amber-300' },
-};
-
-const formatDateShort = (raw?: string): string => {
-  if (!raw) return '-';
-  const d = new Date(raw);
-  if (Number.isNaN(d.getTime())) return raw;
-  return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
+  BAIK: { label: 'Perkembangan Baik', className: 'bg-sky-50 text-sky-900 border-sky-200' },
+  PERLU_PENDAMPINGAN: { label: 'Perlu Dibantu', className: 'bg-amber-50 text-amber-900 border-amber-300' },
 };
 
 const getInitials = (name: string): string =>
@@ -169,7 +161,7 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
       setProgressSummary(data);
     } catch (err) {
       setProgressError(
-        err instanceof Error ? err.message : 'Gagal memuat perkembangan murid kelas binaan.',
+        err instanceof Error ? err.message : 'Gagal memuat perkembangan anak di kelas ini.',
       );
     } finally {
       setProgressLoading(false);
@@ -188,7 +180,7 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
       setOverview(ov);
       setPlanStudents(list);
     } catch (err) {
-      setPlanError(err instanceof Error ? err.message : 'Gagal memuat data rencana studi kelas.');
+      setPlanError(err instanceof Error ? err.message : 'Gagal memuat data kelulusan kelas.');
     } finally {
       setPlanLoading(false);
     }
@@ -287,150 +279,130 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
   if (!isOpen) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-stretch md:items-center justify-center bg-slate-900/55 p-0 md:p-4"
+      className="fixed inset-0 z-50 flex items-stretch md:items-center justify-center bg-slate-900/60 p-0 md:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="homeroom-modal-title"
     >
-      <div className="bg-[#F8FAFC] w-full h-dvh md:h-[90dvh] md:max-w-5xl rounded-none md:rounded-2xl shadow-2xl flex flex-col overflow-hidden border-0 md:border md:border-slate-200">
-        <header className="bg-white border-b border-slate-200 px-4 py-3 shrink-0 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#0D5C46] text-white flex items-center justify-center shrink-0">
-              <GraduationCap className="w-5 h-5" />
-            </div>
+      <div className="bg-[#F8FAFC] w-full h-dvh md:h-[90dvh] md:max-w-120 rounded-none md:rounded-2xl shadow-2xl flex flex-col overflow-hidden border-0 md:border md:border-slate-200">
+        {/* Sticky Header Mobile */}
+        <header className="bg-white border-b border-slate-200 px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] shrink-0 flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Kembali"
+              className="w-11 h-11 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+            >
+              <ArrowLeft className="w-5 h-5 md:hidden" />
+              <X className="w-5 h-5 hidden md:block" />
+            </button>
             <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2
-                  id="homeroom-modal-title"
-                  className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight truncate"
-                >
-                  Ruang Wali Kelas {selectedClass}
-                </h2>
-                {hasExplicitHomeroomPosition && (
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 text-[#0D5C46] border border-emerald-200">
-                    {user?.position}
-                  </span>
-                )}
-                {progressSummary?.nawasenaConnected && (
-                  <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-sky-50 text-sky-800 border border-sky-200">
-                    <Sparkles className="w-3 h-3" /> Sinkron Nawasena
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-slate-500 truncate mt-0.5">
-                Pantau nilai ujian, poin karakter Nawasena, catatan BK &amp; rencana studi T.A. 2026/2027
+              <h2
+                id="homeroom-modal-title"
+                className="text-base font-extrabold text-slate-900 tracking-tight truncate"
+              >
+                Ruang Wali Kelas {selectedClass}
+              </h2>
+              <p className="text-xs text-slate-600 truncate">
+                Perkembangan nilai, sikap, dan rencana sekolah anak
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            {onOpenStudentRoom && (
-              <button
-                type="button"
-                onClick={onOpenStudentRoom}
-                className="hidden sm:inline-flex items-center gap-1.5 min-h-10 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-bold transition-colors"
-              >
-                <Globe className="w-3.5 h-3.5 text-[#0D5C46]" />
-                Ruang Murid
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Tutup Ruang Wali Kelas"
-              className="w-11 h-11 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 flex items-center justify-center transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
+          {hasExplicitHomeroomPosition && (
+            <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-[#0D5C46] border border-emerald-200 shrink-0">
+              Kelas {selectedClass}
+            </span>
+          )}
         </header>
 
-        <div className="bg-white border-b border-slate-200 px-4 py-2.5 shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        {/* Tabs + Pilihan Kelas */}
+        <div className="bg-white border-b border-slate-200 px-4 py-2.5 shrink-0 space-y-2.5">
+          <div className="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl">
             <button
               type="button"
               onClick={() => setActiveTab('PROGRESS')}
-              className={`inline-flex items-center gap-1.5 min-h-10 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
+              className={`min-h-10 px-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
                 activeTab === 'PROGRESS'
                   ? 'bg-[#0D5C46] text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  : 'text-slate-700 hover:bg-white'
               }`}
             >
-              <Users className="w-3.5 h-3.5" />
-              Perkembangan Murid
+              <Users className="w-3.5 h-3.5 shrink-0" />
+              <span>Anak Didik</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('NAWASENA')}
-              className={`inline-flex items-center gap-1.5 min-h-10 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
+              className={`min-h-10 px-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
                 activeTab === 'NAWASENA'
                   ? 'bg-[#0D5C46] text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  : 'text-slate-700 hover:bg-white'
               }`}
             >
-              <Globe className="w-3.5 h-3.5" />
-              Portal Nawasena
+              <Globe className="w-3.5 h-3.5 shrink-0" />
+              <span>Portal Siswa</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('LEGACY_PLAN')}
-              className={`inline-flex items-center gap-1.5 min-h-10 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
+              className={`min-h-10 px-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
                 activeTab === 'LEGACY_PLAN'
                   ? 'bg-[#0D5C46] text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  : 'text-slate-700 hover:bg-white'
               }`}
             >
-              <ClipboardCheck className="w-3.5 h-3.5" />
-              Rencana Studi (Kls 9)
+              <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>Kelulusan</span>
             </button>
           </div>
 
           {canSwitchClass && (
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider shrink-0 mr-1">
-                Kelas:
-              </span>
               {classOptions.map((cls) => (
                 <button
                   key={cls}
                   type="button"
                   onClick={() => setSelectedClass(cls)}
-                  className={`min-h-9 px-2.5 py-1 rounded-lg text-xs font-bold tabular-nums whitespace-nowrap border transition-colors ${
+                  className={`min-h-10 px-3 py-1 rounded-xl text-xs font-bold tabular-nums whitespace-nowrap border cursor-pointer transition-colors ${
                     selectedClass === cls
                       ? 'bg-emerald-50 text-[#0D5C46] border-[#0D5C46]'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                   }`}
                 >
-                  {cls}
+                  {cls === 'SMA' ? 'SMA' : `Kelas ${cls}`}
                 </button>
               ))}
             </div>
           )}
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
+        {/* Workspace Gulir Vertikal 1 Kolom */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-4">
           {activeTab === 'PROGRESS' && (
             <>
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <div className="bg-white rounded-xl border border-slate-200 p-3.5">
-                  <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-                    <span>Total Murid Kelas {selectedClass}</span>
+              {/* Ringkasan Angka Sederhana */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-3.5">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
+                    <span>Jumlah Murid</span>
                     <Users className="w-4 h-4 text-slate-400" />
                   </div>
-                  <p className="mt-1.5 text-2xl font-extrabold text-slate-900 tabular-nums">
+                  <p className="mt-1 text-2xl font-extrabold text-slate-900 tabular-nums">
                     {progressLoading ? '...' : progressSummary?.totalStudents ?? 0}
                   </p>
-                  <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-                    {progressSummary?.studentsWithGrades ?? 0} siswa sudah punya nilai
+                  <p className="text-xs text-slate-600 mt-0.5 tabular-nums">
+                    {progressSummary?.studentsWithGrades ?? 0} sudah ada nilai
                   </p>
                 </div>
 
-                <div className="bg-white rounded-xl border border-slate-200 p-3.5">
-                  <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-                    <span>Rata-rata Nilai Kelas</span>
+                <div className="bg-white rounded-2xl border border-slate-200 p-3.5">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
+                    <span>Rata-rata Nilai</span>
                     <BookOpen className="w-4 h-4 text-[#0D5C46]" />
                   </div>
-                  <p className="mt-1.5 text-2xl font-extrabold text-[#0D5C46] tabular-nums">
+                  <p className="mt-1 text-2xl font-extrabold text-[#0D5C46] tabular-nums">
                     {progressLoading
                       ? '...'
                       : progressSummary?.averageClassScore !== null &&
@@ -438,86 +410,86 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
                       ? progressSummary.averageClassScore.toFixed(1)
                       : '-'}
                   </p>
-                  <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-                    Dari {progressSummary?.totalSubjectsCount ?? 0} mapel ujian terekam
+                  <p className="text-xs text-slate-600 mt-0.5 tabular-nums">
+                    {progressSummary?.totalSubjectsCount ?? 0} mapel dinilai
                   </p>
                 </div>
 
-                <div className="bg-white rounded-xl border border-slate-200 p-3.5">
-                  <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-                    <span>Perlu Pendampingan</span>
+                <div className="bg-white rounded-2xl border border-slate-200 p-3.5">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
+                    <span>Perlu Dibantu</span>
                     <AlertTriangle className="w-4 h-4 text-amber-600" />
                   </div>
-                  <p className="mt-1.5 text-2xl font-extrabold text-amber-700 tabular-nums">
+                  <p className="mt-1 text-2xl font-extrabold text-amber-700 tabular-nums">
                     {progressLoading ? '...' : progressSummary?.studentsNeedingSupportCount ?? 0}
                   </p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    Ada mapel di bawah KKM / catatan BK
-                  </p>
+                  <p className="text-xs text-slate-600 mt-0.5">Nilai di bawah batas</p>
                 </div>
 
-                <div className="bg-white rounded-xl border border-slate-200 p-3.5">
-                  <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-                    <span>Tersinkron Nawasena</span>
-                    <Award className="w-4 h-4 text-sky-700" />
+                <div className="bg-white rounded-2xl border border-slate-200 p-3.5">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
+                    <span>Terhubung Portal</span>
+                    <CheckCircle2 className="w-4 h-4 text-[#0D5C46]" />
                   </div>
-                  <p className="mt-1.5 text-2xl font-extrabold text-slate-900 tabular-nums">
+                  <p className="mt-1 text-2xl font-extrabold text-slate-900 tabular-nums">
                     {progressLoading ? '...' : progressSummary?.nawasenaSyncedCount ?? 0}
                   </p>
-                  <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-                    {progressSummary?.highAchieversCount ?? 0} murid berprestasi
-                  </p>
+                  <p className="text-xs text-slate-600 mt-0.5">Aktif di Portal Siswa</p>
                 </div>
               </div>
 
-              <div className="bg-white rounded-xl border border-slate-200 p-3.5 space-y-3">
-                <div className="flex flex-col md:flex-row md:items-center gap-3">
-                  <div className="relative flex-1">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder={`Cari nama atau NISN siswa kelas ${selectedClass}...`}
-                      className="w-full min-h-11 pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#0D5C46] focus:outline-none text-base sm:text-sm text-slate-900"
-                    />
-                  </div>
-
-                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                    {(['ALL', 'ASAS', 'ASTS'] as ExamFilter[]).map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        onClick={() => setExamFilter(mode)}
-                        className={`min-h-10 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border transition-colors ${
-                          examFilter === mode
-                            ? 'bg-slate-900 text-white border-slate-900'
-                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                        }`}
-                      >
-                        {mode === 'ALL' ? 'Semua Ujian' : mode}
-                      </button>
-                    ))}
-                  </div>
+              {/* Cari & Saring Mudah */}
+              <div className="bg-white rounded-2xl border border-slate-200 p-3.5 space-y-3">
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={`Ketik nama murid kelas ${selectedClass}...`}
+                    className="w-full min-h-12 pl-10 pr-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#0D5C46] focus:outline-none text-base text-slate-900"
+                  />
                 </div>
 
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1 border-t border-slate-100">
+                <div className="grid grid-cols-3 gap-1.5">
                   {(
                     [
-                      { id: 'ALL', label: 'Semua Status' },
-                      { id: 'PERLU_PENDAMPINGAN', label: 'Perlu Pendampingan' },
+                      { id: 'ALL', label: 'Semua Ujian' },
+                      { id: 'ASAS', label: 'Ujian Akhir' },
+                      { id: 'ASTS', label: 'Ujian Tengah' },
+                    ] as { id: ExamFilter; label: string }[]
+                  ).map((mode) => (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      onClick={() => setExamFilter(mode.id)}
+                      className={`min-h-10 px-2 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
+                        examFilter === mode.id
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      {mode.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-slate-100">
+                  {(
+                    [
+                      { id: 'ALL', label: 'Semua Anak' },
+                      { id: 'PERLU_PENDAMPINGAN', label: 'Perlu Dibantu' },
                       { id: 'BERPRESTASI', label: 'Berprestasi' },
-                      { id: 'BAIK', label: 'Perkembangan Baik' },
                     ] as { id: ProgressStatusFilter; label: string }[]
                   ).map((item) => (
                     <button
                       key={item.id}
                       type="button"
                       onClick={() => setStatusFilter(item.id)}
-                      className={`min-h-9 px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap border transition-colors ${
+                      className={`min-h-10 px-2 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
                         statusFilter === item.id
                           ? 'bg-emerald-50 text-[#0D5C46] border-[#0D5C46]'
-                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                       }`}
                     >
                       {item.label}
@@ -525,49 +497,50 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
                   ))}
                 </div>
               </div>
+              {/* Daftar Murid 1 Kolom Mobile */}
               {progressLoading ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {[1, 2, 3, 4].map((idx) => (
+                <div className="space-y-3">
+                  {[1, 2, 3].map((idx) => (
                     <div
                       key={idx}
-                      className="bg-white rounded-xl border border-slate-200 p-4 animate-pulse space-y-3"
+                      className="bg-white rounded-2xl border border-slate-200 p-4 animate-pulse space-y-3"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="w-11 h-11 rounded-full bg-slate-200" />
+                        <div className="w-12 h-12 rounded-full bg-slate-200" />
                         <div className="flex-1 space-y-2">
                           <div className="h-4 w-2/3 bg-slate-200 rounded" />
                           <div className="h-3 w-1/3 bg-slate-100 rounded" />
                         </div>
                       </div>
-                      <div className="h-12 bg-slate-100 rounded-lg" />
+                      <div className="h-14 bg-slate-100 rounded-xl" />
                     </div>
                   ))}
                 </div>
               ) : progressError ? (
-                <div className="bg-white rounded-xl border border-rose-200 p-6 text-center space-y-3">
+                <div className="bg-white rounded-2xl border border-rose-200 p-6 text-center space-y-3">
                   <AlertTriangle className="w-8 h-8 text-rose-600 mx-auto" />
                   <p className="text-sm font-semibold text-rose-800">{progressError}</p>
                   <button
                     type="button"
                     onClick={() => void loadProgress()}
-                    className="inline-flex items-center gap-2 min-h-11 px-4 py-2 rounded-xl bg-[#0D5C46] text-white text-sm font-bold"
+                    className="inline-flex items-center gap-2 min-h-12 px-5 py-2.5 rounded-xl bg-[#0D5C46] text-white text-sm font-bold cursor-pointer"
                   >
                     <RefreshCw className="w-4 h-4" />
-                    Coba Muat Ulang
+                    <span>Coba Muat Ulang</span>
                   </button>
                 </div>
               ) : filteredProgressStudents.length === 0 ? (
-                <div className="bg-white rounded-xl border border-slate-200 p-8 text-center space-y-2">
-                  <Users className="w-8 h-8 text-slate-300 mx-auto" />
-                  <p className="text-sm font-bold text-slate-700">
-                    Tidak ada data murid yang cocok di Kelas {selectedClass}
+                <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2">
+                  <Users className="w-9 h-9 text-slate-300 mx-auto" />
+                  <p className="text-base font-bold text-slate-800">
+                    Nama murid tidak ditemukan
                   </p>
-                  <p className="text-xs text-slate-500">
-                    Ubah kata kunci pencarian, jenis ujian, atau filter status perkembangan.
+                  <p className="text-sm text-slate-600">
+                    Periksa kembali nama yang diketik atau ubah pilihan saringan di atas.
                   </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="space-y-3">
                   {filteredProgressStudents.map((student) => {
                     const badge = DEV_STATUS_BADGE[student.developmentStatus];
                     return (
@@ -575,7 +548,7 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
                         key={student.studentId}
                         type="button"
                         onClick={() => setSelectedDevStudent(student)}
-                        className="text-left bg-white rounded-xl border border-slate-200 hover:border-[#0D5C46] p-4 transition-colors flex flex-col justify-between gap-3 group"
+                        className="w-full text-left bg-white rounded-2xl border border-slate-200 hover:border-[#0D5C46] p-4 transition-colors space-y-3 cursor-pointer"
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex items-center gap-3 min-w-0">
@@ -583,78 +556,71 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
                               <img
                                 src={student.avatarUrl}
                                 alt={student.fullName}
-                                className="w-11 h-11 rounded-full object-cover border border-slate-200 shrink-0"
+                                className="w-12 h-12 rounded-full object-cover border border-slate-200 shrink-0"
                               />
                             ) : (
-                              <div className="w-11 h-11 rounded-full bg-emerald-50 border border-emerald-200 text-[#0D5C46] font-extrabold text-sm flex items-center justify-center shrink-0">
+                              <div className="w-12 h-12 rounded-full bg-emerald-50 border border-emerald-200 text-[#0D5C46] font-extrabold text-sm flex items-center justify-center shrink-0">
                                 {getInitials(student.fullName)}
                               </div>
                             )}
                             <div className="min-w-0">
-                              <h3 className="text-sm font-extrabold text-slate-900 truncate group-hover:text-[#0D5C46]">
+                              <h3 className="text-base font-extrabold text-slate-900 leading-snug">
                                 {student.fullName}
                               </h3>
-                              <p className="text-[11px] text-slate-500 tabular-nums mt-0.5">
-                                {student.nisn ? `NISN ${student.nisn}` : `NIS ${student.nis || '-'}`} •{' '}
+                              <p className="text-xs text-slate-600 mt-0.5 tabular-nums">
                                 Kelas {student.className}
+                                {student.nisn ? ` • NISN ${student.nisn}` : ''}
                               </p>
                             </div>
                           </div>
                           <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold border shrink-0 ${badge.className}`}
+                            className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold border shrink-0 ${badge.className}`}
                           >
                             {badge.label}
                           </span>
                         </div>
 
-                        <div className="grid grid-cols-3 gap-2 pt-2.5 border-t border-slate-100">
-                          <div className="bg-slate-50 rounded-lg px-2.5 py-2">
-                            <p className="text-[10px] font-semibold text-slate-500">Rata-rata</p>
-                            <p className="text-sm font-extrabold text-slate-900 tabular-nums mt-0.5">
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <div className="bg-slate-50 border border-slate-200/80 rounded-xl px-3.5 py-2.5">
+                            <p className="text-xs font-semibold text-slate-600">Rata-rata Nilai</p>
+                            <p className="text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">
                               {student.averageScore !== null ? student.averageScore.toFixed(1) : '-'}
                             </p>
-                            <p className="text-[10px] text-slate-500 tabular-nums">
-                              {student.gradedSubjectsCount} mapel
+                            <p className="text-xs text-slate-600 tabular-nums mt-0.5">
+                              {student.passedSubjectsCount}/{student.gradedSubjectsCount} mapel tuntas
                             </p>
                           </div>
 
-                          <div className="bg-slate-50 rounded-lg px-2.5 py-2">
-                            <p className="text-[10px] font-semibold text-slate-500">Poin Nawasena</p>
+                          <div className="bg-slate-50 border border-slate-200/80 rounded-xl px-3.5 py-2.5">
+                            <p className="text-xs font-semibold text-slate-600">Poin Sikap Baik</p>
                             <p
-                              className={`text-sm font-extrabold tabular-nums mt-0.5 ${
+                              className={`text-xl font-extrabold tabular-nums mt-0.5 ${
                                 student.nawasenaPoints >= 0 ? 'text-[#0D5C46]' : 'text-rose-700'
                               }`}
                             >
-                              {student.nawasenaPoints > 0 ? `+${student.nawasenaPoints}` : student.nawasenaPoints}
+                              {student.nawasenaPoints > 0
+                                ? `+${student.nawasenaPoints}`
+                                : student.nawasenaPoints}
                             </p>
-                            <p className="text-[10px] text-slate-500 truncate">
-                              {student.syncedWithNawasena ? 'Aktif di portal' : 'Belum sync'}
-                            </p>
-                          </div>
-
-                          <div className="bg-slate-50 rounded-lg px-2.5 py-2">
-                            <p className="text-[10px] font-semibold text-slate-500">Remedial &amp; BK</p>
-                            <p
-                              className={`text-sm font-extrabold tabular-nums mt-0.5 ${
-                                student.remedialSubjectsCount > 0 ? 'text-amber-700' : 'text-slate-900'
-                              }`}
-                            >
-                              {student.remedialSubjectsCount} / {student.counselingCount} BK
-                            </p>
-                            <p className="text-[10px] text-slate-500 truncate">
-                              {student.latestCounselingDate
-                                ? formatDateShort(student.latestCounselingDate)
-                                : 'Aman'}
+                            <p className="text-xs text-slate-600 truncate mt-0.5">
+                              {student.counselingCount > 0
+                                ? `${student.counselingCount} catatan guru`
+                                : 'Sikap terpantau aman'}
                             </p>
                           </div>
                         </div>
 
                         {student.attentionReasons.length > 0 && (
-                          <div className="flex items-center gap-1.5 flex-wrap text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
-                            <HeartHandshake className="w-3.5 h-3.5 shrink-0 text-amber-700" />
-                            <span className="truncate">{student.attentionReasons[0]}</span>
+                          <div className="flex items-start gap-2 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 font-medium">
+                            <HeartHandshake className="w-4 h-4 shrink-0 text-amber-700 mt-0.5" />
+                            <span>{student.attentionReasons[0]}</span>
                           </div>
                         )}
+
+                        <div className="flex items-center justify-between text-xs font-bold text-[#0D5C46] pt-1 border-t border-slate-100">
+                          <span>Lihat rincian nilai &amp; laporan orang tua</span>
+                          <ChevronRight className="w-4 h-4 shrink-0" />
+                        </div>
                       </button>
                     );
                   })}
@@ -664,35 +630,21 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
           )}
 
           {activeTab === 'NAWASENA' && (
-            <div className="space-y-3">
-              <div className="bg-white rounded-xl border border-slate-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-extrabold text-slate-900">
-                    Portal Siswa Nawasena Terintegrasi
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Pantau langsung tampilan aplikasi siswa &amp; Arena Belajar Nawasena untuk Kelas{' '}
-                    {selectedClass}.
-                  </p>
-                </div>
-                {onOpenStudentRoom && (
-                  <button
-                    type="button"
-                    onClick={onOpenStudentRoom}
-                    className="inline-flex items-center justify-center gap-2 min-h-11 px-4 py-2 rounded-xl bg-[#0D5C46] text-white text-xs font-bold shrink-0"
-                  >
-                    <Globe className="w-4 h-4" />
-                    Buka Ruang Murid Lengkap
-                  </button>
-                )}
+            <div className="flex flex-col h-full min-h-[65dvh] space-y-3">
+              <div className="bg-white rounded-2xl border border-slate-200 p-3.5">
+                <p className="text-sm font-bold text-slate-900">Portal Siswa &amp; Orang Tua</p>
+                <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                  Pantau tampilan Portal Siswa Nawasena yang diakses oleh anak dan orang tua Kelas{' '}
+                  {selectedClass}.
+                </p>
               </div>
 
               <NawasenaEmbedFrame
                 baseUrl={progressSummary?.nawasenaUrl}
                 connectedLabel={
                   progressSummary?.nawasenaConnected
-                    ? `Tersambung • ${progressSummary.nawasenaSyncedCount} murid kelas ${selectedClass} terhubung ke Nawasena`
-                    : 'Tersambung ke nawasena-platform-siswa.vercel.app'
+                    ? `Terhubung • ${progressSummary.nawasenaSyncedCount} murid Kelas ${selectedClass} aktif`
+                    : 'Portal Siswa Nawasena siap digunakan'
                 }
               />
             </div>
@@ -701,49 +653,60 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
           {activeTab === 'LEGACY_PLAN' && (
             <div className="space-y-4">
               {selectedClass !== '9A' && selectedClass !== '9B' && !selectedClass.includes('9') && (
-                <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs text-amber-900 flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 shrink-0 text-amber-700" />
+                <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 text-xs text-amber-900 flex items-start gap-2.5 leading-relaxed">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-amber-700 mt-0.5" />
                   <span>
-                    Rencana studi kelulusan difokuskan untuk jenjang Kelas 9 (saat ini melihat Kelas{' '}
-                    <strong>{selectedClass}</strong>). Data tetap tersimpan jika siswa sudah mengisi.
+                    Pendataan pilihan sekolah lanjutan khusus untuk murid Kelas 9 (saat ini Anda
+                    membuka Kelas <strong>{selectedClass}</strong>).
                   </span>
                 </div>
               )}
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="bg-white rounded-xl border border-slate-200 p-3.5">
-                  <p className="text-xs font-semibold text-slate-500">Total Siswa</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-white rounded-2xl border border-slate-200 p-3.5">
+                  <p className="text-xs font-semibold text-slate-600">Total Murid</p>
                   <p className="mt-1 text-2xl font-extrabold text-slate-900 tabular-nums">
                     {overview ? overview.totalStudents : '-'}
                   </p>
                 </div>
-                <div className="bg-white rounded-xl border border-slate-200 p-3.5">
-                  <p className="text-xs font-semibold text-slate-500">Sudah Mengisi</p>
+                <div className="bg-white rounded-2xl border border-slate-200 p-3.5">
+                  <p className="text-xs font-semibold text-slate-600">Sudah Mengisi</p>
                   <p className="mt-1 text-2xl font-extrabold text-sky-700 tabular-nums">
                     {overview ? Math.max(0, overview.totalStudents - overview.stats.draft) : '-'}
                   </p>
                 </div>
-                <div className="bg-white rounded-xl border border-slate-200 p-3.5">
-                  <p className="text-xs font-semibold text-slate-500">Menunggu Verifikasi</p>
+                <div className="bg-white rounded-2xl border border-slate-200 p-3.5">
+                  <p className="text-xs font-semibold text-slate-600">Menunggu Dicek</p>
                   <p className="mt-1 text-2xl font-extrabold text-amber-700 tabular-nums">
                     {overview ? overview.stats.pendingVerification + overview.stats.submitted : '-'}
                   </p>
                 </div>
-                <div className="bg-white rounded-xl border border-slate-200 p-3.5">
-                  <p className="text-xs font-semibold text-slate-500">Terverifikasi</p>
+                <div className="bg-white rounded-2xl border border-slate-200 p-3.5">
+                  <p className="text-xs font-semibold text-slate-600">Sudah Disetujui</p>
                   <p className="mt-1 text-2xl font-extrabold text-[#0D5C46] tabular-nums">
                     {overview ? overview.stats.verified : '-'}
                   </p>
                 </div>
               </div>
-              <div className="bg-white rounded-xl border border-slate-200 p-3.5 flex flex-col sm:flex-row gap-3 justify-between">
+
+              <div className="bg-white rounded-2xl border border-slate-200 p-3.5 space-y-3">
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={planSearch}
+                    onChange={(e) => setPlanSearch(e.target.value)}
+                    placeholder="Ketik nama atau NISN anak..."
+                    className="w-full min-h-12 pl-10 pr-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-base focus:bg-white focus:border-[#0D5C46] focus:outline-none"
+                  />
+                </div>
                 <div className="flex flex-wrap gap-1.5">
                   {(
                     [
                       { key: 'all', label: 'Semua' },
                       { key: 'pending', label: 'Menunggu' },
-                      { key: 'verified', label: 'Terverifikasi' },
-                      { key: 'needs_revision', label: 'Revisi' },
+                      { key: 'verified', label: 'Disetujui' },
+                      { key: 'needs_revision', label: 'Perlu Ubah' },
                       { key: 'unfilled', label: 'Belum Isi' },
                     ] as { key: PlanFilterStatus; label: string }[]
                   ).map((f) => (
@@ -751,7 +714,7 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
                       key={f.key}
                       type="button"
                       onClick={() => setPlanFilter(f.key)}
-                      className={`min-h-10 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                      className={`min-h-10 px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
                         planFilter === f.key
                           ? 'bg-[#0D5C46] text-white border-[#0D5C46]'
                           : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
@@ -761,87 +724,81 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
                     </button>
                   ))}
                 </div>
-                <div className="relative sm:w-64">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={planSearch}
-                    onChange={(e) => setPlanSearch(e.target.value)}
-                    placeholder="Cari nama / NISN siswa..."
-                    className="w-full min-h-10 pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-base sm:text-sm focus:bg-white focus:border-[#0D5C46] focus:outline-none"
-                  />
-                </div>
               </div>
 
               {planLoading ? (
-                <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">
-                  Memuat data rencana studi Kelas {selectedClass}...
+                <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-600">
+                  Memuat data rencana kelulusan Kelas {selectedClass}...
                 </div>
               ) : planError ? (
-                <div className="bg-white rounded-xl border border-rose-200 p-6 text-center space-y-3">
+                <div className="bg-white rounded-2xl border border-rose-200 p-6 text-center space-y-3">
                   <p className="text-sm font-semibold text-rose-700">{planError}</p>
                   <button
                     type="button"
                     onClick={() => void loadLegacyPlans()}
-                    className="min-h-11 px-4 py-2 rounded-xl bg-[#0D5C46] text-white text-xs font-bold"
+                    className="min-h-12 px-5 py-2.5 rounded-xl bg-[#0D5C46] text-white text-sm font-bold cursor-pointer"
                   >
                     Coba Lagi
                   </button>
                 </div>
               ) : filteredPlanStudents.length === 0 ? (
-                <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">
-                  Tidak ada siswa dengan filter rencana studi yang dipilih.
+                <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-600">
+                  Belum ada data siswa yang sesuai pilihan di atas.
                 </div>
               ) : (
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   {filteredPlanStudents.map((s) => {
                     const stBadge = s.plan?.status ? PLAN_STATUS_LABELS[s.plan.status] : null;
                     return (
                       <div
                         key={s.id}
-                        className="bg-white rounded-xl border border-slate-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3"
                       >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <p className="text-sm font-extrabold text-slate-900">{s.fullName}</p>
-                            {stBadge ? (
-                              <span
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold border ${stBadge.className}`}
-                              >
-                                <CheckCircle2 className="w-3 h-3" />
-                                {stBadge.label}
-                              </span>
-                            ) : (
-                              <span className="inline-flex px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-                                Belum Mengisi
-                              </span>
-                            )}
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-base font-extrabold text-slate-900">{s.fullName}</p>
+                            <p className="text-xs text-slate-600 mt-0.5 tabular-nums">
+                              NISN: {s.nisn || '-'}
+                            </p>
                           </div>
-                          <p className="text-xs text-slate-500 mt-1 tabular-nums">
-                            NISN: {s.nisn || '-'} • Sekolah Tujuan:{' '}
-                            <strong className="text-slate-700">
-                              {s.plan?.firstChoice?.schoolName || 'Belum diisi'}
-                            </strong>
-                            {s.plan?.firstChoice?.majorName ? ` (${s.plan.firstChoice.majorName})` : ''}
-                          </p>
+                          {stBadge ? (
+                            <span
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border shrink-0 ${stBadge.className}`}
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              {stBadge.label}
+                            </span>
+                          ) : (
+                            <span className="inline-flex px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
+                              Belum Mengisi
+                            </span>
+                          )}
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3 py-2.5 text-xs text-slate-700">
+                          Sekolah Tujuan:{' '}
+                          <strong className="text-slate-900">
+                            {s.plan?.firstChoice?.schoolName || 'Belum diisi'}
+                          </strong>
+                          {s.plan?.firstChoice?.majorName ? ` (${s.plan.firstChoice.majorName})` : ''}
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
                           <button
                             type="button"
                             onClick={() => setEditingPlanStudent(s)}
-                            className="inline-flex items-center justify-center gap-1.5 min-h-10 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700"
+                            className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-800 cursor-pointer"
                           >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            Isi / Edit
+                            <Edit3 className="w-4 h-4" />
+                            <span>Isi / Ubah</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => setDetailStudentId(s.id)}
-                            className="inline-flex items-center justify-center gap-1.5 min-h-10 px-3 py-1.5 rounded-xl bg-[#0D5C46] text-white text-xs font-bold"
+                            className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3 py-2 rounded-xl bg-[#0D5C46] text-white text-xs font-bold cursor-pointer"
                           >
-                            <Eye className="w-3.5 h-3.5" />
-                            Detail
+                            <Eye className="w-4 h-4" />
+                            <span>Lihat Detail</span>
                           </button>
                         </div>
                       </div>
@@ -853,7 +810,8 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
           )}
         </div>
 
-        <footer className="bg-white border-t border-slate-200 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shrink-0 flex items-center justify-between gap-3">
+        {/* Sticky Bottom Action Bar Ramah Jempol */}
+        <footer className="bg-white border-t border-slate-200 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shrink-0 flex items-center gap-2.5">
           <button
             type="button"
             onClick={() => {
@@ -861,33 +819,32 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
               else if (activeTab === 'LEGACY_PLAN') void loadLegacyPlans();
             }}
             disabled={progressLoading || planLoading || activeTab === 'NAWASENA'}
-            className="inline-flex items-center justify-center gap-2 min-h-11 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 text-xs font-bold text-slate-700"
+            className="flex-1 inline-flex items-center justify-center gap-2 min-h-12 px-4 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 disabled:opacity-50 text-sm font-bold text-slate-800 cursor-pointer"
           >
             <RefreshCw
-              className={`w-4 h-4 ${(progressLoading || planLoading) ? 'animate-spin' : ''}`}
+              className={`w-4 h-4 ${progressLoading || planLoading ? 'animate-spin' : ''}`}
             />
-            Perbarui Data
+            <span>Perbarui</span>
           </button>
 
-          <div className="flex items-center gap-2">
-            {onOpenStudentRoom && (
-              <button
-                type="button"
-                onClick={onOpenStudentRoom}
-                className="sm:hidden inline-flex items-center justify-center gap-1.5 min-h-11 px-3.5 py-2 rounded-xl border border-[#0D5C46] text-[#0D5C46] bg-emerald-50 text-xs font-bold"
-              >
-                <Globe className="w-4 h-4" />
-                Ruang Murid
-              </button>
-            )}
+          {onOpenStudentRoom ? (
+            <button
+              type="button"
+              onClick={onOpenStudentRoom}
+              className="flex-1 inline-flex items-center justify-center gap-2 min-h-12 px-4 py-2 rounded-xl bg-[#0D5C46] hover:bg-[#094736] text-white text-sm font-bold cursor-pointer"
+            >
+              <Globe className="w-4 h-4" />
+              <span>Ruang Murid</span>
+            </button>
+          ) : (
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex items-center justify-center min-h-11 px-5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold"
+              className="flex-1 inline-flex items-center justify-center min-h-12 px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-bold cursor-pointer"
             >
               Tutup
             </button>
-          </div>
+          )}
         </footer>
       </div>
 

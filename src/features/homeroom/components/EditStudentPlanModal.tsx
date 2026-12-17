@@ -206,12 +206,12 @@ export const EditStudentPlanModal: React.FC<EditStudentPlanModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
+      className="fixed inset-0 z-70 flex items-stretch md:items-center justify-center p-0 md:p-4 bg-slate-900/60"
       role="dialog"
       aria-modal="true"
       aria-labelledby="edit-plan-modal-title"
     >
-      <div className="bg-white w-full max-w-2xl max-h-[92vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-slate-200 animate-in zoom-in-95 duration-200">
+      <div className="bg-white w-full h-dvh md:h-[90dvh] md:max-w-120 rounded-none md:rounded-2xl shadow-2xl flex flex-col overflow-hidden border-0 md:border md:border-slate-200">
         {/* Header */}
         <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3 min-w-0">

@@ -1,16 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   Award,
   Check,
+  ChevronRight,
   Copy,
   ExternalLink,
   Gamepad2,
-  Globe,
   HeartHandshake,
   RefreshCw,
   Search,
   Share2,
-  Sparkles,
   Trophy,
   Users,
   X,
@@ -109,7 +109,7 @@ export const StudentRoomModal: React.FC<StudentRoomModalProps> = ({
       setSnapshot(data);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Gagal menyinkronkan data Ruang Murid Nawasena.',
+        err instanceof Error ? err.message : 'Gagal memuat data Ruang Murid. Silakan coba lagi.',
       );
     } finally {
       setLoading(false);
@@ -153,7 +153,7 @@ export const StudentRoomModal: React.FC<StudentRoomModalProps> = ({
       setCopiedKey(key);
       window.setTimeout(() => setCopiedKey(null), 2000);
     } catch {
-      // Abaikan kegagalan clipboard pada sandbox browser
+      // Abaikan jika browser memblokir clipboard
     }
   };
 
@@ -176,99 +176,96 @@ export const StudentRoomModal: React.FC<StudentRoomModalProps> = ({
   }, [snapshot?.students, searchQuery]);
 
   const broadcastTemplate = [
-    '*PORTAL RUANG MURID NAWASENA — SMP/SMA TERPADU*',
-    `Silakan siswa & orang tua mengakses portal perkembangan karakter dan belajar melalui tautan resmi:`,
-    `1. Beranda Portal Siswa: ${basePortalUrl}/`,
+    '*INFO PORTAL SISWA & ORANG TUA*',
+    'Ayah/Bunda dan ananda dapat memantau poin kebaikan, catatan guru, serta latihan kuis belajar di rumah lewat link berikut:',
+    `1. Portal Siswa: ${basePortalUrl}/`,
     `2. Arena Belajar & Kuis: ${arenaUrl}`,
-    `Gunakan nama lengkap dan kelas sesuai daftar hadir sekolah.`,
+    'Silakan pilih nama anak dan kelas sesuai absen sekolah.',
   ].join('\n');
 
   if (!isOpen) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-stretch md:items-center justify-center bg-slate-900/55 p-0 md:p-4"
+      className="fixed inset-0 z-50 flex items-stretch md:items-center justify-center bg-slate-900/60 p-0 md:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="student-room-title"
     >
-      <div className="bg-[#F8FAFC] w-full h-dvh md:h-[90dvh] md:max-w-5xl rounded-none md:rounded-2xl shadow-2xl flex flex-col overflow-hidden border-0 md:border md:border-slate-200">
-        <header className="bg-white border-b border-slate-200 px-4 py-3 shrink-0 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#0D5C46] text-white flex items-center justify-center shrink-0">
-              <Globe className="w-5 h-5" />
-            </div>
+      <div className="bg-[#F8FAFC] w-full h-dvh md:h-[90dvh] md:max-w-120 rounded-none md:rounded-2xl shadow-2xl flex flex-col overflow-hidden border-0 md:border md:border-slate-200">
+        {/* Sticky Header Mobile */}
+        <header className="bg-white border-b border-slate-200 px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] shrink-0 flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Kembali"
+              className="w-11 h-11 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+            >
+              <ArrowLeft className="w-5 h-5 md:hidden" />
+              <X className="w-5 h-5 hidden md:block" />
+            </button>
             <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2
-                  id="student-room-title"
-                  className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight truncate"
-                >
-                  Ruang Murid Nawasena
-                </h2>
-                <span
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold border ${
-                    snapshot?.nawasenaConnected
-                      ? 'bg-emerald-50 text-[#0D5C46] border-emerald-200'
-                      : 'bg-slate-100 text-slate-600 border-slate-200'
-                  }`}
-                >
-                  <Sparkles className="w-3 h-3" />
-                  {snapshot?.nawasenaConnected ? 'Sinkron Live' : 'Terhubung Portal'}
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 truncate mt-0.5">
-                Terintegrasi dengan nawasena-platform-siswa.vercel.app &amp; database poin karakter siswa
+              <h2
+                id="student-room-title"
+                className="text-base font-extrabold text-slate-900 tracking-tight truncate"
+              >
+                Ruang Murid
+              </h2>
+              <p className="text-xs text-slate-600 truncate">
+                Portal belajar, nilai, dan sikap anak
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup Ruang Murid"
-            className="w-11 h-11 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 flex items-center justify-center shrink-0 transition-colors"
+          <span
+            className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold border shrink-0 ${
+              snapshot?.nawasenaConnected
+                ? 'bg-emerald-50 text-[#0D5C46] border-emerald-200'
+                : 'bg-slate-100 text-slate-700 border-slate-200'
+            }`}
           >
-            <X className="w-5 h-5" />
-          </button>
+            {snapshot?.nawasenaConnected ? 'Terhubung' : 'Portal Anak'}
+          </span>
         </header>
 
-        <div className="bg-white border-b border-slate-200 px-4 py-2.5 shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        {/* 3 Tab Sederhana */}
+        <div className="bg-white border-b border-slate-200 px-4 py-2.5 shrink-0 space-y-2.5">
+          <div className="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl">
             <button
               type="button"
               onClick={() => setActiveTab('PORTAL')}
-              className={`inline-flex items-center gap-1.5 min-h-10 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
+              className={`min-h-10 px-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
                 activeTab === 'PORTAL'
                   ? 'bg-[#0D5C46] text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  : 'text-slate-700 hover:bg-white'
               }`}
             >
-              <Gamepad2 className="w-3.5 h-3.5" />
-              Portal Nawasena
+              <Gamepad2 className="w-3.5 h-3.5 shrink-0" />
+              <span>Portal Anak</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('DIRECTORY')}
-              className={`inline-flex items-center gap-1.5 min-h-10 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
+              className={`min-h-10 px-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
                 activeTab === 'DIRECTORY'
                   ? 'bg-[#0D5C46] text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  : 'text-slate-700 hover:bg-white'
               }`}
             >
-              <Trophy className="w-3.5 h-3.5" />
-              Profil &amp; Poin Murid
+              <Trophy className="w-3.5 h-3.5 shrink-0" />
+              <span>Daftar &amp; Poin</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('SHARE')}
-              className={`inline-flex items-center gap-1.5 min-h-10 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
+              className={`min-h-10 px-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
                 activeTab === 'SHARE'
                   ? 'bg-[#0D5C46] text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  : 'text-slate-700 hover:bg-white'
               }`}
             >
-              <Share2 className="w-3.5 h-3.5" />
-              Bagikan Akses
+              <Share2 className="w-3.5 h-3.5 shrink-0" />
+              <span>Bagikan Link</span>
             </button>
           </div>
 
@@ -279,50 +276,36 @@ export const StudentRoomModal: React.FC<StudentRoomModalProps> = ({
                   key={cls}
                   type="button"
                   onClick={() => setSelectedClass(cls)}
-                  className={`min-h-9 px-2.5 py-1 rounded-lg text-xs font-bold tabular-nums whitespace-nowrap border transition-colors ${
+                  className={`min-h-10 px-3 py-1 rounded-xl text-xs font-bold tabular-nums whitespace-nowrap border cursor-pointer transition-colors ${
                     selectedClass === cls
                       ? 'bg-emerald-50 text-[#0D5C46] border-[#0D5C46]'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                   }`}
                 >
-                  {cls === 'ALL' ? 'Semua' : cls}
+                  {cls === 'ALL' ? 'Semua Kelas' : cls === 'SMA' ? 'SMA' : `Kelas ${cls}`}
                 </button>
               ))}
             </div>
           )}
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
+        {/* Konten Gulir 1 Kolom Mobile */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-4">
           {activeTab === 'PORTAL' && (
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="bg-white rounded-xl border border-slate-200 p-3.5">
-                  <p className="text-xs font-semibold text-slate-500">Total Murid Terdaftar</p>
-                  <p className="mt-1 text-2xl font-extrabold text-slate-900 tabular-nums">
-                    {loading && !snapshot ? '...' : snapshot?.totalStudents ?? 0}
-                  </p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    Cakupan: {selectedClass === 'ALL' ? 'Semua Rombel' : `Kelas ${selectedClass}`}
-                  </p>
-                </div>
-                <div className="bg-white rounded-xl border border-slate-200 p-3.5">
-                  <p className="text-xs font-semibold text-slate-500">Sinkron Poin Nawasena</p>
-                  <p className="mt-1 text-2xl font-extrabold text-[#0D5C46] tabular-nums">
-                    {loading && !snapshot ? '...' : snapshot?.nawasenaSyncedCount ?? 0}
-                  </p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    Aktif bertukar data Toren 1 ↔ Toren 2
-                  </p>
-                </div>
-                <div className="bg-white rounded-xl border border-slate-200 p-3.5">
-                  <p className="text-xs font-semibold text-slate-500">Catatan BK Terhubung</p>
-                  <p className="mt-1 text-2xl font-extrabold text-sky-700 tabular-nums">
-                    {loading && !snapshot ? '...' : snapshot?.publicCounselingCount ?? 0}
-                  </p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    Ditampilkan transparan di akun murid
-                  </p>
-                </div>
+            <div className="flex flex-col h-full min-h-[66dvh] space-y-2.5">
+              <div className="bg-white rounded-2xl border border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-slate-700">
+                  {loading && !snapshot
+                    ? 'Memeriksa data siswa...'
+                    : `${snapshot?.totalStudents ?? 0} murid terdaftar • ${snapshot?.nawasenaSyncedCount ?? 0} aktif di portal`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('SHARE')}
+                  className="font-bold text-[#0D5C46] shrink-0 cursor-pointer"
+                >
+                  Panduan Ortu &rarr;
+                </button>
               </div>
 
               <NawasenaEmbedFrame
@@ -330,8 +313,8 @@ export const StudentRoomModal: React.FC<StudentRoomModalProps> = ({
                 initialMode="PORTAL"
                 connectedLabel={
                   snapshot?.nawasenaConnected
-                    ? `Tersambung • ${snapshot.nawasenaSyncedCount} murid aktif di Nawasena`
-                    : 'Portal Nawasena siap diakses langsung'
+                    ? `Portal Siswa aktif (${snapshot.nawasenaSyncedCount} murid)`
+                    : 'Portal Siswa siap digunakan'
                 }
               />
             </div>
@@ -340,37 +323,32 @@ export const StudentRoomModal: React.FC<StudentRoomModalProps> = ({
           {activeTab === 'DIRECTORY' && (
             <div className="space-y-4">
               {snapshot && snapshot.topStudents.length > 0 && (
-                <section className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Trophy className="w-4 h-4 text-amber-600" />
-                      <h3 className="text-sm font-extrabold text-slate-900">
-                        Peringkat Poin Karakter Nawasena
-                      </h3>
-                    </div>
-                    <span className="text-[11px] font-semibold text-slate-500">
-                      Top {snapshot.topStudents.length}
-                    </span>
+                <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Trophy className="w-4 h-4 text-amber-600 shrink-0" />
+                    <h3 className="text-sm font-extrabold text-slate-900">
+                      Poin Sikap Terbaik
+                    </h3>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                    {snapshot.topStudents.slice(0, 6).map((top, index) => (
+                  <div className="space-y-2">
+                    {snapshot.topStudents.slice(0, 3).map((top, index) => (
                       <div
                         key={top.studentId}
-                        className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 flex items-center justify-between gap-2.5"
+                        className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 flex items-center justify-between gap-3"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="w-6 h-6 rounded-lg bg-[#0D5C46] text-white text-xs font-extrabold flex items-center justify-center shrink-0 tabular-nums">
+                          <span className="w-7 h-7 rounded-lg bg-[#0D5C46] text-white text-xs font-extrabold flex items-center justify-center shrink-0 tabular-nums">
                             {index + 1}
                           </span>
                           <div className="min-w-0">
-                            <p className="text-xs font-extrabold text-slate-900 truncate">
+                            <p className="text-sm font-bold text-slate-900 truncate">
                               {top.fullName}
                             </p>
-                            <p className="text-[11px] text-slate-500">Kelas {top.className}</p>
+                            <p className="text-xs text-slate-600">Kelas {top.className}</p>
                           </div>
                         </div>
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-[#0D5C46] border border-emerald-200 text-xs font-extrabold tabular-nums shrink-0">
-                          +{top.nawasenaPoints}
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-emerald-50 text-[#0D5C46] border border-emerald-200 text-xs font-extrabold tabular-nums shrink-0">
+                          +{top.nawasenaPoints} poin
                         </span>
                       </div>
                     ))}
@@ -378,59 +356,62 @@ export const StudentRoomModal: React.FC<StudentRoomModalProps> = ({
                 </section>
               )}
 
-              <div className="bg-white rounded-xl border border-slate-200 p-3.5">
+              <div className="bg-white rounded-2xl border border-slate-200 p-3.5">
                 <div className="relative">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Cari nama, kelas, atau NISN murid..."
-                    className="w-full min-h-11 pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#0D5C46] focus:outline-none text-base sm:text-sm text-slate-900"
+                    placeholder="Ketik nama anak atau kelas..."
+                    className="w-full min-h-12 pl-10 pr-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#0D5C46] focus:outline-none text-base text-slate-900"
                   />
                 </div>
               </div>
 
               {loading ? (
-                <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">
-                  Menyinkronkan direktori murid dari Nawasena...
+                <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-600">
+                  Sedang memuat daftar anak...
                 </div>
               ) : error ? (
-                <div className="bg-white rounded-xl border border-rose-200 p-6 text-center space-y-3">
+                <div className="bg-white rounded-2xl border border-rose-200 p-6 text-center space-y-3">
                   <p className="text-sm font-semibold text-rose-700">{error}</p>
                   <button
                     type="button"
                     onClick={() => void loadSnapshot()}
-                    className="min-h-11 px-4 py-2 rounded-xl bg-[#0D5C46] text-white text-xs font-bold"
+                    className="min-h-12 px-5 py-2.5 rounded-xl bg-[#0D5C46] text-white text-sm font-bold cursor-pointer"
                   >
-                    Coba Muat Ulang
+                    Coba Lagi
                   </button>
                 </div>
               ) : filteredStudents.length === 0 ? (
-                <div className="bg-white rounded-xl border border-slate-200 p-8 text-center space-y-2">
-                  <Users className="w-8 h-8 text-slate-300 mx-auto" />
-                  <p className="text-sm font-bold text-slate-700">
-                    Tidak ada murid yang sesuai pencarian
+                <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2">
+                  <Users className="w-9 h-9 text-slate-300 mx-auto" />
+                  <p className="text-base font-bold text-slate-800">
+                    Nama anak belum ditemukan
+                  </p>
+                  <p className="text-sm text-slate-600">
+                    Pastikan ejaan nama benar atau pilih kelas yang sesuai di atas.
                   </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="space-y-2.5">
                   {filteredStudents.map((student) => (
                     <button
                       key={student.studentId}
                       type="button"
                       onClick={() => setSelectedStudent(student)}
-                      className="text-left bg-white rounded-xl border border-slate-200 hover:border-[#0D5C46] p-3.5 transition-colors flex items-center justify-between gap-3"
+                      className="w-full text-left bg-white rounded-2xl border border-slate-200 hover:border-[#0D5C46] p-3.5 transition-colors flex items-center justify-between gap-3 cursor-pointer"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         {student.avatarUrl ? (
                           <img
                             src={student.avatarUrl}
                             alt={student.fullName}
-                            className="w-10 h-10 rounded-full object-cover border border-slate-200 shrink-0"
+                            className="w-11 h-11 rounded-full object-cover border border-slate-200 shrink-0"
                           />
                         ) : (
-                          <div className="w-10 h-10 rounded-full bg-emerald-50 border border-emerald-200 text-[#0D5C46] font-extrabold text-xs flex items-center justify-center shrink-0">
+                          <div className="w-11 h-11 rounded-full bg-emerald-50 border border-emerald-200 text-[#0D5C46] font-extrabold text-sm flex items-center justify-center shrink-0">
                             {getInitials(student.fullName)}
                           </div>
                         )}
@@ -438,28 +419,31 @@ export const StudentRoomModal: React.FC<StudentRoomModalProps> = ({
                           <p className="text-sm font-extrabold text-slate-900 truncate">
                             {student.fullName}
                           </p>
-                          <p className="text-[11px] text-slate-500 tabular-nums">
+                          <p className="text-xs text-slate-600 tabular-nums mt-0.5">
                             Kelas {student.className} •{' '}
                             {student.averageScore !== null
                               ? `Nilai ${student.averageScore.toFixed(1)}`
-                              : 'Belum ada nilai ujian'}
+                              : 'Nilai belum keluar'}
                           </p>
                         </div>
                       </div>
 
-                      <div className="flex flex-col items-end gap-1 shrink-0">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-[#0D5C46] border border-emerald-200 text-xs font-extrabold tabular-nums">
-                          <Award className="w-3 h-3" />
-                          {student.nawasenaPoints > 0
-                            ? `+${student.nawasenaPoints}`
-                            : student.nawasenaPoints}
-                        </span>
-                        {student.publicToNawasenaCount > 0 && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-sky-700">
-                            <HeartHandshake className="w-3 h-3" />
-                            {student.publicToNawasenaCount} BK publik
+                      <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex flex-col items-end gap-1">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-[#0D5C46] border border-emerald-200 text-xs font-extrabold tabular-nums">
+                            <Award className="w-3.5 h-3.5" />
+                            {student.nawasenaPoints > 0
+                              ? `+${student.nawasenaPoints}`
+                              : student.nawasenaPoints}
                           </span>
-                        )}
+                          {student.publicToNawasenaCount > 0 && (
+                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-sky-800">
+                              <HeartHandshake className="w-3 h-3" />
+                              {student.publicToNawasenaCount} catatan
+                            </span>
+                          )}
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-slate-400" />
                       </div>
                     </button>
                   ))}
@@ -469,133 +453,147 @@ export const StudentRoomModal: React.FC<StudentRoomModalProps> = ({
           )}
 
           {activeTab === 'SHARE' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-                <div className="flex items-center gap-2">
-                  <Globe className="w-5 h-5 text-[#0D5C46]" />
-                  <h3 className="text-sm font-extrabold text-slate-900">
-                    Tautan Resmi Portal Murid Nawasena
-                  </h3>
-                </div>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Bagikan tautan ini kepada murid atau orang tua agar dapat memantau nilai,
-                  poin karakter, catatan pembinaan, dan latihan kuis interaktif dari rumah.
-                </p>
+            <div className="space-y-4">
+              {/* Panduan 3 Langkah Mudah untuk Orang Tua */}
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+                <h3 className="text-base font-extrabold text-slate-900">
+                  Cara Mudah Orang Tua Membuka Portal
+                </h3>
+                <ol className="space-y-2.5 text-sm text-slate-700 leading-relaxed">
+                  <li className="flex items-start gap-2.5">
+                    <span className="w-6 h-6 rounded-full bg-[#0D5C46] text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+                      1
+                    </span>
+                    <span>Ketuk tautan Portal Siswa di bawah ini langsung dari HP orang tua atau anak.</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="w-6 h-6 rounded-full bg-[#0D5C46] text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+                      2
+                    </span>
+                    <span>Pilih nama lengkap dan kelas anak sesuai daftar absen sekolah.</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="w-6 h-6 rounded-full bg-[#0D5C46] text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+                      3
+                    </span>
+                    <span>Orang tua dapat memantau poin kebaikan, catatan guru, serta Arena Belajar anak di rumah.</span>
+                  </li>
+                </ol>
+              </div>
 
-                <div className="space-y-2.5">
-                  <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
-                    <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                      Beranda Ruang Murid
-                    </p>
-                    <p className="text-xs font-semibold text-slate-900 break-all">
-                      {basePortalUrl}/
-                    </p>
-                    <div className="flex items-center gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => handleCopyText('home', `${basePortalUrl}/`)}
-                        className="inline-flex items-center justify-center gap-1.5 min-h-10 px-3 py-1.5 rounded-xl bg-[#0D5C46] text-white text-xs font-bold"
-                      >
-                        {copiedKey === 'home' ? (
-                          <Check className="w-3.5 h-3.5" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                        {copiedKey === 'home' ? 'Tersalin' : 'Salin Tautan'}
-                      </button>
-                      <a
-                        href={`${basePortalUrl}/`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center gap-1.5 min-h-10 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        Buka
-                      </a>
-                    </div>
+              {/* Tautan Portal */}
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-2.5">
+                  <p className="text-xs font-bold text-slate-600 uppercase tracking-wide">
+                    1. Portal Utama Siswa &amp; Orang Tua
+                  </p>
+                  <p className="text-sm font-semibold text-slate-900 break-all">
+                    {basePortalUrl}/
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleCopyText('home', `${basePortalUrl}/`)}
+                      className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3 py-2 rounded-xl bg-[#0D5C46] text-white text-xs font-bold cursor-pointer"
+                    >
+                      {copiedKey === 'home' ? (
+                        <Check className="w-4 h-4" />
+                      ) : (
+                        <Copy className="w-4 h-4" />
+                      )}
+                      <span>{copiedKey === 'home' ? 'Tersalin!' : 'Salin Link'}</span>
+                    </button>
+                    <a
+                      href={`${basePortalUrl}/`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 text-xs font-bold"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      <span>Buka Link</span>
+                    </a>
                   </div>
+                </div>
 
-                  <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
-                    <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                      Arena Belajar &amp; Kuis (/game)
-                    </p>
-                    <p className="text-xs font-semibold text-slate-900 break-all">{arenaUrl}</p>
-                    <div className="flex items-center gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => handleCopyText('arena', arenaUrl)}
-                        className="inline-flex items-center justify-center gap-1.5 min-h-10 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold"
-                      >
-                        {copiedKey === 'arena' ? (
-                          <Check className="w-3.5 h-3.5" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                        {copiedKey === 'arena' ? 'Tersalin' : 'Salin Arena'}
-                      </button>
-                      <a
-                        href={arenaUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center gap-1.5 min-h-10 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        Buka
-                      </a>
-                    </div>
+                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-2.5">
+                  <p className="text-xs font-bold text-slate-600 uppercase tracking-wide">
+                    2. Arena Belajar &amp; Latihan Kuis
+                  </p>
+                  <p className="text-sm font-semibold text-slate-900 break-all">{arenaUrl}</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleCopyText('arena', arenaUrl)}
+                      className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer"
+                    >
+                      {copiedKey === 'arena' ? (
+                        <Check className="w-4 h-4" />
+                      ) : (
+                        <Copy className="w-4 h-4" />
+                      )}
+                      <span>{copiedKey === 'arena' ? 'Tersalin!' : 'Salin Link'}</span>
+                    </button>
+                    <a
+                      href={arenaUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 text-xs font-bold"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      <span>Buka Arena</span>
+                    </a>
                   </div>
                 </div>
               </div>
 
-              <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3 flex flex-col justify-between">
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2">
-                    <Share2 className="w-5 h-5 text-[#0D5C46]" />
-                    <h3 className="text-sm font-extrabold text-slate-900">
-                      Pesan Pengumuman WhatsApp Kelas
-                    </h3>
-                  </div>
-                  <p className="text-xs text-slate-600">
-                    Salin template pesan di bawah ini lalu tempel ke grup WhatsApp kelas atau wali
-                    murid.
-                  </p>
-                  <pre className="whitespace-pre-wrap text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-3 font-sans leading-relaxed">
-                    {broadcastTemplate}
-                  </pre>
+              {/* Template WhatsApp Ramah Orang Tua */}
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+                <div className="flex items-center gap-2">
+                  <Share2 className="w-4 h-4 text-[#0D5C46]" />
+                  <h3 className="text-base font-extrabold text-slate-900">
+                    Kirim ke Grup WhatsApp Orang Tua
+                  </h3>
                 </div>
-
+                <pre className="whitespace-pre-wrap text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-3.5 font-sans leading-relaxed">
+                  {broadcastTemplate}
+                </pre>
                 <button
                   type="button"
                   onClick={() => handleCopyText('wa', broadcastTemplate)}
-                  className="inline-flex items-center justify-center gap-2 min-h-11 px-4 py-2.5 rounded-xl bg-[#0D5C46] text-white text-xs font-bold w-full"
+                  className="inline-flex items-center justify-center gap-2 min-h-12 px-4 py-2.5 rounded-xl bg-[#0D5C46] text-white text-sm font-bold w-full cursor-pointer"
                 >
                   {copiedKey === 'wa' ? (
                     <Check className="w-4 h-4" />
                   ) : (
                     <Copy className="w-4 h-4" />
                   )}
-                  {copiedKey === 'wa' ? 'Teks Pengumuman Tersalin!' : 'Salin Pengumuman WhatsApp'}
+                  <span>
+                    {copiedKey === 'wa'
+                      ? 'Pesan Tersalin — Siap Tempel di WhatsApp!'
+                      : 'Salin Pesan untuk Orang Tua'}
+                  </span>
                 </button>
               </div>
             </div>
           )}
         </div>
 
-        <footer className="bg-white border-t border-slate-200 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shrink-0 flex items-center justify-between gap-3">
+        {/* Sticky Bottom Action Bar Ramah Jempol */}
+        <footer className="bg-white border-t border-slate-200 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shrink-0 flex items-center gap-2.5">
           <button
             type="button"
             onClick={() => void loadSnapshot()}
             disabled={loading}
-            className="inline-flex items-center justify-center gap-2 min-h-11 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 text-xs font-bold text-slate-700"
+            className="flex-1 inline-flex items-center justify-center gap-2 min-h-12 px-4 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 disabled:opacity-50 text-sm font-bold text-slate-800 cursor-pointer"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            Sinkronkan Ulang
+            <span>Perbarui</span>
           </button>
 
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex items-center justify-center min-h-11 px-5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold"
+            className="flex-1 inline-flex items-center justify-center min-h-12 px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-bold cursor-pointer"
           >
             Tutup
           </button>
