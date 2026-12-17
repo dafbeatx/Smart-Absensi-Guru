@@ -322,6 +322,7 @@ export interface GuruQuickMenuGridProps {
   activeEmergenciesCount?: number;
   oralAssignmentsCount?: number;
   badgeCounts?: Record<string, number>;
+  labelOverrides?: Record<string, string>;
   onSelectMenu: (menuId: string) => void;
   onOpenCustomize: () => void;
 }
@@ -333,6 +334,7 @@ export const GuruQuickMenuGrid: React.FC<GuruQuickMenuGridProps> = ({
   activeEmergenciesCount = 0,
   oralAssignmentsCount = 0,
   badgeCounts,
+  labelOverrides,
   onSelectMenu,
   onOpenCustomize,
 }) => {
@@ -393,7 +395,7 @@ export const GuruQuickMenuGrid: React.FC<GuruQuickMenuGridProps> = ({
                 )}
               </div>
               <span className="mt-1.5 text-[11px] min-[360px]:text-[12px] sm:text-[13px] font-semibold text-[#0F172A] leading-tight line-clamp-2 max-w-full px-0.5">
-                {item.label}
+                {labelOverrides?.[id] || item.label}
               </span>
             </button>
           );

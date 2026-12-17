@@ -256,9 +256,9 @@ export const KepsekMonitoringView: React.FC<KepsekMonitoringViewProps> = ({
                 />
                 <span>
                   {dataSyncStatus === 'LIVE'
-                    ? 'Live Server Database'
+                    ? 'Terhubung ke Server'
                     : dataSyncStatus === 'OFFLINE_CACHED'
-                    ? 'Cache Lokal'
+                    ? 'Data Tersimpan'
                     : 'Offline'}
                 </span>
               </span>

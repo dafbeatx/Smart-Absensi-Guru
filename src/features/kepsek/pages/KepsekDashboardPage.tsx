@@ -100,6 +100,8 @@ import {
   type GuruMainTab,
 } from '../../dashboard/components/GuruBottomNavBar';
 import { KepsekSchoolSummaryCard } from '../components/KepsekSchoolSummaryCard';
+import { KepsekPendingLeaveSpotlight } from '../components/KepsekPendingLeaveSpotlight';
+import { isLeaveRelatedNotification } from '../../leave/utils/leave-display.utils';
 import {
   KepsekMonitoringView,
   type KepsekMonitoringSubTab,
@@ -206,9 +208,14 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
   const { showToast } = useToastStore();
 
   // Navigasi Identik dengan GuruDashboardPage (Super-App Architecture)
-  const [activeTab, setActiveTab] = useState<GuruMainTab>('BERANDA');
+  const initialWantsLeaves =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('tab')?.toUpperCase() === 'LEAVES';
+  const [activeTab, setActiveTab] = useState<GuruMainTab>(initialWantsLeaves ? 'RIWAYAT' : 'BERANDA');
   const [notifReturnTab, setNotifReturnTab] = useState<Exclude<GuruMainTab, 'NOTIFIKASI'>>('BERANDA');
-  const [monitoringSubTab, setMonitoringSubTab] = useState<KepsekMonitoringSubTab>('ANALYTICS');
+  const [monitoringSubTab, setMonitoringSubTab] = useState<KepsekMonitoringSubTab>(
+    initialWantsLeaves ? 'APPROVALS' : 'ANALYTICS'
+  );
   const [berandaLayer, setBerandaLayer] = useState<KepsekBerandaLayer>('HOME');
   const [layerReturnTarget, setLayerReturnTarget] = useState<'HOME' | 'ALL_FEATURES' | 'ADMIN' | 'AKUN' | 'RIWAYAT'>('HOME');
   const berandaLayerRef = useRef(berandaLayer);
@@ -1461,7 +1468,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
               isOnline={isOnline}
               gpsStatus={gpsHealth.status}
               gpsText={gpsHealth.text}
-              thirdActionLabel="Approval"
+              thirdActionLabel="Izin Guru"
               thirdActionBadge={pendingRequests.length}
               onScanQr={handleOpenScannerClick}
               onBiometric={handleOpenBiometricModal}
@@ -1477,7 +1484,19 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
               onOpenTeacherBoard={() => setIsTeacherBoardOpen(true)}
             />
 
-            {/* 1.5 Strip Prakiraan Cuaca Area Sekolah */}
+            {/* 1.5 Kotak Perhatian Langsung Izin Guru (tampil otomatis bila ada yang menunggu keputusan) */}
+            <KepsekPendingLeaveSpotlight
+              pendingRequests={pendingRequests}
+              teachers={teachers}
+              onRefreshLeaves={fetchPendingRequests}
+              onOpenAllApprovals={() => {
+                setMonitoringSubTab('APPROVALS');
+                setActiveTab('RIWAYAT');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
+
+            {/* 1.6 Strip Prakiraan Cuaca Area Sekolah */}
             <SchoolWeatherStrip />
 
             {/* 2. Kisi 8 Layanan Utama Kepsek (4x2 Gaya Gojek Identik Guru) */}
@@ -1487,6 +1506,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
               rightActionLabel="Semua Fitur"
               oralAssignmentsCount={kepsekOralAssignments.length}
               badgeCounts={quickMenuBadges}
+              labelOverrides={{ approvals: 'Izin Guru', broadcast: 'Pengumuman' }}
               onSelectMenu={handleQuickMenuSelect}
               onOpenCustomize={() => openBerandaLayer('ALL_FEATURES', 'HOME')}
             />
@@ -1558,7 +1578,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
                 </h3>
                 <div className="grid grid-cols-4 gap-y-4 gap-x-2">
                   {[
-                    { id: 'approvals', label: 'Approval', icon: <SagaLeavePermitIcon className="w-8 h-8" />, badge: pendingRequests.length },
+                    { id: 'approvals', label: 'Izin Guru', icon: <SagaLeavePermitIcon className="w-8 h-8" />, badge: pendingRequests.length },
                     { id: 'unabsented', label: 'Belum Absen', icon: <SagaClockStatusIcon className="w-8 h-8" />, badge: unabsentedTeachers.length },
                     { id: 'monitoring', label: 'Statistik', icon: <SagaHistoryIcon className="w-8 h-8" /> },
                     { id: 'complaints', label: 'Aspirasi', icon: <SagaAspirationIcon className="w-8 h-8" />, badge: pendingComplaintsCount },
@@ -1975,7 +1995,14 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
                   notifications.map((n) => (
                     <div
                       key={n.id}
-                      onClick={() => handleMarkSingleNotificationRead(n)}
+                      onClick={() => {
+                        handleMarkSingleNotificationRead(n);
+                        if (isLeaveRelatedNotification(n)) {
+                          setMonitoringSubTab('APPROVALS');
+                          setActiveTab('RIWAYAT');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }
+                      }}
                       className={`p-3.5 sm:p-4 rounded-xl border text-xs space-y-1.5 transition-colors cursor-pointer ${
                         !n.is_read
                           ? 'bg-emerald-50 border-emerald-300 hover:border-[#0D5C46]'

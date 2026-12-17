@@ -4,7 +4,14 @@
 
 import { LeaveValidationService } from '../leave-validation.service';
 import { ApprovalEngine } from '../approval-engine.service';
-import type { LeaveRequest } from '../../types/database.types';
+import type { LeaveRequest, UserProfile } from '../../types/database.types';
+import {
+  QUICK_REJECT_REASONS,
+  formatLeaveDateRange,
+  formatLeaveTypeLabel,
+  isLeaveRelatedNotification,
+  resolveLeaveTeacherDisplay,
+} from '../../features/leave/utils/leave-display.utils';
 
 export const runLeaveApprovalTestSuite = async (): Promise<{
   passed: number;
@@ -168,6 +175,59 @@ export const runLeaveApprovalTestSuite = async (): Promise<{
   assert(
     'Unabsented Tracker Contract - Personnel with approved leave is excluded from unabsented list',
     unabsented.length === 0
+  );
+
+  // Test 8: Human-readable Indonesian labels & date formatting for non-tech Kepsek UI
+  const sampleSakit: LeaveRequest = {
+    id: 'l_disp_1',
+    user_id: 'usr_g_1',
+    leave_type: 'KOREKSI_ABSEN',
+    start_date: '2026-12-17',
+    end_date: '2026-12-17',
+    reason: 'Lupa tekan tombol absen masuk pagi',
+    attachment_url: null,
+    approval_status: 'PENDING',
+    approval_deadline: '2026-12-20T00:00:00Z',
+    created_at: '2026-12-17T06:00:00Z',
+  };
+  const teacherDirectory: UserProfile[] = [
+    {
+      id: 'usr_g_1',
+      full_name: 'Siti Rahma, S.Pd.',
+      npp: '20240108',
+      nip: '20240108',
+      role: 'GURU',
+    } as UserProfile,
+  ];
+  const resolvedTeacher = resolveLeaveTeacherDisplay(sampleSakit, teacherDirectory);
+  assert(
+    'Kepsek Non-Tech Display - Formats leave types, Indonesian dates, teacher NPP, and notification routing cleanly',
+    formatLeaveTypeLabel('SAKIT') === 'Sakit' &&
+      formatLeaveTypeLabel('KOREKSI_ABSEN') === 'Perbaikan Jam Absen' &&
+      formatLeaveDateRange('2026-12-17', '2026-12-17') === '17 Des 2026' &&
+      formatLeaveDateRange('2026-12-17', '2026-12-19') === '17 Des 2026 – 19 Des 2026' &&
+      resolvedTeacher.name === 'Siti Rahma, S.Pd.' &&
+      resolvedTeacher.nppLabel === 'NPP: 20240108' &&
+      isLeaveRelatedNotification({
+        title: 'Pengajuan Izin Baru: Siti Rahma, S.Pd.',
+        message: 'Perlu persetujuan Kepala Sekolah',
+        type: 'WARNING',
+      }) === true &&
+      isLeaveRelatedNotification({
+        title: 'Pengumuman Rapat Guru',
+        message: 'Rapat bulanan hari Jumat',
+        type: 'INFO',
+      }) === false
+  );
+
+  // Test 9: Quick 1-tap reject presets always pass ApprovalEngine validation
+  const quickRejectResults = QUICK_REJECT_REASONS.map((preset) =>
+    ApprovalEngine.executeStateTransition(sampleSakit, 'REJECT', 'KEPSEK', preset)
+  );
+  assert(
+    'Kepsek Quick Reject Presets - Every 1-tap preset passes ApprovalEngine validation cleanly',
+    quickRejectResults.length >= 3 &&
+      quickRejectResults.every((r) => r.success === true && r.newState === 'REJECTED')
   );
 
   return { passed, failed, results };

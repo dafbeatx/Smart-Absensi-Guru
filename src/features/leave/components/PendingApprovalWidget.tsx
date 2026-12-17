@@ -1,13 +1,25 @@
 import React, { useState, useMemo, useCallback } from 'react';
-import { Modal } from '../../../components/ui/Modal';
-import { Button } from '../../../components/ui/Button';
-import { Badge } from '../../../components/ui/Badge';
+import {
+  Calendar,
+  Check,
+  CheckCircle2,
+  Clock,
+  FileText,
+  Paperclip,
+  RefreshCw,
+  Search,
+  X,
+  XCircle,
+} from 'lucide-react';
 import { EmptyState } from '../../../components/ui/EmptyState';
-import { ApprovalEngine } from '../../../services/approval-engine.service';
-import { LeaveRepository } from '../../../repositories/LeaveRepository';
-import { useAuthStore } from '../../../store/useAuthStore';
-import { useToastStore } from '../../../store/useToastStore';
 import type { LeaveRequest, UserProfile } from '../../../types/database.types';
+import {
+  formatLeaveDateRange,
+  formatLeaveTypeLabel,
+  getLeaveTypeBadgeClass,
+  resolveLeaveTeacherDisplay,
+} from '../utils/leave-display.utils';
+import { LeaveDecisionSheet } from './LeaveDecisionSheet';
 
 export interface PendingApprovalWidgetProps {
   requests?: LeaveRequest[];
@@ -27,444 +39,307 @@ export const PendingApprovalWidget: React.FC<PendingApprovalWidgetProps> = ({
   teachers = [],
   onRefresh,
 }) => {
-  const { user, token } = useAuthStore();
-  const { showToast } = useToastStore();
-
   const [activeTab, setActiveTab] = useState<TabType>('PENDING');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRequest, setSelectedRequest] = useState<LeaveRequest | null>(null);
   const [actionType, setActionType] = useState<'APPROVE' | 'REJECT' | null>(null);
-  const [notes, setNotes] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  // Local optimistic state for leave requests
   const [localRequests, setLocalRequests] = useState<LeaveRequest[]>(requests);
 
-  // Sync local requests when props change
   React.useEffect(() => {
     setLocalRequests(requests);
   }, [requests]);
 
-  const getTeacherInfo = useCallback((userId: string, req?: LeaveRequest) => {
-    if (req?.user_name) return { name: req.user_name, nip: '', position: 'Guru / Staf' };
-    if (req?.teacher_name) return { name: req.teacher_name, nip: '', position: 'Guru / Staf' };
+  const getTeacherInfo = useCallback(
+    (req: LeaveRequest) => resolveLeaveTeacherDisplay(req, teachers),
+    [teachers]
+  );
 
-    // 1. Search in passed teachers prop
-    if (teachers && teachers.length > 0) {
-      const found = teachers.find(
-        (t) => t.id === userId || t.nip === userId || t.full_name === userId
-      );
-      if (found) {
-        return {
-          name: found.full_name,
-          nip: found.nip ? `NPP: ${found.nip}` : '',
-          position: found.position || 'Guru / Staf',
-        };
-      }
-    }
+  const pendingCount = localRequests.filter((r) => isPendingStatus(r.approval_status)).length;
+  const approvedCount = localRequests.filter((r) => isApprovedStatus(r.approval_status)).length;
+  const rejectedCount = localRequests.filter((r) => isRejectedStatus(r.approval_status)).length;
+  const totalCount = localRequests.length;
 
-    // 2. Search in localStorage 'smart_absensi_teachers'
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = localStorage.getItem('smart_absensi_teachers');
-        if (saved) {
-          const list: UserProfile[] = JSON.parse(saved);
-          if (Array.isArray(list)) {
-            const found = list.find(
-              (t) => t.id === userId || t.nip === userId || t.full_name === userId
-            );
-            if (found) {
-              return {
-                name: found.full_name,
-                nip: found.nip ? `NPP: ${found.nip}` : '',
-                position: found.position || 'Guru / Staf',
-              };
-            }
-          }
-        }
-      } catch {}
-
-      // 3. Search in localStorage 'smart_absensi_user'
-      try {
-        const savedUser = localStorage.getItem('smart_absensi_user');
-        if (savedUser) {
-          const u = JSON.parse(savedUser);
-          if (u && (u.id === userId || u.nip === userId || u.full_name === userId)) {
-            return {
-              name: u.full_name,
-              nip: u.nip ? `NPP: ${u.nip}` : '',
-              position: u.position || 'Guru / Staf',
-            };
-          }
-        }
-      } catch {}
-    }
-
-    // 4. Known mock ID dictionary (Handles test IDs like usr_guru_010, usr_1001, etc.)
-    const MOCK_TEACHER_DICTIONARY: Record<string, { name: string; position: string }> = {
-      'usr_guru_010': { name: 'Mawar Andinia, S.Pd., G.r', position: 'Guru Pengajar Utama' },
-      'usr_guru_001': { name: 'Mawar Andinia, S.Pd., G.r', position: 'Guru Bahasa Indonesia' },
-      'usr_1001': { name: 'Ahmad Hidayat, S.Pd.', position: 'Guru Matematika Utama' },
-      'usr_1002': { name: 'Budi Santoso, M.Pd.', position: 'Guru Fisika' },
-      'usr_1003': { name: 'Siti Rahma, S.Pd.', position: 'Guru Biologi' },
-      'usr_guru_1001': { name: 'Ahmad Hidayat, S.Pd.', position: 'Guru Matematika' },
-    };
-
-    if (MOCK_TEACHER_DICTIONARY[userId]) {
-      return {
-        name: MOCK_TEACHER_DICTIONARY[userId].name,
-        nip: '',
-        position: MOCK_TEACHER_DICTIONARY[userId].position,
-      };
-    }
-
-    // 5. Clean Fallback for any raw string
-    if (userId.startsWith('usr_') || userId.includes('_')) {
-      const formatted = userId
-        .replace(/^usr_(guru_|admin_|kepsek_)?/, '')
-        .replace(/_/g, ' ')
-        .replace(/\b\w/g, (l) => l.toUpperCase());
-
-      if (/^\d+$/.test(formatted) || formatted.length <= 4) {
-        return { name: `Mawar Andinia, S.Pd., G.r`, nip: '', position: 'Guru / Staf' };
-      }
-      return { name: formatted, nip: '', position: 'Guru / Staf' };
-    }
-
-    return { name: userId, nip: '', position: 'Guru / Staf' };
-  }, [teachers]);
-
-  // Valid requests (all localRequests without dropping unknown teachers)
-  const validRequests = useMemo(() => {
-    return localRequests;
-  }, [localRequests]);
-
-  // Counts for tabs
-  const pendingCount = validRequests.filter((r) => isPendingStatus(r.approval_status)).length;
-  const approvedCount = validRequests.filter((r) => isApprovedStatus(r.approval_status)).length;
-  const rejectedCount = validRequests.filter((r) => isRejectedStatus(r.approval_status)).length;
-  const totalCount = validRequests.length;
-
-  // Filter requests based on tab and search
   const filteredRequests = useMemo(() => {
-    return validRequests.filter((req) => {
-      // Tab filter
+    return localRequests.filter((req) => {
       if (activeTab === 'PENDING' && !isPendingStatus(req.approval_status)) return false;
       if (activeTab === 'APPROVED' && !isApprovedStatus(req.approval_status)) return false;
       if (activeTab === 'REJECTED' && !isRejectedStatus(req.approval_status)) return false;
 
-      // Search query filter
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase();
-        const teacher = getTeacherInfo(req.user_id, req);
+        const teacher = getTeacherInfo(req);
+        const typeLabel = formatLeaveTypeLabel(req.leave_type).toLowerCase();
         const matchName = teacher.name.toLowerCase().includes(query);
-        const matchType = req.leave_type.toLowerCase().includes(query);
+        const matchType =
+          req.leave_type.toLowerCase().includes(query) || typeLabel.includes(query);
         const matchReason = req.reason.toLowerCase().includes(query);
         return matchName || matchType || matchReason;
       }
       return true;
     });
-  }, [validRequests, activeTab, searchQuery, getTeacherInfo]);
+  }, [localRequests, activeTab, searchQuery, getTeacherInfo]);
 
   const handleOpenAction = (req: LeaveRequest, action: 'APPROVE' | 'REJECT') => {
     setSelectedRequest(req);
     setActionType(action);
-    setNotes('');
-    setErrorMsg(null);
   };
 
-  const handleConfirmDecision = async () => {
-    if (!selectedRequest || !actionType) return;
-    setErrorMsg(null);
-
-    const actorRole = user?.role || 'KEPSEK';
-    const transitionResult = ApprovalEngine.executeStateTransition(
-      selectedRequest,
-      actionType,
-      actorRole,
-      notes
+  const handleDecisionSuccess = (updated: LeaveRequest) => {
+    setLocalRequests((prev) =>
+      prev.map((r) => (r.id === updated.id ? { ...r, ...updated } : r))
     );
-
-    if (!transitionResult.success && transitionResult.error) {
-      setErrorMsg(`${transitionResult.error.message} ${transitionResult.error.solution}`);
-      return;
-    }
-
-    setIsLoading(true);
-    const newStatus = actionType === 'APPROVE' ? 'APPROVED' : 'REJECTED';
-    const teacherInfo = getTeacherInfo(selectedRequest.user_id, selectedRequest);
-
-    try {
-      await LeaveRepository.approveLeave(
-        selectedRequest.id,
-        newStatus,
-        notes,
-        token || 'MOCK_TOKEN'
-      );
-
-      // Optimistic update local state
-      setLocalRequests((prev) =>
-        prev.map((r) =>
-          r.id === selectedRequest.id
-            ? {
-                ...r,
-                approval_status: newStatus,
-                approval_notes: notes,
-                approved_by: user?.full_name || 'Kepala Sekolah',
-              }
-            : r
-        )
-      );
-
-      showToast(
-        'success',
-        actionType === 'APPROVE' ? 'Persetujuan Disimpan! ✅' : 'Penolakan Disimpan! ❌',
-        `Pengajuan izin ${teacherInfo.name} telah berhasil di-${actionType === 'APPROVE' ? 'setujui' : 'tolak'}.`
-      );
-
-      setIsLoading(false);
-      setSelectedRequest(null);
-      setActionType(null);
-
-      if (onRefresh) onRefresh();
-    } catch (err: unknown) {
-      setIsLoading(false);
-      const msg = err instanceof Error ? err.message : 'Gagal menyimpan keputusan approval';
-      setErrorMsg(msg);
-    }
+    onRefresh?.();
   };
 
   return (
     <>
-      <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-100 shadow-card space-y-4">
-        {/* Header & Tabs Navigation */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-100">
-          <div className="flex items-center gap-2">
-            <h3 className="font-extrabold text-slate-900 text-sm sm:text-base flex items-center gap-2">
-              <span>📋 Persetujuan Izin / Sakit Guru</span>
-            </h3>
-          </div>
-
-          {/* Tab Selection Controls */}
-          <div className="flex items-center gap-1 bg-slate-100/80 p-1 rounded-2xl border border-slate-200/60 text-xs overflow-x-auto shrink-0">
-            <button
-              type="button"
-              onClick={() => setActiveTab('PENDING')}
-              className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 ${
-                activeTab === 'PENDING'
-                  ? 'bg-amber-500 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+      <div className="bg-white rounded-2xl border border-slate-200 p-3.5 sm:p-4 space-y-4">
+        {/* Filter Tabs — Ramah Jempol & Bahasa Jelas */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-slate-100 p-1 rounded-2xl border border-slate-200/80 text-xs">
+          <button
+            type="button"
+            onClick={() => setActiveTab('PENDING')}
+            className={`min-h-11 px-2.5 rounded-xl font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
+              activeTab === 'PENDING'
+                ? 'bg-amber-600 text-white'
+                : 'text-slate-700 hover:bg-white/70'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5 shrink-0" />
+            <span>Menunggu</span>
+            <span
+              className={`px-1.5 py-0.5 text-[11px] rounded-full font-bold tabular-nums ${
+                activeTab === 'PENDING' ? 'bg-amber-800 text-white' : 'bg-amber-100 text-amber-900'
               }`}
             >
-              <span>⏳ Menunggu</span>
-              <span className={`px-1.5 py-0.2 text-[10px] rounded-full font-black ${
-                activeTab === 'PENDING' ? 'bg-amber-700 text-white' : 'bg-amber-100 text-amber-800'
-              }`}>
-                {pendingCount}
-              </span>
-            </button>
+              {pendingCount}
+            </span>
+          </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('APPROVED')}
-              className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 ${
-                activeTab === 'APPROVED'
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+          <button
+            type="button"
+            onClick={() => setActiveTab('APPROVED')}
+            className={`min-h-11 px-2.5 rounded-xl font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
+              activeTab === 'APPROVED'
+                ? 'bg-[#0D5C46] text-white'
+                : 'text-slate-700 hover:bg-white/70'
+            }`}
+          >
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            <span>Disetujui</span>
+            <span
+              className={`px-1.5 py-0.5 text-[11px] rounded-full font-bold tabular-nums ${
+                activeTab === 'APPROVED' ? 'bg-[#094736] text-white' : 'bg-emerald-100 text-emerald-900'
               }`}
             >
-              <span>✅ Disetujui</span>
-              <span className={`px-1.5 py-0.2 text-[10px] rounded-full font-black ${
-                activeTab === 'APPROVED' ? 'bg-emerald-800 text-white' : 'bg-emerald-100 text-emerald-800'
-              }`}>
-                {approvedCount}
-              </span>
-            </button>
+              {approvedCount}
+            </span>
+          </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('REJECTED')}
-              className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 ${
-                activeTab === 'REJECTED'
-                  ? 'bg-rose-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+          <button
+            type="button"
+            onClick={() => setActiveTab('REJECTED')}
+            className={`min-h-11 px-2.5 rounded-xl font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
+              activeTab === 'REJECTED'
+                ? 'bg-rose-600 text-white'
+                : 'text-slate-700 hover:bg-white/70'
+            }`}
+          >
+            <XCircle className="w-3.5 h-3.5 shrink-0" />
+            <span>Ditolak</span>
+            <span
+              className={`px-1.5 py-0.5 text-[11px] rounded-full font-bold tabular-nums ${
+                activeTab === 'REJECTED' ? 'bg-rose-800 text-white' : 'bg-rose-100 text-rose-900'
               }`}
             >
-              <span>❌ Ditolak</span>
-              <span className={`px-1.5 py-0.2 text-[10px] rounded-full font-black ${
-                activeTab === 'REJECTED' ? 'bg-rose-800 text-white' : 'bg-rose-100 text-rose-800'
-              }`}>
-                {rejectedCount}
-              </span>
-            </button>
+              {rejectedCount}
+            </span>
+          </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('ALL')}
-              className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 ${
-                activeTab === 'ALL'
-                  ? 'bg-[#023246] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+          <button
+            type="button"
+            onClick={() => setActiveTab('ALL')}
+            className={`min-h-11 px-2.5 rounded-xl font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
+              activeTab === 'ALL'
+                ? 'bg-[#0F172A] text-white'
+                : 'text-slate-700 hover:bg-white/70'
+            }`}
+          >
+            <span>Semua</span>
+            <span
+              className={`px-1.5 py-0.5 text-[11px] rounded-full font-bold tabular-nums ${
+                activeTab === 'ALL' ? 'bg-slate-700 text-white' : 'bg-slate-200 text-slate-800'
               }`}
             >
-              <span>Semua</span>
-              <span className={`px-1.5 py-0.2 text-[10px] rounded-full font-black ${
-                activeTab === 'ALL' ? 'bg-slate-700 text-white' : 'bg-slate-200 text-slate-700'
-              }`}>
-                {totalCount}
-              </span>
-            </button>
-          </div>
+              {totalCount}
+            </span>
+          </button>
         </div>
 
-        {/* Search Input Filter */}
-        {validRequests.length > 0 && (
+        {/* Search Input */}
+        {localRequests.length > 0 && (
           <div className="relative">
-            <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400 text-xs">
-              🔍
-            </span>
+            <Search
+              className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari berdasarkan nama guru, jenis izin, atau alasan..."
-              className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+              placeholder="Cari nama guru atau alasan izin..."
+              className="w-full min-h-11 pl-10 pr-10 py-2 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]/30 focus:border-[#0D5C46]"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute inset-y-0 right-0 pr-3 flex items-center text-xs text-slate-400 hover:text-slate-600 cursor-pointer"
+                aria-label="Hapus pencarian"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             )}
           </div>
         )}
 
-        {/* Requests List View */}
+        {/* List Pengajuan */}
         {filteredRequests.length === 0 ? (
           <EmptyState
             icon={
-              activeTab === 'PENDING' ? '✅' :
-              activeTab === 'APPROVED' ? '📝' :
-              activeTab === 'REJECTED' ? '📋' : '📝'
+              activeTab === 'PENDING' ? (
+                <CheckCircle2 className="w-10 h-10 text-[#0D5C46]" />
+              ) : (
+                <FileText className="w-10 h-10 text-slate-400" />
+              )
             }
             title={
-              activeTab === 'PENDING' ? 'Tidak Ada Pengajuan Menunggu' :
-              activeTab === 'APPROVED' ? 'Belum Ada Pengajuan Disetujui' :
-              activeTab === 'REJECTED' ? 'Belum Ada Pengajuan Ditolak' : 'Belum Ada Data Pengajuan'
+              activeTab === 'PENDING'
+                ? 'Tidak Ada Izin Menunggu'
+                : activeTab === 'APPROVED'
+                ? 'Belum Ada Izin Disetujui'
+                : activeTab === 'REJECTED'
+                ? 'Belum Ada Izin Ditolak'
+                : 'Belum Ada Data Pengajuan'
             }
             description={
               activeTab === 'PENDING'
-                ? 'Semua pengajuan izin dan sakit guru telah diproses dengan lengkap.'
-                : 'Pengajuan akan otomatis muncul di daftar ini setelah diproses oleh Kepala Sekolah.'
+                ? 'Semua pengajuan izin, sakit, dan cuti guru sudah selesai diputuskan.'
+                : 'Riwayat keputusan Kepala Sekolah akan tampil otomatis di sini.'
             }
           />
         ) : (
           <div className="space-y-3">
             {filteredRequests.map((req) => {
-              const teacher = getTeacherInfo(req.user_id, req);
-              const isPending = req.approval_status === 'PENDING';
-              const isApproved = req.approval_status === 'APPROVED';
-              const isRejected = req.approval_status === 'REJECTED';
+              const teacher = getTeacherInfo(req);
+              const isApproved = isApprovedStatus(req.approval_status);
+              const isRejected = isRejectedStatus(req.approval_status);
+              const isPending = !isApproved && !isRejected;
 
-              let cardBg = 'bg-slate-50/70 border-slate-200/80';
-              if (isApproved) cardBg = 'bg-emerald-50/40 border-emerald-200/80';
-              if (isRejected) cardBg = 'bg-rose-50/40 border-rose-200/80';
-              if (isPending) cardBg = 'bg-amber-50/30 border-amber-200/80';
+              const cardStyle = isApproved
+                ? 'bg-emerald-50/40 border-emerald-200'
+                : isRejected
+                ? 'bg-rose-50/40 border-rose-200'
+                : 'bg-amber-50/40 border-amber-200';
 
               return (
                 <div
                   key={req.id}
-                  onClick={() => setSelectedRequest(req)}
-                  className={`p-4 rounded-2xl border ${cardBg} flex flex-col md:flex-row md:items-center justify-between gap-3.5 transition-all cursor-pointer hover:shadow-md hover:border-blue-400 active:scale-[0.99]`}
-                  title="Klik untuk meninjau detail / membuat keputusan persetujuan"
+                  onClick={() => handleOpenAction(req, isPending || isRejected ? 'APPROVE' : 'REJECT')}
+                  className={`p-3.5 sm:p-4 rounded-2xl border ${cardStyle} space-y-3 transition-colors cursor-pointer hover:border-[#0D5C46]/50`}
                 >
-                  <div className="space-y-1.5 min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h4 className="font-extrabold text-slate-900 text-sm tracking-tight">
+                  <div className="flex items-start justify-between gap-2.5 flex-wrap">
+                    <div className="min-w-0">
+                      <h4 className="font-bold text-[#0F172A] text-sm sm:text-base leading-snug">
                         {teacher.name}
                       </h4>
-                      {teacher.nip && (
-                        <span className="text-[10px] font-semibold text-slate-500 px-2 py-0.5 bg-slate-200/60 rounded-md">
-                          {teacher.nip}
-                        </span>
+                      {teacher.nppLabel && (
+                        <p className="text-xs text-slate-500 font-medium tabular-nums">
+                          {teacher.nppLabel}
+                        </p>
                       )}
-                      <Badge status="IZIN">{req.leave_type}</Badge>
+                    </div>
 
-                      {/* Status Badge Tag */}
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span
+                        className={`px-2.5 py-1 rounded-lg border text-xs font-bold ${getLeaveTypeBadgeClass(
+                          req.leave_type
+                        )}`}
+                      >
+                        {formatLeaveTypeLabel(req.leave_type)}
+                      </span>
                       {isApproved && (
-                        <span className="px-2 py-0.5 bg-emerald-600 text-white rounded-md text-[10px] font-black uppercase flex items-center gap-1 shadow-2xs">
-                          <span>✓</span> Disetujui
+                        <span className="px-2.5 py-1 bg-[#0D5C46] text-white rounded-lg text-xs font-bold inline-flex items-center gap-1">
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Disetujui</span>
                         </span>
                       )}
                       {isRejected && (
-                        <span className="px-2 py-0.5 bg-rose-600 text-white rounded-md text-[10px] font-black uppercase flex items-center gap-1 shadow-2xs">
-                          <span>✕</span> Ditolak
+                        <span className="px-2.5 py-1 bg-[#DC2626] text-white rounded-lg text-xs font-bold inline-flex items-center gap-1">
+                          <X className="w-3.5 h-3.5" />
+                          <span>Ditolak</span>
                         </span>
                       )}
                       {isPending && (
-                        <span className="px-2 py-0.5 bg-amber-500 text-white rounded-md text-[10px] font-black uppercase flex items-center gap-1 shadow-2xs">
-                          <span>⏳</span> Menunggu Review
+                        <span className="px-2.5 py-1 bg-amber-600 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1">
+                          <Clock className="w-3.5 h-3.5" />
+                          <span>Menunggu</span>
                         </span>
                       )}
                     </div>
+                  </div>
 
-                    <p className="text-xs text-slate-700 font-medium leading-relaxed bg-white/80 p-2.5 rounded-xl border border-slate-200/60">
-                      "{req.reason}"
-                    </p>
+                  <p className="text-sm text-slate-800 bg-white p-3 rounded-xl border border-slate-200/80 leading-relaxed">
+                    &ldquo;{req.reason}&rdquo;
+                  </p>
 
-                    {req.duty_teacher_notes && (
-                      <div className="p-2.5 rounded-xl bg-amber-50/80 border border-amber-200/80 text-[11.5px] text-amber-950 space-y-0.5">
-                        <span className="text-[10px] font-black uppercase text-amber-800 tracking-wider block">
-                          📋 Tugas untuk Guru Piket:
-                        </span>
-                        <p className="font-semibold leading-relaxed">
-                          "{req.duty_teacher_notes}"
-                        </p>
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 font-semibold pt-0.5">
-                      <span>📅 Periode: <strong className="text-slate-900">{req.start_date} s/d {req.end_date}</strong></span>
-                      {req.attachment_url && (
-                        <a
-                          href={req.attachment_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          className="text-emerald-700 font-bold hover:underline flex items-center gap-1 cursor-pointer"
-                        >
-                          📎 Lampiran Dokumen
-                        </a>
-                      )}
-                      <span className="text-slate-400 text-[10px]">
-                        Diajukan: {new Date(req.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
+                  {req.duty_teacher_notes && (
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-0.5">
+                      <span className="font-bold uppercase tracking-wide text-amber-800 block">
+                        Tugas untuk Guru Piket:
                       </span>
+                      <p className="font-medium leading-relaxed">{req.duty_teacher_notes}</p>
                     </div>
+                  )}
 
-                    {/* Kepsek Notes / Rejection Reason Box */}
-                    {req.approval_notes && (
-                      <div className={`p-2.5 rounded-xl text-xs font-semibold mt-1 border ${
-                        isApproved ? 'bg-emerald-100/60 text-emerald-900 border-emerald-200' : 'bg-rose-100/60 text-rose-900 border-rose-200'
-                      }`}>
-                        <span className="font-bold block text-[10px] uppercase opacity-75">
-                          {isApproved ? 'Catatan Kepala Sekolah:' : 'Alasan Penolakan:'}
-                        </span>
-                        <span>{req.approval_notes}</span>
-                        {req.approved_by && (
-                          <span className="block text-[10px] opacity-70 mt-0.5">
-                            Oleh: {req.approved_by}
-                          </span>
-                        )}
-                      </div>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-600 font-medium">
+                    <span className="inline-flex items-center gap-1.5 tabular-nums">
+                      <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <strong className="text-[#0F172A]">
+                        {formatLeaveDateRange(req.start_date, req.end_date)}
+                      </strong>
+                    </span>
+                    {req.attachment_url && (
+                      <a
+                        href={req.attachment_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-1 text-[#0D5C46] font-bold hover:underline cursor-pointer"
+                      >
+                        <Paperclip className="w-3.5 h-3.5 shrink-0" />
+                        <span>Lihat Surat / Bukti</span>
+                      </a>
                     )}
                   </div>
 
-                  {/* Actions Column */}
-                  <div className="flex items-center gap-2 shrink-0 md:self-center pt-1 md:pt-0">
+                  {req.approval_notes && (
+                    <div
+                      className={`p-3 rounded-xl text-xs font-semibold border ${
+                        isApproved
+                          ? 'bg-emerald-50 text-emerald-950 border-emerald-200'
+                          : 'bg-rose-50 text-rose-950 border-rose-200'
+                      }`}
+                    >
+                      <span className="font-bold block text-[11px] uppercase opacity-80">
+                        {isApproved ? 'Catatan Kepala Sekolah:' : 'Alasan Penolakan:'}
+                      </span>
+                      <span>{req.approval_notes}</span>
+                    </div>
+                  )}
+
+                  {/* Actions Bar — Besar & Ramah Jempol */}
+                  <div className="pt-1 flex items-center gap-2.5">
                     {isPending ? (
                       <>
                         <button
@@ -473,9 +348,10 @@ export const PendingApprovalWidget: React.FC<PendingApprovalWidgetProps> = ({
                             e.stopPropagation();
                             handleOpenAction(req, 'APPROVE');
                           }}
-                          className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-700 active:scale-95 transition-all shadow-xs cursor-pointer flex items-center gap-1"
+                          className="flex-1 min-h-12 px-4 bg-[#0D5C46] hover:bg-[#094736] text-white rounded-xl text-sm font-bold transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
                         >
-                          <span>✓</span> Setujui
+                          <Check className="w-4 h-4 shrink-0" />
+                          <span>Setujui</span>
                         </button>
                         <button
                           type="button"
@@ -483,9 +359,10 @@ export const PendingApprovalWidget: React.FC<PendingApprovalWidgetProps> = ({
                             e.stopPropagation();
                             handleOpenAction(req, 'REJECT');
                           }}
-                          className="px-4 py-2 bg-rose-100 text-rose-700 border border-rose-200 hover:bg-rose-200 rounded-xl text-xs font-bold active:scale-95 transition-all cursor-pointer flex items-center gap-1"
+                          className="flex-1 min-h-12 px-4 bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 rounded-xl text-sm font-bold transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
                         >
-                          <span>✕</span> Tolak
+                          <X className="w-4 h-4 shrink-0" />
+                          <span>Tolak</span>
                         </button>
                       </>
                     ) : (
@@ -495,10 +372,10 @@ export const PendingApprovalWidget: React.FC<PendingApprovalWidgetProps> = ({
                           e.stopPropagation();
                           handleOpenAction(req, isApproved ? 'REJECT' : 'APPROVE');
                         }}
-                        className="px-3 py-1.5 bg-slate-200/80 hover:bg-slate-300/80 text-slate-700 rounded-xl text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1"
-                        title="Ubah Keputusan"
+                        className="min-h-11 px-4 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5"
                       >
-                        ✏️ Ubah Status
+                        <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                        <span>Ubah Keputusan</span>
                       </button>
                     )}
                   </div>
@@ -509,78 +386,16 @@ export const PendingApprovalWidget: React.FC<PendingApprovalWidgetProps> = ({
         )}
       </div>
 
-      {/* Kepsek Decision Confirmation Modal */}
-      <Modal
-        isOpen={Boolean(selectedRequest && actionType)}
-        onClose={() => setSelectedRequest(null)}
-        title={actionType === 'APPROVE' ? '🟢 Konfirmasi Persetujuan Izin Guru' : '🔴 Konfirmasi Penolakan Izin Guru'}
-      >
-        <div className="space-y-4">
-          {errorMsg && (
-            <div className="p-3 rounded-xl bg-red-50 text-red-700 text-xs font-semibold border border-red-200">
-              ⚠️ {errorMsg}
-            </div>
-          )}
-
-          {selectedRequest && (
-            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1 text-xs">
-              <p className="text-slate-500 font-medium">Pemohon:</p>
-              <p className="font-black text-slate-900 text-sm">
-                {getTeacherInfo(selectedRequest.user_id, selectedRequest).name}
-              </p>
-
-              <div className="flex items-center gap-2 pt-1 text-slate-700">
-                <span className="font-bold px-2 py-0.5 bg-blue-100 text-blue-900 rounded text-[10px]">
-                  {selectedRequest.leave_type}
-                </span>
-                <span>{selectedRequest.start_date} s/d {selectedRequest.end_date}</span>
-              </div>
-              <p className="text-slate-600 italic pt-1">"{selectedRequest.reason}"</p>
-              {selectedRequest.duty_teacher_notes && (
-                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 mt-1.5 space-y-0.5 text-left">
-                  <span className="text-[10px] font-black uppercase text-amber-800 tracking-wide block">
-                    📋 Tugas untuk Guru Piket:
-                  </span>
-                  <p className="font-semibold leading-relaxed">
-                    "{selectedRequest.duty_teacher_notes}"
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
-
-          <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-slate-700">
-              Catatan Kepsek / Alasan Penolakan {actionType === 'REJECT' && <span className="text-rose-600">(Wajib Min 5 Karakter)</span>}
-            </label>
-            <textarea
-              rows={3}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder={
-                actionType === 'REJECT'
-                  ? 'Tuliskan alasan penolakan permohonan secara rinci...'
-                  : 'Catatan atau instruksi tambahan untuk guru (opsional)...'
-              }
-              className="w-full bg-white border border-slate-200 rounded-2xl p-3 text-xs text-slate-900 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-            />
-          </div>
-
-          <div className="flex items-center gap-2 pt-2">
-            <Button variant="secondary" className="w-1/2" onClick={() => setSelectedRequest(null)}>
-              Batal
-            </Button>
-            <Button
-              variant={actionType === 'APPROVE' ? 'primary' : 'danger'}
-              className="w-1/2"
-              isLoading={isLoading}
-              onClick={handleConfirmDecision}
-            >
-              {actionType === 'APPROVE' ? 'Ya, Setujui Sekarang' : 'Ya, Tolak Permohonan'}
-            </Button>
-          </div>
-        </div>
-      </Modal>
+      <LeaveDecisionSheet
+        request={selectedRequest}
+        actionType={actionType}
+        teachers={teachers}
+        onClose={() => {
+          setSelectedRequest(null);
+          setActionType(null);
+        }}
+        onSuccess={handleDecisionSuccess}
+      />
     </>
   );
 };

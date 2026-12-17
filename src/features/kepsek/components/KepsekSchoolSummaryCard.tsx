@@ -42,9 +42,9 @@ export const KepsekSchoolSummaryCard: React.FC<KepsekSchoolSummaryCardProps> = (
 
   const syncLabel =
     dataSyncStatus === 'LIVE'
-      ? 'Live Server'
+      ? 'Terhubung'
       : dataSyncStatus === 'OFFLINE_CACHED'
-      ? 'Cache Lokal'
+      ? 'Data Tersimpan'
       : 'Terputus';
 
   const syncBadgeClass =
@@ -90,7 +90,7 @@ export const KepsekSchoolSummaryCard: React.FC<KepsekSchoolSummaryCardProps> = (
             className="min-h-11 min-w-11 px-2.5 -mr-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-[#0F172A] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
           >
             <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin text-[#0D5C46]' : ''}`} aria-hidden="true" />
-            <span className="hidden sm:inline">{isSyncing ? 'Sync...' : 'Sync'}</span>
+            <span className="hidden sm:inline">{isSyncing ? 'Memuat...' : 'Perbarui'}</span>
           </button>
         </div>
 
@@ -117,7 +117,7 @@ export const KepsekSchoolSummaryCard: React.FC<KepsekSchoolSummaryCardProps> = (
                 onClick={onOpenApprovals}
                 className="min-h-10 px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-xs font-bold text-amber-900 shrink-0 transition-colors cursor-pointer tabular-nums"
               >
-                {pendingApprovalCount} Pending Izin
+                {pendingApprovalCount} Izin Menunggu
               </button>
             ) : (
               <span className="px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-[11px] font-semibold text-slate-600 shrink-0">

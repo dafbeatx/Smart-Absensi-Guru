@@ -103,7 +103,7 @@ export const KepsekAdminHubTabView: React.FC<KepsekAdminHubTabViewProps> = ({
       id: 'approvals',
       title: 'Persetujuan Izin & Cuti',
       subtitle: 'Tinjau pengajuan izin, sakit, cuti, dan koreksi guru',
-      badge: pendingApprovalsCount > 0 ? `${pendingApprovalsCount} Pending` : undefined,
+      badge: pendingApprovalsCount > 0 ? `${pendingApprovalsCount} Menunggu` : undefined,
       tileClass: 'bg-amber-50 border-amber-200 text-[#B45309]',
       icon: <SagaLeavePermitIcon className="w-6 h-6" />,
       onClick: onOpenApprovals,
