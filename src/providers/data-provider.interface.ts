@@ -62,6 +62,8 @@ import type {
   VerifyPlanResult,
   SaveStudentPlanDTO,
   SaveStudentPlanResult,
+  HomeroomClassProgressSummary,
+  StudentRoomSnapshot,
 } from '../types/homeroom.types';
 import type {
   ExamCommitteeMember,
@@ -289,6 +291,8 @@ export interface IDataProvider {
   verifyStudentPlan(dto: VerifyPlanDTO, token: string): Promise<VerifyPlanResult>;
   saveStudentPlan?(dto: SaveStudentPlanDTO, token: string): Promise<SaveStudentPlanResult>;
   getHomeroomDocumentUrl(documentId: string, token: string): Promise<string>;
+  getHomeroomClassProgress?(className: string, academicYear?: string, token?: string): Promise<HomeroomClassProgressSummary>;
+  getStudentRoomSnapshot?(className?: string, academicYear?: string, token?: string): Promise<StudentRoomSnapshot>;
 
   // Exam Committee & Cross-Device Synchronization API (SK Panitia Ujian)
   getExamCommitteeMembers(academicYear?: string, token?: string): Promise<ExamCommitteeMember[]>;

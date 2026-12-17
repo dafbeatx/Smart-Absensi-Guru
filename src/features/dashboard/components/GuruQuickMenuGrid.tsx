@@ -78,6 +78,13 @@ function resolveQuickMenuVisual(id: string): QuickMenuVisualMeta {
         tileClass: WHITE_DOODLE_TILE,
         icon: <SagaHomeroomIcon className="w-8 h-8" />,
       };
+    case 'student_room':
+      return {
+        id,
+        label: 'Ruang Murid',
+        tileClass: WHITE_DOODLE_TILE,
+        icon: <SagaGamePidIcon className="w-8 h-8" />,
+      };
     case 'oral_exam':
       return {
         id,

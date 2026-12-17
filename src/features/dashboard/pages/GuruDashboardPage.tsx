@@ -36,6 +36,7 @@ import { StudentExamCardModal } from '../../guru/components/StudentExamCardModal
 import { QuestionCorrectionModal } from '../../guru/components/QuestionCorrectionModal';
 import { hasRecoverableCorrectionDraft } from '../../../utils/correction-draft.utils';
 import { HomeroomModal } from '../../homeroom/components/HomeroomModal';
+import { StudentRoomModal } from '../../student-room/components/StudentRoomModal';
 import { StudentRfidKioskModal } from '../../attendance/components/StudentRfidKioskModal';
 import { AttendancePermissionBlockedModal } from '../../guru/components/AttendancePermissionBlockedModal';
 import { WebTrafficService } from '../../../services/web-traffic.service';
@@ -497,6 +498,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
   const [isTeacherBoardOpen, setIsTeacherBoardOpen] = useState(false);
   const [isExamCreatorModalOpen, setIsExamCreatorModalOpen] = useState(false);
   const [isHomeroomModalOpen, setIsHomeroomModalOpen] = useState(false);
+  const [isStudentRoomModalOpen, setIsStudentRoomModalOpen] = useState(false);
   const [isExamCardModalOpen, setIsExamCardModalOpen] = useState(false);
   const [isStudentKioskOpen, setIsStudentKioskOpen] = useState(false);
   const [isBiometricModalOpen, setIsBiometricModalOpen] = useState(false);
@@ -874,7 +876,8 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     { id: 'guru_more_features', isOpen: isMoreFeaturesModalOpen, onClose: () => setIsMoreFeaturesModalOpen(false), title: 'Fitur Lainnya' },
     { id: 'guru_teacher_board', isOpen: isTeacherBoardOpen, onClose: () => setIsTeacherBoardOpen(false), title: 'Papan Kerja Harian' },
     { id: 'guru_exam_creator', isOpen: isExamCreatorModalOpen, onClose: () => setIsExamCreatorModalOpen(false), title: 'Pembuat Soal Ujian' },
-    { id: 'guru_homeroom', isOpen: isHomeroomModalOpen, onClose: () => setIsHomeroomModalOpen(false), title: 'Wali Kelas Hub' },
+    { id: 'guru_homeroom', isOpen: isHomeroomModalOpen, onClose: () => setIsHomeroomModalOpen(false), title: 'Ruang Wali Kelas' },
+    { id: 'guru_student_room', isOpen: isStudentRoomModalOpen, onClose: () => setIsStudentRoomModalOpen(false), title: 'Ruang Murid Nawasena' },
     { id: 'guru_exam_card', isOpen: isExamCardModalOpen, onClose: () => setIsExamCardModalOpen(false), title: 'Kartu Asesmen Ujian' },
     { id: 'guru_student_kiosk', isOpen: isStudentKioskOpen, onClose: () => setIsStudentKioskOpen(false), title: 'Kiosk Presensi Siswa' },
     { id: 'guru_biometric_modal', isOpen: isBiometricModalOpen, onClose: () => setIsBiometricModalOpen(false), title: 'Biometrik Sidik Jari' },
@@ -1017,6 +1020,9 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
         break;
       case 'homeroom_plan':
         setIsHomeroomModalOpen(true);
+        break;
+      case 'student_room':
+        setIsStudentRoomModalOpen(true);
         break;
       case 'kalender':
         setIsEventsCalendarModalOpen(true);
@@ -3888,6 +3894,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
             onOpenBimtek={() => handleQuickIconClick('bimtek')}
             onOpenCalendar={() => setIsEventsCalendarModalOpen(true)}
             onOpenHomeroom={() => handleQuickIconClick('homeroom_plan')}
+            onOpenStudentRoom={() => handleQuickIconClick('student_room')}
             onOpenStudents={() => setIsStudentDirectoryModalOpen(true)}
             onOpenClassroom={() => setIsClassroomModalOpen(true)}
             onOpenStudentBehavior={(tab) =>
@@ -4127,14 +4134,27 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                     onClick={() => handleQuickIconClick('homeroom_plan')}
                     className="group flex flex-col items-center justify-start text-center cursor-pointer p-1 min-w-0"
                   >
-                    <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-white border border-slate-200 shadow-2xs flex items-center justify-center group-active:scale-95 transition-transform shrink-0 relative">
+                    <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-white border border-slate-200 shadow-2xs flex items-center justify-center group-active:scale-95 transition-transform shrink-0">
                       <SagaHomeroomIcon className="w-8 h-8" />
-                      <span className="absolute -top-1 -right-1 px-1.5 py-0.5 text-[9px] font-bold bg-[#0D5C46] text-white rounded-full ring-2 ring-white">
-                        Kls 9
-                      </span>
                     </div>
                     <span className="text-xs font-semibold text-[#0F172A] mt-1.5 leading-tight text-center line-clamp-2 w-full">
                       Wali Kelas
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleQuickIconClick('student_room')}
+                    className="group flex flex-col items-center justify-start text-center cursor-pointer p-1 min-w-0"
+                  >
+                    <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-white border border-slate-200 shadow-2xs flex items-center justify-center group-active:scale-95 transition-transform shrink-0 relative">
+                      <SagaGamePidIcon className="w-8 h-8" />
+                      <span className="absolute -top-1 -right-1 px-1.5 py-0.5 text-[9px] font-bold bg-[#0D5C46] text-white rounded-full ring-2 ring-white">
+                        Live
+                      </span>
+                    </div>
+                    <span className="text-xs font-semibold text-[#0F172A] mt-1.5 leading-tight text-center line-clamp-2 w-full">
+                      Ruang Murid
                     </span>
                   </button>
 
@@ -6047,6 +6067,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
         onOpenExamCreatorModal={() => setIsExamCreatorModalOpen(true)}
         onOpenQuestionCorrectionModal={() => setIsQuestionCorrectionModalOpen(true)}
         onOpenHomeroomModal={() => setIsHomeroomModalOpen(true)}
+        onOpenStudentRoomModal={() => setIsStudentRoomModalOpen(true)}
         onOpenAdministrationModal={() => {
           setIsMoreFeaturesModalOpen(false);
           setIsAdministrationModalOpen(true);
@@ -6082,6 +6103,16 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
         isOpen={isHomeroomModalOpen}
         onClose={() => setIsHomeroomModalOpen(false)}
         user={effectiveUser}
+        token={token || ''}
+        onOpenStudentRoom={() => {
+          setIsHomeroomModalOpen(false);
+          setIsStudentRoomModalOpen(true);
+        }}
+      />
+
+      <StudentRoomModal
+        isOpen={isStudentRoomModalOpen}
+        onClose={() => setIsStudentRoomModalOpen(false)}
         token={token || ''}
       />
 
@@ -6147,6 +6178,9 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
               break;
             case 'homeroom_plan':
               setIsHomeroomModalOpen(true);
+              break;
+            case 'student_room':
+              setIsStudentRoomModalOpen(true);
               break;
             case 'kalender':
               setIsEventsCalendarModalOpen(true);

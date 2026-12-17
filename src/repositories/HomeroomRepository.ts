@@ -11,6 +11,8 @@ import type {
   VerifyPlanResult,
   SaveStudentPlanDTO,
   SaveStudentPlanResult,
+  HomeroomClassProgressSummary,
+  StudentRoomSnapshot,
 } from '../types/homeroom.types';
 
 export class HomeroomRepository {
@@ -52,5 +54,29 @@ export class HomeroomRepository {
 
   public static async getDocumentUrl(documentId: string, token: string): Promise<string> {
     return ProviderFactory.getProvider().getHomeroomDocumentUrl(documentId, token);
+  }
+
+  public static async getClassProgress(
+    className: string,
+    academicYear: string = '2026/2027',
+    token?: string
+  ): Promise<HomeroomClassProgressSummary> {
+    const provider = ProviderFactory.getProvider();
+    if (typeof provider.getHomeroomClassProgress === 'function') {
+      return provider.getHomeroomClassProgress(className, academicYear, token);
+    }
+    throw new Error('Provider tidak mendukung pemantauan perkembangan murid wali kelas.');
+  }
+
+  public static async getStudentRoomSnapshot(
+    className: string = 'ALL',
+    academicYear: string = '2026/2027',
+    token?: string
+  ): Promise<StudentRoomSnapshot> {
+    const provider = ProviderFactory.getProvider();
+    if (typeof provider.getStudentRoomSnapshot === 'function') {
+      return provider.getStudentRoomSnapshot(className, academicYear, token);
+    }
+    throw new Error('Provider tidak mendukung Ruang Murid.');
   }
 }

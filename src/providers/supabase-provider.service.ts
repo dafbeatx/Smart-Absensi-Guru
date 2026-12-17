@@ -101,7 +101,14 @@ import type {
   VerifyPlanResult,
   SaveStudentPlanDTO,
   SaveStudentPlanResult,
+  HomeroomClassProgressSummary,
+  StudentRoomSnapshot,
 } from '../types/homeroom.types';
+import {
+  buildHomeroomClassProgress,
+  isClassCodeCompatible,
+  type RawNawasenaBehaviorRow,
+} from '../utils/homeroom-progress.utils';
 import type {
   ExamCommitteeMember,
   ExamScheduleData,
@@ -8968,7 +8975,150 @@ export class SupabaseProvider implements IDataProvider {
   }
 
   // â”€â”€ EXAM COMMITTEE & SCHEDULE CLOUD SYNC API â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  public async getExamCommitteeMembers(academicYear?: string, _token?: string): Promise<ExamCommitteeMember[]> {
+  public async getHomeroomClassProgress(
+    className: string,
+    academicYear: string = '2026/2027',
+    _token?: string
+  ): Promise<HomeroomClassProgressSummary> {
+    const targetClass = !className || className === 'ALL' ? 'ALL' : normalizeClassCode(className || '9A') || '9A';
+    return this.dedupeRequest(`getHomeroomClassProgress_${targetClass}_${academicYear}`, async () => {
+      const [allStudents, allSessions, allCounseling] = await Promise.all([
+        this.getStudents(_token).catch(() => []),
+        this.getExamSessions(_token).catch(() => []),
+        this.getCounselingRecords({ academicYear }, _token).catch(() => []),
+      ]);
+
+      const availableClasses = Array.from(
+        new Set(allStudents.map((s) => normalizeClassCode(s.className)).filter(Boolean))
+      ).sort();
+      const effectiveClass =
+        targetClass === 'ALL'
+          ? 'ALL'
+          : availableClasses.includes(targetClass)
+          ? targetClass
+          : availableClasses[0] || targetClass;
+
+      const classStudents =
+        effectiveClass === 'ALL'
+          ? allStudents
+          : allStudents.filter((s) => isClassCodeCompatible(s.className, effectiveClass));
+
+      const classSessions = allSessions.filter((sess) => {
+        const yrOk = !academicYear || !sess.academic_year || sess.academic_year === academicYear;
+        const clsOk = effectiveClass === 'ALL' || isClassCodeCompatible(sess.class_name, effectiveClass);
+        return yrOk && clsOk;
+      });
+
+      const classSessionIds = classSessions.map((s) => s.id).slice(0, 60);
+      const gradedBySession: Record<string, GradedStudentScoreRecord[]> = {};
+      if (classSessionIds.length > 0) {
+        try {
+          const { data: scoreRows } = await this.client
+            .from('gm_students')
+            .select('id, session_id, student_user_id, name, mcq_score, essay_score, final_score, remedial_status, updated_at')
+            .in('session_id', classSessionIds)
+            .eq('is_deleted', false)
+            .limit(1000);
+          if (Array.isArray(scoreRows)) {
+            for (const row of scoreRows) {
+              const sid = String((row as any).session_id || '');
+              if (!sid) continue;
+              if (!gradedBySession[sid]) gradedBySession[sid] = [];
+              gradedBySession[sid].push(row as unknown as GradedStudentScoreRecord);
+            }
+          }
+        } catch (err) {
+          logger.warn('SupabaseProvider', 'getHomeroomClassProgress gm_students fetch failed:', err);
+        }
+      }
+
+      const behCols = 'id, student_name, class_name, total_points, points_used_today, avatar_url, behavior_logs, updated_at';
+      const toren2Behaviors: RawNawasenaBehaviorRow[] = [];
+      const toren1Behaviors: RawNawasenaBehaviorRow[] = [];
+      let nawasenaConnected = false;
+
+      const [t2Res, t1Res] = await Promise.allSettled([
+        this.client.from('gm_behaviors').select(behCols).limit(350),
+        (async () => {
+          const t1 = this.getToren1Client();
+          if (!t1) return { data: null, error: new Error('Toren1 unavailable') };
+          return await t1.from('gm_behaviors').select(behCols).limit(350);
+        })(),
+      ]);
+
+      if (t2Res.status === 'fulfilled' && Array.isArray(t2Res.value?.data)) {
+        for (const r of t2Res.value.data as RawNawasenaBehaviorRow[]) {
+          if (effectiveClass === 'ALL' || isClassCodeCompatible(r.class_name, effectiveClass)) {
+            toren2Behaviors.push(r);
+          }
+        }
+      }
+      if (t1Res.status === 'fulfilled' && !t1Res.value?.error && Array.isArray(t1Res.value?.data)) {
+        nawasenaConnected = true;
+        for (const r of t1Res.value.data as RawNawasenaBehaviorRow[]) {
+          if (effectiveClass === 'ALL' || isClassCodeCompatible(r.class_name, effectiveClass)) {
+            toren1Behaviors.push(r);
+          }
+        }
+      }
+
+      const classCounseling =
+        effectiveClass === 'ALL'
+          ? allCounseling
+          : allCounseling.filter((cRec) => isClassCodeCompatible(cRec.class_name, effectiveClass));
+
+      const activeUser = useAuthStore.getState().user;
+      return buildHomeroomClassProgress({
+        assignedClass: effectiveClass,
+        availableClasses: availableClasses.length > 0 ? availableClasses : ['7', '8A', '8B', '9A', '9B', 'SMA'],
+        academicYear,
+        teacherName: activeUser?.full_name || 'Wali Kelas',
+        students: classStudents,
+        sessions: classSessions,
+        gradedStudentsBySession: gradedBySession,
+        toren2Behaviors,
+        toren1Behaviors,
+        counselingRecords: classCounseling,
+        nawasenaConnected,
+      });
+    });
+  }
+
+  public async getStudentRoomSnapshot(
+    className: string = 'ALL',
+    academicYear: string = '2026/2027',
+    _token?: string
+  ): Promise<StudentRoomSnapshot> {
+    const requestedClass = !className || className === 'ALL' ? 'ALL' : normalizeClassCode(className);
+    const summary = await this.getHomeroomClassProgress(requestedClass, academicYear, _token);
+    const topStudents = [...summary.students]
+      .sort((a, b) => b.nawasenaPoints - a.nawasenaPoints || (b.averageScore ?? 0) - (a.averageScore ?? 0))
+      .slice(0, 10)
+      .map((s) => ({
+        studentId: s.studentId,
+        fullName: s.fullName,
+        className: s.className,
+        avatarUrl: s.avatarUrl,
+        nawasenaPoints: s.nawasenaPoints,
+        averageScore: s.averageScore,
+        syncedWithNawasena: s.syncedWithNawasena,
+      }));
+
+    return {
+      academicYear: summary.academicYear,
+      availableClasses: summary.availableClasses,
+      selectedClass: summary.assignedClass,
+      nawasenaUrl: summary.nawasenaUrl,
+      nawasenaConnected: summary.nawasenaConnected,
+      totalStudents: summary.totalStudents,
+      nawasenaSyncedCount: summary.nawasenaSyncedCount,
+      publicCounselingCount: summary.students.reduce((acc, s) => acc + s.publicToNawasenaCount, 0),
+      topStudents,
+      students: summary.students,
+    };
+  }
+
+    public async getExamCommitteeMembers(academicYear?: string, _token?: string): Promise<ExamCommitteeMember[]> {
     const targetYear = academicYear || '2026/2027';
     const now = Date.now();
     const cached = this.cachedExamCommittees.get(targetYear);

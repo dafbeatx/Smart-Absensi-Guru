@@ -201,3 +201,90 @@ export interface MasterSmkMajor {
   name: string;
   field: string;
 }
+export type StudentDevelopmentStatus = 'BERPRESTASI' | 'BAIK' | 'PERLU_PENDAMPINGAN';
+
+export interface HomeroomStudentSubjectScore {
+  sessionId: string;
+  sessionName: string;
+  subject: string;
+  examType: string;
+  academicYear: string;
+  kkm: number;
+  finalScore: number;
+  mcqScore: number;
+  essayScore: number;
+  remedialStatus: string;
+  updatedAt?: string;
+}
+
+export interface HomeroomBehaviorLogSummary {
+  date?: string;
+  label: string;
+  points: number;
+  source: 'NAWASENA' | 'ABSENSI';
+}
+
+export interface HomeroomStudentDevelopmentItem {
+  studentId: string;
+  nis?: string | null;
+  nisn?: string | null;
+  fullName: string;
+  className: string;
+  gender: 'L' | 'P' | string | null;
+  avatarUrl: string | null;
+  averageScore: number | null;
+  gradedSubjectsCount: number;
+  passedSubjectsCount: number;
+  remedialSubjectsCount: number;
+  subjectScores: HomeroomStudentSubjectScore[];
+  nawasenaPoints: number;
+  pointsUsedToday: number;
+  syncedWithNawasena: boolean;
+  recentBehaviorLogs: HomeroomBehaviorLogSummary[];
+  counselingCount: number;
+  publicToNawasenaCount: number;
+  latestCounselingTopic?: string;
+  latestCounselingDate?: string;
+  developmentStatus: StudentDevelopmentStatus;
+  attentionReasons: string[];
+}
+
+export interface HomeroomClassProgressSummary {
+  assignedClass: string;
+  availableClasses: string[];
+  academicYear: string;
+  teacherName: string;
+  nawasenaConnected: boolean;
+  nawasenaUrl: string;
+  totalStudents: number;
+  studentsWithGrades: number;
+  averageClassScore: number | null;
+  studentsNeedingSupportCount: number;
+  highAchieversCount: number;
+  nawasenaSyncedCount: number;
+  totalSubjectsCount: number;
+  students: HomeroomStudentDevelopmentItem[];
+}
+
+export interface StudentRoomLeaderboardItem {
+  studentId: string;
+  fullName: string;
+  className: string;
+  avatarUrl: string | null;
+  nawasenaPoints: number;
+  averageScore: number | null;
+  syncedWithNawasena: boolean;
+}
+
+export interface StudentRoomSnapshot {
+  academicYear: string;
+  availableClasses: string[];
+  selectedClass: string;
+  nawasenaUrl: string;
+  nawasenaConnected: boolean;
+  totalStudents: number;
+  nawasenaSyncedCount: number;
+  publicCounselingCount: number;
+  topStudents: StudentRoomLeaderboardItem[];
+  students: HomeroomStudentDevelopmentItem[];
+}

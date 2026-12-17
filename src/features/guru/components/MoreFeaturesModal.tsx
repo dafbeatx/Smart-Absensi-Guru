@@ -60,6 +60,7 @@ interface MoreFeaturesModalProps {
   onOpenExamCreatorModal?: () => void;
   onOpenQuestionCorrectionModal?: () => void;
   onOpenHomeroomModal?: () => void;
+  onOpenStudentRoomModal?: () => void;
   onOpenAdministrationModal?: () => void;
   onOpenAboutModal?: () => void;
   onOpenTeacherBoard?: () => void;
@@ -94,6 +95,7 @@ export const MoreFeaturesModal: React.FC<MoreFeaturesModalProps> = ({
   onOpenExamCreatorModal,
   onOpenQuestionCorrectionModal,
   onOpenHomeroomModal,
+  onOpenStudentRoomModal,
   onOpenAdministrationModal,
   onOpenAboutModal,
   onOpenTeacherBoard,
@@ -177,10 +179,10 @@ export const MoreFeaturesModal: React.FC<MoreFeaturesModalProps> = ({
           ? [
               {
                 id: 'homeroom_plan',
-                title: 'Ruang Wali Kelas: Rencana Studi Siswa',
-                subtitle: 'Pendataan & verifikasi rencana pendidikan lanjutan siswa kelas 9',
+                title: 'Ruang Wali Kelas (Perkembangan & Studi)',
+                subtitle: 'Pantau nilai ujian, poin Nawasena, catatan BK & rencana studi murid',
                 icon: <SagaHomeroomIcon className="w-6 h-6" />,
-                badge: 'Wali Kelas 9',
+                badge: 'Wali Kelas',
                 action: () => {
                   WebTrafficService.recordFeatureVisit({
                     user_id: user.id,
@@ -191,6 +193,28 @@ export const MoreFeaturesModal: React.FC<MoreFeaturesModalProps> = ({
                   });
                   onClose();
                   onOpenHomeroomModal();
+                },
+              },
+            ]
+          : []),
+        ...(onOpenStudentRoomModal
+          ? [
+              {
+                id: 'student_room',
+                title: 'Ruang Murid (Nawasena)',
+                subtitle: 'Portal siswa terintegrasi nawasena-platform-siswa.vercel.app & poin karakter',
+                icon: <SagaGamePidIcon className="w-6 h-6" />,
+                badge: 'Nawasena',
+                action: () => {
+                  WebTrafficService.recordFeatureVisit({
+                    user_id: user.id,
+                    user_name: user.full_name,
+                    user_npp: user.nip,
+                    user_role: user.role,
+                    feature_id: 'student_room',
+                  });
+                  onClose();
+                  onOpenStudentRoomModal();
                 },
               },
             ]

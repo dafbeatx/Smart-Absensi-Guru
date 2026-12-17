@@ -10,6 +10,7 @@ import {
   SagaGamePidIcon,
   SagaGradingIcon,
   SagaHistoryIcon,
+  SagaHomeroomIcon,
   SagaLeavePermitIcon,
   SagaMapPinIcon,
   SagaMedalRankIcon,
@@ -52,6 +53,8 @@ export interface KepsekAdminHubTabViewProps {
   onOpenTeachers: () => void;
   onOpenSarpras: () => void;
   onOpenBimtek: () => void;
+  onOpenHomeroom?: () => void;
+  onOpenStudentRoom?: () => void;
   onOpenCounseling: () => void;
   onOpenNotulen: () => void;
   onOpenGamePid: () => void;
@@ -86,6 +89,8 @@ export const KepsekAdminHubTabView: React.FC<KepsekAdminHubTabViewProps> = ({
   onOpenTeachers,
   onOpenSarpras,
   onOpenBimtek,
+  onOpenHomeroom,
+  onOpenStudentRoom,
   onOpenCounseling,
   onOpenNotulen,
   onOpenGamePid,
@@ -194,6 +199,31 @@ export const KepsekAdminHubTabView: React.FC<KepsekAdminHubTabViewProps> = ({
       icon: <SagaBimtekIcon className="w-6 h-6" />,
       onClick: onOpenBimtek,
     },
+    ...(onOpenHomeroom
+      ? [
+          {
+            id: 'homeroom_plan',
+            title: 'Ruang Wali Kelas',
+            subtitle: 'Pantau perkembangan murid, nilai, poin Nawasena & rencana studi semua rombel',
+            tileClass: 'bg-teal-50 border-teal-200 text-[#0F766E]',
+            icon: <SagaHomeroomIcon className="w-6 h-6" />,
+            onClick: onOpenHomeroom,
+          },
+        ]
+      : []),
+    ...(onOpenStudentRoom
+      ? [
+          {
+            id: 'student_room',
+            title: 'Ruang Murid (Nawasena)',
+            subtitle: 'Portal siswa terintegrasi nawasena-platform-siswa.vercel.app & poin karakter',
+            badge: 'Nawasena',
+            tileClass: 'bg-emerald-50 border-emerald-200 text-[#0D5C46]',
+            icon: <SagaGamePidIcon className="w-6 h-6" />,
+            onClick: onOpenStudentRoom,
+          },
+        ]
+      : []),
     {
       id: 'counseling_bk',
       title: 'Catatan BK & Nawasena',

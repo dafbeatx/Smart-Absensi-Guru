@@ -86,7 +86,10 @@ import type {
   VerifyPlanResult,
   SaveStudentPlanDTO,
   SaveStudentPlanResult,
+  HomeroomClassProgressSummary,
+  StudentRoomSnapshot,
 } from '../types/homeroom.types';
+import { buildHomeroomClassProgress, isClassCodeCompatible } from '../utils/homeroom-progress.utils';
 import { areClassCodesEqual } from '../utils/class.utils';
 import { resolveSessionAcademicYear } from '../utils/academic-year.utils';
 import type {
@@ -4637,6 +4640,118 @@ export class MockProvider implements IDataProvider {
 
   public async getHomeroomDocumentUrl(_documentId: string, _token: string): Promise<string> {
     return 'https://example.com/mock-student-documents/sample-verification-doc.pdf?signed=mock_token_signature&expires=900';
+  }
+
+  public async getHomeroomClassProgress(
+    className: string,
+    academicYear: string = '2026/2027',
+    _token?: string
+  ): Promise<HomeroomClassProgressSummary> {
+    const targetClass = !className || className === 'ALL' ? 'ALL' : normalizeClassCode(className);
+    let allStudents = await this.getStudents(_token);
+    if (allStudents.length === 0) {
+      const fallbackRoster = await this.getHomeroomStudents(_token || 'mock_token', 'ALL', academicYear);
+      allStudents = fallbackRoster.map((item) => ({
+        id: item.id,
+        nisn: item.nisn || item.nis || '',
+        fullName: item.fullName,
+        className: item.className,
+        academicYear,
+        gender: item.gender === 'P' ? ('P' as const) : ('L' as const),
+        photoUrl: item.photoUrl || undefined,
+        cardStatus: 'ACTIVE' as const,
+        attendanceRate: 100,
+      }));
+    }
+    const availableClasses = Array.from(
+      new Set(allStudents.map((s) => normalizeClassCode(s.className)).filter(Boolean))
+    ).sort();
+    const effectiveClass =
+      targetClass === 'ALL'
+        ? 'ALL'
+        : availableClasses.includes(targetClass)
+        ? targetClass
+        : availableClasses[0] || targetClass;
+
+    const classStudents =
+      effectiveClass === 'ALL'
+        ? allStudents
+        : allStudents.filter((s) => isClassCodeCompatible(s.className, effectiveClass));
+
+    const allSessions = await this.getExamSessions(_token);
+    const classSessions = allSessions.filter(
+      (s) => effectiveClass === 'ALL' || isClassCodeCompatible(s.class_name, effectiveClass)
+    );
+    const gradedBySession: Record<string, GradedStudentScoreRecord[]> = {};
+    for (const sess of classSessions) {
+      gradedBySession[sess.id] = await this.getGradedStudents(sess.id, _token);
+    }
+
+    const behaviors = await this.getStudentBehaviors(undefined, academicYear, _token);
+    const filteredBehaviors = behaviors
+      .filter((b) => effectiveClass === 'ALL' || isClassCodeCompatible(b.class_name, effectiveClass))
+      .map((b) => ({
+        id: b.id,
+        student_name: b.student_name,
+        class_name: b.class_name,
+        total_points: b.total_points,
+        points_used_today: b.points_used_today,
+        behavior_logs: b.behavior_logs,
+      }));
+
+    const counselingRecords = await this.getCounselingRecords(
+      effectiveClass === 'ALL' ? undefined : { className: effectiveClass },
+      _token
+    );
+
+    const activeUser = useAuthStore.getState().user;
+    return buildHomeroomClassProgress({
+      assignedClass: effectiveClass,
+      availableClasses: availableClasses.length > 0 ? availableClasses : ['7', '8A', '8B', '9A', '9B', 'SMA'],
+      academicYear,
+      teacherName: activeUser?.full_name || 'Wali Kelas',
+      students: classStudents,
+      sessions: classSessions,
+      gradedStudentsBySession: gradedBySession,
+      toren2Behaviors: filteredBehaviors,
+      toren1Behaviors: filteredBehaviors,
+      counselingRecords,
+      nawasenaConnected: true,
+    });
+  }
+
+  public async getStudentRoomSnapshot(
+    className: string = 'ALL',
+    academicYear: string = '2026/2027',
+    _token?: string
+  ): Promise<StudentRoomSnapshot> {
+    const requestedClass = !className || className === 'ALL' ? 'ALL' : normalizeClassCode(className);
+    const summary = await this.getHomeroomClassProgress(requestedClass, academicYear, _token);
+    const topStudents = [...summary.students]
+      .sort((a, b) => b.nawasenaPoints - a.nawasenaPoints || (b.averageScore ?? 0) - (a.averageScore ?? 0))
+      .slice(0, 10)
+      .map((s) => ({
+        studentId: s.studentId,
+        fullName: s.fullName,
+        className: s.className,
+        avatarUrl: s.avatarUrl,
+        nawasenaPoints: s.nawasenaPoints,
+        averageScore: s.averageScore,
+        syncedWithNawasena: s.syncedWithNawasena,
+      }));
+
+    return {
+      academicYear: summary.academicYear,
+      availableClasses: summary.availableClasses,
+      selectedClass: summary.assignedClass,
+      nawasenaUrl: summary.nawasenaUrl,
+      nawasenaConnected: summary.nawasenaConnected,
+      totalStudents: summary.totalStudents,
+      nawasenaSyncedCount: summary.nawasenaSyncedCount,
+      publicCounselingCount: summary.students.reduce((acc, s) => acc + s.publicToNawasenaCount, 0),
+      topStudents,
+      students: summary.students,
+    };
   }
 
   // Exam Committee & Cross-Device Synchronization API (Mock Provider)

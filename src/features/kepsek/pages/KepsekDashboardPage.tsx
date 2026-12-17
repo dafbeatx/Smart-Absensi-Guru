@@ -75,6 +75,7 @@ import {
   SagaGamePidIcon,
   SagaGradingIcon,
   SagaHistoryIcon,
+  SagaHomeroomIcon,
   SagaInfoCircleIcon,
   SagaKeyPinIcon,
   SagaLeavePermitIcon,
@@ -114,6 +115,8 @@ import { QRCodeGeneratorModal } from '../../admin/components/QRCodeGeneratorModa
 import { AnonymousComplaintManagement } from '../../admin/components/AnonymousComplaintManagement';
 import { BroadcastAnnouncementView } from '../../admin/components/BroadcastAnnouncementView';
 import { PengimbasanPresentationModal } from '../../administration/components/PengimbasanPresentationModal';
+import { HomeroomModal } from '../../homeroom/components/HomeroomModal';
+import { StudentRoomModal } from '../../student-room/components/StudentRoomModal';
 import { DevTestPage } from '../../admin/pages/DevTestPage';
 import { SarprasExecutiveView } from '../../sarpras/components/SarprasExecutiveView';
 import { BimtekManagementView } from '../../bimtek/components/BimtekManagementView';
@@ -246,6 +249,8 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
     }
   }, [user?.id]);
   const [isPresentationModalOpen, setIsPresentationModalOpen] = useState(false);
+  const [isHomeroomModalOpen, setIsHomeroomModalOpen] = useState(false);
+  const [isStudentRoomModalOpen, setIsStudentRoomModalOpen] = useState(false);
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [isChangingPin, setIsChangingPin] = useState(false);
@@ -418,6 +423,8 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
     { id: 'kepsek_change_pin', isOpen: isChangePinOpen, onClose: () => setIsChangePinOpen(false), title: 'Ubah PIN' },
     { id: 'kepsek_question_correction', isOpen: isQuestionCorrectionOpen, onClose: () => setIsQuestionCorrectionOpen(false), title: 'Koreksi Soal & Input Nilai' },
     { id: 'kepsek_presentation_3d', isOpen: isPresentationModalOpen, onClose: () => setIsPresentationModalOpen(false), title: 'Bahan Presentasi 3D' },
+    { id: 'kepsek_homeroom', isOpen: isHomeroomModalOpen, onClose: () => setIsHomeroomModalOpen(false), title: 'Ruang Wali Kelas' },
+    { id: 'kepsek_student_room', isOpen: isStudentRoomModalOpen, onClose: () => setIsStudentRoomModalOpen(false), title: 'Ruang Murid Nawasena' },
     { id: 'kepsek_sub_layer', isOpen: activeTab === 'BERANDA' && berandaLayer !== 'HOME', onClose: handleCloseSubLayer, title: 'Sub Halaman Kepsek' },
   ]);
 
@@ -1174,6 +1181,12 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
       case 'bimtek':
         openBerandaLayer('BIMTEK', returnTarget);
         break;
+      case 'homeroom_plan':
+        setIsHomeroomModalOpen(true);
+        break;
+      case 'student_room':
+        setIsStudentRoomModalOpen(true);
+        break;
       case 'counseling_bk':
         openBerandaLayer('COUNSELING_BK', returnTarget);
         break;
@@ -1620,6 +1633,8 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
                     { id: 'question_correction', label: 'Koreksi Nilai', icon: <SagaGradingIcon className="w-8 h-8" /> },
                     { id: 'sarpras', label: 'Sarpras', icon: <SagaSarprasIcon className="w-8 h-8" /> },
                     { id: 'bimtek', label: 'Bimtek', icon: <SagaBimtekIcon className="w-8 h-8" /> },
+                    { id: 'homeroom_plan', label: 'Wali Kelas', icon: <SagaHomeroomIcon className="w-8 h-8" /> },
+                    { id: 'student_room', label: 'Ruang Murid', icon: <SagaGamePidIcon className="w-8 h-8" /> },
                     { id: 'counseling_bk', label: 'Catatan BK', icon: <SagaCounselingIcon className="w-8 h-8" /> },
                     { id: 'notulen', label: 'Notulen', icon: <SagaNotulenIcon className="w-8 h-8" /> },
                     { id: 'game_pid', label: 'Game PID', icon: <SagaGamePidIcon className="w-8 h-8" /> },
@@ -1920,6 +1935,8 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
             onOpenTeachers={() => openBerandaLayer('TEACHERS', 'ADMIN')}
             onOpenSarpras={() => openBerandaLayer('SARPRAS', 'ADMIN')}
             onOpenBimtek={() => openBerandaLayer('BIMTEK', 'ADMIN')}
+            onOpenHomeroom={() => setIsHomeroomModalOpen(true)}
+            onOpenStudentRoom={() => setIsStudentRoomModalOpen(true)}
             onOpenCounseling={() => openBerandaLayer('COUNSELING_BK', 'ADMIN')}
             onOpenNotulen={() => openBerandaLayer('NOTULEN', 'ADMIN')}
             onOpenGamePid={() => openBerandaLayer('GAME_PID', 'ADMIN')}
@@ -2463,6 +2480,27 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
         isOpen={isPresentationModalOpen}
         onClose={() => setIsPresentationModalOpen(false)}
       />
+
+      {user && (
+        <HomeroomModal
+          isOpen={isHomeroomModalOpen}
+          onClose={() => setIsHomeroomModalOpen(false)}
+          user={user}
+          token={token || ''}
+          onOpenStudentRoom={() => {
+            setIsHomeroomModalOpen(false);
+            setIsStudentRoomModalOpen(true);
+          }}
+        />
+      )}
+
+      {user && (
+        <StudentRoomModal
+          isOpen={isStudentRoomModalOpen}
+          onClose={() => setIsStudentRoomModalOpen(false)}
+          token={token || ''}
+        />
+      )}
 
       {isQuestionCorrectionOpen && user && (
         <React.Suspense fallback={null}>

@@ -13,6 +13,7 @@ import { HomeroomRepository } from '../../repositories/HomeroomRepository';
 import { ProviderFactory } from '../../providers/provider-factory';
 import { MockProvider } from '../../providers/mock-provider.service';
 import type { SaveStudentPlanDTO } from '../../types/homeroom.types';
+import { extractHomeroomClassFromPosition, mergeBehaviorRows } from '../../utils/homeroom-progress.utils';
 
 function assert(description: string, condition: boolean, extra?: any) {
   if (!condition) {
@@ -126,7 +127,30 @@ async function runHomeroomSyncTests() {
   assert('Homeroom 2026: Overview stats verified bertambah menjadi 1', verifiedOverview.stats.verified === 1);
   assert('Homeroom 2026: Completion rate meningkat > 0%', verifiedOverview.completionRate > 0);
 
-  console.log('\n🎉 ALL HOMEROOM 2026/2027 TESTS PASSED SUCCESSFULLY!\n');
+  // 11. Deteksi kelas otomatis dari jabatan Wali Kelas
+  assert('Homeroom Helper: Deteksi Wali Kelas 7 -> 7', extractHomeroomClassFromPosition('Wali Kelas 7') === '7');
+  assert('Homeroom Helper: Deteksi Wali Kelas 8A -> 8A', extractHomeroomClassFromPosition('Wali Kelas 8A') === '8A');
+  assert('Homeroom Helper: Deteksi Wali Kelas 9B -> 9B', extractHomeroomClassFromPosition('Wali Kelas 9B') === '9B');
+  assert('Homeroom Helper: Guru Mapel bukan wali kelas -> null', extractHomeroomClassFromPosition('Guru Informatika') === null);
+
+  // 12. Merge poin perilaku Toren 1 (Nawasena) & Toren 2 (Smart-Absensi)
+  const mergedBehaviors = mergeBehaviorRows(
+    [{ student_name: 'Alya Putri', class_name: '9A', total_points: 12, points_used_today: 0 }],
+    [{ student_name: 'Alya Putri', class_name: '9A', total_points: 25, points_used_today: 5 }]
+  );
+  const alyaBehavior = mergedBehaviors.get('ALYAPUTRI');
+  assert('Nawasena Sync: Merge Toren 1 memprioritaskan poin Nawasena live', alyaBehavior?.points === 25 && alyaBehavior.syncedWithNawasena === true);
+
+  // 13. Ruang Wali Kelas Progress Snapshot (MockProvider)
+  const classProgress = await HomeroomRepository.getClassProgress('9A', '2026/2027', token);
+  assert('Homeroom Progress: Mengembalikan summary kelas 9A', classProgress.assignedClass === '9A' && classProgress.totalStudents > 0);
+  assert('Homeroom Progress: Menyertakan URL resmi Portal Nawasena', classProgress.nawasenaUrl.includes('nawasena-platform-siswa.vercel.app'));
+
+  // 14. Ruang Murid Snapshot terintegrasi Nawasena (MockProvider)
+  const studentRoom = await HomeroomRepository.getStudentRoomSnapshot('ALL', '2026/2027', token);
+  assert('Student Room: Snapshot seluruh kelas berhasil diambil', studentRoom.totalStudents > 0 && Array.isArray(studentRoom.topStudents));
+
+  console.log('\n🎉 ALL HOMEROOM & STUDENT ROOM 2026/2027 TESTS PASSED SUCCESSFULLY!\n');
 }
 
 runHomeroomSyncTests().catch((err) => {

@@ -65,6 +65,7 @@ import { SurveyAnalyticsView } from '../../survey/components/SurveyAnalyticsView
 import { StudentExamCardModal } from '../../guru/components/StudentExamCardModal';
 import { ExamScheduleAndProctorModal } from '../../administration/components/ExamScheduleAndProctorModal';
 import { HomeroomModal } from '../../homeroom/components/HomeroomModal';
+import { StudentRoomModal } from '../../student-room/components/StudentRoomModal';
 import { TeachingMaterialsModal } from '../../guru/components/TeachingMaterialsModal';
 import { MeetingMinutesView } from '../../meeting-minutes/components/MeetingMinutesView';
 import { BroadcastAnnouncementView } from '../components/BroadcastAnnouncementView';
@@ -107,6 +108,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
   const [isExamCardModalOpen, setIsExamCardModalOpen] = useState(false);
   const [isExamScheduleModalOpen, setIsExamScheduleModalOpen] = useState(false);
   const [isHomeroomModalOpen, setIsHomeroomModalOpen] = useState(false);
+  const [isStudentRoomModalOpen, setIsStudentRoomModalOpen] = useState(false);
   const [isTeachingMaterialsModalOpen, setIsTeachingMaterialsModalOpen] = useState(false);
   const [isPresentationModalOpen, setIsPresentationModalOpen] = useState(false);
   const [isLeaderboardModalOpen, setIsLeaderboardModalOpen] = useState(false);
@@ -554,7 +556,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
     { id: 'admin_exam_creator', isOpen: isExamCreatorModalOpen, onClose: () => setIsExamCreatorModalOpen(false), title: 'Pembuat Soal Ujian' },
     { id: 'admin_exam_card', isOpen: isExamCardModalOpen, onClose: () => setIsExamCardModalOpen(false), title: 'Kartu Asesmen Ujian' },
     { id: 'admin_exam_schedule', isOpen: isExamScheduleModalOpen, onClose: () => setIsExamScheduleModalOpen(false), title: 'Jadwal & Pengawas Ujian' },
-    { id: 'admin_homeroom', isOpen: isHomeroomModalOpen, onClose: () => setIsHomeroomModalOpen(false), title: 'Wali Kelas Hub' },
+    { id: 'admin_homeroom', isOpen: isHomeroomModalOpen, onClose: () => setIsHomeroomModalOpen(false), title: 'Ruang Wali Kelas' },
+    { id: 'admin_student_room', isOpen: isStudentRoomModalOpen, onClose: () => setIsStudentRoomModalOpen(false), title: 'Ruang Murid Nawasena' },
     { id: 'admin_teaching_materials', isOpen: isTeachingMaterialsModalOpen, onClose: () => setIsTeachingMaterialsModalOpen(false), title: 'Bahan Ajar' },
     { id: 'admin_presentation_3d', isOpen: isPresentationModalOpen, onClose: () => setIsPresentationModalOpen(false), title: 'Bahan Presentasi 3D' },
     { id: 'admin_leaderboard', isOpen: isLeaderboardModalOpen, onClose: () => setIsLeaderboardModalOpen(false), title: 'Papan Peringkat Kedisiplinan' },
@@ -913,6 +916,17 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
                     });
                   }
                   setIsHomeroomModalOpen(true);
+                } else if (actionId === 'student_room') {
+                  if (user) {
+                    WebTrafficService.recordFeatureVisit({
+                      user_id: user.id,
+                      user_name: user.full_name,
+                      user_npp: user.nip,
+                      user_role: user.role,
+                      feature_id: 'student_room',
+                    });
+                  }
+                  setIsStudentRoomModalOpen(true);
                 } else if (actionId === 'materials') {
                   setIsTeachingMaterialsModalOpen(true);
                 } else if (actionId === 'bahan_presentasi') {
@@ -1314,6 +1328,18 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
           isOpen={isHomeroomModalOpen}
           onClose={() => setIsHomeroomModalOpen(false)}
           user={user}
+          token={token || ''}
+          onOpenStudentRoom={() => {
+            setIsHomeroomModalOpen(false);
+            setIsStudentRoomModalOpen(true);
+          }}
+        />
+      )}
+
+      {user && (
+        <StudentRoomModal
+          isOpen={isStudentRoomModalOpen}
+          onClose={() => setIsStudentRoomModalOpen(false)}
           token={token || ''}
         />
       )}

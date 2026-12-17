@@ -53,6 +53,7 @@ export interface GuruAdminHubTabViewProps {
   onOpenBimtek: () => void;
   onOpenCalendar: () => void;
   onOpenHomeroom: () => void;
+  onOpenStudentRoom?: () => void;
   onOpenStudents: () => void;
   onOpenClassroom: () => void;
   onOpenStudentBehavior: (tab: 'KEBAIKAN' | 'KEDISIPLINAN') => void;
@@ -87,6 +88,7 @@ export const GuruAdminHubTabView: React.FC<GuruAdminHubTabViewProps> = ({
   onOpenBimtek,
   onOpenCalendar,
   onOpenHomeroom,
+  onOpenStudentRoom,
   onOpenStudents,
   onOpenClassroom,
   onOpenStudentBehavior,
@@ -188,11 +190,24 @@ export const GuruAdminHubTabView: React.FC<GuruAdminHubTabViewProps> = ({
     {
       id: 'homeroom_plan',
       title: 'Ruang Wali Kelas',
-      subtitle: 'Pendataan rencana studi siswa kelas 9',
+      subtitle: 'Perkembangan nilai, poin Nawasena, BK & rencana studi murid',
       tileClass: 'bg-teal-50 border-teal-200 text-[#0F766E]',
       icon: <SagaHomeroomIcon className="w-6 h-6" />,
       onClick: onOpenHomeroom,
     },
+    ...(onOpenStudentRoom
+      ? [
+          {
+            id: 'student_room',
+            title: 'Ruang Murid (Nawasena)',
+            subtitle: 'Portal siswa terintegrasi nawasena-platform-siswa.vercel.app',
+            badge: 'Terintegrasi',
+            tileClass: 'bg-emerald-50 border-emerald-200 text-[#0D5C46]',
+            icon: <SagaGamePidIcon className="w-6 h-6" />,
+            onClick: onOpenStudentRoom,
+          },
+        ]
+      : []),
     {
       id: 'direktori_siswa',
       title: 'Direktori Siswa',

@@ -226,8 +226,16 @@ export const ALL_QUICK_ICONS: QuickIconItem[] = [
     id: 'homeroom_plan',
     title: 'Ruang Wali Kelas',
     category: 'Kesiswaan & Rombel',
-    description: 'Pemantauan dan verifikasi rencana studi siswa kelas 9',
+    description: 'Perkembangan nilai, poin Nawasena, BK & rencana studi murid kelas binaan',
     icon: SagaHomeroomIcon,
+    colorClass: 'bg-white border-slate-200',
+  },
+  {
+    id: 'student_room',
+    title: 'Ruang Murid',
+    category: 'Kesiswaan & Rombel',
+    description: 'Portal siswa & Arena Belajar terintegrasi nawasena-platform-siswa.vercel.app',
+    icon: SagaGamePidIcon,
     colorClass: 'bg-white border-slate-200',
   },
   {
@@ -343,7 +351,7 @@ export const QUICK_ICON_STEPS: QuickIconStep[] = [
     id: 4,
     title: 'Kesiswaan & Rombel',
     category: 'Kesiswaan & Rombel',
-    itemIds: ['direktori_siswa', 'homeroom_plan', 'student_kiosk', 'student_good', 'student_discipline'],
+    itemIds: ['direktori_siswa', 'homeroom_plan', 'student_room', 'student_kiosk', 'student_good', 'student_discipline'],
   },
   {
     id: 5,
