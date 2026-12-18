@@ -97,6 +97,22 @@ export class AttendanceRepository {
       qr_seed: dto.qr_seed,
     });
 
+    const resolveIsCheckoutAttempt = (): boolean => {
+      if (dto.attempt_action === 'CHECK_OUT' || dto.verification_method?.includes('PULANG') || dto.qr_seed?.includes('CHECK_OUT')) {
+        return true;
+      }
+      try {
+        const raw = localStorage.getItem('smart_absensi_today_record') || localStorage.getItem('smart_absensi_my_today_record');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.check_in_time && !parsed?.check_out_time) return true;
+        }
+      } catch {
+        // ignore storage errors
+      }
+      return false;
+    };
+
     const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
     const effectiveDistance = dto.distance_meters !== undefined ? dto.distance_meters : 10;
 
@@ -104,6 +120,9 @@ export class AttendanceRepository {
       logger.info('AttendanceRepository', 'Device is offline. Enqueuing attendance to IndexedDB...');
       const userId = useAuthStore.getState().user?.id || 'usr_offline';
       const recordId = 'att_offline_' + Date.now();
+      const isCheckoutOffline = resolveIsCheckoutAttempt();
+      const effAction: AttendanceAction = isCheckoutOffline ? 'CHECK_OUT' : 'CHECK_IN';
+      const effStatus = isCheckoutOffline ? 'PULANG (MODE OFFLINE)' : 'HADIR (MODE OFFLINE)';
       
       await indexedDBService.enqueue({
         id: recordId,
@@ -116,6 +135,9 @@ export class AttendanceRepository {
         timestamp: new Date().toISOString(),
         sync_status: 'PENDING',
         retry_count: 0,
+        attempt_action: effAction,
+        verification_method: dto.verification_method,
+        attendance_source: dto.attendance_source,
       });
 
       // Refresh queue count in Zustand store
@@ -129,12 +151,12 @@ export class AttendanceRepository {
         teacherName: currentUser?.full_name || dto.user_id || 'Guru',
         nip: currentUser?.nip || undefined,
         role: currentUser?.role || 'GURU',
-        type: 'CHECK_IN',
+        type: effAction,
         timeStr: offlineTime,
         dateStr: getTodayDateInJakarta(),
         method: dto.verification_method || 'QR_CODE',
         distanceMeters: effectiveDistance,
-        status: 'HADIR (MODE OFFLINE)',
+        status: effStatus,
         isOffline: true,
       }).catch((e) => console.warn('Telegram offline attendance log error:', e));
 
@@ -143,22 +165,22 @@ export class AttendanceRepository {
         teacherName: currentUser?.full_name || dto.user_id || 'Guru',
         nip: currentUser?.nip || undefined,
         role: currentUser?.role || 'GURU',
-        type: 'CHECK_IN',
+        type: effAction,
         timeStr: offlineTime,
         dateStr: getTodayDateInJakarta(),
         method: dto.verification_method || 'QR_CODE',
         distanceMeters: effectiveDistance,
-        status: 'HADIR (MODE OFFLINE)',
+        status: effStatus,
         isOffline: true,
       }).catch((e) => console.warn('WhatsApp offline attendance notification error:', e));
 
       return {
         attendance_id: recordId,
-        status: 'HADIR (MODE OFFLINE)',
+        status: effStatus,
         timestamp: offlineTime,
         distance_meters: effectiveDistance,
         geofence_verified: true,
-        attendance_action: 'CHECK_IN',
+        attendance_action: effAction,
         is_offline: true,
       };
     }
@@ -219,19 +241,7 @@ export class AttendanceRepository {
 
       return result;
     } catch (err: unknown) {
-      const isCheckoutAttempt = dto.attempt_action === 'CHECK_OUT' ||
-        dto.verification_method?.includes('PULANG') ||
-        dto.qr_seed?.includes('CHECK_OUT') ||
-        (() => {
-          try {
-            const raw = localStorage.getItem('smart_absensi_today_record') || localStorage.getItem('smart_absensi_my_today_record');
-            if (raw) {
-              const parsed = JSON.parse(raw);
-              if (parsed?.check_in_time && !parsed?.check_out_time) return true;
-            }
-          } catch {}
-          return false;
-        })();
+      const isCheckoutAttempt = resolveIsCheckoutAttempt();
 
       const errMsg = err && typeof err === 'object' && 'message' in err
         ? String((err as { message: string }).message)
@@ -298,6 +308,8 @@ export class AttendanceRepository {
           sync_status: 'PENDING',
           retry_count: 0,
           attempt_action: effAction,
+          verification_method: dto.verification_method,
+          attendance_source: dto.attendance_source,
         });
 
         const pendingItems = await indexedDBService.getPendingQueue();

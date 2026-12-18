@@ -105,6 +105,44 @@ export async function runPermissionGuardTestSuite(): Promise<TestSuiteResult> {
       reqDenied.success === false && typeof reqDenied.error === 'string' && reqDenied.error.includes('denied')
     );
 
+    // 9. Geolocation fallback remembers granted state without navigator.permissions & maps timeout to prompt
+    const origNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    PermissionGuardService.resetFallbackStateForTesting();
+    try {
+      let nextGeoBehavior: 'SUCCESS' | 'TIMEOUT' = 'TIMEOUT';
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: {
+          geolocation: {
+            getCurrentPosition: (success: any, error: any) => {
+              if (nextGeoBehavior === 'SUCCESS') {
+                success({ coords: { latitude: -6.613144, longitude: 106.684975, accuracy: 10 } });
+              } else {
+                error({ code: 3, message: 'Timeout' });
+              }
+            },
+          },
+        },
+      });
+
+      const timeoutRes = await PermissionGuardService.requestGeolocationPermission();
+      nextGeoBehavior = 'SUCCESS';
+      const successReq = await PermissionGuardService.requestGeolocationPermission();
+      const postGrantCheck = await PermissionGuardService.checkGeolocationPermission();
+      assert(
+        'Permission Guard - Timeout maps to prompt and successful request unlocks granted without Permissions API',
+        timeoutRes.status === 'prompt' && successReq.success === true && postGrantCheck.status === 'granted',
+        `timeout=${timeoutRes.status}, post=${postGrantCheck.status}`
+      );
+    } finally {
+      PermissionGuardService.resetFallbackStateForTesting();
+      if (origNavDesc) {
+        Object.defineProperty(globalThis, 'navigator', origNavDesc);
+      } else {
+        delete (globalThis as any).navigator;
+      }
+    }
+
   } finally {
     // Restore global
     if (originalNotification !== undefined) {

@@ -75,8 +75,17 @@ export const RadarLocationVerificationModal: React.FC<RadarLocationVerificationM
   // Format koordinat GPS rapi untuk telemetry HUD
   const formattedLat = typeof latitude === 'number' ? latitude.toFixed(6) : '-6.613144';
   const formattedLng = typeof longitude === 'number' ? longitude.toFixed(6) : '106.684975';
-  const effectiveDist = Math.round(distanceMeters || 15);
-  const effectiveRadius = Math.round(allowedRadiusMeters || 150);
+  const effectiveDist =
+    typeof distanceMeters === 'number' && Number.isFinite(distanceMeters) ? Math.round(distanceMeters) : 15;
+  const effectiveRadius =
+    typeof allowedRadiusMeters === 'number' && Number.isFinite(allowedRadiusMeters) && allowedRadiusMeters > 0
+      ? Math.round(allowedRadiusMeters)
+      : 500;
+  // Position target blip proportionally to actual distance ratio inside the radar circle
+  const distanceRatio = Math.min(0.82, Math.max(0.12, effectiveDist / Math.max(1, effectiveRadius)));
+  const radarAngleRad = -Math.PI / 4;
+  const blipLeftPercent = Math.round(50 + Math.cos(radarAngleRad) * distanceRatio * 38);
+  const blipTopPercent = Math.round(50 + Math.sin(radarAngleRad) * distanceRatio * 38);
 
   const modalContent = (
     <div className="fixed inset-0 z-99999 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fadeIn">
@@ -173,10 +182,10 @@ export const RadarLocationVerificationModal: React.FC<RadarLocationVerificationM
 
           {/* Target Blip: Teacher's Physical GPS Position */}
           <div
-            className="absolute z-20 transition-all duration-700 flex flex-col items-center"
+            className="absolute z-20 transition-all duration-700 flex flex-col items-center -translate-x-1/2 -translate-y-1/2"
             style={{
-              top: '32%',
-              left: '64%',
+              top: `${blipTopPercent}%`,
+              left: `${blipLeftPercent}%`,
             }}
           >
             {/* Pinging Wave */}

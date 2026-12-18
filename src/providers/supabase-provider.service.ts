@@ -1,4 +1,4 @@
-﻿import type {
+import type {
   BimtekRecord,
   CreateBimtekDTO,
   UpdateBimtekDTO,
@@ -967,8 +967,11 @@ export class SupabaseProvider implements IDataProvider {
     const settings = await this.getSettings();
 
     const schoolCoords = sanitizeSchoolCoordinates(settings.geofence_lat, settings.geofence_lng);
-    const userLat = sanitizeCoordinate(dto.user_lat, true, schoolCoords.lat);
-    const userLng = sanitizeCoordinate(dto.user_lng, false, schoolCoords.lng);
+    const userLat = sanitizeCoordinate(dto.user_lat, true, Number.NaN);
+    const userLng = sanitizeCoordinate(dto.user_lng, false, Number.NaN);
+    if (!Number.isFinite(userLat) || !Number.isFinite(userLng) || (userLat === 0 && userLng === 0)) {
+      throw new Error('Absensi Ditolak! Koordinat GPS Anda tidak valid atau belum terkunci. Pastikan GPS aktif lalu coba lagi.');
+    }
     const distanceMeters = calculateDistanceMeters(
       userLat,
       userLng,

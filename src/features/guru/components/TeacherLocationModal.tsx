@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { LiveLocationMap } from '../../../components/ui/LiveLocationMap';
 import { LocationAddressBadge } from '../../../components/ui/LocationAddressBadge';
@@ -8,6 +8,9 @@ import {
   SagaScanQrIcon,
 } from '../../../components/ui/SagaServiceIcons';
 import { CONSTANTS } from '../../../config/constants';
+import { GPSService } from '../../../services/gps.service';
+import type { GPSCoordinates } from '../../../services/gps.service';
+import { useAuthStore } from '../../../store/useAuthStore';
 import type { SystemSettings } from '../../../types/database.types';
 
 interface TeacherLocationModalProps {
@@ -23,6 +26,8 @@ export const TeacherLocationModal: React.FC<TeacherLocationModalProps> = ({
   onOpenScanner,
   settings,
 }) => {
+  const currentUser = useAuthStore((state) => state.user);
+  const [userCoords, setUserCoords] = useState<GPSCoordinates | null>(null);
   const schoolLat = settings?.geofence_lat ?? CONSTANTS.DEFAULTS.GEOFENCE_LAT;
   const schoolLng = settings?.geofence_lng ?? CONSTANTS.DEFAULTS.GEOFENCE_LNG;
   const maxRadiusMeters = settings?.geofence_radius ?? CONSTANTS.DEFAULTS.GEOFENCE_RADIUS_METERS;
@@ -32,7 +37,24 @@ export const TeacherLocationModal: React.FC<TeacherLocationModalProps> = ({
     if (!isOpen) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+
+    const warmFix = GPSService.getWarmCachedFix() ?? GPSService.getLatestCoords();
+    if (warmFix && !warmFix.isMock) {
+      setUserCoords(warmFix);
+    }
+
+    const stopWatch = GPSService.subscribeLivePosition({
+      mode: 'QR_SCAN',
+      maxCompensationMeters: CONSTANTS.DEFAULTS.GPS_QR_MAX_COMPENSATION_METERS,
+      onUpdate: (coords) => {
+        if (!coords.isMock) {
+          setUserCoords(coords);
+        }
+      },
+    });
+
     return () => {
+      stopWatch();
       document.body.style.overflow = prevOverflow;
     };
   }, [isOpen]);
@@ -73,9 +95,16 @@ export const TeacherLocationModal: React.FC<TeacherLocationModalProps> = ({
           {/* Interactive Map Box */}
           <div className="h-64 sm:h-72 w-full rounded-2xl overflow-hidden border border-slate-200 bg-white relative">
             <LiveLocationMap
+              userLat={userCoords?.latitude}
+              userLng={userCoords?.longitude}
               schoolLat={schoolLat}
               schoolLng={schoolLng}
               allowedRadius={maxRadiusMeters}
+              effectiveDistanceMeters={userCoords?.distanceMeters}
+              accuracy={userCoords?.accuracy}
+              userName={currentUser?.full_name}
+              userAvatar={currentUser?.avatar_url}
+              height="100%"
               className="w-full h-full"
             />
           </div>

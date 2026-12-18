@@ -6,6 +6,7 @@ import {
   calculateDistanceMeters,
   evaluateCoordinateJump,
   evaluatePositionFreshness,
+  getBiometricAllowedRadius,
   getEffectiveAllowedRadius,
   sanitizeSchoolCoordinates,
   selectBestGpsSample,
@@ -104,14 +105,17 @@ export class GPSService {
   private static cachedFix: CachedGPSFix | null = null;
   private static watchId: number | null = null;
   private static watchHasError = false;
+  private static lastWatchErrorCode: number | null = null;
   private static backgroundWarmUpActive = false;
+  private static pausedByVisibility = false;
+  private static visibilityListenerAttached = false;
   private static activeWatchProvider: GeolocationLike | null = null;
   private static liveSubscribers = new Set<LivePositionListenerOptions>();
   private static recentWatchPool: Array<GPSCoordinates & { timestamp: number }> = [];
   private static consecutiveCoarseCount = 0;
   private static totalRejectedOutliers = 0;
   private static totalStaleFiltered = 0;
-  private static pendingSingleHighJump: (GPSCoordinates & { timestamp: number }) | null = null;
+  private static pendingSingleHighJump: { coords: GPSCoordinates; timestamp: number; baselineCount: number; jumpMeters: number } | null = null;
   private static globalSkewTracker: TimestampSkewTracker = {
     clockSkewOffsetMs: 0,
     consecutiveStaleHits: 0,
@@ -126,6 +130,11 @@ export class GPSService {
   public static resetStateForTesting(): void {
     this.liveSubscribers.clear();
     this.backgroundWarmUpActive = false;
+    this.pausedByVisibility = false;
+    if (this.visibilityListenerAttached && typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+      this.visibilityListenerAttached = false;
+    }
     if (this.watchId !== null && this.activeWatchProvider) {
       try {
         this.activeWatchProvider.clearWatch(this.watchId);
@@ -135,6 +144,7 @@ export class GPSService {
     }
     this.watchId = null;
     this.watchHasError = false;
+    this.lastWatchErrorCode = null;
     this.activeWatchProvider = null;
     this.cachedFix = null;
     this.recentWatchPool = [];
@@ -342,6 +352,37 @@ export class GPSService {
     return { isMock: false };
   }
 
+  private static recomputeCoordsForTarget(
+    coords: GPSCoordinates,
+    schoolLat: number,
+    schoolLng: number,
+    bMax: number
+  ): GPSCoordinates {
+    const rawDistanceMeters = calculateDistanceMeters(coords.latitude, coords.longitude, schoolLat, schoolLng);
+    const comp = calculateCompensatedDistance(rawDistanceMeters, coords.accuracy, bMax);
+    return {
+      ...coords,
+      rawDistanceMeters: comp.rawDistanceMeters,
+      compensationMeters: comp.compensationMeters,
+      distanceMeters: comp.effectiveDistanceMeters,
+    };
+  }
+
+  private static handleVisibilityChange = (): void => {
+    if (typeof document === 'undefined') return;
+    if (document.visibilityState === 'hidden') {
+      if (this.backgroundWarmUpActive && this.liveSubscribers.size === 0 && this.watchId !== null) {
+        this.pausedByVisibility = true;
+        this.stopSharedWatcher();
+      }
+      return;
+    }
+    if (document.visibilityState === 'visible' && this.backgroundWarmUpActive && this.pausedByVisibility) {
+      this.pausedByVisibility = false;
+      this.ensureSharedWatcherRunning();
+    }
+  };
+
   private static ensureSharedWatcherRunning(geoProvider?: GeolocationLike): void {
     const geo = geoProvider ?? (typeof navigator !== 'undefined' ? navigator.geolocation : undefined);
     if (!geo) return;
@@ -350,9 +391,9 @@ export class GPSService {
       this.stopSharedWatcher();
     }
 
-    const settings = this.getGeofenceSettings();
     this.activeWatchProvider = geo;
     this.watchHasError = false;
+    this.lastWatchErrorCode = null;
 
     try {
       this.watchId = geo.watchPosition(
@@ -365,6 +406,9 @@ export class GPSService {
             logger.info('GPSService', 'Skipped stale watchPosition sample (OS cache)');
             return;
           }
+
+          this.recentWatchPool = this.recentWatchPool.filter((item) => nowMs - item.timestamp <= maxAge);
+          const settings = this.getGeofenceSettings();
 
           const baselineForJump =
             this.recentWatchPool.length > 0
@@ -425,9 +469,38 @@ export class GPSService {
               }
 
               // First high-accuracy spike -> hold transiently instead of immediate GPS_003
+              const baselineCount = this.recentWatchPool.length > 0 ? this.recentWatchPool.length : this.cachedFix ? 1 : 0;
               if (!this.pendingSingleHighJump) {
-                this.pendingSingleHighJump = { ...newCoords, timestamp: nowMs };
+                this.pendingSingleHighJump = {
+                  coords: newCoords,
+                  timestamp: nowMs,
+                  baselineCount,
+                  jumpMeters: jumpEval.jumpMeters,
+                };
                 this.totalRejectedOutliers += 1;
+                return;
+              }
+
+              // Cold-start transition guard: if baseline only had 1 initial reading and a modest (<2km) jump
+              // settles consistently (<=40m) on the next GNSS tick, treat step 1 as pre-lock offset rather than spoof.
+              const distToPending = calculateDistanceMeters(
+                newCoords.latitude,
+                newCoords.longitude,
+                this.pendingSingleHighJump.coords.latitude,
+                this.pendingSingleHighJump.coords.longitude
+              );
+              if (
+                this.pendingSingleHighJump.baselineCount <= 1 &&
+                this.pendingSingleHighJump.jumpMeters <= 2000 &&
+                distToPending <= 40
+              ) {
+                this.recentWatchPool = [
+                  { ...this.pendingSingleHighJump.coords, timestamp: this.pendingSingleHighJump.timestamp },
+                  { ...newCoords, timestamp: nowMs },
+                ];
+                this.cachedFix = { coords: newCoords, timestamp: nowMs };
+                this.pendingSingleHighJump = null;
+                this.notifyLiveWatchSubscribers(newCoords);
                 return;
               }
 
@@ -497,6 +570,7 @@ export class GPSService {
         (err) => {
           logger.warn('GPSService', 'GPS watchPosition error:', err.message);
           this.watchHasError = true;
+          this.lastWatchErrorCode = typeof err?.code === 'number' ? err.code : null;
           this.liveSubscribers.forEach((sub) => sub.onError?.(err.message));
         },
         {
@@ -578,6 +652,7 @@ export class GPSService {
     }
     this.watchId = null;
     this.watchHasError = false;
+    this.lastWatchErrorCode = null;
     this.activeWatchProvider = null;
   }
 
@@ -587,6 +662,11 @@ export class GPSService {
    */
   public static startBackgroundWarmUp(): void {
     this.backgroundWarmUpActive = true;
+    this.pausedByVisibility = false;
+    if (typeof document !== 'undefined' && !this.visibilityListenerAttached) {
+      document.addEventListener('visibilitychange', this.handleVisibilityChange);
+      this.visibilityListenerAttached = true;
+    }
     this.ensureSharedWatcherRunning();
   }
 
@@ -595,6 +675,7 @@ export class GPSService {
    */
   public static stopBackgroundWarmUp(): void {
     this.backgroundWarmUpActive = false;
+    this.pausedByVisibility = false;
     if (this.liveSubscribers.size === 0) {
       this.stopSharedWatcher();
     }
@@ -605,17 +686,25 @@ export class GPSService {
    */
   public static getWarmCachedFix(
     maxAgeMs = CONSTANTS.DEFAULTS.GPS_CACHE_MAX_AGE_MS,
-    maxAccuracyMeters = CONSTANTS.DEFAULTS.GPS_CACHE_MIN_ACCURACY_METERS
+    maxAccuracyMeters = CONSTANTS.DEFAULTS.GPS_CACHE_MIN_ACCURACY_METERS,
+    mode: GPSAttendanceMode = 'DEFAULT'
   ): GPSCoordinates | null {
     if (!this.cachedFix) return null;
     const age = Date.now() - this.cachedFix.timestamp;
     if (age <= maxAgeMs && this.cachedFix.coords.accuracy <= maxAccuracyMeters && !this.cachedFix.coords.isMock) {
+      const settings = this.getGeofenceSettings();
+      const recomputed = this.recomputeCoordsForTarget(
+        this.cachedFix.coords,
+        settings.lat,
+        settings.lng,
+        this.resolveCompensationLimit(mode)
+      );
       logger.info(
         'GPSService',
         `Using warm cached GPS fix (age: ${age}ms <= ${maxAgeMs}ms, accuracy: ${this.cachedFix.coords.accuracy}m <= ${maxAccuracyMeters}m):`,
-        this.cachedFix.coords
+        recomputed
       );
-      return this.cachedFix.coords;
+      return recomputed;
     }
     return null;
   }
@@ -631,6 +720,12 @@ export class GPSService {
    * Helper method to report current GPS Health Status for Dashboard pre-scan UI indicator (0 emoji)
    */
   public static getGPSHealthStatus(): { status: 'READY' | 'REFINING' | 'OFF' | 'INVALID'; text: string; accuracy?: number } {
+    if (this.watchHasError && (!this.cachedFix || Date.now() - this.cachedFix.timestamp > 30000)) {
+      return {
+        status: 'OFF',
+        text: this.lastWatchErrorCode === 1 ? 'Izin Lokasi Ditolak' : 'Sinyal GPS Mati / Terblokir',
+      };
+    }
     if (!this.cachedFix) {
       return { status: 'REFINING', text: 'Mengukur lokasi GPS...' };
     }
@@ -688,12 +783,13 @@ export class GPSService {
   }
 
   /**
-   * Fetches latest system settings from provider backend and caches to localStorage
+   * Syncs geofence settings from provider L1 cache (15m TTL by default to protect Supabase egress)
+   * and caches to localStorage. Pass forceRefresh=true only for explicit admin save/manual refresh.
    */
-  public static async syncGeofenceSettings(): Promise<{ lat: number; lng: number; radius: number }> {
+  public static async syncGeofenceSettings(forceRefresh = false): Promise<{ lat: number; lng: number; radius: number }> {
     try {
       const provider = ProviderFactory.getProvider();
-      const settings = await provider.getSettings(true);
+      const settings = await provider.getSettings(forceRefresh);
       if (settings && typeof localStorage !== 'undefined' && localStorage && typeof localStorage.setItem === 'function') {
         const existing = localStorage.getItem('smart_absensi_system_settings');
         const parsed = existing ? JSON.parse(existing) : {};
@@ -710,6 +806,15 @@ export class GPSService {
           geofence_radius: boundedRadius,
         };
         localStorage.setItem('smart_absensi_system_settings', JSON.stringify(updated));
+
+        if (this.cachedFix) {
+          this.cachedFix.coords = this.recomputeCoordsForTarget(
+            this.cachedFix.coords,
+            sanitized.lat,
+            sanitized.lng,
+            this.resolveCompensationLimit('DEFAULT')
+          );
+        }
       }
     } catch (e) {
       logger.warn('GPSService', 'Failed to sync geofence settings from provider:', e);
@@ -842,7 +947,7 @@ export class GPSService {
     let rejectedOutliers = 0;
     let staleFiltered = 0;
     let confirmedMockCoords: GPSCoordinates | null = null;
-    let pendingHighJump: (GPSCoordinates & { timestamp: number }) | null = null;
+    let pendingHighJump: { coords: GPSCoordinates; timestamp: number; baselineCount: number; jumpMeters: number } | null = null;
     let lastError: unknown = null;
 
     if (useGlobalWatchPool) {
@@ -913,10 +1018,48 @@ export class GPSService {
 
             if (!pendingHighJump) {
               // Single momentary jump held out; let next sample verify whether it returns or stays spoofed
-              pendingHighJump = { ...candidate, timestamp: receivedAt };
+              pendingHighJump = {
+                coords: candidate,
+                timestamp: receivedAt,
+                baselineCount: validSamples.length,
+                jumpMeters: jump.jumpMeters,
+              };
               rejectedOutliers += 1;
               if (i < maxSamples - 1 && sampleIntervalMs > 0) {
                 await new Promise((r) => setTimeout(r, Math.min(sampleIntervalMs, Math.max(0, hardTimeoutMs - (nowFn() - startTime)))));
+              }
+              continue;
+            }
+
+            // Cold-start transition guard: if validSamples only held 1 initial offset (<= 2km) and
+            // candidate + pendingHighJump agree within 40m, promote the locked GNSS pair instead of false GPS_003.
+            const distToPending = calculateDistanceMeters(
+              candidate.latitude,
+              candidate.longitude,
+              pendingHighJump.coords.latitude,
+              pendingHighJump.coords.longitude
+            );
+            if (
+              pendingHighJump.baselineCount <= 1 &&
+              pendingHighJump.jumpMeters <= 2000 &&
+              distToPending <= 40
+            ) {
+              validSamples.splice(
+                0,
+                validSamples.length,
+                { ...pendingHighJump.coords, timestamp: pendingHighJump.timestamp },
+                { ...candidate, timestamp: receivedAt }
+              );
+              pendingHighJump = null;
+              const preciseCount = validSamples.filter((s) => s.accuracy <= 25).length;
+              if (preciseCount >= 2 && validSamples.length >= Math.min(minSamples, 3)) {
+                break;
+              }
+              if (i < maxSamples - 1 && sampleIntervalMs > 0) {
+                const remainingForWait = hardTimeoutMs - (nowFn() - startTime);
+                if (remainingForWait > 0) {
+                  await new Promise((r) => setTimeout(r, Math.min(sampleIntervalMs, remainingForWait)));
+                }
               }
               continue;
             }
@@ -998,8 +1141,9 @@ export class GPSService {
       if (useGlobalWatchPool && this.cachedFix) {
         const cachedAge = nowFn() - this.cachedFix.timestamp;
         if (cachedAge <= maxAgeMs * 2 && !this.cachedFix.coords.isMock) {
-          logger.info('GPSService', 'Falling back to recent cached fix:', this.cachedFix.coords);
-          return this.cachedFix.coords;
+          const recomputed = this.recomputeCoordsForTarget(this.cachedFix.coords, schoolLat, schoolLng, bMax);
+          logger.info('GPSService', 'Falling back to recent cached fix:', recomputed);
+          return recomputed;
         }
       }
       logger.error('GPSService', 'All GPS samples failed, last error:', lastError);
@@ -1095,7 +1239,10 @@ export class GPSService {
 
     // 4. Allowed Geofence Distance Radius Check (with bounded B_max when rawDistanceMeters is present)
     const configuredRadius = allowedRadiusMeters ?? this.getGeofenceSettings().radius;
-    const radius = getEffectiveAllowedRadius(configuredRadius);
+    const radius =
+      options?.mode === 'BIOMETRIC'
+        ? getBiometricAllowedRadius(configuredRadius)
+        : getEffectiveAllowedRadius(configuredRadius);
 
     let effectiveDistanceToCheck = coords.distanceMeters;
     if (

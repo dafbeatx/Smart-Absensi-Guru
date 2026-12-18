@@ -68,21 +68,30 @@ export const sanitizeCoordinate = (val: unknown, isLat: boolean, defaultVal: num
   if (val === undefined || val === null || val === '') {
     return defaultVal;
   }
-  let str = String(val).trim().replace(',', '.');
+  let str = String(val).trim().replace(/,/g, '.');
+  if ((str.match(/\./g) || []).length > 1) {
+    str = str.replace(/\./g, '');
+  }
   if (!str.includes('.')) {
     const raw = parseFloat(str);
-    if (!isNaN(raw) && Math.abs(raw) > 180) {
+    const digitCount = str.replace(/[^0-9]/g, '').length;
+    const maxAbs = isLat ? 90 : 180;
+    if (!isNaN(raw) && digitCount >= 6 && Math.abs(raw) > maxAbs) {
       if (isLat && str.startsWith('-')) {
         str = str.substring(0, 2) + '.' + str.substring(2);
       } else if (isLat) {
         str = str.substring(0, 1) + '.' + str.substring(1);
-      } else if (str.length >= 8) {
-        str = str.substring(0, 3) + '.' + str.substring(3);
+      } else {
+        const signOffset = str.startsWith('-') ? 1 : 0;
+        const prefix3 = Math.abs(parseInt(str.substring(0, signOffset + 3), 10));
+        const splitAt = !isNaN(prefix3) && prefix3 <= 180 ? signOffset + 3 : signOffset + 2;
+        str = str.substring(0, splitAt) + '.' + str.substring(splitAt);
       }
     }
   }
   const parsed = parseFloat(str);
-  return !isNaN(parsed) ? parsed : defaultVal;
+  const maxAbs = isLat ? 90 : 180;
+  return Number.isFinite(parsed) && Math.abs(parsed) <= maxAbs ? parsed : defaultVal;
 };
 
 /**
@@ -191,9 +200,9 @@ export const evaluateServerGeofenceGate = (
     validAccuracy > 0 ? bMax : 0
   );
 
-  const isAllowed = params.isOfflineSync
-    ? true
-    : compResult.effectiveDistanceMeters <= params.allowedRadiusMeters;
+  // Validate offline-synced attendance using its recorded coordinates & accuracy
+  // (never blindly waive geofence check solely because isOfflineSync is true).
+  const isAllowed = compResult.effectiveDistanceMeters <= params.allowedRadiusMeters;
 
   return {
     ...compResult,
@@ -356,7 +365,8 @@ export const shouldReplaceWithBetterFix = (
   nowMs: number = Date.now()
 ): boolean => {
   if (!current) return true;
-  if (typeof current.timestamp === 'number' && nowMs - current.timestamp > maxAgeMs) {
+  const elapsedMs = typeof current.timestamp === 'number' ? nowMs - current.timestamp : 0;
+  if (typeof current.timestamp === 'number' && elapsedMs > maxAgeMs) {
     return true;
   }
   const candAcc =
@@ -367,6 +377,11 @@ export const shouldReplaceWithBetterFix = (
     typeof current.accuracy === 'number' && Number.isFinite(current.accuracy) && current.accuracy > 0
       ? current.accuracy
       : Number.MAX_SAFE_INTEGER;
+
+  // Refresh walking/moving users smoothly after >= 3s when the new fix is reasonably tight (<= 50m)
+  if (typeof current.timestamp === 'number' && elapsedMs >= 3000 && candAcc <= 50) {
+    return true;
+  }
 
   return candAcc <= currAcc;
 };

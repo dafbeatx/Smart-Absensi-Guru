@@ -120,5 +120,38 @@ export const runGeocodingTestSuite = async (): Promise<{
     fallbackAfterClear.shortAddress.includes('-6.99000, 107.99000')
   );
 
+  // Test 7: Transient FALLBACK errors are NOT cached, allowing subsequent network recovery
+  ReverseGeocodingService.clearCache();
+  const origFetch = globalThis.fetch;
+  let shouldFailFetch = true;
+  try {
+    globalThis.fetch = (async () => {
+      if (shouldFailFetch) {
+        throw new Error('Network offline');
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          locality: 'Pamijahan',
+          city: 'Kabupaten Bogor',
+          principalSubdivision: 'Jawa Barat',
+          countryName: 'Indonesia',
+        }),
+      } as unknown as Response;
+    }) as typeof fetch;
+
+    const offlineFallback = await ReverseGeocodingService.getAddress(-6.6131, 106.685);
+    shouldFailFetch = false;
+    const recoveredAddr = await ReverseGeocodingService.getAddress(-6.6131, 106.685);
+    assert(
+      'Geocoding - Transient network fallback is not cached and recovers when online',
+      offlineFallback.source === 'FALLBACK' && recoveredAddr.source === 'BIGDATACLOUD' && recoveredAddr.city === 'Kabupaten Bogor',
+      `offline=${offlineFallback.source}, recovered=${recoveredAddr.source}`
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+    ReverseGeocodingService.clearCache();
+  }
+
   return { passed, failed, results };
 };

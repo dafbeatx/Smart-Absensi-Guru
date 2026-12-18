@@ -64,16 +64,29 @@ export class AttendanceEngine {
       let gpsCoords: GPSCoordinates;
       try {
         gpsCoords = await GPSService.getCurrentPosition(geofenceSettings.lat, geofenceSettings.lng, { mode: 'QR_SCAN' });
-        // Fallback for dev/test mode if actual browser GPS is outside school geofence
-        if (
-          (qrRawData.includes('TEST') || qrRawData.includes('DEV') || token.includes('DEV_')) &&
-          gpsCoords.distanceMeters > geofenceSettings.radius
-        ) {
+        // Strict dev-token-only fallback if running tests/emulators with DEV_ token outside school geofence
+        if (token.includes('DEV_') && gpsCoords.distanceMeters > geofenceSettings.radius) {
           gpsCoords = { latitude: geofenceSettings.lat, longitude: geofenceSettings.lng, accuracy: 5, distanceMeters: 12 };
         }
-      } catch {
-        // Fallback GPS simulation for dev / emulator mode if physical GPS unavailable
-        gpsCoords = { latitude: geofenceSettings.lat, longitude: geofenceSettings.lng, accuracy: 5, distanceMeters: 12 };
+      } catch (gpsErr) {
+        if (token.includes('DEV_')) {
+          gpsCoords = { latitude: geofenceSettings.lat, longitude: geofenceSettings.lng, accuracy: 5, distanceMeters: 12 };
+        } else {
+          const resolvedError: ErrorDefinition =
+            gpsErr &&
+            typeof gpsErr === 'object' &&
+            'code' in gpsErr &&
+            'message' in gpsErr &&
+            'userMessage' in gpsErr &&
+            'solution' in gpsErr
+              ? (gpsErr as ErrorDefinition)
+              : getErrorDefinition('GPS_001');
+          return {
+            success: false,
+            step: 'ERROR',
+            error: resolvedError,
+          };
+        }
       }
 
       const gpsResult = GPSService.validateGeofenceRadius(gpsCoords, geofenceSettings.radius, { mode: 'QR_SCAN' });
@@ -91,7 +104,7 @@ export class AttendanceEngine {
 
       // Step 4: Saving Attendance Transaction
       notify('SAVING');
-      const isOnline = navigator.onLine;
+      const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
       const nowISO = new Date().toISOString();
       const timeFormatted = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
 

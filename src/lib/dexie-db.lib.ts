@@ -4,6 +4,7 @@
  */
 
 import Dexie, { type Table } from 'dexie';
+import type { VerificationMethod, AttendanceSource } from '../types/database.types';
 
 export interface OfflineAttendanceRecord {
   id: string;
@@ -17,6 +18,8 @@ export interface OfflineAttendanceRecord {
   sync_status: 'PENDING' | 'SYNCING' | 'FAILED';
   retry_count: number;
   attempt_action?: 'CHECK_IN' | 'CHECK_OUT';
+  verification_method?: VerificationMethod;
+  attendance_source?: AttendanceSource;
 }
 
 export interface CachedTeacher {

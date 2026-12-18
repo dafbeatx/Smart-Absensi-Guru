@@ -11,6 +11,7 @@ import type { SystemSettings, AutoCheckInMode, AutoCheckoutTimeMode } from '../.
 import type { ServerAutoCheckoutSummary } from '../../../providers/data-provider.interface';
 import { formatTimeForInput, timeToMinutes } from '../../../utils/time.utils';
 import { GPSService } from '../../../services/gps.service';
+import { sanitizeCoordinate } from '../../../utils/geofence.utils';
 import { LiveLocationMap } from '../../../components/ui/LiveLocationMap';
 import { handleAppError } from '../../../utils/error.utils';
 import { SlidersHorizontal, Clock, Play, RotateCcw, Save, ShieldCheck } from 'lucide-react';
@@ -97,27 +98,6 @@ export const SystemSettingsForm: React.FC = () => {
   const [isSavingGeofence, setIsSavingGeofence] = useState(false);
   const [lastGeofenceSavedAt, setLastGeofenceSavedAt] = useState<string | null>(null);
   const [savedGeofenceSnapshot, setSavedGeofenceSnapshot] = useState<string>('');
-
-  const sanitizeCoord = (val: unknown, isLat: boolean): string => {
-    if (val === undefined || val === null || val === '') {
-      return String(isLat ? CONSTANTS.DEFAULTS.GEOFENCE_LAT : CONSTANTS.DEFAULTS.GEOFENCE_LNG);
-    }
-    let str = String(val).trim().replace(',', '.');
-    if (!str.includes('.')) {
-      const raw = parseFloat(str);
-      if (!isNaN(raw) && Math.abs(raw) > 180) {
-        if (isLat && str.startsWith('-')) {
-          str = str.substring(0, 2) + '.' + str.substring(2);
-        } else if (isLat) {
-          str = str.substring(0, 1) + '.' + str.substring(1);
-        } else if (str.length >= 8) {
-          str = str.substring(0, 3) + '.' + str.substring(3);
-        }
-      }
-    }
-    const parsed = parseFloat(str);
-    return !isNaN(parsed) ? String(parsed) : String(isLat ? CONSTANTS.DEFAULTS.GEOFENCE_LAT : CONSTANTS.DEFAULTS.GEOFENCE_LNG);
-  };
 
   const normalizeAutoSettingsFromPartial = (src: Partial<SystemSettings>) => ({
     auto_attendance_enabled: src.auto_attendance_enabled !== undefined ? src.auto_attendance_enabled !== false : CONSTANTS.DEFAULTS.AUTO_ATTENDANCE_ENABLED,
@@ -223,8 +203,14 @@ export const SystemSettingsForm: React.FC = () => {
       }
 
       if (!options?.skipGeofence) {
-        const nextLat = src.geofence_lat !== undefined ? sanitizeCoord(src.geofence_lat, true) : String(CONSTANTS.DEFAULTS.GEOFENCE_LAT);
-        const nextLng = src.geofence_lng !== undefined ? sanitizeCoord(src.geofence_lng, false) : String(CONSTANTS.DEFAULTS.GEOFENCE_LNG);
+        const nextLat =
+          src.geofence_lat !== undefined
+            ? String(sanitizeCoordinate(src.geofence_lat, true, CONSTANTS.DEFAULTS.GEOFENCE_LAT))
+            : String(CONSTANTS.DEFAULTS.GEOFENCE_LAT);
+        const nextLng =
+          src.geofence_lng !== undefined
+            ? String(sanitizeCoordinate(src.geofence_lng, false, CONSTANTS.DEFAULTS.GEOFENCE_LNG))
+            : String(CONSTANTS.DEFAULTS.GEOFENCE_LNG);
         const nextRadius = src.geofence_radius !== undefined ? String(src.geofence_radius) : String(CONSTANTS.DEFAULTS.GEOFENCE_RADIUS_METERS);
         setGeofenceLat(nextLat);
         setGeofenceLng(nextLng);
@@ -452,20 +438,21 @@ export const SystemSettingsForm: React.FC = () => {
       return;
     }
 
-    setIsLoading(true);
+    const finalLat = sanitizeCoordinate(geofenceLat, true, Number.NaN);
+    const finalLng = sanitizeCoordinate(geofenceLng, false, Number.NaN);
+    if (!Number.isFinite(finalLat) || finalLat < -90 || finalLat > 90 || !Number.isFinite(finalLng) || finalLng < -180 || finalLng > 180) {
+      showToast('error', 'Koordinat Tidak Valid', 'Pastikan Latitude (-90 s.d. 90) dan Longitude (-180 s.d. 180) valid.');
+      return;
+    }
 
-    const parseCoord = (val: string, isLat: boolean): number => {
-      const sanitized = sanitizeCoord(val, isLat);
-      const parsed = parseFloat(sanitized);
-      return !isNaN(parsed) ? parsed : (isLat ? CONSTANTS.DEFAULTS.GEOFENCE_LAT : CONSTANTS.DEFAULTS.GEOFENCE_LNG);
-    };
-
-    const finalLat = parseCoord(geofenceLat, true);
-    const finalLng = parseCoord(geofenceLng, false);
     const rawRadius = parseInt(geofenceRadius, 10);
-    const finalRadius = !isNaN(rawRadius) && rawRadius > 0
-      ? Math.max(10, Math.min(2000, rawRadius))
-      : CONSTANTS.DEFAULTS.GEOFENCE_RADIUS_METERS;
+    if (isNaN(rawRadius) || rawRadius < 10 || rawRadius > 2000) {
+      showToast('error', 'Radius Tidak Valid', 'Masukkan radius geofence antara 10 hingga 2000 meter.');
+      return;
+    }
+    const finalRadius = rawRadius;
+
+    setIsLoading(true);
     const autoPayload = buildCurrentAutoSettings();
 
     const updatedSettings: SystemSettings = {
@@ -530,8 +517,8 @@ export const SystemSettingsForm: React.FC = () => {
   };
 
   const handleSaveGeofenceSettings = async () => {
-    const latNum = parseFloat(sanitizeCoord(geofenceLat, true));
-    const lngNum = parseFloat(sanitizeCoord(geofenceLng, false));
+    const latNum = sanitizeCoordinate(geofenceLat, true, Number.NaN);
+    const lngNum = sanitizeCoordinate(geofenceLng, false, Number.NaN);
     const radiusRaw = parseInt(geofenceRadius, 10);
 
     if (isNaN(latNum) || latNum < -90 || latNum > 90 || isNaN(lngNum) || lngNum < -180 || lngNum > 180) {

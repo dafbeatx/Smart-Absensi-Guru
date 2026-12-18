@@ -22,6 +22,19 @@ export interface GeocodedAddress {
 
 const CACHE_PREFIX = 'smart_absensi_geocache_';
 const MEMORY_CACHE = new Map<string, GeocodedAddress>();
+const IN_FLIGHT_REQUESTS = new Map<string, Promise<GeocodedAddress>>();
+
+async function fetchJsonWithTimeout(url: string, init: RequestInit, timeoutMs = 5000): Promise<Response> {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    return await fetch(url, controller ? { ...init, signal: controller.signal } : init);
+  } finally {
+    if (timer !== null) {
+      clearTimeout(timer);
+    }
+  }
+}
 
 /**
  * Normalizes latitude and longitude to 4 decimal places (~11 meters precision)
@@ -48,62 +61,76 @@ export class ReverseGeocodingService {
       return MEMORY_CACHE.get(key)!;
     }
 
-    // 2. Check localStorage cache
+    // 2. Check localStorage cache (skip stale FALLBACK entries from older builds)
     try {
       if (typeof window !== 'undefined' && window.localStorage) {
         const stored = localStorage.getItem(CACHE_PREFIX + key);
         if (stored) {
           const parsed = JSON.parse(stored) as GeocodedAddress;
-          parsed.source = 'CACHE';
-          MEMORY_CACHE.set(key, parsed);
-          return parsed;
+          if (parsed && parsed.source !== 'FALLBACK') {
+            parsed.source = 'CACHE';
+            MEMORY_CACHE.set(key, parsed);
+            return parsed;
+          }
         }
       }
     } catch {
       // Ignore localStorage read errors
     }
 
-    // 3. Try BigDataCloud Free Client Reverse Geocoding (Primary - fast & tailored for client apps)
-    try {
-      const bdcUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=id`;
-      const response = await fetch(bdcUrl, {
-        headers: { Accept: 'application/json' },
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        const result = this.parseBigDataCloudResponse(data, lat, lng);
-        this.saveToCache(key, result);
-        return result;
-      }
-    } catch (err) {
-      logger.warn('ReverseGeocodingService', 'BigDataCloud query failed, trying Nominatim fallback:', err);
+    const existingPromise = IN_FLIGHT_REQUESTS.get(key);
+    if (existingPromise) {
+      return existingPromise;
     }
 
-    // 4. Fallback to OpenStreetMap Nominatim API
-    try {
-      const osmUrl = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`;
-      const response = await fetch(osmUrl, {
-        headers: {
-          Accept: 'application/json',
-          'User-Agent': 'Smart-Absensi-Guru/1.0',
-        },
-      });
+    const requestPromise = (async (): Promise<GeocodedAddress> => {
+      // 3. Try BigDataCloud Free Client Reverse Geocoding (Primary - fast & tailored for client apps)
+      try {
+        const bdcUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=id`;
+        const response = await fetchJsonWithTimeout(bdcUrl, {
+          headers: { Accept: 'application/json' },
+        });
 
-      if (response.ok) {
-        const data = await response.json();
-        const result = this.parseNominatimResponse(data, lat, lng);
-        this.saveToCache(key, result);
-        return result;
+        if (response.ok) {
+          const data = await response.json();
+          const result = this.parseBigDataCloudResponse(data, lat, lng);
+          this.saveToCache(key, result);
+          return result;
+        }
+      } catch (err) {
+        logger.warn('ReverseGeocodingService', 'BigDataCloud query failed, trying Nominatim fallback:', err);
       }
-    } catch (err) {
-      logger.warn('ReverseGeocodingService', 'Nominatim query failed:', err);
-    }
 
-    // 5. If all fail, return formatted coordinate string
-    const fallback = this.createFallback(lat, lng);
-    this.saveToCache(key, fallback);
-    return fallback;
+      // 4. Fallback to OpenStreetMap Nominatim API
+      try {
+        const osmUrl = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`;
+        const response = await fetchJsonWithTimeout(osmUrl, {
+          headers: {
+            Accept: 'application/json',
+            'User-Agent': 'Smart-Absensi-Guru/1.0',
+          },
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          const result = this.parseNominatimResponse(data, lat, lng);
+          this.saveToCache(key, result);
+          return result;
+        }
+      } catch (err) {
+        logger.warn('ReverseGeocodingService', 'Nominatim query failed:', err);
+      }
+
+      // 5. Return transient coordinate fallback without poisoning persistent/memory cache
+      return this.createFallback(lat, lng);
+    })();
+
+    IN_FLIGHT_REQUESTS.set(key, requestPromise);
+    try {
+      return await requestPromise;
+    } finally {
+      IN_FLIGHT_REQUESTS.delete(key);
+    }
   }
 
   /**

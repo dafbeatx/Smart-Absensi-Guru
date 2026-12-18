@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useCallback } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useReverseGeocode } from '../../services/reverse-geocoding.service';
+import { CONSTANTS } from '../../config/constants';
 
 export interface LiveLocationMapProps {
   userLat?: number | null;
@@ -9,6 +10,8 @@ export interface LiveLocationMapProps {
   schoolLat?: number;
   schoolLng?: number;
   allowedRadius?: number;
+  /** Optional pre-calculated/compensated distance to keep map HUD aligned with scanner HUD */
+  effectiveDistanceMeters?: number | null;
   accuracy?: number | null;
   interactive?: boolean;
   onSelectLocation?: (coords: { lat: number; lng: number }) => void;
@@ -19,6 +22,15 @@ export interface LiveLocationMapProps {
   userAvatar?: string | null;
   showRouteLine?: boolean;
   gojekAnimation?: boolean;
+}
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 // Calculate Haversine distance in meters
@@ -44,9 +56,10 @@ function calculateHaversineDistance(
 export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
   userLat,
   userLng,
-  schoolLat = -6.2088,
-  schoolLng = 106.8456,
-  allowedRadius = 100,
+  schoolLat = CONSTANTS.DEFAULTS.GEOFENCE_LAT,
+  schoolLng = CONSTANTS.DEFAULTS.GEOFENCE_LNG,
+  allowedRadius = CONSTANTS.DEFAULTS.GEOFENCE_RADIUS_METERS,
+  effectiveDistanceMeters,
   accuracy,
   interactive = false,
   onSelectLocation,
@@ -65,6 +78,13 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
   const schoolMarkerRef = useRef<L.Marker | null>(null);
   const geofenceCircleRef = useRef<L.Circle | null>(null);
   const routeLineRef = useRef<L.Polyline | null>(null);
+  const interactiveRef = useRef(interactive);
+  const onSelectLocationRef = useRef(onSelectLocation);
+  const hasCenteredOnUserRef = useRef(false);
+  const lastSchoolKeyRef = useRef('');
+
+  interactiveRef.current = interactive;
+  onSelectLocationRef.current = onSelectLocation;
 
   // Hook for user location physical address
   const { address: userAddress, shortAddress: userShortAddress, isLoading: isUserAddressLoading } = useReverseGeocode(userLat, userLng);
@@ -96,7 +116,8 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
   // Animated Gojek Person Marker
   const createGojekPersonIcon = useCallback(
     (isInside: boolean, distance?: number | null) => {
-      const firstName = userName ? userName.split(' ')[0] : 'Anda';
+      const safeFirstName = escapeHtml(userName ? userName.split(' ')[0] : 'Anda');
+      const safeAvatar = userAvatar ? escapeHtml(userAvatar) : null;
       const borderColor = isInside ? '#10B981' : '#F43F5E';
       const bgColor = isInside ? '#0D5C46' : '#991B1B';
 
@@ -107,7 +128,7 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
             <!-- Floating Label Pill above head -->
             <div style="position: absolute; top: -16px; left: 50%; transform: translateX(-50%); background: rgba(15, 23, 42, 0.94); color: white; padding: 2.5px 8px; border-radius: 9999px; font-size: 10px; font-weight: 700; white-space: nowrap; box-shadow: 0 4px 8px rgba(0,0,0,0.35); border: 1.5px solid ${borderColor}; display: flex; align-items: center; gap: 5px; z-index: 30;">
               <span style="width: 6px; height: 6px; border-radius: 9999px; background: ${isInside ? '#34D399' : '#FB7185'};"></span>
-              <span>${firstName}</span>
+              <span>${safeFirstName}</span>
               ${distance !== null && distance !== undefined ? `<span style="color: ${isInside ? '#6EE7B7' : '#FDA4AF'}; font-family: monospace;">${distance}m</span>` : ''}
             </div>
 
@@ -119,8 +140,8 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
 
             <!-- Person Circle with Walking Bob -->
             <div class="animate-gojek-person" style="position: relative; width: 34px; height: 34px; border-radius: 9999px; background: ${bgColor}; border: 2.5px solid #FFFFFF; box-shadow: 0 4px 12px rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: center; z-index: 20; overflow: hidden;">
-              ${userAvatar ? `
-                <img src="${userAvatar}" alt="${firstName}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.style.display='none'" />
+              ${safeAvatar ? `
+                <img src="${safeAvatar}" alt="${safeFirstName}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.style.display='none'" />
               ` : `
                 <svg style="width: 18px; height: 18px; color: #FFFFFF;" viewBox="0 0 24 24" fill="currentColor">
                   <path d="M12 2a2.5 2.5 0 100 5 2.5 2.5 0 000-5zm2 7.5h-4c-.8 0-1.5.7-1.5 1.5v4.5c0 .6.4 1 1 1s1-.4 1-1V13h.5v7.5c0 .8.7 1.5 1.5 1.5s1.5-.7 1.5-1.5V13h.5v2.5c0 .6.4 1 1 1s1-.4 1-1V11c0-.8-.7-1.5-1.5-1.5z"/>
@@ -140,6 +161,23 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
     },
     [userName, userAvatar]
   );
+
+  // Destroy Leaflet instance cleanly on component unmount
+  useEffect(() => {
+    return () => {
+      if (mapRef.current) {
+        mapRef.current.remove();
+        mapRef.current = null;
+      }
+      userMarkerRef.current = null;
+      accuracyCircleRef.current = null;
+      schoolMarkerRef.current = null;
+      geofenceCircleRef.current = null;
+      routeLineRef.current = null;
+      hasCenteredOnUserRef.current = false;
+      lastSchoolKeyRef.current = '';
+    };
+  }, []);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -167,12 +205,12 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
 
       mapRef.current = map;
 
-      // Handle map click if interactive (Admin location picker)
-      if (interactive && onSelectLocation) {
-        map.on('click', (e: L.LeafletMouseEvent) => {
-          onSelectLocation({ lat: e.latlng.lat, lng: e.latlng.lng });
-        });
-      }
+      // Always delegate to latest ref so location picker never hits a stale closure
+      map.on('click', (e: L.LeafletMouseEvent) => {
+        if (interactiveRef.current && onSelectLocationRef.current) {
+          onSelectLocationRef.current({ lat: e.latlng.lat, lng: e.latlng.lng });
+        }
+      });
     }
 
     const map = mapRef.current;
@@ -186,11 +224,19 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
       schoolMarkerRef.current = schoolMarker;
     }
 
-    // Check if user is inside radius
+    const hasValidCoords =
+      typeof userLat === 'number' && Number.isFinite(userLat) && userLat !== 0 &&
+      typeof userLng === 'number' && Number.isFinite(userLng) && userLng !== 0;
+
+    // Check if user is inside radius (prefer compensated distance when provided)
     let isInside = true;
     let dist: number | null = null;
-    if (userLat && userLng) {
-      dist = Math.round(map.distance([userLat, userLng], [schoolLat, schoolLng]));
+    if (hasValidCoords) {
+      const rawMapDist = Math.round(map.distance([userLat, userLng], [schoolLat, schoolLng]));
+      dist =
+        typeof effectiveDistanceMeters === 'number' && Number.isFinite(effectiveDistanceMeters)
+          ? Math.round(effectiveDistanceMeters)
+          : rawMapDist;
       isInside = dist <= allowedRadius;
     }
 
@@ -218,7 +264,7 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
     }
 
     // Update Route Line (Gojek Animated Dashed Tracking Path)
-    if (showRouteLine && userLat && userLng) {
+    if (showRouteLine && hasValidCoords) {
       if (routeLineRef.current) {
         routeLineRef.current.setLatLngs([[userLat, userLng], [schoolLat, schoolLng]]);
         routeLineRef.current.setStyle({
@@ -240,10 +286,13 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
     }
 
     // Update User Marker & Accuracy Circle
-    if (userLat && userLng) {
-      const userIcon = gojekAnimation
-        ? createGojekPersonIcon(isInside, dist)
-        : createGojekPersonIcon(isInside, dist);
+    const schoolKey = `${schoolLat.toFixed(6)},${schoolLng.toFixed(6)}`;
+    const schoolChanged = lastSchoolKeyRef.current !== schoolKey;
+    lastSchoolKeyRef.current = schoolKey;
+
+    if (hasValidCoords) {
+      const userIcon = createGojekPersonIcon(isInside, dist);
+      const safeAddress = userAddress ? escapeHtml(userAddress) : '';
 
       const popupHtml = `
         <div style="font-family:inherit;min-width:180px;">
@@ -252,7 +301,7 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
             ${isInside ? '🟢 Dalam Radius Aman' : '🔴 Di Luar Radius Sekolah'}
           </span>
           ${dist !== null ? `<div style="font-size:11px;color:#334155;margin-top:2px;">Jarak: <b>${dist} meter</b> ke gerbang</div>` : ''}
-          ${userAddress ? `<div style="margin-top:4px;font-size:10px;color:#475569;border-top:1px solid #e2e8f0;padding-top:3px;">📍 ${userAddress}</div>` : ''}
+          ${safeAddress ? `<div style="margin-top:4px;font-size:10px;color:#475569;border-top:1px solid #e2e8f0;padding-top:3px;">📍 ${safeAddress}</div>` : ''}
         </div>
       `;
 
@@ -282,12 +331,26 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
         }
       }
 
-      // Re-fit bounds to include both user and school
-      const bounds = L.latLngBounds([[schoolLat, schoolLng]]);
-      bounds.extend([userLat, userLng]);
-      map.fitBounds(bounds, { padding: [45, 45], maxZoom: 18 });
+      // Fit bounds only on first GPS lock or school coordinate change so user panning isn't overridden
+      if (!hasCenteredOnUserRef.current || schoolChanged) {
+        const bounds = L.latLngBounds([[schoolLat, schoolLng]]);
+        bounds.extend([userLat, userLng]);
+        map.fitBounds(bounds, { padding: [45, 45], maxZoom: 18 });
+        hasCenteredOnUserRef.current = true;
+      }
     } else {
-      map.setView([schoolLat, schoolLng], 17);
+      if (userMarkerRef.current) {
+        map.removeLayer(userMarkerRef.current);
+        userMarkerRef.current = null;
+      }
+      if (accuracyCircleRef.current) {
+        map.removeLayer(accuracyCircleRef.current);
+        accuracyCircleRef.current = null;
+      }
+      hasCenteredOnUserRef.current = false;
+      if (schoolChanged) {
+        map.setView([schoolLat, schoolLng], 17);
+      }
     }
 
     // Invalidate map size after render to fix Leaflet container sizing
@@ -304,9 +367,8 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
     schoolLat,
     schoolLng,
     allowedRadius,
+    effectiveDistanceMeters,
     accuracy,
-    interactive,
-    onSelectLocation,
     userAddress,
     showRouteLine,
     gojekAnimation,
@@ -326,10 +388,16 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
     }
   };
 
-  const calculatedDistance = userLat && userLng
-    ? calculateHaversineDistance(userLat, userLng, schoolLat, schoolLng)
+  const hasValidUserCoords =
+    typeof userLat === 'number' && Number.isFinite(userLat) && userLat !== 0 &&
+    typeof userLng === 'number' && Number.isFinite(userLng) && userLng !== 0;
+  const calculatedDistance = hasValidUserCoords
+    ? typeof effectiveDistanceMeters === 'number' && Number.isFinite(effectiveDistanceMeters)
+      ? Math.round(effectiveDistanceMeters)
+      : calculateHaversineDistance(userLat, userLng, schoolLat, schoolLng)
     : null;
-  const isInsideSafeZone = calculatedDistance !== null ? calculatedDistance <= allowedRadius : true;
+  const hasDistance = calculatedDistance !== null;
+  const isInsideSafeZone = hasDistance ? calculatedDistance <= allowedRadius : false;
 
   return (
     <div className={`relative isolate z-0 rounded-2xl overflow-hidden border border-slate-700/50 shadow-md ${className}`}>
@@ -339,15 +407,27 @@ export const LiveLocationMap: React.FC<LiveLocationMapProps> = ({
       <div className="absolute top-2.5 inset-x-2.5 z-10 flex items-center justify-between pointer-events-none gap-2">
         <div className="px-3 py-1.5 bg-slate-950/85 backdrop-blur-md text-white text-xs font-bold rounded-xl shadow-md border border-white/15 flex items-center gap-2 pointer-events-auto">
           <span className="flex h-2.5 w-2.5 relative">
-            <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${isInsideSafeZone ? 'bg-emerald-400' : 'bg-rose-400'} opacity-75`}></span>
-            <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${isInsideSafeZone ? 'bg-emerald-500' : 'bg-rose-500'}`}></span>
+            <span
+              className={`animate-ping absolute inline-flex h-full w-full rounded-full ${
+                !hasDistance ? 'bg-amber-400' : isInsideSafeZone ? 'bg-emerald-400' : 'bg-rose-400'
+              } opacity-75`}
+            ></span>
+            <span
+              className={`relative inline-flex rounded-full h-2.5 w-2.5 ${
+                !hasDistance ? 'bg-amber-500' : isInsideSafeZone ? 'bg-emerald-500' : 'bg-rose-500'
+              }`}
+            ></span>
           </span>
           <span className="tabular-nums font-mono">
-            {calculatedDistance !== null ? `${calculatedDistance}m ke Sekolah` : 'Menghubungkan GPS...'}
+            {hasDistance ? `${calculatedDistance}m ke Sekolah` : 'Menghubungkan GPS...'}
           </span>
           <span className="text-slate-500">|</span>
-          <span className={`text-[11px] font-semibold ${isInsideSafeZone ? 'text-emerald-300' : 'text-rose-300'}`}>
-            {isInsideSafeZone ? '🟢 Area Aman' : '🔴 Luar Area'}
+          <span
+            className={`text-[11px] font-semibold ${
+              !hasDistance ? 'text-amber-300' : isInsideSafeZone ? 'text-emerald-300' : 'text-rose-300'
+            }`}
+          >
+            {!hasDistance ? '⏳ Mencari Sinyal' : isInsideSafeZone ? '🟢 Area Aman' : '🔴 Luar Area'}
           </span>
         </div>
 

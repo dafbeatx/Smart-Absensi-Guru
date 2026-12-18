@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import type { Html5Qrcode } from 'html5-qrcode';
 import { X } from 'lucide-react';
 import { Modal } from '../../../components/ui/Modal';
@@ -109,8 +109,55 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
     isPiketGuru?: boolean;
   } | null>(null);
   const scannerRef = useRef<Html5Qrcode | null>(null);
+  const isMountedRef = useRef(false);
   const isProcessingRef = useRef(false);
   const handleScanSuccessRef = useRef<(_qrData: string) => void>(() => {});
+
+  const startCameraScanner = useCallback(() => {
+    if (!isOpen || !isMountedRef.current) return;
+    if (scannerRef.current?.isScanning) return;
+
+    const config = { fps: 10, qrbox: { width: 250, height: 250 } };
+    const startWithInstance = (instance: Html5Qrcode) => {
+      if (!isMountedRef.current || instance.isScanning) return;
+      setCameraError(null);
+      instance
+        .start(
+          { facingMode: 'environment' },
+          config,
+          (decodedText) => {
+            handleScanSuccessRef.current(decodedText);
+          },
+          () => {}
+        )
+        .catch((err) => {
+          logger.error('QRScannerOverlay', 'Camera access error:', err);
+          if (isMountedRef.current) {
+            setCameraError('Kamera tidak dapat diakses. Pastikan Anda telah memberikan izin kamera di browser HP.');
+          }
+        });
+    };
+
+    if (scannerRef.current) {
+      startWithInstance(scannerRef.current);
+      return;
+    }
+
+    import('html5-qrcode')
+      .then(({ Html5Qrcode }) => {
+        if (!isMountedRef.current) return;
+        logger.info('QRScannerOverlay', 'Starting camera scanner engine...');
+        const html5QrCode = new Html5Qrcode('reader');
+        scannerRef.current = html5QrCode;
+        startWithInstance(html5QrCode);
+      })
+      .catch((err) => {
+        logger.error('QRScannerOverlay', 'Failed to load QR engine chunk:', err);
+        if (isMountedRef.current) {
+          setCameraError('Gagal memuat engine QR scanner. Periksa koneksi internet Anda.');
+        }
+      });
+  }, [isOpen]);
 
   const applyBestGPSFix = (candidate: GPSCoordinates): GPSCoordinates => {
     const approxThreshold = CONSTANTS.DEFAULTS.GPS_APPROXIMATE_ACCURACY_THRESHOLD_METERS || 250;
@@ -152,7 +199,7 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
     }
     logger.info('QRScannerOverlay', 'Fetching GPS location...', { forceFresh });
     try {
-      await GPSService.syncGeofenceSettings();
+      await GPSService.syncGeofenceSettings(false);
       const coords = await GPSService.getCurrentPosition(undefined, undefined, {
         mode: 'QR_SCAN',
         forceFresh,
@@ -176,7 +223,7 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
   };
 
   useEffect(() => {
-    let isMounted = true;
+    isMountedRef.current = true;
 
     if (isOpen) {
       logger.info('QRScannerOverlay', 'QR Scanner Overlay opened');
@@ -192,7 +239,7 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
         mode: 'QR_SCAN',
         maxCompensationMeters: CONSTANTS.DEFAULTS.GPS_QR_MAX_COMPENSATION_METERS,
         onUpdate: (coords) => {
-          if (!isMounted) return;
+          if (!isMountedRef.current) return;
           const activeCoords = applyBestGPSFix(coords);
           const approxThreshold = CONSTANTS.DEFAULTS.GPS_APPROXIMATE_ACCURACY_THRESHOLD_METERS || 250;
           if (activeCoords.isApproximateLocation || activeCoords.accuracy > approxThreshold) {
@@ -203,7 +250,7 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
           setIsCheckingGPS(false);
         },
         onSignalAlert: (alert) => {
-          if (!isMounted) return;
+          if (!isMountedRef.current) return;
           const approxThreshold = CONSTANTS.DEFAULTS.GPS_APPROXIMATE_ACCURACY_THRESHOLD_METERS || 250;
           const current = gpsCoordsRef.current;
           const hasValidAccurateCurrent =
@@ -215,42 +262,21 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
       });
 
       fetchGPSLocation(false);
-
-      // Dynamic import of html5-qrcode engine on demand
-      import('html5-qrcode').then(({ Html5Qrcode }) => {
-        if (!isMounted) return;
-
-        logger.info('QRScannerOverlay', 'Starting camera scanner engine...');
-        const html5QrCode = new Html5Qrcode("reader");
-        scannerRef.current = html5QrCode;
-
-        const config = { fps: 10, qrbox: { width: 250, height: 250 } };
-
-        html5QrCode.start(
-          { facingMode: "environment" },
-          config,
-          (decodedText) => {
-            handleScanSuccessRef.current(decodedText);
-          },
-          () => {}
-        ).catch((err) => {
-          logger.error('QRScannerOverlay', 'Camera access error:', err);
-          setCameraError("Kamera tidak dapat diakses. Pastikan Anda telah memberikan izin kamera di browser HP.");
-        });
-      }).catch((err) => {
-        logger.error('QRScannerOverlay', 'Failed to load QR engine chunk:', err);
-        setCameraError("Gagal memuat engine QR scanner. Periksa koneksi internet Anda.");
-      });
+      startCameraScanner();
 
       return () => {
-        isMounted = false;
+        isMountedRef.current = false;
         stopLiveWatch();
         if (scannerRef.current && scannerRef.current.isScanning) {
           scannerRef.current.stop().catch((err) => logger.warn('QRScannerOverlay', 'Scanner stop error:', err));
         }
       };
     }
-  }, [isOpen]);
+
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, [isOpen, startCameraScanner]);
 
   const geofenceSettings = GPSService.getGeofenceSettings();
   const isOfflineMode = typeof navigator !== 'undefined' && !navigator.onLine;
@@ -723,6 +749,7 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
               schoolLat={geofenceSettings.lat}
               schoolLng={geofenceSettings.lng}
               allowedRadius={allowedRadius}
+              effectiveDistanceMeters={gpsCoords?.distanceMeters}
               accuracy={gpsCoords?.accuracy}
               userName={currentUser?.full_name}
               userAvatar={currentUser?.avatar_url}
@@ -924,6 +951,7 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
             schoolLat={geofenceSettings.lat}
             schoolLng={geofenceSettings.lng}
             allowedRadius={allowedRadius}
+            effectiveDistanceMeters={gpsCoords?.distanceMeters}
             accuracy={gpsCoords?.accuracy}
             height="320px"
           />
@@ -1114,7 +1142,10 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
       {/* Rejection Modal Overlay with AI Diagnostic Engine & Timing Policy Guidance */}
       <Modal
         isOpen={isRejectionModalOpen}
-        onClose={() => setIsRejectionModalOpen(false)}
+        onClose={() => {
+          setIsRejectionModalOpen(false);
+          startCameraScanner();
+        }}
         maxWidth="lg"
         mobileFullscreen
       >
@@ -1227,6 +1258,7 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
                       onClick={() => {
                         setIsRejectionModalOpen(false);
                         fetchGPSLocation(true);
+                        startCameraScanner();
                       }}
                       className="min-h-11 py-2.5 px-2 bg-slate-100 hover:bg-slate-200 text-slate-900 font-bold text-xs rounded-xl border border-slate-300 transition-colors cursor-pointer flex items-center justify-center gap-1.5 active:scale-95"
                     >
@@ -1249,6 +1281,7 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
                       onClick={() => {
                         setIsRejectionModalOpen(false);
                         fetchGPSLocation(true);
+                        startCameraScanner();
                       }}
                       className="min-h-11 py-2.5 px-2 bg-[#0D5C46] hover:bg-[#094736] text-white font-bold text-xs rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5 active:scale-95"
                     >
@@ -1277,7 +1310,10 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
       {/* Manual QR Code Input Modal */}
       <ManualQRCodeModal
         isOpen={isManualModalOpen}
-        onClose={() => setIsManualModalOpen(false)}
+        onClose={() => {
+          setIsManualModalOpen(false);
+          startCameraScanner();
+        }}
         onSubmitCode={(code) => {
           handleScanSuccess(code);
         }}

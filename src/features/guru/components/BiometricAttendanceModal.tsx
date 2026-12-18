@@ -139,7 +139,7 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
     setGpsError(null);
     setGpsSignalState('REFINING');
     try {
-      await GPSService.syncGeofenceSettings();
+      await GPSService.syncGeofenceSettings(false);
       let coords = await GPSService.getCurrentPosition(settings.geofence_lat, settings.geofence_lng, {
         mode: 'BIOMETRIC',
         forceFresh,
@@ -278,11 +278,7 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
         attempt_action: isAlreadyCheckedIn ? 'CHECK_OUT' : 'CHECK_IN',
       });
 
-      // Audio & Voice Feedback
-      SoundService.play('SUCCESS');
-      const actionType = scanRes.attendance_action === 'CHECK_OUT' ? 'CHECK_OUT' : 'CHECK_IN';
-      SpeechService.speakAttendanceSuccess(user.full_name, actionType);
-
+      // Audio & voice feedback plays inside handleRadarLockGreen once the radar locks green
       const actionText = scanRes.attendance_action === 'CHECK_OUT'
         ? 'Absen Pulang Berhasil'
         : scanRes.attendance_action === 'ALREADY_COMPLETED'

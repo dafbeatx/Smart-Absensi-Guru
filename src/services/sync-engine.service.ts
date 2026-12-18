@@ -142,6 +142,7 @@ export class SyncEngine {
             timestamp: item.timestamp,
             gps_accuracy: item.gps_accuracy,
             distance_meters: item.distance_meters || 10,
+            verification_method: item.verification_method || (item.qr_seed?.startsWith('BIOMETRIC_') ? 'BIOMETRIC_GPS' : 'QR_GPS'),
             attendance_source: 'OFFLINE_SYNC',
             attempt_action: item.attempt_action || (item.qr_seed?.includes('CHECK_OUT') ? 'CHECK_OUT' : undefined),
           });

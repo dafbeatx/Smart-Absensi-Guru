@@ -29,6 +29,14 @@ export interface AttendancePermissionsReport {
 }
 
 export class PermissionGuardService {
+  private static geoGrantedFallback = false;
+  private static camGrantedFallback = false;
+
+  public static resetFallbackStateForTesting(): void {
+    this.geoGrantedFallback = false;
+    this.camGrantedFallback = false;
+  }
+
   private static getNotificationAPI(): any {
     if (typeof window !== 'undefined' && 'Notification' in window) {
       return window.Notification;
@@ -93,25 +101,33 @@ export class PermissionGuardService {
       try {
         const result = await nav.permissions.query({ name: 'geolocation' });
         if (result.state === 'granted') {
+          this.geoGrantedFallback = true;
           return { status: 'granted' };
         }
         if (result.state === 'denied') {
+          this.geoGrantedFallback = false;
           return {
             status: 'denied',
             error: 'Akses lokasi GPS ditolak/diblokir oleh browser (Geolocation permission === "denied").',
           };
+        }
+        if (this.geoGrantedFallback) {
+          return { status: 'granted' };
         }
         return {
           status: 'prompt',
           error: 'Akses lokasi GPS belum diaktifkan/dikonfirmasi (status "prompt").',
         };
       } catch (err: unknown) {
+        if (this.geoGrantedFallback) {
+          return { status: 'granted' };
+        }
         const msg = err instanceof Error ? err.message : String(err);
         return { status: 'prompt', error: `Pemeriksaan izin GPS: ${msg}` };
       }
     }
 
-    return { status: 'prompt' };
+    return { status: this.geoGrantedFallback ? 'granted' : 'prompt' };
   }
 
   /**
@@ -130,24 +146,29 @@ export class PermissionGuardService {
       try {
         const result = await nav.permissions.query({ name: 'camera' as PermissionName });
         if (result.state === 'granted') {
+          this.camGrantedFallback = true;
           return { status: 'granted' };
         }
         if (result.state === 'denied') {
+          this.camGrantedFallback = false;
           return {
             status: 'denied',
             error: 'Akses kamera scanner diblokir oleh browser (Camera permission === "denied").',
           };
+        }
+        if (this.camGrantedFallback) {
+          return { status: 'granted' };
         }
         return {
           status: 'prompt',
           error: 'Akses kamera belum diaktifkan (status "prompt").',
         };
       } catch {
-        return { status: 'prompt' };
+        return { status: this.camGrantedFallback ? 'granted' : 'prompt' };
       }
     }
 
-    return { status: 'prompt' };
+    return { status: this.camGrantedFallback ? 'granted' : 'prompt' };
   }
 
   /**
@@ -273,6 +294,7 @@ export class PermissionGuardService {
     return new Promise((resolve) => {
       nav.geolocation.getCurrentPosition(
         (pos: any) => {
+          this.geoGrantedFallback = true;
           resolve({
             success: true,
             status: 'granted',
@@ -285,7 +307,10 @@ export class PermissionGuardService {
         },
         (err: any) => {
           let detailedMsg = err.message || 'Gagal membaca koordinat GPS';
+          let resolvedStatus: 'denied' | 'prompt' = 'prompt';
           if (err.code === 1) {
+            this.geoGrantedFallback = false;
+            resolvedStatus = 'denied';
             detailedMsg = `[PERMISSION_DENIED Code 1]: ${err.message || 'Izin akses lokasi ditolak oleh pengguna/browser.'}`;
           } else if (err.code === 2) {
             detailedMsg = `[POSITION_UNAVAILABLE Code 2]: ${err.message || 'Satelit/sensor GPS tidak merespons.'}`;
@@ -294,7 +319,7 @@ export class PermissionGuardService {
           }
           resolve({
             success: false,
-            status: 'denied',
+            status: resolvedStatus,
             error: detailedMsg,
           });
         },
@@ -320,12 +345,18 @@ export class PermissionGuardService {
       const stream = await nav.mediaDevices.getUserMedia({ video: true });
       // Hentikan track setelah berhasil mendapatkan izin
       stream.getTracks().forEach((track: any) => track.stop());
+      this.camGrantedFallback = true;
       return { success: true, status: 'granted' };
     } catch (err: unknown) {
+      const errName = err && typeof err === 'object' && 'name' in err ? String((err as { name: string }).name) : '';
+      const isDenied = errName === 'NotAllowedError' || errName === 'PermissionDeniedError';
+      if (isDenied) {
+        this.camGrantedFallback = false;
+      }
       const msg = err instanceof Error ? err.message : String(err);
       return {
         success: false,
-        status: 'denied',
+        status: isDenied ? 'denied' : 'prompt',
         error: `[Camera Access Error]: ${msg}`,
       };
     }

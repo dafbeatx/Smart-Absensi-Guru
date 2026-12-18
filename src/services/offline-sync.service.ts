@@ -266,7 +266,7 @@ export class OfflineSyncService {
             device_uuid: 'offline_pwa_sync',
             distance_meters: record.distance_meters,
             gps_accuracy: record.gps_accuracy,
-            verification_method: 'QR_GPS',
+            verification_method: record.verification_method || 'QR_GPS',
             attendance_source: 'OFFLINE_SYNC',
             attempt_action: record.attempt_action || 'CHECK_IN',
           });

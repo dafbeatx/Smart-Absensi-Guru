@@ -17,10 +17,13 @@ import {
   evaluateCoordinateJump,
   evaluatePositionFreshness,
   evaluateServerGeofenceGate,
+  sanitizeCoordinate,
   selectBestGpsSample,
   shouldReplaceWithBetterFix,
 } from '../../utils/geofence.utils';
 import { GPSService, type GeolocationLike } from '../gps.service';
+import { AttendanceEngine } from '../attendance-engine.service';
+import { ProviderFactory } from '../../providers/provider-factory';
 
 function makeMockPosition(
   lat: number,
@@ -415,6 +418,138 @@ export const runGpsStabilityAntiJumpTestSuite = async (): Promise<{
     watchSamples.length === 2 && watchAlerts.length === 0,
     `samples=${watchSamples.join(',')}, alerts=${watchAlerts.join(',')}`
   );
+
+  // 12. Cold-start Wi-Fi -> GNSS lock jump (<= 2km on single initial sample settling within 40m) does NOT trigger false GPS_003
+  GPSService.resetStateForTesting();
+  let coldStep = 0;
+  let coldNow = now;
+  const coldLockGeo: GeolocationLike = {
+    getCurrentPosition: (success) => {
+      coldStep += 1;
+      coldNow += 200;
+      if (coldStep === 1) {
+        // Initial cached indoor repeater ~330m away
+        success(makeMockPosition(schoolLat + 0.003, schoolLng, 22, coldNow));
+      } else {
+        // GNSS locks accurately at school on consecutive samples
+        success(makeMockPosition(schoolLat, schoolLng, 9, coldNow));
+      }
+    },
+    watchPosition: () => 99,
+    clearWatch: () => {},
+  };
+  const coldConverged = await GPSService.getCurrentPosition(schoolLat, schoolLng, {
+    geolocationProvider: coldLockGeo,
+    minSamples: 2,
+    maxSamples: 3,
+    sampleIntervalMs: 0,
+    hardTimeoutMs: 3000,
+    forceFresh: true,
+    nowFn: () => coldNow,
+  });
+  assert(
+    'GPS 15: Cold-start pre-lock offset settling consistently to school avoids false GPS_003',
+    !coldConverged.isMock && coldConverged.distanceMeters <= 10,
+    `isMock=${coldConverged.isMock}, dist=${coldConverged.distanceMeters}`
+  );
+
+  // 13. sanitizeCoordinate handles Indonesian thousand separators, <100° longitude, and out-of-Earth bounds
+  const acehLng = sanitizeCoordinate('95323753', false, Number.NaN);
+  const indoDotLat = sanitizeCoordinate('-6.613.144', true, Number.NaN);
+  const invalidLat = sanitizeCoordinate(95, true, Number.NaN);
+  const invalidLng = sanitizeCoordinate(185, false, Number.NaN);
+  assert(
+    'GPS 16: sanitizeCoordinate supports 2-digit lng, thousand-separator dots, and rejects out-of-range coords',
+    Math.abs(acehLng - 95.323753) < 0.0001 &&
+      Math.abs(indoDotLat - -6.613144) < 0.0001 &&
+      Number.isNaN(invalidLat) &&
+      Number.isNaN(invalidLng),
+    `acehLng=${acehLng}, indoDotLat=${indoDotLat}, invalidLat=${invalidLat}, invalidLng=${invalidLng}`
+  );
+
+  // 14. shouldReplaceWithBetterFix refreshes moving user position after >= 3000ms for fine accuracy (<= 50m)
+  const walkingRefresh = shouldReplaceWithBetterFix(
+    { accuracy: 12, timestamp: now - 3500 },
+    { accuracy: 18 },
+    10_000,
+    now
+  );
+  const coarseReject = shouldReplaceWithBetterFix(
+    { accuracy: 12, timestamp: now - 3500 },
+    { accuracy: 85 },
+    10_000,
+    now
+  );
+  assert(
+    'GPS 17: shouldReplaceWithBetterFix updates moving user after >= 3s for fine fix (<= 50m) while rejecting coarse fix',
+    walkingRefresh === true && coarseReject === false,
+    `walkingRefresh=${walkingRefresh}, coarseReject=${coarseReject}`
+  );
+
+  // 15. Biometric mode clamps radius strictly (50-100m) & offline sync does NOT waive server geofence gate
+  const bioNarrowValidation = GPSService.validateGeofenceRadius(
+    {
+      latitude: schoolLat + 0.0007,
+      longitude: schoolLng,
+      accuracy: 10,
+      distanceMeters: 75,
+    },
+    60,
+    { mode: 'BIOMETRIC' }
+  );
+  const offlineServerGateReject = evaluateServerGeofenceGate({
+    rawDistanceMeters: 850,
+    gpsAccuracy: 15,
+    allowedRadiusMeters: 500,
+    isBiometric: false,
+    isOfflineSync: true,
+    maxCompensationMeters: 35,
+  });
+  assert(
+    'GPS 18: BIOMETRIC radius enforces 60m limit & server gate rejects out-of-range offline sync',
+    !bioNarrowValidation.isValid && bioNarrowValidation.error?.code === 'GPS_002' && offlineServerGateReject.isAllowed === false,
+    `bioCode=${bioNarrowValidation.error?.code}, offlineAllowed=${offlineServerGateReject.isAllowed}`
+  );
+
+  // 16. AttendanceEngine.executeAttendancePipeline fails closed on real token when GPS unavailable
+  const origGetCurrentPosition = GPSService.getCurrentPosition;
+  GPSService.getCurrentPosition = async () => {
+    throw { code: 'GPS_001', message: 'GPS failed', userMessage: 'GPS mati', severity: 'ERROR' };
+  };
+  try {
+    const failedQrRes = await AttendanceEngine.executeAttendancePipeline(
+      'SAG_TEST_SEED_2026',
+      'usr_uuid_1001',
+      'REAL_PRODUCTION_JWT',
+      'DEV_UUID_TEST'
+    );
+    assert(
+      'GPS 19: AttendanceEngine fails closed (GPS_001) on real token when physical GPS errors',
+      failedQrRes.success === false && failedQrRes.step === 'ERROR' && failedQrRes.error?.code === 'GPS_001',
+      `success=${failedQrRes.success}, code=${failedQrRes.error?.code}`
+    );
+  } finally {
+    GPSService.getCurrentPosition = origGetCurrentPosition;
+  }
+
+  // 17. syncGeofenceSettings uses cached provider settings (forceRefresh = false) by default to protect Supabase egress
+  const provider = ProviderFactory.getProvider();
+  const origGetSettings = provider.getSettings.bind(provider);
+  let capturedForceRefresh: boolean | undefined;
+  provider.getSettings = async (forceRefresh?: boolean) => {
+    capturedForceRefresh = forceRefresh;
+    return origGetSettings(forceRefresh);
+  };
+  try {
+    await GPSService.syncGeofenceSettings();
+    assert(
+      'GPS 20: syncGeofenceSettings respects L1 cache (forceRefresh=false) by default',
+      capturedForceRefresh === false,
+      `capturedForceRefresh=${String(capturedForceRefresh)}`
+    );
+  } finally {
+    provider.getSettings = origGetSettings;
+  }
 
   GPSService.resetStateForTesting();
   return { passed, failed, results };
