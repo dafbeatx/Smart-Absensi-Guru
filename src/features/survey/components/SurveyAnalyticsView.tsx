@@ -161,9 +161,9 @@ export const SurveyAnalyticsView: React.FC<SurveyAnalyticsViewProps> = ({
   };
 
   return (
-    <div className={`space-y-4 pb-safe-or-12 w-full max-w-xl sm:max-w-4xl mx-auto px-4 sm:px-6 pt-4 sm:pt-6 ${className}`}>
-      {/* ── TOP NAV BAR: TOMBOL KEMBALI & INDIKATOR LAYER ─── */}
-      <div className="bg-white rounded-2xl sm:rounded-3xl p-3 sm:p-4 border border-slate-200/90 shadow-2xs flex items-center justify-between gap-3">
+    <div className={`space-y-3.5 pb-[max(2rem,env(safe-area-inset-bottom))] w-full max-w-lg sm:max-w-4xl mx-auto px-3.5 sm:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] sm:pt-6 ${className}`}>
+      {/* ── TOP NAV BAR: STICKY HEADER RAMAH INFINIX NOTE 8 ─── */}
+      <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-md rounded-2xl p-2.5 sm:p-3.5 border border-slate-200 shadow-2xs flex items-center justify-between gap-2.5">
         <button
           type="button"
           onClick={() => {
@@ -176,13 +176,10 @@ export const SurveyAnalyticsView: React.FC<SurveyAnalyticsViewProps> = ({
           <span>{backLabel}</span>
         </button>
 
-        <div className="flex items-center gap-2">
-          <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200/70">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-            100% Rahasia &amp; Anonim
-          </span>
-          <span className="hidden sm:block text-[11px] font-extrabold text-slate-400 uppercase tracking-wider px-1">
-            Layer Suara Pendidik
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-[#0D5C46] border border-emerald-200 truncate">
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Terbuka &amp; Anonim</span>
           </span>
         </div>
       </div>
@@ -382,8 +379,8 @@ export const SurveyAnalyticsView: React.FC<SurveyAnalyticsViewProps> = ({
               <p className="text-xl sm:text-3xl font-black text-slate-900 truncate">
                 {summary.totalRespondents} <span className="text-[10px] font-bold text-slate-500">Guru</span>
               </p>
-              <p className="text-[9px] text-slate-500 font-medium truncate">
-                G: {summary.roleBreakdown.guru} · S: {summary.roleBreakdown.admin} · KS: {summary.roleBreakdown.kepsek}
+              <p className="text-xs text-slate-600 font-medium truncate">
+                Bisa dibaca seluruh guru
               </p>
             </div>
 
@@ -795,7 +792,7 @@ export const SurveyAnalyticsView: React.FC<SurveyAnalyticsViewProps> = ({
                     { id: 'SEMUA', label: '🌐 Semua Bagian' },
                     { id: 'KEPSEK', label: '👑 Kepala Sekolah (Kebijakan)' },
                     { id: 'ADMIN', label: '🛠️ Tim IT / Admin (Teknis)' },
-                    { id: 'GURU', label: '👨‍🏫 Rekan Guru (Kebiasaan)' },
+                    { id: 'GURU', label: 'Budaya Sekolah' },
                   ] as const
                 ).map((f) => (
                   <button
@@ -983,55 +980,57 @@ export const SurveyAnalyticsView: React.FC<SurveyAnalyticsViewProps> = ({
           )}
 
           {/* ─────────────────────────────────────────────────────────────
-              TAB 4: SUARA & SARAN LANGSUNG REKAN GURU (100% ANONIM)
+              TAB 4: KOTAK ASPIRASI & CATATAN MASUKAN GURU (ANONIM)
              ───────────────────────────────────────────────────────────── */}
           {activeTab === 'FEEDBACK' && (
-            <div className="space-y-4 animate-fade-in">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white p-4 rounded-2xl sm:rounded-3xl border border-slate-200">
-                <div>
-                  <h3 className="text-sm sm:text-base font-black text-slate-900 flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-blue-600" />
-                    Kotak Aspirasi &amp; Catatan Masukan Guru
+            <div className="space-y-3.5 animate-fade-in">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white p-4 rounded-2xl border border-slate-200">
+                <div className="space-y-1">
+                  <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                    <FileText className="w-4 h-4 text-[#0D5C46] shrink-0" />
+                    <span>Kotak Aspirasi &amp; Catatan Masukan Guru</span>
                   </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Saran tertulis langsung dari pendidik untuk bahan evaluasi kepala sekolah dan tim pengembang
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    Kumpulan saran tertulis untuk evaluasi bersama sekolah. Dapat dibaca seluruh guru dengan identitas pengirim tetap dirahasiakan.
                   </p>
                 </div>
-                <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200 self-start sm:self-auto">
-                  🔒 100% Identitas Terlindungi &amp; Rahasia
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0D5C46] bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200 self-start sm:self-auto shrink-0">
+                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                  <span>Identitas Rahasia</span>
                 </span>
               </div>
 
               {summary.evaluations.length === 0 ? (
-                <div className="bg-white p-10 rounded-3xl border border-slate-200 text-center text-slate-500 text-xs space-y-2">
-                  <p className="text-2xl">💬</p>
-                  <p className="font-bold">Belum ada saran atau pesan tertulis dari guru pada bulan ini.</p>
+                <div className="bg-white p-8 rounded-2xl border border-slate-200 text-center text-slate-600 space-y-2">
+                  <FileText className="w-8 h-8 text-slate-300 mx-auto" />
+                  <p className="text-sm font-bold text-slate-800">Belum ada catatan masukan pada periode ini.</p>
+                  <p className="text-xs text-slate-500">Semua saran yang masuk akan tampil di sini agar bisa dibaca bersama.</p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {summary.evaluations.map((ev: SurveyAnonymousEvaluation) => (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {summary.evaluations.map((ev: SurveyAnonymousEvaluation, index: number) => (
                     <div
                       key={ev.id}
-                      className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-2.5 hover:border-slate-300 transition-all flex flex-col justify-between"
+                      className="p-4 rounded-2xl bg-white border border-slate-200 space-y-3 flex flex-col justify-between"
                     >
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between text-[10px]">
-                          <span className="px-2 py-0.5 rounded-md font-extrabold bg-[#023246]/10 text-[#023246]">
-                            Masukan {ev.role === 'GURU' ? 'Rekan Guru' : ev.role}
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-800 tabular-nums">
+                            Catatan #{index + 1}
                           </span>
-                          <span className="text-slate-400 font-mono">{ev.date}</span>
+                          <span className="text-xs text-slate-500 font-medium tabular-nums">{ev.date}</span>
                         </div>
-                        <p className="text-xs text-slate-800 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-100">
-                          "{ev.evaluationText}"
+                        <p className="text-sm text-slate-900 leading-relaxed bg-slate-50 p-3.5 rounded-xl border border-slate-200/80 wrap-break-word">
+                          &ldquo;{ev.evaluationText}&rdquo;
                         </p>
                       </div>
 
-                      <div className="flex items-center justify-between text-[10px] text-slate-400 pt-2 border-t border-slate-100">
-                        <span className="flex items-center gap-1 text-slate-600 font-medium">
-                          <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                          Dibahas di Rapat Evaluasi
+                      <div className="flex items-center justify-between text-xs text-slate-600 pt-2.5 border-t border-slate-100">
+                        <span className="flex items-center gap-1.5 font-medium">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-[#0D5C46] shrink-0" />
+                          <span>Dibahas di Rapat Evaluasi</span>
                         </span>
-                        <span className="text-emerald-700 font-bold">100% Anonim</span>
+                        <span className="text-[#0D5C46] font-bold">Anonim</span>
                       </div>
                     </div>
                   ))}

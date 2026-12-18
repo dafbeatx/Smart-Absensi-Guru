@@ -29,7 +29,7 @@ export const MonthlySurveyAnalyticsModal: React.FC<MonthlySurveyAnalyticsModalPr
 
   return (
     <div
-      className="fixed inset-0 z-60 bg-[#F4F6F8] overflow-y-auto p-2 sm:p-5 animate-fade-in"
+      className="fixed inset-0 z-60 h-dvh w-full bg-[#F8FAFC] overflow-y-auto p-0 sm:p-4 animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-label="Layer Suara Pendidik, Hasil Survei & Rencana Solusi Sekolah"
