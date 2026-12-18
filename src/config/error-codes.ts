@@ -106,6 +106,11 @@ export const ERROR_CODES: Record<string, ErrorDefinition> = {
     message: 'Alasan pengajuan izin wajib diisi minimal 10 karakter.',
     solution: 'Tuliskan keterangan alasan pengajuan yang jelas.',
   },
+  LEV_005: {
+    code: 'LEV_005',
+    message: 'Keterangan keperluan izin masih terlalu umum untuk Kepala Sekolah.',
+    solution: 'Jelaskan keperluannya apa secara spesifik (misal: mengantar keluarga berobat ke RS atau mengurus berkas di kecamatan) beserta lokasi/waktunya.',
+  },
 
   // System & Network Errors (SYS_xxx)
   SYS_001: {

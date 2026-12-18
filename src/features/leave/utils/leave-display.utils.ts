@@ -14,6 +14,7 @@ export const QUICK_APPROVE_NOTES: readonly string[] = [
 ];
 
 export const QUICK_REJECT_REASONS: readonly string[] = [
+  'Mohon jelaskan keperluan izin secara rinci (keperluan apa & lokasi/waktunya), lalu ajukan ulang.',
   'Mohon lampirkan surat dokter atau foto bukti.',
   'Jadwal mengajar kelas perlu diatur terlebih dahulu.',
   'Mohon konfirmasi langsung kepada Kepala Sekolah.',

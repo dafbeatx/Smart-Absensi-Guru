@@ -230,5 +230,37 @@ export const runLeaveApprovalTestSuite = async (): Promise<{
       quickRejectResults.every((r) => r.success === true && r.newState === 'REJECTED')
   );
 
+  // Test 10: IZIN reason clarity guard rejects generic vague reasons (LEV_005) and accepts concrete details
+  const vagueIzin = LeaveValidationService.validateLeaveRequest(
+    '2026-08-20',
+    '2026-08-20',
+    'Izin ada keperluan pribadi keluarga mendadak',
+    [],
+    'IZIN'
+  );
+  const uneditedTemplateIzin = LeaveValidationService.validateLeaveRequest(
+    '2026-08-20',
+    '2026-08-20',
+    '[Izin Pukul 08:00–11:00 WIB] Mengantar keluarga [sebutkan siapa] ke [lokasi]',
+    [],
+    'IZIN'
+  );
+  const clearIzin = LeaveValidationService.validateLeaveRequest(
+    '2026-08-20',
+    '2026-08-20',
+    '[Izin Pukul 08:00–11:00 WIB] Mengantar ibu kontrol berobat ke RSUD Leuwiliang',
+    [],
+    'IZIN'
+  );
+  assert(
+    'Leave Validation - Vague IZIN reason or unedited template rejected (LEV_005), concrete reason accepted',
+    vagueIzin.isValid === false &&
+      vagueIzin.error?.code === 'LEV_005' &&
+      uneditedTemplateIzin.isValid === false &&
+      uneditedTemplateIzin.error?.code === 'LEV_005' &&
+      clearIzin.isValid === true &&
+      QUICK_REJECT_REASONS[0].toLowerCase().includes('jelaskan keperluan izin')
+  );
+
   return { passed, failed, results };
 };

@@ -9,6 +9,7 @@ import { useToastStore } from '../../../store/useToastStore';
 import { getTodayDateInJakarta } from '../../../services/analytics.service';
 import type { LeaveType } from '../../../types/database.types';
 import { convertToWebP, isImageFile, formatFileSize } from '../../../utils/image.utils';
+import { formatTimeForInput } from '../../../utils/time.utils';
 import { NotificationService } from '../../../services/notification-permission.service';
 import {
   WhatsAppNotificationService,
@@ -20,6 +21,40 @@ export interface LeaveApplicationModalProps {
   onClose: () => void;
   onSuccess?: () => void;
 }
+
+const IZIN_PURPOSE_TEMPLATES: Array<{ label: string; template: string }> = [
+  {
+    label: 'Mengantar Keluarga',
+    template: 'Mengantar keluarga [sebutkan siapa] ke [nama tempat/RS] karena [alasan]',
+  },
+  {
+    label: 'Urusan Berkas / Bank',
+    template: 'Mengurus dokumen [KTP/KK/Bank/BPJS] di [nama kantor/lokasi]',
+  },
+  {
+    label: 'Acara Keluarga / Takziah',
+    template: 'Menghadiri acara [takziah/pernikahan/keluarga] di [nama daerah/lokasi]',
+  },
+  {
+    label: 'Keperluan Rumah Mendesak',
+    template: 'Menangani keperluan mendesak di rumah yaitu [jelaskan singkat]',
+  },
+];
+
+const DINAS_PURPOSE_TEMPLATES: Array<{ label: string; template: string }> = [
+  {
+    label: 'Rapat Dinas / KKG',
+    template: 'Menghadiri rapat dinas / KKG mata pelajaran di [nama sekolah/tempat]',
+  },
+  {
+    label: 'Pelatihan / Bimtek',
+    template: 'Mengikuti pelatihan / bimtek [nama kegiatan] dari [penyelenggara]',
+  },
+  {
+    label: 'Pendampingan Lomba',
+    template: 'Mendampingi siswa mengikuti lomba [nama lomba] di [lokasi]',
+  },
+];
 
 export const LeaveApplicationModal: React.FC<LeaveApplicationModalProps> = ({
   isOpen,
@@ -33,6 +68,9 @@ export const LeaveApplicationModal: React.FC<LeaveApplicationModalProps> = ({
   const [leaveType, setLeaveType] = useState<LeaveType>('SAKIT');
   const [startDate, setStartDate] = useState(() => getTodayDateInJakarta());
   const [endDate, setEndDate] = useState(() => getTodayDateInJakarta());
+  const [izinDurationMode, setIzinDurationMode] = useState<'FULL_DAY' | 'PARTIAL_HOURS'>('FULL_DAY');
+  const [izinTimeStart, setIzinTimeStart] = useState('08:00');
+  const [izinTimeEnd, setIzinTimeEnd] = useState('11:00');
   const [reason, setReason] = useState('');
   const [dutyTeacherNotes, setDutyTeacherNotes] = useState('');
   const [attachmentBase64, setAttachmentBase64] = useState<string>('');
@@ -51,6 +89,9 @@ export const LeaveApplicationModal: React.FC<LeaveApplicationModalProps> = ({
       setStartDate(todayStr);
       setEndDate(todayStr);
       setLeaveType('SAKIT');
+      setIzinDurationMode('FULL_DAY');
+      setIzinTimeStart('08:00');
+      setIzinTimeEnd('11:00');
       setReason('');
       setDutyTeacherNotes('');
       setAttachmentBase64('');
@@ -148,8 +189,20 @@ export const LeaveApplicationModal: React.FC<LeaveApplicationModalProps> = ({
     e.preventDefault();
     setErrorMsg(null);
 
+    const trimmedReason = reason.trim();
+    const formattedReason =
+      leaveType === 'IZIN' && izinDurationMode === 'PARTIAL_HOURS'
+        ? `[Izin Pukul ${formatTimeForInput(izinTimeStart)}–${formatTimeForInput(izinTimeEnd)} WIB] ${trimmedReason}`
+        : trimmedReason;
+
     // Business rule validation
-    const valResult = LeaveValidationService.validateLeaveRequest(startDate, endDate, reason);
+    const valResult = LeaveValidationService.validateLeaveRequest(
+      startDate,
+      endDate,
+      formattedReason,
+      [],
+      leaveType
+    );
     if (!valResult.isValid && valResult.error) {
       setErrorMsg(`${valResult.error.message} ${valResult.error.solution}`);
       return;
@@ -170,7 +223,7 @@ export const LeaveApplicationModal: React.FC<LeaveApplicationModalProps> = ({
         leave_type: leaveType,
         start_date: startDate,
         end_date: endDate,
-        reason,
+        reason: formattedReason,
         attachment_url: attachmentBase64 || undefined,
         attachment_base64: attachmentBase64,
         duty_teacher_notes: leaveType === 'CUTI' ? undefined : dutyTeacherNotes.trim(),
@@ -209,7 +262,7 @@ export const LeaveApplicationModal: React.FC<LeaveApplicationModalProps> = ({
         leaveType,
         startDate,
         endDate,
-        reason,
+        reason: formattedReason,
         dutyTeacherNotes: leaveType === 'CUTI' ? undefined : dutyTeacherNotes.trim(),
       };
 
@@ -251,8 +304,13 @@ export const LeaveApplicationModal: React.FC<LeaveApplicationModalProps> = ({
     ? 'Pengajuan Izin & Tugas Tercatat'
     : 'Form Pengajuan Izin / Sakit';
 
+  const showVagueIzinHint =
+    leaveType === 'IZIN' &&
+    reason.trim().length >= 4 &&
+    LeaveValidationService.isVagueLeaveReason(reason);
+
   return (
-    <Modal isOpen={isOpen} onClose={handleFinishAndClose} title={modalTitle}>
+    <Modal isOpen={isOpen} onClose={handleFinishAndClose} title={modalTitle} mobileFullscreen={true}>
       {submittedLeave ? (
         <div className="space-y-4 animate-fadeIn">
           {/* Status Header Notification */}
@@ -410,16 +468,127 @@ export const LeaveApplicationModal: React.FC<LeaveApplicationModalProps> = ({
             />
           </div>
 
+          {/* Pengaturan Durasi & Panduan Keperluan Khusus Izin */}
+          {leaveType === 'IZIN' && (
+            <div className="space-y-2.5 p-3 rounded-2xl bg-sky-50/70 border border-sky-200">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-800">Lama Izin</span>
+                <span className="text-[11px] font-semibold text-sky-900">Untuk info Kepala Sekolah</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIzinDurationMode('FULL_DAY')}
+                  className={`min-h-11 px-3 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                    izinDurationMode === 'FULL_DAY'
+                      ? 'bg-[#0D5C46] text-white border-[#0D5C46]'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  Seharian Penuh
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIzinDurationMode('PARTIAL_HOURS')}
+                  className={`min-h-11 px-3 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                    izinDurationMode === 'PARTIAL_HOURS'
+                      ? 'bg-[#0D5C46] text-white border-[#0D5C46]'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  Hanya Jam Tertentu
+                </button>
+              </div>
+              {izinDurationMode === 'PARTIAL_HOURS' && (
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Dari Pukul</label>
+                    <input
+                      type="time"
+                      value={formatTimeForInput(izinTimeStart)}
+                      onChange={(e) => setIzinTimeStart(formatTimeForInput(e.target.value))}
+                      className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-white text-base sm:text-sm text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Sampai Pukul</label>
+                    <input
+                      type="time"
+                      value={formatTimeForInput(izinTimeEnd)}
+                      onChange={(e) => setIzinTimeEnd(formatTimeForInput(e.target.value))}
+                      className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-white text-base sm:text-sm text-slate-900"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Reason Input */}
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-slate-700">Keterangan / Alasan (Min 10 Karakter)</label>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="block text-xs font-bold text-slate-800">
+                {leaveType === 'IZIN'
+                  ? 'Jelaskan Keperluan Izin Secara Rinci'
+                  : leaveType === 'DINAS_LUAR'
+                  ? 'Nama Kegiatan & Lokasi Dinas Luar'
+                  : 'Keterangan / Alasan (Min. 10 Karakter)'}
+              </label>
+              {leaveType === 'IZIN' && (
+                <span className="text-[11px] font-bold text-sky-900 bg-sky-50 px-2 py-0.5 rounded-md border border-sky-200">
+                  Dibaca Kepsek
+                </span>
+              )}
+            </div>
+
+            {(leaveType === 'IZIN' || leaveType === 'DINAS_LUAR') && (
+              <div className="space-y-1.5">
+                <p className="text-xs text-slate-600">
+                  Ketuk contoh di bawah lalu lengkapi bagian bertanda <code className="font-bold text-slate-800">[...]</code>:
+                </p>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {(leaveType === 'IZIN' ? IZIN_PURPOSE_TEMPLATES : DINAS_PURPOSE_TEMPLATES).map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={() => {
+                        setReason(item.template);
+                        setErrorMsg(null);
+                      }}
+                      className="min-h-9 text-xs font-semibold px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-slate-800 hover:border-[#0D5C46] hover:text-[#0D5C46] transition-colors cursor-pointer"
+                    >
+                      + {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <textarea
-              rows={2}
+              rows={3}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Tuliskan keterangan detail alasan ketidakhadiran Anda..."
-              className="w-full bg-white border border-slate-200 rounded-2xl p-3 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
+              placeholder={
+                leaveType === 'IZIN'
+                  ? 'Contoh: Mengantar ibu kontrol berobat ke RSUD Leuwiliang pukul 08.00–11.00 WIB'
+                  : leaveType === 'DINAS_LUAR'
+                  ? 'Contoh: Menghadiri rapat MKKS Kabupaten di SMPN 1 Ciampea sesuai surat tugas'
+                  : leaveType === 'SAKIT'
+                  ? 'Contoh: Demam dan flu sejak semalam, sedang istirahat / berobat ke klinik'
+                  : 'Tuliskan keterangan cuti dengan jelas...'
+              }
+              className="w-full bg-white border border-slate-200 rounded-2xl p-3 text-base sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D5C46] transition-all"
             />
+
+            {showVagueIzinHint ? (
+              <p className="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                Keterangan masih terlalu umum atau masih ada tanda [isi ...]. Sebutkan keperluannya apa serta lokasi/tujuannya agar Kepala Sekolah dapat menyetujui.
+              </p>
+            ) : leaveType === 'IZIN' ? (
+              <p className="text-xs text-slate-600">
+                Pastikan mencantumkan: <strong>(1) Keperluan apa</strong>, <strong>(2) Lokasi/tujuan</strong>, dan <strong>(3) Perkiraan waktu</strong>.
+              </p>
+            ) : null}
           </div>
 
           {/* Tugas / Pesan Titipan untuk Guru Piket (Hanya untuk Sakit / Izin / Dinas Luar, Bukan Cuti) */}
