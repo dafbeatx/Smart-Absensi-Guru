@@ -367,6 +367,81 @@
   }
 }
 
+/* Editorial Survey Notes Ticker (GPU-composited seamless horizontal glide) */
+@keyframes saga-survey-marquee-scroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.saga-survey-marquee-viewport {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000000 20px,
+    #000000 calc(100% - 20px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000000 20px,
+    #000000 calc(100% - 20px),
+    transparent 100%
+  );
+}
+
+.saga-survey-marquee-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation-name: saga-survey-marquee-scroll;
+  animation-duration: var(--saga-marquee-duration, 32s);
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  animation-play-state: running;
+}
+
+@media (hover: hover) {
+  .saga-survey-marquee-viewport:hover .saga-survey-marquee-track {
+    animation-play-state: paused;
+  }
+  .saga-survey-note-slip:hover {
+    border-color: rgba(13, 92, 70, 0.45);
+    background-color: #FFFFFF;
+  }
+}
+
+.saga-survey-marquee-viewport:focus-within .saga-survey-marquee-track,
+.saga-survey-marquee-track[data-paused='true'] {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .saga-survey-marquee-viewport {
+    overflow-x: auto;
+    -webkit-mask-image: none;
+    mask-image: none;
+    scrollbar-width: none;
+  }
+  .saga-survey-marquee-viewport::-webkit-scrollbar {
+    display: none;
+  }
+  .saga-survey-marquee-track {
+    animation: none !important;
+    transform: none !important;
+    will-change: auto;
+    padding-inline: 14px;
+  }
+  .saga-survey-marquee-clone {
+    display: none !important;
+  }
+}
+
 /* Reduced Motion Accessibility Standard */
 @media (prefers-reduced-motion: reduce) {
   html {

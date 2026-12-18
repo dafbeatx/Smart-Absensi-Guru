@@ -40,6 +40,152 @@ function safeSetStorage(key: string, value: string): void {
   memStorage.set(key, value);
 }
 
+function safeRemoveStorage(key: string): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(key);
+    } else if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(key);
+    }
+  } catch {}
+  memStorage.delete(key);
+}
+
+const SURVEY_SUMMARY_CACHE_TTL_MS = 15 * 60 * 1000;
+const SURVEY_SUMMARY_CACHE_PREFIX = 'smart_absensi_survey_summary_v1_';
+const SHORT_MONTH_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+interface CachedSurveySummaryEntry {
+  data: WeeklySurveySummary;
+  cachedAt: number;
+}
+
+const summaryMemCache = new Map<string, CachedSurveySummaryEntry>();
+const summaryInFlight = new Map<string, Promise<WeeklySurveySummary>>();
+
+function getSummaryCacheKey(month: number, year: number): string {
+  return `${year}_${month}`;
+}
+
+function readCachedSummary(month: number, year: number): WeeklySurveySummary | null {
+  const key = getSummaryCacheKey(month, year);
+  const now = Date.now();
+  const mem = summaryMemCache.get(key);
+  if (mem && now - mem.cachedAt < SURVEY_SUMMARY_CACHE_TTL_MS) {
+    return mem.data;
+  }
+  if (mem) {
+    summaryMemCache.delete(key);
+  }
+
+  const raw = safeGetStorage(SURVEY_SUMMARY_CACHE_PREFIX + key);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as CachedSurveySummaryEntry;
+    if (
+      parsed &&
+      typeof parsed.cachedAt === 'number' &&
+      now - parsed.cachedAt < SURVEY_SUMMARY_CACHE_TTL_MS &&
+      parsed.data &&
+      Array.isArray(parsed.data.evaluations)
+    ) {
+      summaryMemCache.set(key, parsed);
+      return parsed.data;
+    }
+  } catch {}
+  safeRemoveStorage(SURVEY_SUMMARY_CACHE_PREFIX + key);
+  return null;
+}
+
+function writeCachedSummary(month: number, year: number, data: WeeklySurveySummary): void {
+  const key = getSummaryCacheKey(month, year);
+  const entry: CachedSurveySummaryEntry = { data, cachedAt: Date.now() };
+  summaryMemCache.set(key, entry);
+  try {
+    safeSetStorage(SURVEY_SUMMARY_CACHE_PREFIX + key, JSON.stringify(entry));
+  } catch {}
+}
+
+export interface SurveyTickerNote {
+  id: string;
+  text: string;
+  shortDate: string;
+  isTruncated: boolean;
+}
+
+export function getPreviousMonthYear(month: number, year: number): { month: number; year: number } {
+  if (month <= 1) return { month: 12, year: year - 1 };
+  return { month: month - 1, year };
+}
+
+function formatSurveyShortDate(dateStr?: string): string {
+  if (!dateStr) return '';
+  const match = String(dateStr).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (match) {
+    const mIdx = parseInt(match[2], 10) - 1;
+    const day = parseInt(match[3], 10);
+    if (mIdx >= 0 && mIdx < 12 && day >= 1 && day <= 31) {
+      return `${day} ${SHORT_MONTH_ID[mIdx]}`;
+    }
+  }
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return '';
+  return `${d.getDate()} ${SHORT_MONTH_ID[d.getMonth()]}`;
+}
+
+/**
+ * Normalizes anonymous survey evaluations into single-line, newest-first ticker notes
+ * without any sender identity or role metadata.
+ */
+export function normalizeSurveyTickerNotes(
+  evaluations: SurveyAnonymousEvaluation[] | undefined | null,
+  maxItems = 12,
+  maxChars = 190
+): SurveyTickerNote[] {
+  if (!Array.isArray(evaluations) || evaluations.length === 0) return [];
+
+  const sorted = [...evaluations].sort((a, b) => {
+    const ta = new Date(a.createdAt || a.date || 0).getTime();
+    const tb = new Date(b.createdAt || b.date || 0).getTime();
+    return (isNaN(tb) ? 0 : tb) - (isNaN(ta) ? 0 : ta);
+  });
+
+  const seen = new Set<string>();
+  const result: SurveyTickerNote[] = [];
+
+  for (const ev of sorted) {
+    const cleaned = String(ev?.evaluationText || '')
+      .replace(/[\r\n\t]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!cleaned) continue;
+
+    const dedupeKey = cleaned.toLowerCase();
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+
+    let text = cleaned;
+    let isTruncated = false;
+    if (cleaned.length > maxChars) {
+      const slice = cleaned.slice(0, maxChars).trimEnd();
+      const lastSpace = slice.lastIndexOf(' ');
+      text = (lastSpace > Math.floor(maxChars * 0.6) ? slice.slice(0, lastSpace) : slice) + '…';
+      isTruncated = true;
+    }
+
+    result.push({
+      id: ev.id || `note-${result.length}`,
+      text,
+      shortDate: formatSurveyShortDate(ev.date || ev.createdAt),
+      isTruncated,
+    });
+
+    if (result.length >= maxItems) break;
+  }
+
+  return result;
+}
+
 /**
  * Returns the current active survey period key (e.g. "2026_M10_W1")
  */
@@ -240,6 +386,13 @@ export function markActiveSurveyCompleted(userId: string, dateStr?: string): voi
   }
   safeSetStorage('smart_absensi_survey_last_submitted_date', today);
   markFridaySurveyCompleted(userId, today);
+  const completedDate = new Date(today);
+  if (!isNaN(completedDate.getTime())) {
+    ResearchSurveyService.invalidateSummaryCache(
+      completedDate.getMonth() + 1,
+      completedDate.getFullYear()
+    );
+  }
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(
@@ -626,18 +779,77 @@ export function calculateSurveySummary(
 
 export class ResearchSurveyService {
   /**
-   * Submits anonymous weekly survey to active provider.
+   * Returns synchronously cached monthly survey summary (L1 memory / L2 localStorage) if fresh.
    */
-  public static async submitSurvey(dto: SubmitWeeklySurveyDTO): Promise<boolean> {
-    const provider = ProviderFactory.getProvider();
-    return provider.submitWeeklySurvey(dto);
+  public static getCachedMonthlySummary(month: number, year: number): WeeklySurveySummary | null {
+    return readCachedSummary(month, year);
   }
 
   /**
-   * Fetches aggregated monthly survey summary & hypotheses validation.
+   * Invalidates cached survey summary for a specific month/year or all cached periods.
    */
-  public static async getMonthlySummary(month: number, year: number): Promise<WeeklySurveySummary> {
+  public static invalidateSummaryCache(month?: number, year?: number): void {
+    if (typeof month === 'number' && typeof year === 'number') {
+      const key = getSummaryCacheKey(month, year);
+      summaryMemCache.delete(key);
+      summaryInFlight.delete(key);
+      safeRemoveStorage(SURVEY_SUMMARY_CACHE_PREFIX + key);
+      return;
+    }
+
+    for (const key of summaryMemCache.keys()) {
+      safeRemoveStorage(SURVEY_SUMMARY_CACHE_PREFIX + key);
+    }
+    summaryMemCache.clear();
+    summaryInFlight.clear();
+  }
+
+  /**
+   * Submits anonymous weekly survey to active provider and invalidates affected period cache.
+   */
+  public static async submitSurvey(dto: SubmitWeeklySurveyDTO): Promise<boolean> {
     const provider = ProviderFactory.getProvider();
-    return provider.getMonthlySurveySummary(month, year);
+    const ok = await provider.submitWeeklySurvey(dto);
+    const today = dto.date || getTodayDateInJakarta();
+    const d = new Date(today);
+    const m = dto.month || (isNaN(d.getTime()) ? new Date().getMonth() + 1 : d.getMonth() + 1);
+    const y = dto.year || (isNaN(d.getTime()) ? new Date().getFullYear() : d.getFullYear());
+    this.invalidateSummaryCache(m, y);
+    return ok;
+  }
+
+  /**
+   * Fetches aggregated monthly survey summary with 15-minute L1/L2 cache and in-flight dedupe
+   * to keep Supabase egress and log ingestion minimal across teacher home loads and tab switches.
+   */
+  public static async getMonthlySummary(
+    month: number,
+    year: number,
+    options?: { forceRefresh?: boolean }
+  ): Promise<WeeklySurveySummary> {
+    const key = getSummaryCacheKey(month, year);
+    if (!options?.forceRefresh) {
+      const cached = readCachedSummary(month, year);
+      if (cached) return cached;
+
+      const existing = summaryInFlight.get(key);
+      if (existing) return existing;
+    }
+
+    const provider = ProviderFactory.getProvider();
+    const promise = provider
+      .getMonthlySurveySummary(month, year)
+      .then((res) => {
+        writeCachedSummary(month, year, res);
+        return res;
+      })
+      .finally(() => {
+        if (summaryInFlight.get(key) === promise) {
+          summaryInFlight.delete(key);
+        }
+      });
+
+    summaryInFlight.set(key, promise);
+    return promise;
   }
 }

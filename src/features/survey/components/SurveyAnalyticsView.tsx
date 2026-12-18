@@ -26,11 +26,16 @@ import {
   HelpCircle,
 } from 'lucide-react';
 
+export type SurveyAnalyticsTab = 'CHARTS' | 'SOLUTIONS' | 'HYPOTHESIS' | 'FEEDBACK';
+
 export interface SurveyAnalyticsViewProps {
   onBack: () => void;
   backLabel?: string;
   layoutMode?: 'mobile' | 'desktop';
   className?: string;
+  initialTab?: SurveyAnalyticsTab;
+  initialMonth?: number;
+  initialYear?: number;
 }
 
 const MONTH_NAMES = [
@@ -81,17 +86,20 @@ export const SurveyAnalyticsView: React.FC<SurveyAnalyticsViewProps> = ({
   onBack,
   backLabel = 'Kembali ke Beranda',
   className = '',
+  initialTab = 'CHARTS',
+  initialMonth,
+  initialYear,
 }) => {
   const todayStr = getTodayDateInJakarta();
   const dateObj = new Date(todayStr);
   const currentMonth = isNaN(dateObj.getTime()) ? new Date().getMonth() + 1 : dateObj.getMonth() + 1;
   const currentYear = isNaN(dateObj.getTime()) ? new Date().getFullYear() : dateObj.getFullYear();
 
-  const [selectedMonth, setSelectedMonth] = useState<number>(currentMonth);
-  const [selectedYear, setSelectedYear] = useState<number>(currentYear);
+  const [selectedMonth, setSelectedMonth] = useState<number>(initialMonth ?? currentMonth);
+  const [selectedYear, setSelectedYear] = useState<number>(initialYear ?? currentYear);
   const [summary, setSummary] = useState<WeeklySurveySummary | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'CHARTS' | 'SOLUTIONS' | 'HYPOTHESIS' | 'FEEDBACK'>('CHARTS');
+  const [activeTab, setActiveTab] = useState<SurveyAnalyticsTab>(initialTab);
   const [solutionRoleFilter, setSolutionRoleFilter] = useState<'SEMUA' | 'KEPSEK' | 'ADMIN' | 'GURU'>('SEMUA');
   const [selectedDistributionQuestion, setSelectedDistributionQuestion] = useState<string>('overall');
   const [isPrinting, setIsPrinting] = useState(false);

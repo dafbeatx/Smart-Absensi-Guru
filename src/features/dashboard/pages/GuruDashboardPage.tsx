@@ -112,6 +112,7 @@ import {
 } from '../../../components/ui/SagaServiceIcons';
 import { GuruDashboardHeader } from '../components/GuruDashboardHeader';
 import { GuruAttendanceHeroCard } from '../components/GuruAttendanceHeroCard';
+import { GuruSurveyNotesTicker } from '../components/GuruSurveyNotesTicker';
 import { SchoolWeatherStrip } from '../../../components/dashboard/SchoolWeatherStrip';
 import { GuruQuickMenuGrid } from '../components/GuruQuickMenuGrid';
 import { GuruTodayScheduleCard } from '../components/GuruTodayScheduleCard';
@@ -360,6 +361,11 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
   berandaLayerRef.current = berandaLayer;
   const [gamePidReturnTarget, setGamePidReturnTarget] = useState<'HOME' | 'ALL_FEATURES'>('HOME');
   const [surveyAnalyticsReturnTarget, setSurveyAnalyticsReturnTarget] = useState<'HOME' | 'ALL_FEATURES' | 'ADMIN' | 'AKUN'>('HOME');
+  const [surveyAnalyticsInitial, setSurveyAnalyticsInitial] = useState<{
+    tab: 'CHARTS' | 'SOLUTIONS' | 'HYPOTHESIS' | 'FEEDBACK';
+    month?: number;
+    year?: number;
+  }>({ tab: 'CHARTS' });
   const [notulenReturnTarget, setNotulenReturnTarget] = useState<'HOME' | 'ALL_FEATURES'>('HOME');
   const [studentBehaviorReturnTarget, setStudentBehaviorReturnTarget] = useState<'HOME' | 'ALL_FEATURES'>('HOME');
   const [aboutReturnTarget, setAboutReturnTarget] = useState<'HOME' | 'ALL_FEATURES' | 'AKUN'>('HOME');
@@ -1078,6 +1084,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
         setIsMoodModalOpen(true);
         break;
       case 'survey_hasil':
+        setSurveyAnalyticsInitial({ tab: 'CHARTS' });
         setSurveyAnalyticsReturnTarget(berandaLayer === 'ALL_FEATURES' ? 'ALL_FEATURES' : 'HOME');
         setBerandaLayer('SURVEY_ANALYTICS');
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1108,7 +1115,13 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
   // Listener untuk membuka layer Suara Pendidik & Hasil Survei Guru (Layer dedicated, bukan popup)
   // Gunakan ref agar handler selalu membaca nilai berandaLayer terkini tanpa re-register listener
   useEffect(() => {
-    const handleOpenSurveyAnalytics = () => {
+    const handleOpenSurveyAnalytics = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ tab?: 'CHARTS' | 'SOLUTIONS' | 'HYPOTHESIS' | 'FEEDBACK'; month?: number; year?: number }> | undefined)?.detail;
+      setSurveyAnalyticsInitial({
+        tab: detail?.tab || 'CHARTS',
+        month: detail?.month,
+        year: detail?.year,
+      });
       setSurveyAnalyticsReturnTarget(berandaLayerRef.current === 'ALL_FEATURES' ? 'ALL_FEATURES' : 'HOME');
       setActiveTab('BERANDA');
       setBerandaLayer('SURVEY_ANALYTICS');
@@ -3770,12 +3783,23 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
               );
             })()}
 
-            {/* 1.5 Strip Prakiraan Cuaca Area Sekolah (Zero-Egress Open-Meteo + 45m Cache) */}
-            <SchoolWeatherStrip
-              geofenceLat={settings.geofence_lat}
-              geofenceLng={settings.geofence_lng}
-              institutionName={settings.institution_name}
-            />
+            {/* 1.4 & 1.5 Strip Catatan Survei Guru & Prakiraan Cuaca Area Sekolah */}
+            <div className="space-y-3">
+              <GuruSurveyNotesTicker
+                onOpenFeedback={(month, year) => {
+                  setSurveyAnalyticsInitial({ tab: 'FEEDBACK', month, year });
+                  setSurveyAnalyticsReturnTarget('HOME');
+                  setActiveTab('BERANDA');
+                  setBerandaLayer('SURVEY_ANALYTICS');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+              />
+              <SchoolWeatherStrip
+                geofenceLat={settings.geofence_lat}
+                geofenceLng={settings.geofence_lng}
+                institutionName={settings.institution_name}
+              />
+            </div>
 
             {/* 2. Kisi Menu 8 Layanan Utama (4x2 Gaya Gojek) */}
             <GuruQuickMenuGrid
@@ -3909,6 +3933,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
             }}
             onOpenLeaderboard={() => setIsDisciplineBadgeModalOpen(true)}
             onOpenSurveyAnalytics={() => {
+              setSurveyAnalyticsInitial({ tab: 'CHARTS' });
               setSurveyAnalyticsReturnTarget('ADMIN');
               setActiveTab('BERANDA');
               setBerandaLayer('SURVEY_ANALYTICS');
@@ -4688,6 +4713,9 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
         {activeTab === 'BERANDA' && berandaLayer === 'SURVEY_ANALYTICS' && (
           <div className="fixed inset-0 z-50 bg-[#F4F6F8] overflow-y-auto">
             <SurveyAnalyticsView
+              initialTab={surveyAnalyticsInitial.tab}
+              initialMonth={surveyAnalyticsInitial.month}
+              initialYear={surveyAnalyticsInitial.year}
               onBack={() => {
                 if (surveyAnalyticsReturnTarget === 'AKUN') {
                   setActiveTab('AKUN');
@@ -5730,6 +5758,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                   type="button"
                   id="btn-guru-open-survey-analytics"
                   onClick={() => {
+                    setSurveyAnalyticsInitial({ tab: 'CHARTS' });
                     setSurveyAnalyticsReturnTarget('AKUN');
                     setActiveTab('BERANDA');
                     setBerandaLayer('SURVEY_ANALYTICS');

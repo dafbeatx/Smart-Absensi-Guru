@@ -13,7 +13,11 @@ import {
   shouldShowDailySurveyBanner,
   isSameCalendarWeek,
   syncSurveyCompletionFromPointLogs,
+  normalizeSurveyTickerNotes,
+  getPreviousMonthYear,
+  ResearchSurveyService,
 } from '../research-survey.service';
+import { ProviderFactory } from '../../providers/provider-factory';
 import { NotificationService } from '../notification-permission.service';
 import { MockProvider } from '../../providers/mock-provider.service';
 import type { WeeklySurveyResponse } from '../../types/database.types';
@@ -400,6 +404,62 @@ export async function runResearchSurveyTestSuite(): Promise<TestSuiteResult> {
     // 5 seconds later
     const resetPress = sim2.triggerBack(baseTime + 5600);
     assert('Back Guard - Resets counter back to 1 if pressed after 4s window', resetPress.remaining === 4 && !resetPress.exited);
+
+    // ── 7. UNIT TESTS: Survey Ticker Normalization & Period Fallback ──
+    const janPrev = getPreviousMonthYear(1, 2026);
+    assert('Ticker Period - January rolls back to December previous year', janPrev.month === 12 && janPrev.year === 2025);
+    const decPrev = getPreviousMonthYear(12, 2026);
+    assert('Ticker Period - December rolls back to November same year', decPrev.month === 11 && decPrev.year === 2026);
+
+    const longText = 'Masukan '.repeat(40) + 'selesai';
+    const normalized = normalizeSurveyTickerNotes([
+      { id: 'n1', role: 'ADMIN', date: '2026-12-01', evaluationText: 'Catatan lama\ndengan baris baru', createdAt: '2026-12-01T07:00:00Z' },
+      { id: 'n2', role: 'GURU', date: '2026-12-18', evaluationText: '   Catatan   terbaru   ', createdAt: '2026-12-18T08:00:00Z' },
+      { id: 'n3', role: 'GURU', date: '2026-12-18', evaluationText: 'catatan terbaru', createdAt: '2026-12-18T07:30:00Z' },
+      { id: 'n4', role: 'KEPSEK', date: '2026-12-10', evaluationText: '   ', createdAt: '2026-12-10T07:00:00Z' },
+      { id: 'n5', role: 'GURU', date: '2026-12-15', evaluationText: longText, createdAt: '2026-12-15T07:00:00Z' },
+    ], 10, 80);
+
+    assert('Ticker Normalize - Sorts newest first, drops blank & duplicate text', normalized.length === 3 && normalized[0].id === 'n2' && normalized[2].id === 'n1');
+    assert('Ticker Normalize - Collapses whitespace/newlines and strips role metadata', normalized[0].text === 'Catatan terbaru' && normalized[2].text === 'Catatan lama dengan baris baru' && !('role' in (normalized[0] as any)));
+    assert('Ticker Normalize - Formats Indonesian short date safely', normalized[0].shortDate === '18 Des');
+    assert('Ticker Normalize - Truncates overly long text cleanly with ellipsis', normalized[1].isTruncated === true && normalized[1].text.endsWith('…') && normalized[1].text.length <= 81);
+
+    // ── 8. UNIT TESTS: ResearchSurveyService L1/L2 Cache & In-Flight Dedupe ──
+    const originalProvider = ProviderFactory.getProvider();
+    let providerFetchCount = 0;
+    const stubMock = new MockProvider();
+    const countedProvider = Object.assign(Object.create(Object.getPrototypeOf(stubMock)), stubMock, {
+      getMonthlySurveySummary: async (m: number, y: number) => {
+        providerFetchCount += 1;
+        return stubMock.getMonthlySurveySummary(m, y);
+      },
+      submitWeeklySurvey: async (dto: any) => stubMock.submitWeeklySurvey(dto),
+    });
+
+    try {
+      ProviderFactory.setProvider(countedProvider);
+      ResearchSurveyService.invalidateSummaryCache();
+
+      const [r1, r2] = await Promise.all([
+        ResearchSurveyService.getMonthlySummary(7, 2027),
+        ResearchSurveyService.getMonthlySummary(7, 2027),
+      ]);
+      const r3 = await ResearchSurveyService.getMonthlySummary(7, 2027);
+      assert('Survey Cache - Deduplicates concurrent requests and serves fresh cache', providerFetchCount === 1 && r1.month === 7 && r2.month === 7 && r3.month === 7);
+
+      const syncCached = ResearchSurveyService.getCachedMonthlySummary(7, 2027);
+      assert('Survey Cache - getCachedMonthlySummary returns synchronous cached entry', syncCached !== null && syncCached.month === 7);
+
+      ResearchSurveyService.invalidateSummaryCache(7, 2027);
+      assert('Survey Cache - invalidateSummaryCache clears targeted month', ResearchSurveyService.getCachedMonthlySummary(7, 2027) === null);
+
+      await ResearchSurveyService.getMonthlySummary(7, 2027);
+      assert('Survey Cache - Re-fetches provider after invalidation', providerFetchCount === 2);
+    } finally {
+      ResearchSurveyService.invalidateSummaryCache();
+      ProviderFactory.setProvider(originalProvider);
+    }
   } catch (err: any) {
     assert('Research Survey Suite - Exception free execution', false, err?.message || String(err));
   }
