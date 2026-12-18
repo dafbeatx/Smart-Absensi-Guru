@@ -207,6 +207,47 @@ export const runBarcodeExamCardTestSuite = async (): Promise<{
       'Semua jenjang SMP & SMA hadir lengkap dengan identitas sekolah masing-masing'
     );
 
+    // 9. Format KARTU_ASAS_SINKRON (4 Kartu per Lembar A4 + Jadwal Pelajaran & Paraf Pengawas)
+    const fiveStudents: StudentCardData[] = [
+      ...filteredSmp,
+      { id: 'smp_005', nisn: '0081112225', nama: 'Eko Saputra', kelas: 'IX-B', ruang: '02' },
+    ];
+    const asas4Html = BarcodeExamCardService.generateExamCardsA4HTML(fiveStudents, {
+      level: 'SMP',
+      layoutMode: '4_PER_A4_ASAS',
+      examTitle: 'ASESMEN SUMATIF AKHIR SEMESTER',
+      academicYear: '2026/2027',
+    });
+    const sheetCount = (asas4Html.match(/<div class="a4-sheet">/g) || []).length;
+    const cardCount = (asas4Html.match(/<div class="asas-card-wrapper">/g) || []).length;
+    assert(
+      'Format ASAS 4 Kartu/A4: Membagi 5 siswa menjadi 2 lembar A4 (4 + 1) dan memuat Jadwal & Paraf Pengawas',
+      sheetCount === 2 &&
+        cardCount === 5 &&
+        asas4Html.includes('198mm') &&
+        asas4Html.includes('67.5mm') &&
+        asas4Html.includes('JADWAL PELAJARAN') &&
+        asas4Html.includes('Paraf Pengawas') &&
+        asas4Html.includes('No.Urut') &&
+        asas4Html.includes('2. IPS') &&
+        asas4Html.includes('3. SBPK'),
+      `Sheets: ${sheetCount}, Cards: ${cardCount}`
+    );
+
+    const asas4SmaHtml = BarcodeExamCardService.generateExamCardsA4HTML(filteredSma, {
+      level: 'SMA',
+      layoutMode: '4_PER_A4_ASAS',
+      examTitle: 'ASESMEN SUMATIF AKHIR SEMESTER',
+      academicYear: '2026/2027',
+    });
+    assert(
+      'Format ASAS 4 Kartu/A4 SMA: Memuat mapel SMA (Akutansi & Ekonomi) terpisah dari SMP',
+      asas4SmaHtml.includes('SMA TERPADU AS SALAAM') &&
+        asas4SmaHtml.includes('2. Akutansi') &&
+        asas4SmaHtml.includes('3. Ekonomi'),
+      'Jadwal SMA Akutansi & Ekonomi terpasang akurat'
+    );
+
   } catch (err: unknown) {
     const error = err as Error;
     failed++;

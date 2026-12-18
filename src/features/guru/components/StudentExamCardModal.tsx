@@ -13,8 +13,11 @@ import {
   BarcodeExamCardService,
   detectEducationLevel,
   filterStudentsByLevel,
+  getDefaultAsasSchedule,
   type ExamCardRenderOptions,
   type ExamCardLevelScope,
+  type ExamCardLayoutMode,
+  type ExamScheduleDayItem,
   type EducationLevel,
 } from '../../../lib/barcode-exam-card.lib';
 import { SIGNATORY_OFFICIALS } from '../../../lib/excel-generator.lib';
@@ -64,11 +67,16 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
 
   const [selectedClass, setSelectedClass] = useState<string>(defaultClassName || 'ALL');
 
-  // Exam Configuration State
-  const [examTitle, setExamTitle] = useState('Penilaian Akhir Semester (PAS) Ganjil');
+  // Layout & Exam Configuration State
+  const [layoutMode, setLayoutMode] = useState<ExamCardLayoutMode>('4_PER_A4_ASAS');
+  const [examTitle, setExamTitle] = useState('ASESMEN SUMATIF AKHIR SEMESTER');
   const [academicYear, setAcademicYear] = useState('2026/2027');
   const [semester, setSemester] = useState<'Ganjil' | 'Genap'>('Ganjil');
-  const [roomName, setRoomName] = useState('Ruang 01');
+  const [roomName, setRoomName] = useState('01');
+  const [kotaTanggal, setKotaTanggal] = useState('Bogor, Desember 2026');
+  const [showScheduleEditor, setShowScheduleEditor] = useState(false);
+  const [scheduleSmp, setScheduleSmp] = useState<ExamScheduleDayItem[]>(() => getDefaultAsasSchedule('SMP'));
+  const [scheduleSma, setScheduleSma] = useState<ExamScheduleDayItem[]>(() => getDefaultAsasSchedule('SMA'));
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
 
   // Load students on modal open
@@ -173,16 +181,20 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
   const examOptions: ExamCardRenderOptions = useMemo(() => {
     return {
       level: selectedLevel,
+      layoutMode,
       examTitle,
       academicYear,
       semester,
       roomName,
+      kotaTanggal,
+      scheduleSmp,
+      scheduleSma,
       institutionName: bannerSchoolName,
       institutionAddress:
         selectedLevel === 'SMA' ? 'Bogor - Jawa Barat' : 'Ciampea - Bogor',
       principalName: SIGNATORY_OFFICIALS.KEPSEK_NAME,
     };
-  }, [selectedLevel, examTitle, academicYear, semester, roomName, bannerSchoolName]);
+  }, [selectedLevel, layoutMode, examTitle, academicYear, semester, roomName, kotaTanggal, scheduleSmp, scheduleSma, bannerSchoolName]);
 
   const buildSingleStudentOptions = (student: StudentItem): ExamCardRenderOptions => {
     const stLevel = detectEducationLevel(student.className);
@@ -205,7 +217,7 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
       showToast(
         'success',
         'Jendela Cetak Dibuka',
-        `Menyiapkan ${filteredStudents.length} kartu ujian ${levelDisplayLabel} (Ukuran KTP 85.6x54mm • 8 kartu/lembar A4).`
+        `Menyiapkan ${filteredStudents.length} kartu ujian ${levelDisplayLabel} (${layoutMode === '4_PER_A4_ASAS' ? 'Format ASAS • 4 kartu/lembar A4' : 'Ukuran KTP • 8 kartu/lembar A4'}).`
       );
     } else {
       showToast(
@@ -234,7 +246,7 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
     await BarcodeExamCardService.downloadExamCardsA4(
       filteredStudents,
       examOptions,
-      `Kartu_Peserta_${levelFileSlug}_${cleanYear}.pdf`
+      `${layoutMode === '4_PER_A4_ASAS' ? 'Kartu_Peserta_4perA4' : 'Kartu_Peserta'}_${levelFileSlug}_${cleanYear}.pdf`
     );
     showToast(
       'success',
@@ -335,9 +347,31 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5 px-2 text-[11px] font-bold text-slate-600 shrink-0">
-            <CreditCard className="w-3.5 h-3.5 text-emerald-700" />
-            <span>Ukuran KTP (85.6mm x 54mm)</span>
+          <div className="flex items-center gap-1 p-1 bg-white rounded-xl border border-slate-200 shrink-0">
+            <button
+              type="button"
+              onClick={() => setLayoutMode('4_PER_A4_ASAS')}
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                layoutMode === '4_PER_A4_ASAS'
+                  ? 'bg-[#0D5C46] text-white'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>4 Kartu / A4 (ASAS)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setLayoutMode('8_PER_A4_KTP')}
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                layoutMode === '8_PER_A4_KTP'
+                  ? 'bg-[#023246] text-white'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              <CreditCard className="w-3.5 h-3.5" />
+              <span>8 Kartu / A4 (KTP)</span>
+            </button>
           </div>
         </div>
 
@@ -352,7 +386,9 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
             <div className="space-y-0.5 min-w-0">
               <div className="flex items-center gap-1.5">
                 <span className="bg-amber-400 text-slate-950 text-[9.5px] font-black px-2 py-0.2 rounded-full uppercase tracking-tight">
-                  Standar KTP • 8 Kartu / Lembar A4
+                  {layoutMode === '4_PER_A4_ASAS'
+                    ? 'Format ASAS Sinkron • 4 Kartu / Lembar A4'
+                    : 'Standar KTP • 8 Kartu / Lembar A4'}
                 </span>
               </div>
               <h4 className="font-black text-xs sm:text-sm text-white tracking-tight truncate">
@@ -405,6 +441,8 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
               onChange={(e) => setExamTitle(e.target.value)}
               className="w-full min-h-11 sm:min-h-0 bg-white border border-slate-300 rounded-xl px-2.5 py-2 sm:p-1.5 text-base sm:text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#287094]"
             >
+              <option value="ASESMEN SUMATIF AKHIR SEMESTER">Asesmen Sumatif Akhir Semester (ASAS)</option>
+              <option value="ASESMEN SUMATIF TENGAH SEMESTER">Asesmen Sumatif Tengah Semester (ASTS)</option>
               <option value="Penilaian Akhir Semester (PAS) Ganjil">Penilaian Akhir Semester (PAS)</option>
               <option value="Penilaian Tengah Semester (PTS) Ganjil">Penilaian Tengah Semester (PTS)</option>
               <option value="Penilaian Akhir Tahun (PAT) Genap">Penilaian Akhir Tahun (PAT / UKK)</option>
@@ -469,6 +507,99 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
               ))}
             </select>
           </div>
+
+          <div className="md:col-span-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-200/80">
+            <div className="flex items-center gap-2 flex-1">
+              <label className="text-[11px] font-bold text-slate-700 shrink-0">Tanggal TTD:</label>
+              <input
+                type="text"
+                value={kotaTanggal}
+                onChange={(e) => setKotaTanggal(e.target.value)}
+                placeholder="Bogor, Desember 2026"
+                className="flex-1 max-w-xs min-h-10 sm:min-h-0 bg-white border border-slate-300 rounded-xl px-2.5 py-1.5 text-base sm:text-xs font-semibold text-slate-800"
+              />
+            </div>
+            {layoutMode === '4_PER_A4_ASAS' && (
+              <button
+                type="button"
+                onClick={() => setShowScheduleEditor((v) => !v)}
+                className="min-h-10 sm:min-h-8 px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer"
+              >
+                {showScheduleEditor ? 'Tutup Edit Jadwal Ujian' : 'Atur Jadwal Ujian pada Kartu'}
+              </button>
+            )}
+          </div>
+
+          {layoutMode === '4_PER_A4_ASAS' && showScheduleEditor && (
+            <div className="md:col-span-4 bg-white rounded-xl border border-slate-200 p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-extrabold text-slate-800">
+                  Jadwal Ujian pada Kartu ({isPreviewSMP ? 'SMP Terpadu Al-Ittihadiyah' : 'SMA Terpadu As Salaam'})
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScheduleSmp(getDefaultAsasSchedule('SMP'));
+                    setScheduleSma(getDefaultAsasSchedule('SMA'));
+                  }}
+                  className="text-[11px] font-bold text-[#0D5C46] hover:underline cursor-pointer"
+                >
+                  Reset ke Bawaan ASAS
+                </button>
+              </div>
+              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                {(isPreviewSMP ? scheduleSmp : scheduleSma).map((day, dIdx) => (
+                  <div key={day.no} className="p-2 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
+                    <input
+                      type="text"
+                      value={day.hariTanggal}
+                      onChange={(e) => {
+                        const setter = isPreviewSMP ? setScheduleSmp : setScheduleSma;
+                        setter((prev) => prev.map((d, i) => (i === dIdx ? { ...d, hariTanggal: e.target.value } : d)));
+                      }}
+                      className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-bold text-slate-900"
+                    />
+                    <div className="space-y-1">
+                      {day.slots.map((sl, sIdx) => (
+                        <div key={sIdx} className="grid grid-cols-5 gap-1.5">
+                          <input
+                            type="text"
+                            value={sl.waktu}
+                            onChange={(e) => {
+                              const setter = isPreviewSMP ? setScheduleSmp : setScheduleSma;
+                              setter((prev) =>
+                                prev.map((d, i) =>
+                                  i === dIdx
+                                    ? { ...d, slots: d.slots.map((x, xi) => (xi === sIdx ? { ...x, waktu: e.target.value } : x)) }
+                                    : d
+                                )
+                              );
+                            }}
+                            className="col-span-2 bg-white border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-800"
+                          />
+                          <input
+                            type="text"
+                            value={sl.mapel}
+                            onChange={(e) => {
+                              const setter = isPreviewSMP ? setScheduleSmp : setScheduleSma;
+                              setter((prev) =>
+                                prev.map((d, i) =>
+                                  i === dIdx
+                                    ? { ...d, slots: d.slots.map((x, xi) => (xi === sIdx ? { ...x, mapel: e.target.value } : x)) }
+                                    : d
+                                )
+                              );
+                            }}
+                            className="col-span-3 bg-white border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-800"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* ── 4. DUA KOLOM: DAFTAR SISWA (KIRI) & PRATINJAU KARTU KTP (KANAN) ── */}
@@ -566,14 +697,122 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
             <div className="w-full flex items-center justify-between mb-2 px-1">
               <span className="text-[11px] font-bold text-slate-600 flex items-center gap-1">
                 <QrCode className="w-3.5 h-3.5 text-emerald-700" />
-                Pratinjau Fisik Kartu Ujian (Ukuran KTP)
+                {layoutMode === '4_PER_A4_ASAS'
+                  ? 'Pratinjau Kartu Ujian Format ASAS (4 Kartu / A4)'
+                  : 'Pratinjau Fisik Kartu Ujian (Ukuran KTP)'}
               </span>
               <span className="text-[10px] bg-slate-200 text-slate-700 px-2 py-0.5 rounded-md font-mono font-bold">
-                85.6 mm x 54.0 mm
+                {layoutMode === '4_PER_A4_ASAS' ? '198 mm x 67.5 mm (4/A4)' : '85.6 mm x 54.0 mm'}
               </span>
             </div>
 
-            {activeStudent ? (
+            {activeStudent ? (layoutMode === '4_PER_A4_ASAS' ? (
+              <div className="w-full bg-white rounded-lg border-2 border-slate-900 shadow-md overflow-hidden grid grid-cols-1 md:grid-cols-12 text-slate-900">
+                {/* Panel Kiri: KARTU PESERTA */}
+                <div className="md:col-span-5 md:border-r-2 border-b-2 md:border-b-0 border-slate-900 p-2.5 flex flex-col justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-1.5 border-b-2 border-double border-slate-900 pb-1.5">
+                      <img src={previewLogoSrc} alt="Logo" className="w-7 h-7 object-contain shrink-0" />
+                      <div className="flex-1 text-center leading-tight min-w-0">
+                        <p className="text-[8.5px] font-black">KARTU PESERTA</p>
+                        <p className="text-[7.5px] font-extrabold truncate">{examTitle.toUpperCase()}</p>
+                        <p className="text-[7.5px] font-black truncate">{previewSchoolName}</p>
+                        <p className="text-[6.5px] font-bold text-slate-600">TAHUN PELAJARAN {academicYear}</p>
+                      </div>
+                    </div>
+                    <table className="w-full text-[8px] mt-1.5 leading-snug">
+                      <tbody>
+                        <tr>
+                          <td className="w-16 font-semibold text-slate-600 py-0.5">No. Peserta</td>
+                          <td className="w-2 font-bold">:</td>
+                          <td className="font-mono font-black">
+                            {BarcodeExamCardService.formatAsasParticipantNumber(
+                              activeStudent,
+                              Math.max(0, filteredStudents.findIndex((x) => x.id === activeStudent.id))
+                            )}
+                          </td>
+                        </tr>
+                        <tr>
+                          <td className="font-semibold text-slate-600 py-0.5">Nama</td>
+                          <td className="font-bold">:</td>
+                          <td className="font-extrabold uppercase truncate max-w-36">{activeStudent.fullName}</td>
+                        </tr>
+                        <tr>
+                          <td className="font-semibold text-slate-600 py-0.5">Ruang / Kls</td>
+                          <td className="font-bold">:</td>
+                          <td className="font-bold">{roomName.replace(/^Ruang\s+/i, '') || '01'} • {activeStudent.className}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="flex items-end justify-between gap-2 pt-1">
+                    <div className="flex items-end gap-1.5 min-w-0">
+                      <div className="w-9 h-12 border border-slate-500 bg-slate-50 flex items-center justify-center text-[6px] font-bold text-slate-500 text-center shrink-0">
+                        FOTO<br />3x4
+                      </div>
+                      <div className="max-w-24 overflow-hidden" dangerouslySetInnerHTML={{ __html: previewBarcodeSvg }} />
+                    </div>
+                    <div className="text-[7px] leading-tight text-left w-28 shrink-0 relative">
+                      <p>{kotaTanggal}</p>
+                      <p className="font-bold mb-3">Kepala Sekolah,</p>
+                      <p className="font-extrabold underline truncate">{SIGNATORY_OFFICIALS.KEPSEK_NAME}</p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Panel Kanan: JADWAL PELAJARAN & PARAF PENGAWAS */}
+                <div className="md:col-span-7 p-2 flex flex-col justify-between gap-1.5 overflow-x-auto">
+                  <div className="flex items-stretch justify-between gap-1.5">
+                    <div className="flex-1 text-center leading-tight min-w-0">
+                      <p className="text-[8.5px] font-black">JADWAL PELAJARAN</p>
+                      <p className="text-[7px] font-extrabold truncate">{examTitle.toUpperCase()}</p>
+                      <p className="text-[7.5px] font-black truncate">{previewSchoolName}</p>
+                      <p className="text-[6.5px] font-bold text-slate-600">TAHUN PELAJARAN {academicYear}</p>
+                    </div>
+                    <div className="w-11 border border-slate-900 flex flex-col text-center shrink-0">
+                      <span className="text-[6px] font-bold bg-slate-100 border-b border-slate-900 py-0.5">No.Urut</span>
+                      <span className="text-xs font-black flex-1 flex items-center justify-center tabular-nums">
+                        {Math.max(1, filteredStudents.findIndex((x) => x.id === activeStudent.id) + 1)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <table className="w-full border-collapse text-[6.5px] leading-tight">
+                    <thead>
+                      <tr className="bg-slate-100 font-black text-center">
+                        <th className="border border-slate-900 px-1 py-0.5 w-4">No</th>
+                        <th className="border border-slate-900 px-1 py-0.5">Hari/Tanggal</th>
+                        <th className="border border-slate-900 px-1 py-0.5">Waktu</th>
+                        <th className="border border-slate-900 px-1 py-0.5">Mata Pelajaran</th>
+                        <th className="border border-slate-900 px-1 py-0.5 w-14">Paraf Pengawas</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(isPreviewSMP ? scheduleSmp : scheduleSma).map((day) =>
+                        day.slots.map((slot, sIdx) => (
+                          <tr key={`${day.no}-${sIdx}`}>
+                            {sIdx === 0 && (
+                              <>
+                                <td className="border border-slate-900 px-1 py-0.5 text-center font-bold" rowSpan={day.slots.length}>
+                                  {day.no}
+                                </td>
+                                <td className="border border-slate-900 px-1 py-0.5 font-semibold" rowSpan={day.slots.length}>
+                                  {day.hariTanggal}
+                                </td>
+                              </>
+                            )}
+                            <td className="border border-slate-900 px-1 py-0.5 text-center tabular-nums whitespace-nowrap">{slot.waktu}</td>
+                            <td className="border border-slate-900 px-1 py-0.5 font-semibold">{slot.mapel}</td>
+                            <td className="border border-slate-900 px-1 py-0.5" />
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : (
               <div
                 className="w-full max-w-sm bg-white rounded-xl p-3 shadow-md space-y-1.5 relative overflow-hidden font-sans border-2"
                 style={{ borderColor: previewSchoolColor }}
@@ -675,7 +914,7 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
                   </div>
                 </div>
               </div>
-            ) : (
+            )) : (
               <div className="p-8 text-center text-xs text-slate-400">
                 Pilih salah satu siswa di daftar sebelah kiri untuk melihat kartu.
               </div>

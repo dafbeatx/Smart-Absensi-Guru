@@ -1,8 +1,9 @@
 /**
  * SMART ABSENSI GURU - BARCODE & EXAM CARD GENERATOR LIBRARY
- * High-speed Code128 Barcode generation and ISO/IEC 7810 ID-1 (KTP Standard Size 85.6mm x 54mm)
+ * Supports:
+ * 1. Format KARTU_ASAS_SINKRON (4 Kartu / Lembar A4 + Jadwal Ujian & Paraf Pengawas)
+ * 2. ISO/IEC 7810 ID-1 KTP Standard Size (85.6mm x 54mm, 8 Kartu / Lembar A4)
  * Print Engine with SMP Terpadu Al-Ittihadiyah & SMA Terpadu As Salaam Level Segregation.
- * Powered by JsBarcode & Anti AI-Slop Design System
  */
 
 import JsBarcode from 'jsbarcode';
@@ -23,6 +24,116 @@ import { exportHtmlToPdf } from './pdf-export.lib';
 
 export type EducationLevel = 'SMP' | 'SMA';
 export type ExamCardLevelScope = EducationLevel | 'ALL';
+export type ExamCardLayoutMode = '4_PER_A4_ASAS' | '8_PER_A4_KTP';
+
+export interface ExamScheduleSessionSlot {
+  waktu: string;
+  mapel: string;
+}
+
+export interface ExamScheduleDayItem {
+  no: number;
+  hariTanggal: string;
+  slots: ExamScheduleSessionSlot[];
+}
+
+export const DEFAULT_ASAS_SCHEDULE_SMP: ExamScheduleDayItem[] = [
+  {
+    no: 1,
+    hariTanggal: 'Senin, 07 Desember 2026',
+    slots: [
+      { waktu: '08.00 - 09.30', mapel: '1. PAI & BP' },
+      { waktu: '10.00 - 11.30', mapel: '2. IPA' },
+    ],
+  },
+  {
+    no: 2,
+    hariTanggal: 'Selasa, 08 Desember 2026',
+    slots: [
+      { waktu: '08.00 - 09.30', mapel: '1. Matematika' },
+      { waktu: '10.00 - 11.00', mapel: '2. Pendidikan Pancasila' },
+      { waktu: '11.00 - 12.00', mapel: '3. Bahasa Arab' },
+    ],
+  },
+  {
+    no: 3,
+    hariTanggal: 'Rabu, 09 Desember 2026',
+    slots: [
+      { waktu: '08.00 - 09.30', mapel: '1. Bahasa Indonesia' },
+      { waktu: '10.00 - 11.00', mapel: '2. IPS' },
+      { waktu: '11.00 - 12.00', mapel: '3. SBPK' },
+    ],
+  },
+  {
+    no: 4,
+    hariTanggal: 'Kamis, 10 Desember 2026',
+    slots: [
+      { waktu: '08.00 - 09.30', mapel: '1. Bahasa Inggris' },
+      { waktu: '10.00 - 11.00', mapel: '2. Informatika' },
+    ],
+  },
+  {
+    no: 5,
+    hariTanggal: "Jum'at, 11 Desember 2026",
+    slots: [
+      { waktu: '08.00 - 09.30', mapel: '1. Hadits' },
+      { waktu: '10.00 - 11.00', mapel: '2. BK' },
+    ],
+  },
+];
+
+export const DEFAULT_ASAS_SCHEDULE_SMA: ExamScheduleDayItem[] = [
+  {
+    no: 1,
+    hariTanggal: 'Senin, 07 Desember 2026',
+    slots: [
+      { waktu: '08.00 - 09.30', mapel: '1. PAI & BP' },
+      { waktu: '10.00 - 11.30', mapel: '2. IPA' },
+    ],
+  },
+  {
+    no: 2,
+    hariTanggal: 'Selasa, 08 Desember 2026',
+    slots: [
+      { waktu: '08.00 - 09.30', mapel: '1. Matematika' },
+      { waktu: '10.00 - 11.00', mapel: '2. Pendidikan Pancasila' },
+      { waktu: '11.00 - 12.00', mapel: '3. Bahasa Arab' },
+    ],
+  },
+  {
+    no: 3,
+    hariTanggal: 'Rabu, 09 Desember 2026',
+    slots: [
+      { waktu: '08.00 - 09.30', mapel: '1. Bahasa Indonesia' },
+      { waktu: '10.00 - 11.00', mapel: '2. Akutansi' },
+      { waktu: '11.00 - 12.00', mapel: '3. Ekonomi' },
+    ],
+  },
+  {
+    no: 4,
+    hariTanggal: 'Kamis, 10 Desember 2026',
+    slots: [
+      { waktu: '08.00 - 09.30', mapel: '1. Bahasa Inggris' },
+      { waktu: '10.00 - 11.00', mapel: '2. Informatika' },
+    ],
+  },
+  {
+    no: 5,
+    hariTanggal: "Jum'at, 11 Desember 2026",
+    slots: [
+      { waktu: '08.00 - 09.30', mapel: '1. Hadits' },
+      { waktu: '10.00 - 11.00', mapel: '2. BK' },
+    ],
+  },
+];
+
+export function getDefaultAsasSchedule(level: EducationLevel): ExamScheduleDayItem[] {
+  const source = level === 'SMA' ? DEFAULT_ASAS_SCHEDULE_SMA : DEFAULT_ASAS_SCHEDULE_SMP;
+  return source.map((day) => ({
+    ...day,
+    slots: day.slots.map((s) => ({ ...s })),
+  }));
+}
 
 export interface StudentCardData {
   id: string;
@@ -40,35 +151,32 @@ export interface StudentCardData {
 export type AnyStudentData = StudentItem | StudentCardData;
 
 export interface ExamCardRenderOptions {
-  level?: ExamCardLevelScope; // 'ALL' (SMP & SMA terpadu) | 'SMP' | 'SMA'
+  level?: ExamCardLevelScope;
+  layoutMode?: ExamCardLayoutMode;
   examTitle?: string;
-  namaUjian?: string; // alias
+  namaUjian?: string;
   academicYear?: string;
-  tahunAjaran?: string; // alias
+  tahunAjaran?: string;
   semester?: 'Ganjil' | 'Genap' | string;
   roomName?: string;
-  ruangDefault?: string; // alias
+  ruangDefault?: string;
   institutionName?: string;
-  namaSekolah?: string; // alias
+  namaSekolah?: string;
   institutionAddress?: string;
   principalName?: string;
-  kepalaSekolah?: string; // alias
+  kepalaSekolah?: string;
   nipKepalaSekolah?: string;
   kotaTanggal?: string;
+  scheduleSmp?: ExamScheduleDayItem[];
+  scheduleSma?: ExamScheduleDayItem[];
 }
 
 export type ExamCardConfig = ExamCardRenderOptions;
 
-/**
- * Deteksi otomatis jenjang pendidikan (SMP vs SMA) berdasarkan nama kelas/rombel
- */
 export function detectEducationLevel(className?: string): EducationLevel {
   return resolveSchoolLevel(className);
 }
 
-/**
- * Filter daftar siswa berdasarkan jenjang ('ALL' menggabungkan SMP & SMA; 'SMP'/'SMA' menyaring khusus jenjang tsb)
- */
 export function filterStudentsByLevel<T extends AnyStudentData>(students: T[], level: ExamCardLevelScope): T[] {
   if (level === 'ALL') return students;
   return students.filter((s) => {
@@ -78,11 +186,6 @@ export function filterStudentsByLevel<T extends AnyStudentData>(students: T[], l
 }
 
 export class BarcodeExamCardService {
-  /**
-   * Generates a standard national exam participant number format
-   * Example: 01-026-[KELAS]-[URUT]-[NISN]
-   * Overloaded to accept both Student object or direct class/index parameters.
-   */
   public static formatExamParticipantNumber(
     studentOrClass: AnyStudentData | string,
     indexOrNisn?: number | string,
@@ -108,10 +211,14 @@ export class BarcodeExamCardService {
     return `01-026-${rawClass}-${studentIdx}-${nisnVal}`;
   }
 
-  /**
-   * Generates an SVG string representation of a Code128 barcode
-   * Safe for both Browser and Node.js testing environments
-   */
+  public static formatAsasParticipantNumber(student: AnyStudentData, zeroBasedIndex: number): string {
+    const customNo = (student as any)?.nomor_peserta;
+    if (customNo && String(customNo).trim().length > 0) {
+      return String(customNo).trim();
+    }
+    return `13-0820-${String(zeroBasedIndex + 1).padStart(3, '0')}`;
+  }
+
   public static generateBarcodeSVG(
     code: string,
     options?: { width?: number; height?: number; displayValue?: boolean }
@@ -121,7 +228,6 @@ export class BarcodeExamCardService {
     const barcodeHeight = options?.height || 22;
     const showText = options?.displayValue !== false;
 
-    // In browser DOM environment, utilize JsBarcode directly
     if (typeof document !== 'undefined') {
       try {
         const svgNode = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -142,13 +248,9 @@ export class BarcodeExamCardService {
       }
     }
 
-    // Pure deterministic Code128 SVG Fallback for Node.js / Headless testing
     return this.generateDeterministicCode128SVG(cleanCode, barcodeWidth, barcodeHeight, showText);
   }
 
-  /**
-   * Lightweight deterministic Code128 SVG generator fallback for non-DOM / test environments
-   */
   private static generateDeterministicCode128SVG(
     text: string,
     barWidth: number,
@@ -182,15 +284,585 @@ export class BarcodeExamCardService {
 
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalWidth.toFixed(1)} ${totalHeight}" width="${totalWidth.toFixed(1)}" height="${totalHeight}" style="display: block; margin: 0 auto;">${rects.join('')}${textElement}</svg>`;
   }
-
   /**
-   * Generates an ISO/IEC 7810 ID-1 standard KTP Size (85.6mm x 54mm) Exam Card HTML document
-   * Layout: 2 Columns x 4 Rows = 8 KTP-sized Cards per A4 sheet
+   * Format KARTU_ASAS_SINKRON:
+   * 4 Kartu Ujian per Lembar A4 Portrait (disusun vertikal penuh 198mm x 67.5mm tiap kartu).
+   * Kiri: KARTU PESERTA + No. Peserta + Nama + Kelas/Ruang + Pasfoto 3x4 + Barcode + TTD Kepala Sekolah
+   * Kanan: JADWAL PELAJARAN + No. Urut + Tabel Hari/Tanggal, Waktu, Mata Pelajaran, Paraf Pengawas
+   */
+  public static generateExamCards4PerA4AsasHTML(
+    students: AnyStudentData[],
+    options: ExamCardRenderOptions
+  ): string {
+    const requestedScope: ExamCardLevelScope = options.level || 'SMP';
+    const isUnifiedScope = requestedScope === 'ALL';
+    const singleFallbackLevel: EducationLevel = requestedScope === 'SMA' ? 'SMA' : 'SMP';
+    const levelBranding = isUnifiedScope
+      ? getUnifiedSchoolBranding(options.institutionName || options.namaSekolah, options.institutionAddress)
+      : getLevelSchoolBranding(
+          singleFallbackLevel,
+          options.institutionName || options.namaSekolah,
+          options.institutionAddress
+        );
+
+    const schoolName = levelBranding.institutionName;
+    const headerColor = levelBranding.accentColor;
+    const scopeDisplayLabel = isUnifiedScope ? 'SMP & SMA' : requestedScope;
+    const scopeFileSlug = isUnifiedScope ? 'SMP_SMA' : requestedScope;
+
+    const kepsekName = options.principalName || options.kepalaSekolah || SIGNATORY_OFFICIALS.KEPSEK_NAME;
+    const rawTitle = options.examTitle || options.namaUjian || 'ASESMEN SUMATIF AKHIR SEMESTER';
+    const title = rawTitle.toUpperCase();
+    const academicYear = options.academicYear || options.tahunAjaran || '2026/2027';
+    const cleanAcademicYear = academicYear.replace(/\//g, '-');
+    const defaultRoom = (options.roomName || options.ruangDefault || '01').replace(/^Ruang\s+/i, '').trim() || '01';
+    const kotaTanggal = options.kotaTanggal || 'Bogor, Desember 2026';
+
+    const smpSchedule = options.scheduleSmp && options.scheduleSmp.length > 0
+      ? options.scheduleSmp
+      : DEFAULT_ASAS_SCHEDULE_SMP;
+    const smaSchedule = options.scheduleSma && options.scheduleSma.length > 0
+      ? options.scheduleSma
+      : DEFAULT_ASAS_SCHEDULE_SMA;
+
+    const activeStudents = options.level ? filterStudentsByLevel(students, options.level) : students;
+
+    if (!activeStudents || activeStudents.length === 0) {
+      return `
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>Kartu Peserta Ujian (4/A4) - ${escapeHtml(schoolName)}</title>
+  <style>
+    @page { size: A4 portrait; margin: 10mm; }
+    body { font-family: 'Inter', sans-serif; text-align: center; padding: 50px; color: #475569; }
+  </style>
+</head>
+<body>
+  <h2>Tidak ada data peserta ujian yang ditemukan untuk cakupan ${escapeHtml(scopeDisplayLabel)}.</h2>
+  <p>Silakan pilih jenjang atau rombel kelas yang sesuai.</p>
+</body>
+</html>
+      `.trim();
+    }
+
+    const chunkSize = 4;
+    const pages: AnyStudentData[][] = [];
+    for (let i = 0; i < activeStudents.length; i += chunkSize) {
+      pages.push(activeStudents.slice(i, i + chunkSize));
+    }
+
+    return `
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>Kartu Peserta Ujian ASAS 4/A4 (${escapeHtml(scopeDisplayLabel)}) - ${escapeHtml(schoolName)}</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 5mm 6mm;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', Arial, sans-serif;
+      color: #0f172a;
+      background: #f1f5f9;
+    }
+    .print-bar {
+      background: ${headerColor};
+      color: #ffffff;
+      padding: 10px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.15);
+    }
+    .btn-print {
+      background: #16a34a;
+      color: #ffffff;
+      border: none;
+      padding: 7px 16px;
+      border-radius: 8px;
+      font-weight: 800;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .btn-download {
+      background: #0284c7;
+      color: #ffffff;
+      border: none;
+      padding: 7px 16px;
+      border-radius: 8px;
+      font-weight: 800;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .a4-sheet {
+      width: 210mm;
+      max-width: 210mm;
+      min-height: 297mm;
+      margin: 8mm auto;
+      padding: 5mm 6mm;
+      background: #ffffff;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      gap: 3.5mm;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+    }
+    .a4-sheet:not(:last-child) {
+      page-break-after: always;
+      break-after: page;
+    }
+    @media print {
+      body { background: #ffffff; }
+      .a4-sheet {
+        margin: 0;
+        padding: 4mm 5mm;
+        box-shadow: none;
+        width: 100%;
+        min-height: 100%;
+      }
+      .no-print { display: none !important; }
+    }
+    .asas-card-wrapper {
+      position: relative;
+      width: 198mm;
+      height: 67.5mm;
+      max-height: 67.5mm;
+      border: 1px dashed #94a3b8;
+      padding: 0.8mm;
+      background: #ffffff;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .cut-guide {
+      position: absolute;
+      top: -4px;
+      left: -3px;
+      font-size: 7px;
+      color: #64748b;
+    }
+    .asas-card {
+      width: 100%;
+      height: 100%;
+      border: 1.5px solid #0f172a;
+      display: grid;
+      grid-template-columns: 79mm 1fr;
+      background: #ffffff;
+      overflow: hidden;
+    }
+    .asas-left {
+      border-right: 1.5px solid #0f172a;
+      padding: 1.5mm 2mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+    }
+    .asas-kop {
+      display: flex;
+      align-items: center;
+      gap: 1.8mm;
+      border-bottom: 2px double #0f172a;
+      padding-bottom: 1.2mm;
+    }
+    .asas-kop img {
+      width: 8.5mm;
+      height: 8.5mm;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+    .asas-kop-text {
+      flex: 1;
+      text-align: center;
+      min-width: 0;
+      line-height: 1.15;
+    }
+    .asas-kop-title {
+      font-size: 7.5px;
+      font-weight: 900;
+      color: #0f172a;
+      letter-spacing: 0.2px;
+    }
+    .asas-kop-exam {
+      font-size: 6.7px;
+      font-weight: 800;
+      color: #0f172a;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .asas-kop-school {
+      font-size: 6.9px;
+      font-weight: 900;
+      color: #0f172a;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .asas-kop-year {
+      font-size: 6px;
+      font-weight: 700;
+      color: #334155;
+    }
+    .asas-info-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 7px;
+      line-height: 1.3;
+      margin: 1mm 0;
+    }
+    .asas-info-table td {
+      padding: 0.6mm 0.5mm;
+      vertical-align: top;
+    }
+    .asas-lbl {
+      width: 17mm;
+      font-weight: 700;
+      color: #334155;
+    }
+    .asas-sep {
+      width: 2mm;
+      text-align: center;
+      font-weight: 700;
+    }
+    .asas-val {
+      font-weight: 800;
+      color: #0f172a;
+    }
+    .asas-left-bottom {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 1.5mm;
+      padding-top: 0.8mm;
+    }
+    .asas-photo-barcode {
+      display: flex;
+      align-items: flex-end;
+      gap: 1.5mm;
+      min-width: 0;
+    }
+    .asas-photo {
+      width: 12mm;
+      height: 15.5mm;
+      border: 1px solid #64748b;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 5.5px;
+      font-weight: 700;
+      color: #64748b;
+      text-align: center;
+      flex-shrink: 0;
+      background: #f8fafc;
+    }
+    .asas-barcode-wrap {
+      max-width: 26mm;
+      overflow: hidden;
+    }
+    .asas-sig {
+      text-align: left;
+      width: 34mm;
+      font-size: 6px;
+      line-height: 1.15;
+      position: relative;
+      flex-shrink: 0;
+    }
+    .asas-stamp {
+      position: absolute;
+      top: 4px;
+      left: 10px;
+      width: 34px;
+      height: 28px;
+      pointer-events: none;
+      opacity: 0.92;
+      z-index: 1;
+    }
+    .asas-sig-name {
+      margin-top: 11px;
+      font-weight: 900;
+      text-decoration: underline;
+      font-size: 6px;
+      color: #0f172a;
+      position: relative;
+      z-index: 2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .asas-right {
+      padding: 1.2mm 1.5mm;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+    }
+    .asas-right-header {
+      display: flex;
+      align-items: stretch;
+      justify-content: space-between;
+      gap: 1.5mm;
+      margin-bottom: 1mm;
+    }
+    .asas-right-title {
+      flex: 1;
+      text-align: center;
+      line-height: 1.12;
+      min-width: 0;
+    }
+    .asas-urut-box {
+      width: 14mm;
+      border: 1.2px solid #0f172a;
+      display: flex;
+      flex-direction: column;
+      text-align: center;
+      flex-shrink: 0;
+    }
+    .asas-urut-lbl {
+      font-size: 5.5px;
+      font-weight: 800;
+      background: #f1f5f9;
+      border-bottom: 1px solid #0f172a;
+      padding: 0.4mm 0;
+    }
+    .asas-urut-val {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+    }
+    .schedule-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 5.6px;
+      line-height: 1.12;
+      table-layout: fixed;
+    }
+    .schedule-table th,
+    .schedule-table td {
+      border: 1px solid #0f172a;
+      padding: 0.45mm 0.8mm;
+      vertical-align: middle;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .schedule-table th {
+      background: #f1f5f9;
+      font-weight: 900;
+      text-align: center;
+      font-size: 5.8px;
+    }
+    .col-no { width: 5mm; text-align: center; font-weight: 800; }
+    .col-hari { width: 27mm; font-weight: 700; }
+    .col-waktu { width: 19mm; text-align: center; font-variant-numeric: tabular-nums; }
+    .col-mapel { width: 34mm; font-weight: 700; }
+    .col-paraf { width: 22mm; }
+  </style>
+</head>
+<body>
+  <div class="print-bar no-print">
+    <div>
+      <div style="font-weight: 800; font-size: 14px;">Kartu Peserta Ujian Format ASAS (${escapeHtml(scopeDisplayLabel)}) • 4 Kartu / Lembar A4</div>
+      <div style="font-size: 11px; opacity: 0.9;">${escapeHtml(schoolName)} • Total ${activeStudents.length} Siswa (${pages.length} Halaman A4) • Lengkap Jadwal &amp; Paraf Pengawas</div>
+    </div>
+    <div style="display: flex; gap: 8px;">
+      <button class="btn-print" onclick="window.print()">Cetak Semua Kartu (${escapeHtml(scopeDisplayLabel)})</button>
+      <button class="btn-download" onclick="downloadAllCardsFile()">Unduh PDF (4 Kartu/A4)</button>
+    </div>
+  </div>
+  ${pages
+    .map((pageStudents, pageIdx) => {
+      const cardsHtml = pageStudents
+        .map((student, cardIdx) => {
+          const globalIdx = pageIdx * chunkSize + cardIdx;
+          const studentName = (student as any).fullName || (student as any).nama || 'Siswa';
+          const studentClass = (student as any).className || (student as any).kelas || '-';
+          const rawRoom = (student as any).ruang || defaultRoom;
+          const studentRoom = String(rawRoom).replace(/^Ruang\s+/i, '').trim() || defaultRoom;
+          const cardLevel: EducationLevel = isUnifiedScope
+            ? detectEducationLevel(studentClass)
+            : singleFallbackLevel;
+          const cardBranding = isUnifiedScope
+            ? getLevelSchoolBranding(cardLevel, undefined, options.institutionAddress)
+            : levelBranding;
+          const cardIsSmp = cardLevel === 'SMP';
+          const cardSchoolName = cardBranding.institutionName;
+          const cardLogoSrc = resolvePrintAssetUrl(
+            cardIsSmp ? SMP_AL_ITTIHADIYAH_LOGO_BASE64 : SMA_AS_SALAAM_LOGO_BASE64
+          );
+          const cardStampSrc = cardBranding.stampPath
+            ? resolvePrintAssetUrl(cardBranding.stampPath)
+            : null;
+          const examNumber = BarcodeExamCardService.formatAsasParticipantNumber(student, globalIdx);
+          const barcodeSvg = BarcodeExamCardService.generateBarcodeSVG(student.nisn || student.id, {
+            width: 0.72,
+            height: 14,
+            displayValue: true,
+          });
+          const activeSchedule = cardIsSmp ? smpSchedule : smaSchedule;
+
+          const scheduleRowsHtml = activeSchedule
+            .map((day) => {
+              const slots = day.slots && day.slots.length > 0 ? day.slots : [{ waktu: '-', mapel: '-' }];
+              return slots
+                .map((slot, slotIdx) => {
+                  if (slotIdx === 0) {
+                    return `
+                      <tr>
+                        <td class="col-no" rowspan="${slots.length}">${day.no}</td>
+                        <td class="col-hari" rowspan="${slots.length}">${escapeHtml(day.hariTanggal)}</td>
+                        <td class="col-waktu">${escapeHtml(slot.waktu)}</td>
+                        <td class="col-mapel">${escapeHtml(slot.mapel)}</td>
+                        <td class="col-paraf"></td>
+                      </tr>
+                    `;
+                  }
+                  return `
+                    <tr>
+                      <td class="col-waktu">${escapeHtml(slot.waktu)}</td>
+                      <td class="col-mapel">${escapeHtml(slot.mapel)}</td>
+                      <td class="col-paraf"></td>
+                    </tr>
+                  `;
+                })
+                .join('');
+            })
+            .join('');
+
+          return `
+            <div class="asas-card-wrapper">
+              <span class="cut-guide">✂️</span>
+              <div class="asas-card">
+                <div class="asas-left">
+                  <div>
+                    <div class="asas-kop">
+                      <img src="${escapeHtml(cardLogoSrc)}" alt="Logo ${escapeHtml(cardLevel)}" />
+                      <div class="asas-kop-text">
+                        <div class="asas-kop-title">KARTU PESERTA</div>
+                        <div class="asas-kop-exam">${escapeHtml(title)}</div>
+                        <div class="asas-kop-school">${escapeHtml(cardSchoolName)}</div>
+                        <div class="asas-kop-year">TAHUN PELAJARAN ${escapeHtml(academicYear)}</div>
+                      </div>
+                    </div>
+
+                    <table class="asas-info-table">
+                      <tr>
+                        <td class="asas-lbl">No. Peserta</td>
+                        <td class="asas-sep">:</td>
+                        <td class="asas-val" style="font-family: monospace;">${escapeHtml(examNumber)}</td>
+                      </tr>
+                      <tr>
+                        <td class="asas-lbl">Nama</td>
+                        <td class="asas-sep">:</td>
+                        <td class="asas-val" style="text-transform: uppercase;">${escapeHtml(studentName)}</td>
+                      </tr>
+                      <tr>
+                        <td class="asas-lbl">Ruang / Kelas</td>
+                        <td class="asas-sep">:</td>
+                        <td class="asas-val">${escapeHtml(studentRoom)} &bull; ${escapeHtml(studentClass)}</td>
+                      </tr>
+                    </table>
+                  </div>
+
+                  <div class="asas-left-bottom">
+                    <div class="asas-photo-barcode">
+                      <div class="asas-photo">FOTO<br/>3 x 4</div>
+                      <div class="asas-barcode-wrap">${barcodeSvg}</div>
+                    </div>
+
+                    <div class="asas-sig">
+                      <div>${escapeHtml(kotaTanggal)}</div>
+                      <div style="font-weight: 700;">Kepala Sekolah,</div>
+                      ${cardStampSrc ? `<img class="asas-stamp" src="${escapeHtml(cardStampSrc)}" alt="Stempel &amp; TTD Kepala Sekolah" />` : ''}
+                      <div class="asas-sig-name">${escapeHtml(kepsekName)}</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="asas-right">
+                  <div class="asas-right-header">
+                    <div class="asas-right-title">
+                      <div class="asas-kop-title">JADWAL PELAJARAN</div>
+                      <div class="asas-kop-exam">${escapeHtml(title)}</div>
+                      <div class="asas-kop-school">${escapeHtml(cardSchoolName)}</div>
+                      <div class="asas-kop-year">TAHUN PELAJARAN ${escapeHtml(academicYear)}</div>
+                    </div>
+                    <div class="asas-urut-box">
+                      <div class="asas-urut-lbl">No.Urut</div>
+                      <div class="asas-urut-val">${globalIdx + 1}</div>
+                    </div>
+                  </div>
+
+                  <table class="schedule-table">
+                    <thead>
+                      <tr>
+                        <th class="col-no">No</th>
+                        <th class="col-hari">Hari/Tanggal</th>
+                        <th class="col-waktu">Waktu</th>
+                        <th class="col-mapel">Mata Pelajaran</th>
+                        <th class="col-paraf">Paraf Pengawas</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${scheduleRowsHtml}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      return `<div class="a4-sheet">${cardsHtml}</div>`;
+    })
+    .join('')}
+  <script>
+    function downloadAllCardsFile() {
+      if (window.opener && window.opener.__exportHtmlToPdf) {
+        window.opener.__exportHtmlToPdf(document.documentElement.outerHTML, {
+          filename: ${JSON.stringify(`Kartu_Peserta_4perA4_${scopeFileSlug}_${cleanAcademicYear}.pdf`)},
+          orientation: 'portrait'
+        });
+      } else {
+        window.print();
+      }
+    }
+  </script>
+</body>
+</html>
+    `.trim();
+  }
+  /**
+   * Generates Exam Card A4 HTML document.
+   * Dispatches to 4-Card ASAS Format when options.layoutMode === '4_PER_A4_ASAS',
+   * or ISO/IEC 7810 ID-1 KTP Size (85.6mm x 54mm, 8 Cards/A4) by default/explicit '8_PER_A4_KTP'.
    */
   public static generateExamCardsA4HTML(
     students: AnyStudentData[],
     options: ExamCardRenderOptions
   ): string {
+    if (options.layoutMode === '4_PER_A4_ASAS') {
+      return this.generateExamCards4PerA4AsasHTML(students, options);
+    }
+
     const requestedScope: ExamCardLevelScope = options.level || 'SMP';
     const isUnifiedScope = requestedScope === 'ALL';
     const singleFallbackLevel: EducationLevel = requestedScope === 'SMA' ? 'SMA' : 'SMP';
@@ -218,7 +890,6 @@ export class BarcodeExamCardService {
       style: 'font-size: 5px; color: #64748b;',
     });
 
-    // Filter siswa hanya jika filter SMP atau SMA spesifik dipilih ('ALL' menampilkan SMP & SMA terpadu)
     const activeStudents = options.level ? filterStudentsByLevel(students, options.level) : students;
 
     if (!activeStudents || activeStudents.length === 0) {
@@ -241,7 +912,6 @@ export class BarcodeExamCardService {
       `.trim();
     }
 
-    // 8 Kartu Ukuran KTP (85.6mm x 54mm) per Lembar A4 (Grid 2 Kolom x 4 Baris)
     const chunkSize = 8;
     const pages: AnyStudentData[][] = [];
     for (let i = 0; i < activeStudents.length; i += chunkSize) {
@@ -301,7 +971,6 @@ export class BarcodeExamCardService {
       }
       .no-print { display: none !important; }
     }
-    /* Pembatas Potong Garis Putus-putus untuk Kemudahan Panitia Ujian */
     .exam-card-wrapper {
       position: relative;
       width: 85.6mm;
@@ -314,7 +983,6 @@ export class BarcodeExamCardService {
       border-radius: 3.5mm;
       background: #ffffff;
     }
-    /* Kartu Peserta Ukuran Standar KTP (85.6mm x 54mm) */
     .exam-card {
       background: #ffffff;
       border: 1.2px solid ${headerColor};
@@ -329,7 +997,6 @@ export class BarcodeExamCardService {
       position: relative;
       overflow: hidden;
     }
-    /* Header / Kop Kartu dengan Logo Resmi */
     .card-header {
       display: flex;
       align-items: center;
@@ -386,7 +1053,6 @@ export class BarcodeExamCardService {
       line-height: 1;
       margin-top: 0.5px;
     }
-    /* Badan Kartu: Pasfoto 3x4 & Biodata */
     .card-body {
       display: flex;
       gap: 2.5mm;
@@ -418,29 +1084,10 @@ export class BarcodeExamCardService {
       width: 100%;
       line-height: 1.25;
     }
-    .info-table td {
-      padding: 0.8px 1px;
-      vertical-align: top;
-    }
-    .info-table .lbl {
-      width: 18mm;
-      color: #475569;
-      font-weight: 600;
-    }
-    .info-table .sep {
-      width: 2mm;
-      text-align: center;
-      font-weight: bold;
-    }
-    .info-table .val {
-      color: #0f172a;
-      font-weight: 700;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 42mm;
-    }
-    /* Footer Kartu: Barcode Code128 & Pengesahan */
+    .info-table td { padding: 0.8px 1px; vertical-align: top; }
+    .info-table .lbl { width: 18mm; color: #475569; font-weight: 600; }
+    .info-table .sep { width: 2mm; text-align: center; font-weight: bold; }
+    .info-table .val { color: #0f172a; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 42mm; }
     .card-footer {
       border-top: 1px dashed #cbd5e1;
       padding-top: 1.5mm;
@@ -450,96 +1097,17 @@ export class BarcodeExamCardService {
       justify-content: space-between;
       gap: 2mm;
     }
-    .barcode-container {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      max-width: 44mm;
-      overflow: hidden;
-    }
-    .barcode-svg {
-      max-height: 22px;
-    }
-    .signature-area {
-      text-align: center;
-      position: relative;
-      width: 28mm;
-      font-size: 5.5px;
-      line-height: 1.1;
-      flex-shrink: 0;
-    }
-    .stamp-container {
-      position: absolute;
-      top: 2px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 42px;
-      height: 36px;
-      pointer-events: none;
-      opacity: 0.95;
-      z-index: 10;
-    }
-    .sig-name {
-      font-weight: 800;
-      color: #0f172a;
-      text-decoration: underline;
-      margin-top: 14px;
-      font-size: 5.8px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .cut-guide {
-      position: absolute;
-      top: -4px;
-      left: -4px;
-      font-size: 7px;
-      color: #94a3b8;
-    }
-    .print-bar {
-      background: ${headerColor};
-      color: white;
-      padding: 10px 20px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      position: sticky;
-      top: 0;
-      z-index: 1000;
-      box-shadow: 0 4px 10px rgba(0,0,0,0.15);
-    }
-    .btn-print {
-      background: #16a34a;
-      color: white;
-      border: none;
-      padding: 7px 16px;
-      border-radius: 8px;
-      font-weight: 800;
-      font-size: 12px;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .btn-print:hover {
-      background: #15803d;
-    }
-    .btn-download {
-      background: #0284c7;
-      color: white;
-      border: none;
-      padding: 7px 16px;
-      border-radius: 8px;
-      font-weight: 800;
-      font-size: 12px;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .btn-download:hover {
-      background: #0369a1;
-    }
+    .barcode-container { display: flex; flex-direction: column; align-items: flex-start; max-width: 44mm; overflow: hidden; }
+    .barcode-svg { max-height: 22px; }
+    .signature-area { text-align: center; position: relative; width: 28mm; font-size: 5.5px; line-height: 1.1; flex-shrink: 0; }
+    .stamp-container { position: absolute; top: 2px; left: 50%; transform: translateX(-50%); width: 42px; height: 36px; pointer-events: none; opacity: 0.95; z-index: 10; }
+    .sig-name { font-weight: 800; color: #0f172a; text-decoration: underline; margin-top: 14px; font-size: 5.8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cut-guide { position: absolute; top: -4px; left: -4px; font-size: 7px; color: #94a3b8; }
+    .print-bar { background: ${headerColor}; color: white; padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 1000; box-shadow: 0 4px 10px rgba(0,0,0,0.15); }
+    .btn-print { background: #16a34a; color: white; border: none; padding: 7px 16px; border-radius: 8px; font-weight: 800; font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+    .btn-print:hover { background: #15803d; }
+    .btn-download { background: #0284c7; color: white; border: none; padding: 7px 16px; border-radius: 8px; font-weight: 800; font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+    .btn-download:hover { background: #0369a1; }
   </style>
 </head>
 <body>
@@ -683,9 +1251,6 @@ export class BarcodeExamCardService {
     `.trim();
   }
 
-  /**
-   * Opens the print dialog directly in a popup window
-   */
   public static printExamCards(
     students: AnyStudentData[],
     options: ExamCardRenderOptions
@@ -699,14 +1264,10 @@ export class BarcodeExamCardService {
     });
     if (win) return true;
 
-    // Fallback ke unduhan PDF A4 apabila jendela pop-up diblokir
     void this.downloadExamCardsA4(students, options);
     return false;
   }
 
-  /**
-   * Downloads the complete A4 exam cards layout directly as an official PDF file
-   */
   public static async downloadExamCardsA4(
     students: AnyStudentData[],
     options: ExamCardRenderOptions,
@@ -715,10 +1276,11 @@ export class BarcodeExamCardService {
     if (typeof window === 'undefined') return;
     const html = this.generateExamCardsA4HTML(students, options);
     const scopeSlug = options.level === 'ALL' ? 'SMP_SMA' : options.level || 'SMP';
-    const year = (options.tahunAjaran || '2026-2027').replace('/', '-');
+    const year = (options.tahunAjaran || options.academicYear || '2026-2027').replace('/', '-');
+    const defaultPrefix = options.layoutMode === '4_PER_A4_ASAS' ? 'Kartu_Peserta_4perA4' : 'Kartu_Peserta';
     const filename = filenameOverride
       ? filenameOverride.replace(/\.html$/i, '.pdf')
-      : `Kartu_Peserta_${scopeSlug}_${year}.pdf`;
+      : `${defaultPrefix}_${scopeSlug}_${year}.pdf`;
 
     await exportHtmlToPdf(html, {
       filename,
