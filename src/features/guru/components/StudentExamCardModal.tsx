@@ -6,8 +6,8 @@
  */
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { Modal } from '../../../components/ui/Modal';
-import { Button } from '../../../components/ui/Button';
+import { createPortal } from 'react-dom';
+import { useBackHandler, BACK_PRIORITIES } from '../../../hooks/useBackNavigation';
 import { StudentRepository } from '../../../repositories/StudentRepository';
 import {
   BarcodeExamCardService,
@@ -39,6 +39,8 @@ import {
   CreditCard,
   Layers,
   GraduationCap,
+  ArrowLeft,
+  X,
 } from 'lucide-react';
 
 export interface StudentExamCardModalProps {
@@ -267,15 +269,73 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
     showToast('success', 'Kartu Diunduh', `File PDF kartu ujian untuk ${student.fullName} berhasil diunduh.`);
   };
 
-  return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      title="Generator Kartu Peserta Ujian & Barcode Siswa"
-      maxWidth="2xl"
-      mobileFullscreen
+  useBackHandler({
+    id: 'modal_generator_kartu_peserta_ujian_barcode_siswa',
+    isOpen,
+    priority: BACK_PRIORITIES.MODAL,
+    title: 'Generator Kartu Peserta Ujian & Barcode Siswa',
+    onBack: onClose,
+  });
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onClose]);
+
+  if (!isOpen || typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 h-dvh w-full bg-[#F8FAFC] flex flex-col overflow-hidden animate-fade-in"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="exam-card-generator-title"
     >
-      <div className="space-y-3.5 py-1 text-slate-800">
+      {/* 1. STICKY HEADER PENUH */}
+      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 pt-[env(safe-area-inset-top)] shrink-0">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Kembali"
+              className="w-11 h-11 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 active:scale-95 flex items-center justify-center shrink-0 cursor-pointer transition-all"
+            >
+              <ArrowLeft className="w-5 h-5 md:hidden" />
+              <X className="w-5 h-5 hidden md:block" />
+            </button>
+            <div className="min-w-0">
+              <h2
+                id="exam-card-generator-title"
+                className="text-sm sm:text-lg font-extrabold text-slate-900 tracking-tight truncate"
+              >
+                Generator Kartu Peserta Ujian &amp; Barcode Siswa
+              </h2>
+              <p className="text-xs text-slate-500 truncate">
+                {filteredStudents.length} Siswa ({levelDisplayLabel}) • {layoutMode === '4_PER_A4_ASAS' ? '4 Kartu / Lembar A4 (ASAS)' : '8 Kartu / Lembar A4 (KTP)'}
+              </p>
+            </div>
+          </div>
+
+          <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-[#0D5C46] border border-emerald-200 text-xs font-bold shrink-0">
+            <QrCode className="w-3.5 h-3.5" />
+            Standar Cetak A4
+          </span>
+        </div>
+      </header>
+
+      {/* 2. SCROLLABLE FULL-SCREEN WORKSPACE */}
+      <main className="flex-1 overflow-y-auto overscroll-contain">
+        <div className="max-w-7xl mx-auto w-full px-3.5 sm:px-6 py-4 space-y-4 text-slate-800">
         {/* ── 1. TAB PEMILIH CAKUPAN JENJANG (TERPADU + FILTER SMP/SMA) ── */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-2 bg-slate-100 rounded-2xl border border-slate-200">
           <div className="flex items-center gap-1.5 p-1 bg-white rounded-xl shadow-2xs border border-slate-200/80 overflow-x-auto no-scrollbar">
@@ -405,27 +465,10 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={handleDownloadAllFiltered}
-              disabled={isLoading || filteredStudents.length === 0}
-              className="bg-white/20 hover:bg-white/30 text-white font-bold text-xs border border-white/30 shadow-xs flex items-center gap-1.5 cursor-pointer"
-              title="Unduh semua kartu peserta ujian dalam format PDF resmi"
-            >
-              <Download className="w-4 h-4" />
-              <span>Unduh PDF ({filteredStudents.length})</span>
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={handlePrintAllFiltered}
-              disabled={isLoading || filteredStudents.length === 0}
-              className="bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs shadow-md flex items-center gap-1.5 cursor-pointer"
-            >
-              <Printer className="w-4 h-4" />
-              <span>Cetak {filteredStudents.length} Kartu ({levelDisplayLabel})</span>
-            </Button>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/15 border border-white/25 text-xs font-bold text-white tabular-nums">
+              <QrCode className="w-3.5 h-3.5" />
+              <span>{filteredStudents.length} Kartu Siap Cetak ({levelDisplayLabel})</span>
+            </span>
           </div>
         </div>
 
@@ -557,9 +600,9 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
                         const setter = isPreviewSMP ? setScheduleSmp : setScheduleSma;
                         setter((prev) => prev.map((d, i) => (i === dIdx ? { ...d, hariTanggal: e.target.value } : d)));
                       }}
-                      className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-bold text-slate-900"
+                      className="w-full min-h-10 sm:min-h-8 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-base sm:text-xs font-bold text-slate-900"
                     />
-                    <div className="space-y-1">
+                    <div className="space-y-1.5">
                       {day.slots.map((sl, sIdx) => (
                         <div key={sIdx} className="grid grid-cols-5 gap-1.5">
                           <input
@@ -575,7 +618,7 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
                                 )
                               );
                             }}
-                            className="col-span-2 bg-white border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-800"
+                            className="col-span-2 min-h-10 sm:min-h-8 bg-white border border-slate-200 rounded-lg px-2 py-1 text-base sm:text-xs font-mono text-slate-800"
                           />
                           <input
                             type="text"
@@ -590,7 +633,7 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
                                 )
                               );
                             }}
-                            className="col-span-3 bg-white border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-800"
+                            className="col-span-3 min-h-10 sm:min-h-8 bg-white border border-slate-200 rounded-lg px-2 py-1 text-base sm:text-xs font-semibold text-slate-800"
                           />
                         </div>
                       ))}
@@ -602,10 +645,10 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
           )}
         </div>
 
-        {/* ── 4. DUA KOLOM: DAFTAR SISWA (KIRI) & PRATINJAU KARTU KTP (KANAN) ── */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+        {/* ── 4. DUA KOLOM PENUH: DAFTAR SISWA (KIRI) & PRATINJAU KARTU (KANAN) ── */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           {/* KOLOM KIRI: DAFTAR SISWA */}
-          <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs flex flex-col h-100">
+          <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs flex flex-col h-96 lg:h-128">
             <div className="p-2 border-b border-slate-100 bg-slate-50/70">
               <div className="relative">
                 <Search className="w-3.5 h-3.5 absolute left-3 top-3.5 sm:top-2.5 text-slate-400" />
@@ -661,17 +704,18 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             handleDownloadSingle(s);
                           }}
-                          className="p-1 text-slate-400 hover:text-sky-700 hover:bg-sky-50 rounded-lg transition-colors cursor-pointer"
+                          className="min-h-10 min-w-10 sm:min-h-8 sm:min-w-8 flex items-center justify-center text-slate-500 hover:text-sky-700 hover:bg-sky-50 rounded-lg transition-colors cursor-pointer"
                           title="Unduh kartu siswa ini saja"
+                          aria-label={`Unduh kartu ${s.fullName}`}
                         >
-                          <Download className="w-3.5 h-3.5" />
+                          <Download className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                         </button>
                         <button
                           type="button"
@@ -679,10 +723,11 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
                             e.stopPropagation();
                             handlePrintSingle(s);
                           }}
-                          className="p-1 text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
+                          className="min-h-10 min-w-10 sm:min-h-8 sm:min-w-8 flex items-center justify-center text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
                           title="Cetak kartu siswa ini saja"
+                          aria-label={`Cetak kartu ${s.fullName}`}
                         >
-                          <Printer className="w-3.5 h-3.5" />
+                          <Printer className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                         </button>
                       </div>
                     </div>
@@ -692,8 +737,8 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
             </div>
           </div>
 
-          {/* KOLOM KANAN: LIVE CARD PREVIEW (STANDAR UKURAN KTP 85.6mm x 54mm) */}
-          <div className="lg:col-span-7 bg-slate-100 p-3.5 rounded-2xl border border-slate-200 flex flex-col items-center justify-center min-h-100">
+          {/* KOLOM KANAN: LIVE CARD PREVIEW PENUH */}
+          <div className="lg:col-span-8 bg-slate-100 p-3 sm:p-5 rounded-2xl border border-slate-200 flex flex-col items-center justify-center lg:min-h-128">
             <div className="w-full flex items-center justify-between mb-2 px-1">
               <span className="text-[11px] font-bold text-slate-600 flex items-center gap-1">
                 <QrCode className="w-3.5 h-3.5 text-emerald-700" />
@@ -921,7 +966,45 @@ export const StudentExamCardModal: React.FC<StudentExamCardModalProps> = ({
             )}
           </div>
         </div>
-      </div>
-    </Modal>
+        </div>
+      </main>
+
+      {/* 3. STICKY ACTION BAR (THUMB ZONE MOBILE & DESKTOP TOOLBAR) */}
+      <footer className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-md border-t border-slate-200 shrink-0 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="hidden sm:flex items-center gap-2 text-xs text-slate-600">
+            <span className="font-bold text-slate-900 tabular-nums">{filteredStudents.length} Siswa</span>
+            <span>({levelDisplayLabel})</span>
+            <span>•</span>
+            <span className="font-semibold text-[#0D5C46]">
+              {layoutMode === '4_PER_A4_ASAS' ? 'Format ASAS Sinkron (4 Kartu / A4)' : 'Standar KTP (8 Kartu / A4)'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2.5 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={handleDownloadAllFiltered}
+              disabled={isLoading || filteredStudents.length === 0}
+              className="flex-1 sm:flex-initial h-11 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs sm:text-sm font-bold shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
+              title="Unduh semua kartu peserta ujian dalam format PDF resmi"
+            >
+              <Download className="w-4 h-4 shrink-0" />
+              <span className="truncate">Unduh PDF ({filteredStudents.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={handlePrintAllFiltered}
+              disabled={isLoading || filteredStudents.length === 0}
+              className="flex-1 sm:flex-initial h-11 px-5 rounded-xl bg-[#0D5C46] hover:bg-[#094736] text-white text-xs sm:text-sm font-extrabold shadow-md shadow-[#0D5C46]/20 disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Printer className="w-4 h-4 shrink-0" />
+              <span className="truncate">Cetak {filteredStudents.length} Kartu</span>
+            </button>
+          </div>
+        </div>
+      </footer>
+    </div>,
+    document.body
   );
 };
