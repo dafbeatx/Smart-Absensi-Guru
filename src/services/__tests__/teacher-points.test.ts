@@ -15,6 +15,7 @@ import {
 import { evaluateDisciplinePeriodTiming, getTomorrowDateInJakarta } from '../../utils/time.utils';
 import { generateExcellenceCertificateHTML } from '../../lib/certificate-generator.lib';
 import { GroqAIService } from '../groq-ai.service';
+import { repairUtf8Mojibake } from '../../utils/mojibake.utils';
 import type {
   UserProfile,
   AttendanceRecord,
@@ -1611,6 +1612,22 @@ export const runTeacherPointsTestSuite = async (): Promise<{
     );
   } catch (err: unknown) {
     assert('TeacherPointSeed October Integrity: Guard', false, String(err));
+  }
+
+  // 50. UTF-8 Mojibake Recovery: Recovers corrupted Windows-1252 emoji/symbols cleanly
+  try {
+    const f1 = repairUtf8Mojibake('ðŸŒ… Teladan Fajar (Early Bird â‰¤ 07:00 WIB)');
+    const f2 = repairUtf8Mojibake('â­  Presensi Pagi Tertib (â‰¤ 07:15 WIB)');
+    const clean = repairUtf8Mojibake('🌅 Teladan Fajar (Early Bird ≤ 07:00 WIB)');
+    assert(
+      'Mojibake Guard: Recovers double-encoded UTF-8 point titles without altering clean UTF-8',
+      f1 === '🌅 Teladan Fajar (Early Bird ≤ 07:00 WIB)' &&
+        f2 === '⭐ Presensi Pagi Tertib (≤ 07:15 WIB)' &&
+        clean === '🌅 Teladan Fajar (Early Bird ≤ 07:00 WIB)',
+      `f1=${f1} | f2=${f2}`
+    );
+  } catch (err: unknown) {
+    assert('Mojibake Guard: Recovery', false, String(err));
   }
 
   return { passed, failed, results };

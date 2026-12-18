@@ -6,6 +6,37 @@
 import crypto from 'node:crypto';
 import { serverSupabase, authenticateUser } from './_shared/session-auth.js';
 
+const CP1252_HIGH_BYTES: Record<number, number> = {
+  0x20ac: 0x80, 0x201a: 0x82, 0x0192: 0x83, 0x201e: 0x84, 0x2026: 0x85,
+  0x2020: 0x86, 0x2021: 0x87, 0x02c6: 0x88, 0x2030: 0x89, 0x0160: 0x8a,
+  0x2039: 0x8b, 0x0152: 0x8c, 0x017d: 0x8e, 0x2018: 0x91, 0x2019: 0x92,
+  0x201c: 0x93, 0x201d: 0x94, 0x2022: 0x95, 0x2013: 0x96, 0x2014: 0x97,
+  0x02dc: 0x98, 0x2122: 0x99, 0x0161: 0x9a, 0x203a: 0x9b, 0x0153: 0x9c,
+  0x017e: 0x9e, 0x0178: 0x9f,
+};
+const MOJIBAKE_REGEX = /(?:ðŸ|â‰|âœ|âš|â­|â€|âŒ|âž|ï¸|Ã.|Â[^\w\s])/;
+
+function repairUtf8Mojibake(input?: string | null): string {
+  if (!input) return '';
+  const normalized = input.replace(/\u00E2\u00AD[\u0090\uFFFD]? */g, '⭐ ');
+  if (!MOJIBAKE_REGEX.test(normalized)) return normalized;
+  const trySeg = (seg: string): string => {
+    const bytes: number[] = [];
+    for (let i = 0; i < seg.length; i++) {
+      const c = seg.charCodeAt(i);
+      if (c <= 0xff) bytes.push(c);
+      else if (CP1252_HIGH_BYTES[c] !== undefined) bytes.push(CP1252_HIGH_BYTES[c]);
+      else return seg;
+    }
+    const dec = Buffer.from(bytes).toString('utf8');
+    return dec.includes('\uFFFD') ? seg : dec;
+  };
+  const whole = trySeg(normalized);
+  return whole !== normalized && !MOJIBAKE_REGEX.test(whole)
+    ? whole
+    : normalized.replace(/[^\u0020-\u007E]+/g, trySeg);
+}
+
 // Whitelist katalog aktivitas resmi yang boleh dicatat secara otomatis oleh role GURU
 const GURU_ACTIVITY_CATALOG: Record<string, { points: number; title: string }> = {
   CHECK_IN_ON_TIME: { points: 15, title: 'Presensi Masuk Tepat Waktu (≤ 07:30 WIB)' },
@@ -164,10 +195,15 @@ export default async function handler(req: any, res: any) {
         });
       }
 
+      const cleanRows = (data || []).map((row: any) => ({
+        ...row,
+        title: repairUtf8Mojibake(row.title),
+        description: row.description ? repairUtf8Mojibake(row.description) : row.description,
+      }));
       return res.status(200).json({
         success: true,
-        data: data || [],
-        total: (data || []).length,
+        data: cleanRows,
+        total: cleanRows.length,
       });
     } catch (err: any) {
       console.error('[API /api/teacher-points GET exception]:', err);
@@ -465,8 +501,8 @@ export default async function handler(req: any, res: any) {
         date: targetDate,
         points: verifiedPoints,
         activity_type: cleanActivity,
-        title: verifiedTitle,
-        description: description && typeof description === 'string' ? description.trim().slice(0, 500) : null,
+        title: repairUtf8Mojibake(verifiedTitle),
+        description: description && typeof description === 'string' ? repairUtf8Mojibake(description.trim()).slice(0, 500) : null,
         idempotency_key: cleanIdempotencyKey || null,
         status: 'VALID',
         source: body.source ? String(body.source).trim() : 'SYSTEM',

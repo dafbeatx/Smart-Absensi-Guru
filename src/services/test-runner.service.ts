@@ -106,7 +106,7 @@ export interface TestProgressInfo {
 
 export class MasterTestRunner {
   public static async runAll(onProgress?: (progress: TestProgressInfo) => void): Promise<MasterTestSummary> {
-    // âš ï¸ CRITICAL: Save the original live provider BEFORE switching to MockProvider.
+    // ⚠️ CRITICAL: Save the original live provider BEFORE switching to MockProvider.
     // Without this, the MockProvider permanently overwrites the SupabaseProvider singleton,
     // causing the logged-in admin session to be replaced by mock user data (e.g. "Rina Fitriani").
     const originalProvider = ProviderFactory.getProvider();
@@ -184,7 +184,7 @@ export class MasterTestRunner {
       { name: 'Game PID & School Slice 3D Integration Engine (Phase 5.8)', fn: runGamePidTestSuite },
       { name: 'Auto Attendance Unabsented Rule Engine (Terlambat - 0 Poin)', fn: runAutoAttendanceRuleTestSuite },
       { name: 'Gelombang 2C Security, RLS & Document Verification Suite', fn: runWave2CSecurityTestSuite },
-      { name: 'Broadcast & Notification Waves 2â€“4 Feature & Sync Suite', fn: runBroadcastWaves2To4TestSuite },
+      { name: 'Broadcast & Notification Waves 2–4 Feature & Sync Suite', fn: runBroadcastWaves2To4TestSuite },
       { name: 'School Weather Service & Zero-Egress Cache Suite', fn: runWeatherFeatureTestSuite },
       { name: 'Supabase Egress & Log Ingestion Guard Suite', fn: runSupabaseEgressLogGuardTestSuite },
     ];
@@ -226,7 +226,7 @@ export class MasterTestRunner {
         }
       }
     } finally {
-      // âœ… CRITICAL: ALWAYS restore the original provider after test run completes.
+      // ✅ CRITICAL: ALWAYS restore the original provider after test run completes.
       // This ensures the live Supabase session and admin login are never corrupted.
       ProviderFactory.setProvider(originalProvider);
     }

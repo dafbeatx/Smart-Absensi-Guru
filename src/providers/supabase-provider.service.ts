@@ -11,6 +11,7 @@ import type {
   CounselingFilter,
 } from '../types/counseling.types';
 import { createClient } from '@supabase/supabase-js';
+import { repairUtf8Mojibake } from '../utils/mojibake.utils';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { IDataProvider, AutoAttendTeacherDTO, AutoAttendMode, ServerAutoCheckoutSummary } from './data-provider.interface';
 import type {
@@ -742,7 +743,7 @@ export class SupabaseProvider implements IDataProvider {
           if (!teachingAssignment && user.full_name) {
             const lower = user.full_name.toLowerCase();
             if (lower.includes('widianingsih') || lower.includes('widia')) {
-              teachingAssignment = 'IPA â€“ Ilmu Pengetahuan Alam';
+              teachingAssignment = 'IPA – Ilmu Pengetahuan Alam';
             } else if (lower.includes('ridho') || lower.includes('farizi')) {
               teachingAssignment = 'Akhlak lil Banin';
             }
@@ -1273,7 +1274,7 @@ export class SupabaseProvider implements IDataProvider {
           : ((existing.attendance_source as AttendanceSource) || aSource);
 
         const cleanedPrevNotes = String(existing.notes || '')
-          .replace(/\s*â€¢?\s*Auto Pulang \([^)]*\)/gi, '')
+          .replace(/\s*•?\s*Auto Pulang \([^)]*\)/gi, '')
           .replace(/Presensi pulang otomatis sistem \([^)]*\)/gi, '')
           .trim();
 
@@ -1285,7 +1286,7 @@ export class SupabaseProvider implements IDataProvider {
 
         if (timeValidation.isOverrideAutoCheckOut) {
           updatePayload.notes = cleanedPrevNotes
-            ? `${cleanedPrevNotes} â€¢ Scan Pulang Aktual (${displayTime} WIB)`
+            ? `${cleanedPrevNotes} • Scan Pulang Aktual (${displayTime} WIB)`
             : `Scan Pulang Aktual (${displayTime} WIB, menggantikan Auto Pulang)`;
         }
 
@@ -1331,7 +1332,7 @@ export class SupabaseProvider implements IDataProvider {
           throw new Error('Gagal mencatat absensi pulang: ' + updateErr.message);
         }
 
-        // AUTOMATIC TEACHER POINT RECORDING (Check-out Pulang Sekolah) â€” Non-blocking async
+        // AUTOMATIC TEACHER POINT RECORDING (Check-out Pulang Sekolah) — Non-blocking async
         const checkoutPts = 10;
         const checkoutTitle = 'Presensi Pulang Tuntas Bertugas';
         const checkoutDesc = `Tercatat menyelesaikan dinas sekolah pada pukul ${displayTime} WIB via ${vMethod || 'QR'}`;
@@ -1421,7 +1422,7 @@ export class SupabaseProvider implements IDataProvider {
       const resolvedStatus: AttendanceStatus = pendingMorningCorrection?.status || 'HADIR';
       const isEarlyCheckout = !isCheckoutWindow;
       const checkoutLabel = isEarlyCheckout
-        ? `${displayTime} WIB (Absen Pulang & Koreksi Masuk â€¢ Sebelum Jam Dinas)`
+        ? `${displayTime} WIB (Absen Pulang & Koreksi Masuk • Sebelum Jam Dinas)`
         : `${displayTime} WIB (Absen Pulang & Koreksi Masuk)`;
 
       const targetRecordId = existing?.id || attId;
@@ -1512,7 +1513,7 @@ export class SupabaseProvider implements IDataProvider {
     };
 
     if (timeValidation.isOverrideAutoCheckIn) {
-      insertPayload.notes = `Presensi mandiri guru (${displayTime} WIB â€¢ menggantikan auto absen)`;
+      insertPayload.notes = `Presensi mandiri guru (${displayTime} WIB • menggantikan auto absen)`;
     }
 
     let { error } = await this.client.from('attendance').upsert(
@@ -1544,13 +1545,13 @@ export class SupabaseProvider implements IDataProvider {
       throw new Error('Gagal menyimpan data absensi ke Supabase: ' + error.message);
     }
 
-    // AUTOMATIC TEACHER POINT RECORDING (Check-in On-Time / Late & Duty Piket) â€” Non-blocking async
+    // AUTOMATIC TEACHER POINT RECORDING (Check-in On-Time / Late & Duty Piket) — Non-blocking async
     (async () => {
       try {
         const isLate = status === 'TERLAMBAT';
         const checkInTimeClean = (timeStr || '').replace(/[^0-9:]/g, '').slice(0, 5);
         let attendancePts = 15;
-        let attendanceTitle = 'Presensi Masuk Tepat Waktu (â‰¤ 07:30 WIB)';
+        let attendanceTitle = 'Presensi Masuk Tepat Waktu (≤ 07:30 WIB)';
         let attendanceDesc = `Tercatat hadir pada pukul ${timeStr} via ${vMethod || 'QR'}`;
 
         if (isLate) {
@@ -1574,15 +1575,15 @@ export class SupabaseProvider implements IDataProvider {
         } else {
           if (checkInTimeClean && checkInTimeClean <= '06:45') {
             attendancePts = 20;
-            attendanceTitle = 'ðŸŒ… Presensi Fajar Utama (â‰¤ 06:45 WIB)';
+            attendanceTitle = '🌅 Presensi Fajar Utama (≤ 06:45 WIB)';
             attendanceDesc = `Tercatat hadir fajar pada pukul ${timeStr} via ${vMethod || 'QR'} (+5 Bonus Teladan Fajar)`;
           } else if (checkInTimeClean && checkInTimeClean <= '07:15') {
             attendancePts = 17;
-            attendanceTitle = 'â­ Presensi Pagi Tertib (â‰¤ 07:15 WIB)';
+            attendanceTitle = '⭐ Presensi Pagi Tertib (≤ 07:15 WIB)';
             attendanceDesc = `Tercatat hadir tertib pada pukul ${timeStr} via ${vMethod || 'QR'} (+2 Bonus On-Time Prima)`;
           } else {
             attendancePts = 15;
-            attendanceTitle = 'Presensi Masuk Tepat Waktu (â‰¤ 07:30 WIB)';
+            attendanceTitle = 'Presensi Masuk Tepat Waktu (≤ 07:30 WIB)';
             attendanceDesc = `Tercatat hadir tepat waktu pada pukul ${timeStr} via ${vMethod || 'QR'}`;
           }
         }
@@ -1600,7 +1601,7 @@ export class SupabaseProvider implements IDataProvider {
           replace_auto_zero_checkin: Boolean(timeValidation.isOverrideAutoCheckIn),
         });
 
-        // ðŸŒ… Bonus Teladan Fajar (Early Bird â‰¤ 07:00 WIB)
+        // 🌅 Bonus Teladan Fajar (Early Bird ≤ 07:00 WIB)
         if (!isLate && checkInTimeClean && checkInTimeClean <= '07:00') {
           try {
             await this.recordTeacherPoint({
@@ -1609,7 +1610,7 @@ export class SupabaseProvider implements IDataProvider {
               date: todayStr,
               points: 5,
               activity_type: 'EARLY_BIRD_BONUS',
-              title: 'ðŸŒ… Teladan Fajar (Early Bird â‰¤ 07:00 WIB)',
+              title: '🌅 Teladan Fajar (Early Bird ≤ 07:00 WIB)',
               description: `Hadir sangat awal pukul ${timeStr}, keteladanan menyambut siswa di gerbang`,
             });
           } catch (eEarly) {
@@ -1906,7 +1907,7 @@ export class SupabaseProvider implements IDataProvider {
       finalCheckInTime = existing?.check_in_time || dto.check_in_time || (existing ? null : randomLateCheckIn);
       finalCheckOutTime = dto.check_out_time || `${checkoutStart}:00`;
       defaultNotes = existing?.notes
-        ? `${existing.notes} â€¢ Auto Pulang (${finalCheckOutTime})`
+        ? `${existing.notes} • Auto Pulang (${finalCheckOutTime})`
         : 'Presensi otomatis sistem (Pulang Tuntas)';
     } else {
       // 'BOTH'
@@ -3052,7 +3053,7 @@ export class SupabaseProvider implements IDataProvider {
       if (!teachingAssignment && row.full_name) {
         const lower = row.full_name.toLowerCase();
         if (lower.includes('widianingsih') || lower.includes('widia')) {
-          teachingAssignment = 'IPA â€“ Ilmu Pengetahuan Alam';
+          teachingAssignment = 'IPA – Ilmu Pengetahuan Alam';
         } else if (lower.includes('ridho') || lower.includes('farizi')) {
           teachingAssignment = 'Akhlak lil Banin';
         }
@@ -3450,7 +3451,7 @@ export class SupabaseProvider implements IDataProvider {
         if (sessionUser && sessionUser.full_name.toLowerCase().includes('dafa maulana')) {
           const res = {
             status: 'ACTIVE' as const,
-            message: 'ðŸš€ Akses Khusus Dafa Maulana, S.Pd: Multi-Perangkat Aktif (Bypass Pembatasan)',
+            message: '🚀 Akses Khusus Dafa Maulana, S.Pd: Multi-Perangkat Aktif (Bypass Pembatasan)',
             registered_uuid: currentDeviceUUID,
           };
           this.cachedDeviceBinding.set(cacheKey, { data: res, timestamp: Date.now() });
@@ -3464,7 +3465,7 @@ export class SupabaseProvider implements IDataProvider {
           .maybeSingle();
 
         if (error) {
-          // Tabel belum ada atau belum ada RLS policy â€” TIDAK boleh return ACTIVE
+          // Tabel belum ada atau belum ada RLS policy — TIDAK boleh return ACTIVE
           logger.warn('SupabaseProvider', 'device_bindings query error (tabel mungkin belum dibuat):', error.message);
           return {
             status: 'UNAVAILABLE',
@@ -4703,10 +4704,10 @@ export class SupabaseProvider implements IDataProvider {
 
       if (stressPercentage >= 35) {
         burnout_risk_level = 'HIGH';
-        recommendation = 'âš ï¸ PERHATIAN KEPSEK: Indikasi burnout tinggi (>35% guru merasa lelah/stres). Disarankan melakukan evaluasi beban mengajar/JTM dan mengadakan sesi kebersamaan/refreshment.';
+        recommendation = '⚠️ PERHATIAN KEPSEK: Indikasi burnout tinggi (>35% guru merasa lelah/stres). Disarankan melakukan evaluasi beban mengajar/JTM dan mengadakan sesi kebersamaan/refreshment.';
       } else if (stressPercentage >= 15) {
         burnout_risk_level = 'MEDIUM';
-        recommendation = 'âš¡ WASPADA: Terdapat peningkatan indikasi kelelahan kerja pada beberapa guru. Pertimbangkan sesi apresiasi ringan atau optimasi distribusi jadwal mengajar.';
+        recommendation = '⚡ WASPADA: Terdapat peningkatan indikasi kelelahan kerja pada beberapa guru. Pertimbangkan sesi apresiasi ringan atau optimasi distribusi jadwal mengajar.';
       }
 
       return {
@@ -7500,7 +7501,11 @@ export class SupabaseProvider implements IDataProvider {
           : null);
 
       const getFromLocalStorage = (): TeacherPointLog[] => {
-        const list = getSafeInitialTeacherPointLogs();
+        const list = getSafeInitialTeacherPointLogs().map((l) => ({
+          ...l,
+          title: repairUtf8Mojibake(l.title),
+          description: l.description ? repairUtf8Mojibake(l.description) : undefined,
+        }));
         if (!userId || userId === 'ALL') return list;
         return list.filter((l) => l.user_id === userId);
       };
@@ -7550,8 +7555,8 @@ export class SupabaseProvider implements IDataProvider {
           date: row.date,
           points: Number(row.points) || 0,
           activity_type: row.activity_type as TeacherPointActivityType,
-          title: row.title,
-          description: row.description || undefined,
+          title: repairUtf8Mojibake(row.title),
+          description: row.description ? repairUtf8Mojibake(row.description) : undefined,
           status: row.status || 'VALID',
           voided_at: row.voided_at || null,
           void_reason: row.void_reason || null,
@@ -9772,7 +9777,7 @@ export class SupabaseProvider implements IDataProvider {
         }
       }
 
-      // Direct PostgreSQL SELECT fallback (for non-serverless Vite dev) â€” strictly Supabase, zero localStorage
+      // Direct PostgreSQL SELECT fallback (for non-serverless Vite dev) — strictly Supabase, zero localStorage
       const sessionMap = new Map<string, OralExamSession>();
       try {
         let relQuery = this.client

@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import type { TeacherPointLog, UserProfile, TeacherPointActivityType } from '../../../types/database.types';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { getInitialSeedLeaderboardOctober } from '../../../utils/teacher-appreciation.utils';
+import { repairUtf8Mojibake } from '../../../utils/mojibake.utils';
 import {
   X,
   Clock,
@@ -930,7 +931,9 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
             ) : (
               <div className="space-y-2">
                 {filteredLogs.map((log) => {
-                  const badge = getActivityBadge(log.activity_type, log.points, log.title);
+                  const safeTitle = repairUtf8Mojibake(log.title);
+                  const safeDescription = log.description ? repairUtf8Mojibake(log.description) : '';
+                  const badge = getActivityBadge(log.activity_type, log.points, safeTitle);
                   const { dayName, dayNum, monthShort } = parseDateParts(log.date);
                   const timeStr = log.created_at
                     ? new Date(log.created_at).toLocaleTimeString('id-ID', {
@@ -974,12 +977,12 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
                         </div>
 
                         <h5 className="text-xs sm:text-[13px] font-extrabold text-slate-900 truncate leading-snug">
-                          {log.title || badge.defaultTitle}
+                          {safeTitle || badge.defaultTitle}
                         </h5>
 
-                        {log.description && (
+                        {safeDescription && (
                           <p className="text-[10.5px] text-slate-500 font-medium truncate leading-tight">
-                            {log.description}
+                            {safeDescription}
                           </p>
                         )}
                       </div>
