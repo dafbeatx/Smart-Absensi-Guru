@@ -52,6 +52,7 @@ export interface DeviceBindingCheckResult {
   status: DeviceBindingStatus;
   message: string;
   registered_uuid?: string;
+  canonicalDeviceUUID?: string;
   conflict_type?: DeviceConflictType;
   is_desktop_mode?: boolean;
   is_multi_device_exempt?: boolean;

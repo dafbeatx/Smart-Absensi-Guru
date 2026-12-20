@@ -3,11 +3,20 @@
 // Enforces bidirectional "1 Akun = 1 HP" AND "1 HP = 1 Akun", Desktop/Mobile separation,
 // immediate session revocation on Admin reset, and zero-error graceful schema fallbacks.
 
+import crypto from 'node:crypto';
+import { Buffer } from 'node:buffer';
 import {
   serverSupabase,
   authenticateUser,
   applyAuthCorsHeaders,
+  getServerHmacSecret,
+  parseCookies,
+  timingSafeSecretEquals,
+  appendSetCookieHeader,
 } from './session-auth.js';
+
+export const DEVICE_COOKIE_NAME = 'saga_device_id';
+export const DEVICE_COOKIE_MAX_AGE_SECONDS = 365 * 24 * 60 * 60; // 31536000 (1 year first-party ITP resilience)
 
 export type DeviceCategory = 'MOBILE_ATTENDANCE' | 'DESKTOP_WORKSTATION';
 export type DeviceBindingStatus =
@@ -30,6 +39,7 @@ export interface DeviceStatusEvaluation {
   status: DeviceBindingStatus;
   message: string;
   registered_uuid?: string;
+  canonicalDeviceUUID?: string;
   conflict_type?:
     | 'DEVICE_MISMATCH'
     | 'DEVICE_OWNED_BY_OTHER'
@@ -92,6 +102,105 @@ export function sanitizeDeviceUuidInput(raw: unknown): string | null {
     return null;
   }
   return trimmed;
+}
+
+/**
+ * Signs an authoritative mobile device UUID with HMAC-SHA256 for the first-party HttpOnly cookie.
+ */
+export function signDeviceBindingCookieValue(deviceUuid: string): string | null {
+  const cleanUuid = sanitizeDeviceUuidInput(deviceUuid);
+  const secret = getServerHmacSecret();
+  if (!cleanUuid || !secret) return null;
+
+  const payloadB64 = Buffer.from(
+    JSON.stringify({ typ: 'saga_dev_v1', uuid: cleanUuid }),
+    'utf8'
+  ).toString('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(payloadB64).digest('base64url');
+  return `${payloadB64}.${sig}`;
+}
+
+/**
+ * Verifies an incoming saga_device_id cookie in constant time. Invalid or tampered values return null.
+ */
+export function verifyDeviceBindingCookieValue(rawCookie: unknown): string | null {
+  if (typeof rawCookie !== 'string') return null;
+  const trimmed = rawCookie.trim();
+  const dotIdx = trimmed.indexOf('.');
+  if (dotIdx <= 0 || dotIdx === trimmed.length - 1) return null;
+
+  const secret = getServerHmacSecret();
+  if (!secret) return null;
+
+  const payloadB64 = trimmed.slice(0, dotIdx);
+  const providedSig = trimmed.slice(dotIdx + 1);
+  const expectedSig = crypto.createHmac('sha256', secret).update(payloadB64).digest('base64url');
+  if (!timingSafeSecretEquals(providedSig, expectedSig)) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+    if (!parsed || parsed.typ !== 'saga_dev_v1') return null;
+    return sanitizeDeviceUuidInput(parsed.uuid);
+  } catch {
+    return null;
+  }
+}
+
+export function readVerifiedDeviceCookie(req: any): string | null {
+  const cookies = parseCookies(req?.headers?.cookie);
+  return verifyDeviceBindingCookieValue(cookies[DEVICE_COOKIE_NAME]);
+}
+
+export function buildDeviceBindingCookie(
+  req: any,
+  deviceUuid: string,
+  maxAge = DEVICE_COOKIE_MAX_AGE_SECONDS
+): string | null {
+  const signed = signDeviceBindingCookieValue(deviceUuid);
+  if (!signed) return null;
+
+  const proto = String(req?.headers?.['x-forwarded-proto'] || '').toLowerCase();
+  const origin = String(req?.headers?.origin || '').toLowerCase();
+  const host = String(req?.headers?.host || '').toLowerCase();
+  const isHttps =
+    proto.includes('https') ||
+    origin.startsWith('https://') ||
+    process.env.VERCEL === '1' ||
+    process.env.NODE_ENV === 'production';
+  const isLocalHttp = !isHttps && /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host);
+
+  const parts = [
+    `${DEVICE_COOKIE_NAME}=${encodeURIComponent(signed)}`,
+    'HttpOnly',
+    ...(isLocalHttp ? [] : ['Secure']),
+    'SameSite=Lax',
+    'Path=/',
+    `Max-Age=${maxAge}`,
+  ];
+  return parts.join('; ');
+}
+
+export function attachDeviceBindingCookieIfEligible(
+  req: any,
+  res: any,
+  evaluation: DeviceStatusEvaluation | null | undefined
+): void {
+  if (
+    !evaluation ||
+    evaluation.status !== 'ACTIVE' ||
+    evaluation.is_desktop_mode ||
+    evaluation.is_multi_device_exempt
+  ) {
+    return;
+  }
+  const canonical = sanitizeDeviceUuidInput(evaluation.canonicalDeviceUUID || evaluation.registered_uuid);
+  if (!canonical) return;
+  const cookieHeader = buildDeviceBindingCookie(req, canonical);
+  if (cookieHeader) {
+    appendSetCookieHeader(res, cookieHeader);
+  }
 }
 
 function sanitizeOptionalText(raw: unknown, maxLen = 96): string | null {
@@ -363,6 +472,7 @@ export async function evaluateUserDeviceBinding(params: {
   userId: string;
   userFullName?: string | null;
   deviceUuid: unknown;
+  cookieDeviceUuid?: unknown;
   deviceCategory?: unknown;
   deviceName?: unknown;
   devicePlatform?: unknown;
@@ -373,11 +483,16 @@ export async function evaluateUserDeviceBinding(params: {
   forAttendance?: boolean;
 }): Promise<DeviceStatusEvaluation> {
   const isExempt = await checkServerMultiDeviceExempt(params.userId, params.userFullName);
-  const cleanUuid = sanitizeDeviceUuidInput(params.deviceUuid);
+  const cleanClientUuid = sanitizeDeviceUuidInput(params.deviceUuid);
   const deviceName = sanitizeOptionalText(params.deviceName, 96);
   const devicePlatform = sanitizeOptionalText(params.devicePlatform, 32);
   const deviceOs = sanitizeOptionalText(params.deviceOs, 64);
   const category = resolveDeviceCategory(params.deviceCategory, devicePlatform, params.userAgent || '');
+  // First-party cookie fallback applies strictly to MOBILE_ATTENDANCE (never DESKTOP_WORKSTATION)
+  const cleanCookieUuid =
+    category === 'MOBILE_ATTENDANCE' ? sanitizeDeviceUuidInput(params.cookieDeviceUuid) : null;
+  const cleanUuid = cleanCookieUuid || cleanClientUuid;
+  const recoveredFromCookie = Boolean(cleanCookieUuid);
 
   if (isExempt) {
     return {
@@ -440,12 +555,17 @@ export async function evaluateUserDeviceBinding(params: {
     const boundMeta = buildBoundDeviceMeta(userBinding);
     if (userBinding.device_uuid === cleanUuid) {
       void touchLastUsedThrottled(userBinding, { deviceName, devicePlatform, deviceOs });
+      const shouldReturnCanonical = category === 'MOBILE_ATTENDANCE';
       return {
         status: 'ACTIVE',
         registered_uuid: userBinding.device_uuid,
+        ...(shouldReturnCanonical ? { canonicalDeviceUUID: userBinding.device_uuid } : {}),
         bound_device: boundMeta,
         is_desktop_mode: category === 'DESKTOP_WORKSTATION',
-        message: 'Terikat aktif dengan HP presensi Anda (1 Akun = 1 HP).',
+        message:
+          recoveredFromCookie && cleanClientUuid !== userBinding.device_uuid
+            ? 'Identitas perangkat HP/iPad Anda berhasil dipulihkan otomatis dari sesi aman server (1 Akun = 1 HP).'
+            : 'Terikat aktif dengan HP presensi Anda (1 Akun = 1 HP).',
       };
     }
 
@@ -527,6 +647,7 @@ export async function evaluateUserDeviceBinding(params: {
   return {
     status: 'ACTIVE',
     registered_uuid: cleanUuid,
+    canonicalDeviceUUID: cleanUuid,
     bound_device: buildBoundDeviceMeta(bindRes.data),
     message: 'HP pribadi Anda berhasil didaftarkan untuk presensi (1 Akun = 1 HP).',
   };
@@ -545,10 +666,12 @@ export async function handleDeviceStatusAction(req: any, res: any) {
   }
 
   const body = req.method === 'POST' ? req.body || {} : req.query || {};
+  const cookieDeviceUuid = readVerifiedDeviceCookie(req);
   const evaluation = await evaluateUserDeviceBinding({
     userId: auth.userId,
     userFullName: auth.user.full_name,
     deviceUuid: body.device_uuid,
+    cookieDeviceUuid,
     deviceCategory: body.device_category,
     deviceName: body.device_name,
     devicePlatform: body.device_platform,
@@ -558,6 +681,8 @@ export async function handleDeviceStatusAction(req: any, res: any) {
     autoBind: body.auto_bind === true || body.auto_bind === 'true',
     forAttendance: false,
   });
+
+  attachDeviceBindingCookieIfEligible(req, res, evaluation);
 
   return res.status(200).json({
     success: true,
@@ -578,11 +703,12 @@ export async function handleBindDeviceAction(req: any, res: any) {
   }
 
   const body = req.body || {};
+  const cookieDeviceUuid = readVerifiedDeviceCookie(req);
   const cleanUuid = sanitizeDeviceUuidInput(body.device_uuid);
   const devicePlatform = sanitizeOptionalText(body.device_platform, 32);
   const category = resolveDeviceCategory(body.device_category, devicePlatform, String(req.headers?.['user-agent'] || ''));
 
-  if (!cleanUuid) {
+  if (!cleanUuid && !(category === 'MOBILE_ATTENDANCE' && cookieDeviceUuid)) {
     return res.status(400).json({
       success: false,
       errorCode: 'VALIDATION_ERROR',
@@ -602,6 +728,7 @@ export async function handleBindDeviceAction(req: any, res: any) {
     userId: auth.userId,
     userFullName: auth.user.full_name,
     deviceUuid: cleanUuid,
+    cookieDeviceUuid,
     deviceCategory: category,
     deviceName: body.device_name,
     devicePlatform,
@@ -620,6 +747,8 @@ export async function handleBindDeviceAction(req: any, res: any) {
       ...evaluation,
     });
   }
+
+  attachDeviceBindingCookieIfEligible(req, res, evaluation);
 
   return res.status(evaluation.status === 'ACTIVE' ? 200 : 503).json({
     success: evaluation.status === 'ACTIVE',
@@ -640,10 +769,12 @@ export async function handleVerifyAttendanceDeviceAction(req: any, res: any) {
   }
 
   const body = req.body || {};
+  const cookieDeviceUuid = readVerifiedDeviceCookie(req);
   const evaluation = await evaluateUserDeviceBinding({
     userId: auth.userId,
     userFullName: auth.user.full_name,
     deviceUuid: body.device_uuid,
+    cookieDeviceUuid,
     deviceCategory: body.device_category,
     deviceName: body.device_name,
     devicePlatform: body.device_platform,
@@ -664,6 +795,8 @@ export async function handleVerifyAttendanceDeviceAction(req: any, res: any) {
       ...evaluation,
     });
   }
+
+  attachDeviceBindingCookieIfEligible(req, res, evaluation);
 
   return res.status(200).json({
     success: true,

@@ -135,7 +135,9 @@ import {
   detectNativeContainer,
   getClientDeviceMetadata,
   getVerifiedDeviceCache,
+  isValidDeviceUUID,
   saveVerifiedDeviceCache,
+  syncCanonicalDeviceUUID,
 } from '../utils/device.utils';
 import { convertToWebP } from '../utils/image.utils';
 import {
@@ -612,8 +614,12 @@ export class SupabaseProvider implements IDataProvider {
         const json = await resp.json().catch(() => null);
 
         if (resp.ok && json?.success && json?.token) {
+          const recoveredCanonical = json?.canonicalDeviceUUID || json?.device_binding?.canonicalDeviceUUID;
+          const syncedCanonical = isValidDeviceUUID(recoveredCanonical)
+            ? (await syncCanonicalDeviceUUID(recoveredCanonical)) || recoveredCanonical
+            : deviceMeta.deviceUUID;
           if (json?.device_binding && json?.user?.id) {
-            this.cachedDeviceBinding.set(`${json.user.id}_${deviceMeta.deviceUUID}`, {
+            this.cachedDeviceBinding.set(`${json.user.id}_${syncedCanonical}_${deviceMeta.category}`, {
               data: json.device_binding,
               timestamp: Date.now(),
             });
@@ -3679,10 +3685,14 @@ export class SupabaseProvider implements IDataProvider {
             );
             const json = await resp.json().catch(() => null);
             if (resp.ok && json?.success && json?.status) {
+              const recoveredCanonical = isValidDeviceUUID(json.canonicalDeviceUUID)
+                ? (await syncCanonicalDeviceUUID(json.canonicalDeviceUUID)) || json.canonicalDeviceUUID
+                : effectiveUuid;
               const result: DeviceBindingCheckResult = {
                 status: json.status,
                 message: json.message,
                 registered_uuid: json.registered_uuid,
+                canonicalDeviceUUID: json.canonicalDeviceUUID,
                 conflict_type: json.conflict_type,
                 is_desktop_mode: json.is_desktop_mode,
                 is_multi_device_exempt: json.is_multi_device_exempt,
@@ -3691,7 +3701,7 @@ export class SupabaseProvider implements IDataProvider {
               if (result.status === 'ACTIVE' && (!result.is_desktop_mode || result.is_multi_device_exempt)) {
                 saveVerifiedDeviceCache({
                   userId,
-                  deviceUUID: effectiveUuid,
+                  deviceUUID: recoveredCanonical,
                   status: 'ACTIVE',
                   isMultiDeviceExempt: result.is_multi_device_exempt,
                   boundDeviceName: result.bound_device?.device_name,
@@ -3701,6 +3711,12 @@ export class SupabaseProvider implements IDataProvider {
                 clearVerifiedDeviceCache();
               }
               this.cachedDeviceBinding.set(cacheKey, { data: result, timestamp: Date.now() });
+              if (recoveredCanonical !== effectiveUuid) {
+                this.cachedDeviceBinding.set(`${userId}_${recoveredCanonical}_${deviceMeta.category}`, {
+                  data: result,
+                  timestamp: Date.now(),
+                });
+              }
               return result;
             }
             return {
@@ -3790,18 +3806,24 @@ export class SupabaseProvider implements IDataProvider {
         );
         const json = await resp.json().catch(() => null);
         if (resp.ok && json?.success && json?.status === 'ACTIVE') {
+          const recoveredCanonical = isValidDeviceUUID(json.canonicalDeviceUUID)
+            ? (await syncCanonicalDeviceUUID(json.canonicalDeviceUUID)) || json.canonicalDeviceUUID
+            : effectiveUuid;
           saveVerifiedDeviceCache({
             userId,
-            deviceUUID: effectiveUuid,
+            deviceUUID: recoveredCanonical,
             status: 'ACTIVE',
             isMultiDeviceExempt: json.is_multi_device_exempt,
             boundDeviceName: json.bound_device?.device_name,
             boundDevicePlatform: json.bound_device?.device_platform,
           });
-          this.cachedDeviceBinding.set(`${userId}_${effectiveUuid}_${deviceMeta.category}`, {
-            data: json,
-            timestamp: Date.now(),
-          });
+          this.cachedDeviceBinding.set(
+            `${userId}_${recoveredCanonical}_${deviceMeta.category}`,
+            {
+              data: json,
+              timestamp: Date.now(),
+            }
+          );
           return json as DeviceBindingCheckResult;
         }
         if (resp.status === 403 || resp.status === 409) {

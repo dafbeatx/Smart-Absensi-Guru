@@ -19,9 +19,12 @@ import { CONSTANTS } from '../../config/constants';
 import {
   classifyClientDevice,
   clearVerifiedDeviceCache,
+  getInAppBrowserNotice,
+  isInAppBrowser,
   isPermanentDeviceRejectionError,
   reconcilePersistentDeviceUUID,
   saveVerifiedDeviceCache,
+  syncCanonicalDeviceUUID,
 } from '../../utils/device.utils';
 import loginHandler from '../../../api/auth/login';
 import {
@@ -29,7 +32,12 @@ import {
   resetServerSupabaseClient,
   setServerSupabaseClient,
 } from '../../../api/_shared/session-auth';
-import { resetDeviceBindingSchemaCacheForTesting } from '../../../api/_shared/device-binding';
+import {
+  DEVICE_COOKIE_NAME,
+  resetDeviceBindingSchemaCacheForTesting,
+  signDeviceBindingCookieValue,
+  verifyDeviceBindingCookieValue,
+} from '../../../api/_shared/device-binding';
 
 function createMockReqRes(options: {
   method: string;
@@ -47,9 +55,9 @@ function createMockReqRes(options: {
   const resHeaders: Record<string, string> = {};
   let statusCode = 200;
   let jsonBody: any = null;
-  const res = {
-    setHeader(key: string, value: string) {
-      resHeaders[key.toLowerCase()] = value;
+      const res = {
+    setHeader(key: string, value: string | string[]) {
+      resHeaders[key.toLowerCase()] = value as any;
       return this;
     },
     getHeader(key: string) {
@@ -84,6 +92,9 @@ function createInMemoryServerSupabase() {
         phone_number: '081111111111',
         must_change_pin: false,
         is_multi_device_exempt: false,
+        pin_hash: hashSessionToken('qwerty'),
+        failed_login_count: 0,
+        locked_until: null,
       },
       {
         id: 'usr_guru_sec_a',
@@ -96,6 +107,9 @@ function createInMemoryServerSupabase() {
         phone_number: '082222222222',
         must_change_pin: false,
         is_multi_device_exempt: false,
+        pin_hash: hashSessionToken('654321'),
+        failed_login_count: 0,
+        locked_until: null,
       },
       {
         id: 'usr_guru_sec_b',
@@ -150,6 +164,13 @@ function createInMemoryServerSupabase() {
       if (f.op === 'in') return Array.isArray(f.val) && f.val.includes(row[f.col]);
       if (f.op === 'is') return row[f.col] === f.val;
       if (f.op === 'gte') return String(row[f.col] || '') >= String(f.val || '');
+      if (f.op === 'or') {
+        const clauses = String(f.val || '').split(',').map((s) => s.trim()).filter(Boolean);
+        return clauses.some((clause) => {
+          const m = clause.match(/^([^.]+)\.eq\.(.+)$/);
+          return m ? String(row[m[1]] || '') === m[2] : false;
+        });
+      }
       return true;
     });
 
@@ -232,6 +253,10 @@ function createInMemoryServerSupabase() {
         },
         gte(col: string, val: any) {
           filters.push({ op: 'gte', col, val });
+          return builder;
+        },
+        or(expr: string) {
+          filters.push({ op: 'or', col: '_or', val: expr });
           return builder;
         },
         limit(n: number) {
@@ -598,6 +623,200 @@ export async function runDeviceBindingSecurityTestSuite(): Promise<TestSuiteResu
         overviewRes.getJson()?.devicesByUserId?.usr_guru_sec_a?.reset_count_30d === 1,
       `revoked=${adminResetOk.getJson()?.revokedSessionsCount}, sessStatus=${oldSessionCheck.getStatus()}:${oldSessionCheck.getJson()?.errorCode}, count30d=${overviewRes.getJson()?.devicesByUserId?.usr_guru_sec_a?.reset_count_30d}`
     );
+
+    // ── 7. iPadOS 13+, In-App Browser Detection, & Safari ITP First-Party Cookie Resilience ─
+    const origWinIpad = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    const origNavIpad = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    try {
+      // 7a. iPadOS 13+ sends Macintosh UA with maxTouchPoints > 1
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: {
+          userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15',
+          platform: 'MacIntel',
+          maxTouchPoints: 5,
+          onLine: true,
+        },
+      });
+      Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        value: {
+          location: { protocol: 'https:', hostname: 'smart-absensi-guru-eight.vercel.app' },
+          screen: { width: 820, height: 1180 },
+          matchMedia: (q: string) => ({ matches: q.includes('pointer: coarse') }),
+        },
+      });
+      const ipadClass = classifyClientDevice();
+      assert(
+        'Device Security 11: iPadOS 13+ (Macintosh + maxTouchPoints > 1) classified as MOBILE_ATTENDANCE IOS_PWA without Desktop false lock',
+        ipadClass.category === 'MOBILE_ATTENDANCE' &&
+          ipadClass.platform === 'IOS_PWA' &&
+          ipadClass.modelLabel === 'iPad (iPadOS)' &&
+          ipadClass.isDesktopSiteOnMobile === false,
+        `cat=${ipadClass.category}, plat=${ipadClass.platform}, model=${ipadClass.modelLabel}`
+      );
+
+      // 7b. In-App Browser detection (WhatsApp, Instagram, Telegram) vs clean Safari
+      assert(
+        'Device Security 12: Detects WhatsApp, Instagram, and Telegram in-app browsers while ignoring clean Safari',
+        isInAppBrowser('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 WhatsApp/2.24') &&
+          isInAppBrowser('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Instagram 320.0') &&
+          isInAppBrowser('Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36 Telegram/10.0') &&
+          !isInAppBrowser('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1') &&
+          Boolean(getInAppBrowserNotice('Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) WhatsApp/2.24')?.includes('Tambah ke Layar Utama'))
+      );
+    } finally {
+      if (origWinIpad) Object.defineProperty(globalThis, 'window', origWinIpad);
+      else delete (globalThis as any).window;
+      if (origNavIpad) Object.defineProperty(globalThis, 'navigator', origNavIpad);
+      else delete (globalThis as any).navigator;
+    }
+
+    // 7c. Safari ITP Cookie Signing, Tamper Rejection, Recovery, Anti-Titip-Absen, & Dual Set-Cookie
+    const prevAuthSecret = process.env.AUTH_JWT_SECRET;
+    process.env.AUTH_JWT_SECRET = 'test_itp_cookie_hmac_secret_2026_key';
+    const origStorageItp = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    try {
+      const ipadCanonicalUuid = 'a1b2c3d4-e5f6-47a8-9b0c-112233445566';
+      const ipadPostItpRandomUuid = 'ffeeddcc-bbaa-4988-8776-554433221100';
+
+      // Initial login for Guru A on iPad -> issues BOTH saga_session and saga_device_id in Set-Cookie array
+      const loginIpadReq = createMockReqRes({
+        method: 'POST',
+        headers: {
+          origin: 'https://smart-absensi-guru-eight.vercel.app',
+          'x-forwarded-proto': 'https',
+        },
+        body: {
+          identity: '082222222222',
+          pin: '654321',
+          device_uuid: ipadCanonicalUuid,
+          device_model: 'iPad (iPadOS)',
+          device_category: 'MOBILE_ATTENDANCE',
+          device_platform: 'IOS_PWA',
+          device_os: 'iPadOS',
+        },
+      });
+      await loginHandler(loginIpadReq.req, loginIpadReq.res);
+      const setCookieHeader = loginIpadReq.res.getHeader('Set-Cookie');
+      const cookieArray = Array.isArray(setCookieHeader) ? setCookieHeader : [setCookieHeader];
+      const hasSessionCookie = cookieArray.some((c: string) => typeof c === 'string' && c.startsWith('saga_session='));
+      const deviceCookieEntry = cookieArray.find((c: string) => typeof c === 'string' && c.startsWith(`${DEVICE_COOKIE_NAME}=`));
+      const guruAFreshToken = loginIpadReq.getJson()?.token;
+
+      assert(
+        'Device Security 16: Login Set-Cookie preserves both saga_session and HttpOnly HMAC saga_device_id without overwriting',
+        loginIpadReq.getStatus() === 200 &&
+          hasSessionCookie &&
+          Boolean(deviceCookieEntry) &&
+          deviceCookieEntry.includes('HttpOnly') &&
+          deviceCookieEntry.includes('Secure') &&
+          deviceCookieEntry.includes('SameSite=Lax') &&
+          deviceCookieEntry.includes('Path=/') &&
+          deviceCookieEntry.includes('Max-Age=31536000'),
+        `status=${loginIpadReq.getStatus()}, cookies=${cookieArray.length}`
+      );
+
+      // Extract raw signed cookie value and verify tamper rejection
+      const signedVal = signDeviceBindingCookieValue(ipadCanonicalUuid)!;
+      const verifiedValid = verifyDeviceBindingCookieValue(signedVal);
+      const verifiedTampered = verifyDeviceBindingCookieValue(`${signedVal.slice(0, -4)}zzzz`);
+      assert(
+        'Device Security 14: HMAC saga_device_id verifies intact cookie and rejects tampered signature',
+        verifiedValid === ipadCanonicalUuid && verifiedTampered === null
+      );
+
+      // Safari ITP 7-day wipe: Guru A opens site with brand-new UUID, but first-party saga_device_id cookie survives
+      const itpRecoveryRes = createMockReqRes({
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${guruAFreshToken}`,
+          cookie: `${DEVICE_COOKIE_NAME}=${encodeURIComponent(signedVal)}`,
+        },
+        query: { action: 'verify-attendance-device' },
+        body: {
+          device_uuid: ipadPostItpRandomUuid,
+          device_category: 'MOBILE_ATTENDANCE',
+          device_name: 'iPad (iPadOS)',
+          device_platform: 'IOS_PWA',
+        },
+      });
+      await loginHandler(itpRecoveryRes.req, itpRecoveryRes.res);
+
+      const itpMem = new Map<string, string>();
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: {
+          getItem: (k: string) => itpMem.get(k) ?? null,
+          setItem: (k: string, v: string) => itpMem.set(k, v),
+          removeItem: (k: string) => itpMem.delete(k),
+        },
+      });
+      const syncedClientUuid = await syncCanonicalDeviceUUID(itpRecoveryRes.getJson()?.canonicalDeviceUUID);
+
+      assert(
+        'Device Security 13: Safari ITP recovery accepts Guru A via valid HMAC cookie, returns canonicalDeviceUUID, & syncs client storage',
+        itpRecoveryRes.getStatus() === 200 &&
+          itpRecoveryRes.getJson()?.status === 'ACTIVE' &&
+          itpRecoveryRes.getJson()?.canonicalDeviceUUID === ipadCanonicalUuid &&
+          syncedClientUuid === ipadCanonicalUuid &&
+          itpMem.get('smart_absensi_device_uuid') === ipadCanonicalUuid,
+        `status=${itpRecoveryRes.getStatus()}, canonical=${itpRecoveryRes.getJson()?.canonicalDeviceUUID}`
+      );
+
+      // Anti-Titip Absen post-cache-wipe: Guru B logs in on Guru A's wiped iPad with fresh UUID + surviving saga_device_id cookie
+      const titipAbsenRes = createMockReqRes({
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer saga_sess_guru_b_valid',
+          cookie: `${DEVICE_COOKIE_NAME}=${encodeURIComponent(signedVal)}`,
+        },
+        query: { action: 'verify-attendance-device' },
+        body: {
+          device_uuid: ipadPostItpRandomUuid,
+          device_category: 'MOBILE_ATTENDANCE',
+          device_name: 'iPad (iPadOS)',
+          device_platform: 'IOS_PWA',
+        },
+      });
+      await loginHandler(titipAbsenRes.req, titipAbsenRes.res);
+      assert(
+        'Device Security 15: Guru B wiping storage on Guru A iPad is still blocked (DEVICE_OWNED_BY_OTHER) via saga_device_id cookie',
+        titipAbsenRes.getStatus() === 403 &&
+          titipAbsenRes.getJson()?.conflict_type === 'DEVICE_OWNED_BY_OTHER',
+        `status=${titipAbsenRes.getStatus()}, conflict=${titipAbsenRes.getJson()?.conflict_type}`
+      );
+
+      // Desktop workstation must NEVER receive saga_device_id cookie or honor cookie recovery
+      const deskCheck = createMockReqRes({
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${guruAFreshToken}`,
+          cookie: `${DEVICE_COOKIE_NAME}=${encodeURIComponent(signedVal)}`,
+          'x-forwarded-proto': 'https',
+        },
+        query: { action: 'device-status' },
+        body: {
+          device_uuid: 'uuid_desktop_macbook_999',
+          device_category: 'DESKTOP_WORKSTATION',
+          device_platform: 'DESKTOP_WEB',
+          device_name: 'Laptop / PC (macOS)',
+        },
+      });
+      await loginHandler(deskCheck.req, deskCheck.res);
+      const deskCookie = deskCheck.res.getHeader('Set-Cookie');
+      assert(
+        'Device Security 17: Desktop workstation never receives or honors saga_device_id cookie',
+        deskCheck.getStatus() === 200 &&
+          deskCheck.getJson()?.is_desktop_mode === true &&
+          !deskCookie
+      );
+    } finally {
+      if (origStorageItp) Object.defineProperty(globalThis, 'localStorage', origStorageItp);
+      else delete (globalThis as any).localStorage;
+      if (prevAuthSecret === undefined) delete process.env.AUTH_JWT_SECRET;
+      else process.env.AUTH_JWT_SECRET = prevAuthSecret;
+    }
   } finally {
     resetServerSupabaseClient();
     resetDeviceBindingSchemaCacheForTesting();

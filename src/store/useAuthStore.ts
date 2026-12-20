@@ -120,6 +120,15 @@ if (typeof window !== 'undefined' && typeof indexedDB !== 'undefined') {
   });
 }
 
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('smart_absensi_device_uuid_synced', (evt: Event) => {
+    const nextUuid = (evt as CustomEvent<{ deviceUUID?: string }>)?.detail?.deviceUUID;
+    if (nextUuid && useAuthStore.getState().deviceUUID !== nextUuid) {
+      useAuthStore.setState({ deviceUUID: nextUuid });
+    }
+  });
+}
+
 // Cross-tab auth synchronization: if user logs out or switches account in another tab, sync immediately
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('storage', (event) => {

@@ -1,10 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { AlertTriangle, Eye, EyeOff } from 'lucide-react';
+import { AlertTriangle, Compass, Eye, EyeOff } from 'lucide-react';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
-import { detectNativeContainer, getOrCreateDeviceUUID, getDeviceModelString } from '../../../utils/device.utils';
+import {
+  getOrCreateDeviceUUID,
+  getDeviceModelString,
+  getInAppBrowserNotice,
+  isAppleMobileDevice,
+} from '../../../utils/device.utils';
 import { validatePIN, validateIdentity } from '../../../utils/validation.utils';
 import { AuthRepository } from '../../../repositories/AuthRepository';
 import { logger } from '../../../utils/logger.utils';
@@ -20,12 +25,8 @@ export const LoginPage: React.FC = () => {
   const [identityError, setIdentityError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isInAppBrowser] = useState(() => {
-    if (typeof navigator === 'undefined') return false;
-    const nativeInfo = detectNativeContainer();
-    if (nativeInfo.isNative) return false;
-    return /WhatsApp|FBAN|FBAV|Instagram|Line\/|TikTok/i.test(navigator.userAgent || '');
-  });
+  const [inAppBrowserNotice] = useState(() => getInAppBrowserNotice());
+  const [isAppleTouch] = useState(() => isAppleMobileDevice());
   const isSubmittingRef = useRef(false);
   const isMountedRef = useRef(true);
 
@@ -127,12 +128,17 @@ export const LoginPage: React.FC = () => {
             </div>
           </div>
 
-          {isInAppBrowser && (
+          {inAppBrowserNotice && (
             <div className="p-3.5 rounded-2xl bg-sky-50 border border-sky-200 text-sky-900 text-xs leading-relaxed">
-              <p className="font-bold">Membuka dari dalam WhatsApp?</p>
-              <p className="mt-0.5 text-[11px] text-sky-800">
-                Agar lebih lancar, ketuk tanda <strong>titik tiga (⋮)</strong> di pojok kanan atas layar lalu pilih <strong>Buka di Chrome / Browser</strong>.
-              </p>
+              <div className="flex items-center gap-1.5 font-bold">
+                <Compass className="w-4 h-4 shrink-0 text-sky-700" aria-hidden="true" />
+                <span>
+                  {isAppleTouch
+                    ? 'Membuka dari Browser Aplikasi di iPhone/iPad?'
+                    : 'Membuka dari Browser Aplikasi (WhatsApp/Telegram)?'}
+                </span>
+              </div>
+              <p className="mt-1 text-[11px] text-sky-800">{inAppBrowserNotice}</p>
             </div>
           )}
 

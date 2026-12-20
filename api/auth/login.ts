@@ -13,16 +13,20 @@ import {
   applyAuthCorsHeaders,
   buildSessionCookie,
   buildClearSessionCookie,
+  appendSetCookieHeader,
   signHmacSessionToken,
   SESSION_MAX_AGE_SECONDS,
 } from '../_shared/session-auth.js';
 import {
+  attachDeviceBindingCookieIfEligible,
   evaluateUserDeviceBinding,
   handleAdminDeviceOverviewAction,
   handleBindDeviceAction,
   handleDeviceStatusAction,
   handleResetDeviceAction,
   handleVerifyAttendanceDeviceAction,
+  readVerifiedDeviceCookie,
+  type DeviceStatusEvaluation,
 } from '../_shared/device-binding.js';
 
 const DEFAULT_PIN_HASH = '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92'; // SHA-256('123456')
@@ -704,6 +708,30 @@ export default async function handler(req: any, res: any) {
     const cleanDeviceUuid = typeof device_uuid === 'string' ? device_uuid.trim().slice(0, 128) : null;
     const cleanDeviceModel = typeof device_model === 'string' ? device_model.trim().slice(0, 128) : null;
     const userAgent = (req.headers['user-agent'] as string)?.slice(0, 256) || null;
+    const cookieDeviceUuid = readVerifiedDeviceCookie(req);
+
+    const resolveAndAttachLoginDeviceBinding = async (): Promise<DeviceStatusEvaluation | undefined> => {
+      if (!cleanDeviceUuid && !cookieDeviceUuid) return undefined;
+      try {
+        const evaluated = await evaluateUserDeviceBinding({
+          userId: user.id,
+          userFullName: user.full_name,
+          deviceUuid: cleanDeviceUuid,
+          cookieDeviceUuid,
+          deviceCategory: device_category,
+          deviceName: cleanDeviceModel,
+          devicePlatform: device_platform,
+          deviceOs: device_os,
+          userAgent: userAgent || '',
+          autoBind: true,
+          forAttendance: false,
+        });
+        attachDeviceBindingCookieIfEligible(req, res, evaluated);
+        return evaluated;
+      } catch {
+        return undefined;
+      }
+    };
 
     // 7. Evaluasi Kewajiban Ganti PIN Sisi Server (Default PIN 123456 atau flag reset admin)
     const mustChangePin =
@@ -751,11 +779,14 @@ export default async function handler(req: any, res: any) {
         const signedToken = signHmacSessionToken(user.id, user.role, SESSION_MAX_AGE_SECONDS);
         if (signedToken) {
           console.warn('[api/auth/login] public.user_sessions belum ditemukan di schema cache; menerbitkan token HMAC-SHA256 terverifikasi server. Jalankan sql/71_ensure_user_sessions_toren2.sql di Supabase.');
-          res.setHeader('Set-Cookie', buildSessionCookie(req, signedToken, SESSION_MAX_AGE_SECONDS));
+          appendSetCookieHeader(res, buildSessionCookie(req, signedToken, SESSION_MAX_AGE_SECONDS));
+          const fallbackBinding = await resolveAndAttachLoginDeviceBinding();
           return res.status(200).json({
             success: true,
             token: signedToken,
             user: userProfile,
+            ...(fallbackBinding ? { device_binding: fallbackBinding } : {}),
+            ...(fallbackBinding?.canonicalDeviceUUID ? { canonicalDeviceUUID: fallbackBinding.canonicalDeviceUUID } : {}),
           });
         }
       }
@@ -769,34 +800,18 @@ export default async function handler(req: any, res: any) {
     }
 
     // 9. Terbitkan HttpOnly Session Cookie yang kompatibel dengan PWA, Capacitor Android, dan Electron
-    res.setHeader('Set-Cookie', buildSessionCookie(req, rawToken, SESSION_MAX_AGE_SECONDS));
+    appendSetCookieHeader(res, buildSessionCookie(req, rawToken, SESSION_MAX_AGE_SECONDS));
 
     // 10. Non-blocking Device Binding evaluation (auto-binds clean Mobile HP cleanly, never binds Laptop/Desktop)
-    let deviceBinding: unknown = undefined;
-    try {
-      if (cleanDeviceUuid) {
-        deviceBinding = await evaluateUserDeviceBinding({
-          userId: user.id,
-          userFullName: user.full_name,
-          deviceUuid: cleanDeviceUuid,
-          deviceCategory: device_category,
-          deviceName: cleanDeviceModel,
-          devicePlatform: device_platform,
-          deviceOs: device_os,
-          userAgent: userAgent || '',
-          autoBind: true,
-          forAttendance: false,
-        });
-      }
-    } catch {
-      // Never block authentication on optional device_bindings schema drift
-    }
+    //     dan menanam first-party HMAC HttpOnly cookie saga_device_id untuk pemulihan Safari ITP.
+    const deviceBinding = await resolveAndAttachLoginDeviceBinding();
 
     return res.status(200).json({
       success: true,
       token: rawToken,
       user: userProfile,
       ...(deviceBinding ? { device_binding: deviceBinding } : {}),
+      ...(deviceBinding?.canonicalDeviceUUID ? { canonicalDeviceUUID: deviceBinding.canonicalDeviceUUID } : {}),
     });
   } catch {
     return res.status(500).json({

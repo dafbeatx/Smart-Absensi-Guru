@@ -206,6 +206,58 @@ export async function reconcilePersistentDeviceUUID(onRecovered?: (uuid: string)
   return fresh;
 }
 
+/**
+ * Synchronizes a server-recovered canonical device UUID back to both localStorage and IndexedDB
+ * (e.g., after Safari WebKit ITP evicted client storage while the HMAC HttpOnly cookie survived).
+ */
+export async function syncCanonicalDeviceUUID(uuid: unknown): Promise<string | null> {
+  if (!isValidDeviceUUID(uuid)) return null;
+  const clean = uuid.trim();
+  safeWriteLocalDeviceUUID(clean);
+  if (typeof indexedDB !== 'undefined') {
+    await writeMirrorUUIDToIdb(clean);
+  }
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+    try {
+      window.dispatchEvent(new CustomEvent('smart_absensi_device_uuid_synced', { detail: { deviceUUID: clean } }));
+    } catch {
+      // Ignore synthetic test environments without EventTarget support
+    }
+  }
+  return clean;
+}
+
+export function isAppleMobileDevice(userAgentOverride?: string): boolean {
+  if (typeof navigator === 'undefined' && !userAgentOverride) return false;
+  const ua = userAgentOverride ?? (typeof navigator !== 'undefined' ? navigator.userAgent || '' : '');
+  const platformStr = typeof navigator !== 'undefined' ? navigator.platform || '' : '';
+  const touchPoints = typeof navigator !== 'undefined' && typeof navigator.maxTouchPoints === 'number' ? navigator.maxTouchPoints : 0;
+  const isClassicIOS = /iPhone|iPad|iPod/i.test(ua);
+  const isIPadOS13Plus = (/Macintosh/i.test(ua) || platformStr === 'MacIntel') && touchPoints > 1;
+  return isClassicIOS || isIPadOS13Plus;
+}
+
+/**
+ * Detects restricted in-app WebViews (WhatsApp, Facebook/Instagram, Line, Telegram)
+ * whose isolated cookie/storage partitions differ from Safari/Chrome PWA storage.
+ */
+export function isInAppBrowser(userAgentOverride?: string): boolean {
+  if (!userAgentOverride && detectNativeContainer().isNative) {
+    return false;
+  }
+  const ua = userAgentOverride ?? (typeof navigator !== 'undefined' ? navigator.userAgent || '' : '');
+  if (!ua) return false;
+  return /WhatsApp|FBAN|FBAV|Instagram|Line\/|\bLine\b|Telegram|TgBrowser/i.test(ua);
+}
+
+export function getInAppBrowserNotice(userAgentOverride?: string): string | undefined {
+  if (!isInAppBrowser(userAgentOverride)) return undefined;
+  if (isAppleMobileDevice(userAgentOverride)) {
+    return 'Anda membuka aplikasi dari dalam browser aplikasi (WhatsApp/Telegram/Instagram). Ketuk ikon Buka di Safari lalu pilih "Tambah ke Layar Utama" agar identitas iPhone/iPad tetap tersimpan stabil.';
+  }
+  return 'Anda membuka tautan dari dalam browser aplikasi (WhatsApp/Telegram/Instagram). Ketuk menu titik tiga di pojok kanan atas lalu pilih "Buka di Chrome / Browser" agar sesi dan identitas HP tetap stabil.';
+}
+
 export const getOrCreateDeviceUUID = (): string => {
   if (typeof localStorage === 'undefined') {
     return 'node_dev_uuid_1001';
@@ -336,13 +388,17 @@ export const classifyClientDevice = (): ClientDeviceClassification => {
     };
   }
 
-  if (/iPhone|iPad|iPod/i.test(ua)) {
-    const isIpad = /iPad/i.test(ua);
+  const platformStr = typeof navigator !== 'undefined' ? navigator.platform || '' : '';
+  const touchPoints = typeof navigator.maxTouchPoints === 'number' ? navigator.maxTouchPoints : 0;
+  const isIPadOS13Plus = (/Macintosh/i.test(ua) || platformStr === 'MacIntel') && touchPoints > 1;
+
+  if (/iPhone|iPad|iPod/i.test(ua) || isIPadOS13Plus) {
+    const isIpad = /iPad/i.test(ua) || isIPadOS13Plus;
     return {
       category: 'MOBILE_ATTENDANCE',
       platform: 'IOS_PWA',
-      osLabel: 'iOS',
-      modelLabel: isIpad ? 'iPad (Safari/PWA)' : 'iPhone (Safari/PWA)',
+      osLabel: isIpad ? 'iPadOS' : 'iOS',
+      modelLabel: isIpad ? 'iPad (iPadOS)' : 'iPhone (iOS)',
       isDesktopSiteOnMobile: false,
     };
   }
@@ -361,7 +417,6 @@ export const classifyClientDevice = (): ClientDeviceClassification => {
   // UA says Linux x86_64 or Windows/Mac, yet pointer is strictly coarse touch (no fine mouse) on compact physical screen.
   const hasCoarsePointer = Boolean(window.matchMedia?.('(pointer: coarse)').matches);
   const hasFinePointer = Boolean(window.matchMedia?.('(any-pointer: fine)').matches);
-  const touchPoints = typeof navigator.maxTouchPoints === 'number' ? navigator.maxTouchPoints : 0;
   const minScreenPx =
     typeof window.screen !== 'undefined'
       ? Math.min(window.screen.width || 9999, window.screen.height || 9999)
@@ -517,6 +572,7 @@ export interface DeviceBindingDisplaySummary {
   currentDeviceLabel: string;
   registeredDeviceLabel: string;
   desktopSiteWarning?: string;
+  inAppBrowserWarning?: string;
 }
 
 export function resolveDeviceBindingDisplay(
@@ -565,5 +621,6 @@ export function resolveDeviceBindingDisplay(
     currentDeviceLabel,
     registeredDeviceLabel,
     desktopSiteWarning: currentMeta.desktopSiteWarning,
+    inAppBrowserWarning: getInAppBrowserNotice(),
   };
 }

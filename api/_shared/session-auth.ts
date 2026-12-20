@@ -332,6 +332,30 @@ export function buildSessionCookie(req: any, rawToken: string, maxAge = SESSION_
 }
 
 /**
+ * Appends a Set-Cookie header cleanly as an array so setting multiple cookies
+ * (e.g. saga_session + saga_device_id) in one response never overwrites earlier cookies.
+ */
+export function appendSetCookieHeader(res: any, cookieValue: string): void {
+  if (!res || typeof res.setHeader !== 'function' || !cookieValue) return;
+  const cookieName = cookieValue.split('=')[0];
+  const existing = typeof res.getHeader === 'function' ? res.getHeader('Set-Cookie') : undefined;
+  if (Array.isArray(existing)) {
+    const filtered = existing.filter((entry) => typeof entry === 'string' && !entry.startsWith(`${cookieName}=`));
+    res.setHeader('Set-Cookie', [...filtered, cookieValue]);
+    return;
+  }
+  if (typeof existing === 'string' && existing.length > 0) {
+    if (existing.startsWith(`${cookieName}=`)) {
+      res.setHeader('Set-Cookie', cookieValue);
+    } else {
+      res.setHeader('Set-Cookie', [existing, cookieValue]);
+    }
+    return;
+  }
+  res.setHeader('Set-Cookie', cookieValue);
+}
+
+/**
  * Formats an expiring Set-Cookie header to clear the session cookie immediately upon logout
  */
 export function buildClearSessionCookie(req: any): string {

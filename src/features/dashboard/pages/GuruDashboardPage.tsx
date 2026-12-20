@@ -66,7 +66,7 @@ import {
 } from '../../../services/research-survey.service';
 import { isUserSarprasOfficer } from '../../sarpras/utils/sarpras-access.utils';
 import { PermissionGuardService } from '../../../services/permission-guard.service';
-import { ArrowLeft, ArrowRight, ChevronRight, Lock } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronRight, Compass, Lock } from 'lucide-react';
 import {
   SagaAdminHubIcon,
   SagaAppDownloadIcon,
@@ -5746,6 +5746,13 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                       <p className="text-xs text-amber-900 font-semibold leading-relaxed bg-amber-50 p-3 rounded-xl border border-amber-200">
                         {display.desktopSiteWarning}
                       </p>
+                    )}
+
+                    {display.inAppBrowserWarning && (
+                      <div className="flex items-start gap-2 text-xs text-sky-900 font-semibold leading-relaxed bg-sky-50 p-3 rounded-xl border border-sky-200">
+                        <Compass className="w-4 h-4 shrink-0 text-sky-700 mt-0.5" aria-hidden="true" />
+                        <span>{display.inAppBrowserWarning}</span>
+                      </div>
                     )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-slate-600 pt-0.5 bg-white/70 p-2.5 rounded-xl border border-slate-200/80">
