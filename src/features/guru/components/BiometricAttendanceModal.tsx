@@ -278,7 +278,7 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
         return;
       }
       const activeToken = token || `TOKEN_${user.id}_${Date.now()}`;
-      const activeDeviceUUID = deviceUUID || getOrCreateDeviceUUID();
+      const activeDeviceUUID = useAuthStore.getState().deviceUUID || getOrCreateDeviceUUID() || deviceUUID;
 
       const todayStr = getTodayDateInJakarta();
       const isAlreadyCheckedIn = (() => {

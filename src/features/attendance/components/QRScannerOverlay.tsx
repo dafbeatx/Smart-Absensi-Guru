@@ -520,12 +520,13 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
     try {
       logger.info('QRScannerOverlay', 'Sending scanAttendance payload to repository...', { isAlreadyCheckedIn });
 
+      const syncedDeviceUUID = useAuthStore.getState().deviceUUID || getOrCreateDeviceUUID() || deviceUUID;
       const res = await AttendanceRepository.scanAttendance({
         token: token,
         qr_seed: scanSeed,
         user_lat: currentCoords.latitude,
         user_lng: currentCoords.longitude,
-        device_uuid: deviceUUID,
+        device_uuid: syncedDeviceUUID,
         user_id: scanUser?.id || undefined,
         distance_meters: currentCoords.rawDistanceMeters ?? currentCoords.distanceMeters,
         gps_accuracy: currentCoords.accuracy,
