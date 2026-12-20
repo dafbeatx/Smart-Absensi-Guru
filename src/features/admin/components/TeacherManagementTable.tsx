@@ -1,14 +1,37 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { Award, Eye, EyeOff, KeyRound, RefreshCw } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import {
+  Award,
+  BookOpen,
+  Camera,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  Pencil,
+  Phone,
+  RefreshCw,
+  ShieldAlert,
+  Smartphone,
+  Star,
+  Trash2,
+  Unlock,
+} from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { Modal } from '../../../components/ui/Modal';
+import { SagaDeviceShieldIcon } from '../../../components/ui/SagaServiceIcons';
 import { AuditLogger } from '../../../services/audit-logger.service';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { AuthRepository } from '../../../repositories/AuthRepository';
 import { useToastStore } from '../../../store/useToastStore';
 import { ProviderFactory } from '../../../providers/provider-factory';
-import type { UserProfile, RoleCode, TeacherPointLog } from '../../../types/database.types';
+import type {
+  UserProfile,
+  RoleCode,
+  TeacherPointLog,
+  AdminDeviceOverviewEntry,
+} from '../../../types/database.types';
+import { formatDevicePlatformLabel } from '../../../utils/device.utils';
 import { TeacherPointHistoryModal } from '../../guru/components/TeacherPointHistoryModal';
 import { convertToWebP, formatFileSize } from '../../../utils/image.utils';
 import { handleAppError } from '../../../utils/error.utils';
@@ -57,6 +80,36 @@ export const TeacherManagementTable: React.FC<TeacherManagementTableProps> = ({
   const [isPointHistoryModalOpen, setIsPointHistoryModalOpen] = useState(false);
   const [allPointLogs, setAllPointLogs] = useState<TeacherPointLog[]>([]);
   const [isSyncingPoints, setIsSyncingPoints] = useState(false);
+  const [deviceOverviewMap, setDeviceOverviewMap] = useState<Record<string, AdminDeviceOverviewEntry>>({});
+  const [isResetDeviceModalOpen, setIsResetDeviceModalOpen] = useState(false);
+  const [resetDeviceTeacher, setResetDeviceTeacher] = useState<UserProfile | null>(null);
+  const [resetDeviceReason, setResetDeviceReason] = useState('');
+  const [isResettingDevice, setIsResettingDevice] = useState(false);
+
+  const loadDeviceOverview = useCallback(async () => {
+    try {
+      const provider = ProviderFactory.getProvider();
+      if (!provider.getAdminDeviceOverview) return;
+      const authToken = useAuthStore.getState().token || '';
+      const overview = await provider.getAdminDeviceOverview(authToken);
+      if (overview) {
+        setDeviceOverviewMap(overview);
+      }
+    } catch {
+      // ignore fallback errors before migration
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadDeviceOverview();
+    const handleDeviceResetEvt = () => {
+      void loadDeviceOverview();
+    };
+    window.addEventListener('smart_absensi_device_reset', handleDeviceResetEvt);
+    return () => {
+      window.removeEventListener('smart_absensi_device_reset', handleDeviceResetEvt);
+    };
+  }, [loadDeviceOverview]);
 
   const handleSyncAllPoints = async () => {
     if (isSyncingPoints) return;
@@ -586,28 +639,58 @@ export const TeacherManagementTable: React.FC<TeacherManagementTableProps> = ({
     }
   };
 
-  const handleResetDevice = async (teacher: UserProfile) => {
+  const handleOpenResetDeviceModal = (teacher: UserProfile) => {
     if (effectiveReadOnly) {
       showToast('warning', 'Akses Ditolak', 'Mode Lihat Saja (Read-Only) tidak dapat melepaskan ikatan HP.');
       return;
     }
+    setResetDeviceTeacher(teacher);
+    setResetDeviceReason('');
+    setIsResetDeviceModalOpen(true);
+  };
+
+  const handleConfirmResetDevice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetDeviceTeacher || effectiveReadOnly || isResettingDevice) return;
+
+    const cleanReason = resetDeviceReason.trim();
+    if (cleanReason.length < 5) {
+      showToast('error', 'Alasan Wajib Diisi', 'Masukkan alasan reset perangkat minimal 5 karakter untuk jejak audit.');
+      return;
+    }
+
+    setIsResettingDevice(true);
     try {
       const provider = ProviderFactory.getProvider();
       const token = useAuthStore.getState().token || '';
-      await provider.resetDevice(teacher.id, token);
+      await provider.resetDevice(resetDeviceTeacher.id, token, cleanReason);
 
       await AuditLogger.log({
         actorId: user?.id || 'op_1',
         actorRole: user?.role || 'ADMIN',
         actionType: 'RESET_DEVICE',
         targetEntity: 'Device_Binding',
-        newValue: JSON.stringify({ device_unbound: true }),
-        reason: `Reset ikatan HP oleh Admin Website untuk ${teacher.full_name}`,
+        newValue: JSON.stringify({
+          device_unbound: true,
+          target_user_id: resetDeviceTeacher.id,
+          reason: cleanReason,
+        }),
+        reason: `Reset ikatan HP untuk ${resetDeviceTeacher.full_name}: ${cleanReason}`,
       });
 
-      showToast('success', 'Reset Perangkat Berhasil!', `Ikatan HP untuk ${teacher.full_name} telah dilepas.`);
+      await loadDeviceOverview();
+      setIsResetDeviceModalOpen(false);
+      setResetDeviceTeacher(null);
+      setResetDeviceReason('');
+      showToast(
+        'success',
+        'Reset Perangkat Berhasil!',
+        `Ikatan HP untuk ${resetDeviceTeacher.full_name} dilepas dan sesi lama dihentikan.`
+      );
     } catch (err: unknown) {
-      handleAppError(err, 'TeacherManagementTable.handleResetDevice', 'Gagal Melepas Ikatan Perangkat');
+      handleAppError(err, 'TeacherManagementTable.handleConfirmResetDevice', 'Gagal Melepas Ikatan Perangkat');
+    } finally {
+      setIsResettingDevice(false);
     }
   };
 
@@ -845,7 +928,7 @@ export const TeacherManagementTable: React.FC<TeacherManagementTableProps> = ({
                       )}
                       {t.teaching_assignment && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9px] font-bold bg-teal-50 text-teal-800 border border-teal-200">
-                          <span>📖</span>
+                          <BookOpen className="w-2.5 h-2.5 text-teal-700 shrink-0" />
                           <span className="truncate max-w-37.5">
                             {Array.isArray(t.teaching_assignment) ? t.teaching_assignment.join(', ') : t.teaching_assignment}
                           </span>
@@ -854,8 +937,36 @@ export const TeacherManagementTable: React.FC<TeacherManagementTableProps> = ({
                     </div>
                     <p className="text-[11px] font-semibold text-slate-600 truncate">{t.position || 'Tenaga Pendidik'}</p>
                   </div>
-                  <span className="text-[11px] font-mono font-medium text-slate-500">💬 {t.phone_number || '-'}</span>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-mono font-medium text-slate-500 shrink-0">
+                    <Phone className="w-3 h-3 text-slate-400 shrink-0" />
+                    <span>{t.phone_number || '-'}</span>
+                  </span>
                 </div>
+
+              {/* Mobile Bound Device Info */}
+              {(() => {
+                const dev = deviceOverviewMap[t.id];
+                const hasBound = Boolean(dev?.device_name || dev?.bound_at || dev?.device_uuid_preview);
+                const resetCount = dev?.reset_count_30d || 0;
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-slate-100 text-[11px]">
+                    <span className="inline-flex items-center gap-1.5 text-slate-700 font-semibold truncate max-w-[70%]">
+                      <Smartphone className={`w-3.5 h-3.5 shrink-0 ${hasBound ? 'text-emerald-600' : 'text-slate-400'}`} />
+                      <span className="truncate">
+                        {hasBound
+                          ? `${dev?.device_name || 'HP Terdaftar'} (${formatDevicePlatformLabel(dev?.device_platform)})`
+                          : 'Belum ada HP terdaftar'}
+                      </span>
+                    </span>
+                    {resetCount > 0 && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-bold text-[10px] shrink-0">
+                        <ShieldAlert className="w-3 h-3 shrink-0" />
+                        <span>Reset 30h: {resetCount}x</span>
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Point Discipline Badge & History Trigger */}
               <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
@@ -866,12 +977,12 @@ export const TeacherManagementTable: React.FC<TeacherManagementTableProps> = ({
                     setSelectedTeacherForPoints(t);
                     setIsPointHistoryModalOpen(true);
                   }}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-950 font-black text-[11px] transition-all active:scale-95 shadow-2xs cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 min-h-9 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-950 font-black text-[11px] transition-all active:scale-95 shadow-2xs cursor-pointer"
                   title="Lihat riwayat perolehan poin guru ini"
                 >
-                  <span>⭐</span>
+                  <Star className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                   <span>{teacherPointsMap[t.id] ?? 0} Poin</span>
-                  <span className="text-[9.5px] text-amber-700 font-bold underline ml-0.5">Riwayat →</span>
+                  <span className="text-[9.5px] text-amber-700 font-bold underline ml-0.5">Riwayat</span>
                 </button>
               </div>
 
@@ -879,66 +990,80 @@ export const TeacherManagementTable: React.FC<TeacherManagementTableProps> = ({
               {!effectiveReadOnly ? (
                 <div className="grid grid-cols-4 gap-1.5 pt-1">
                   <button
+                    type="button"
                     onClick={() => handleOpenEditModal(t)}
-                    className="py-1.5 px-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-extrabold text-[10px] rounded-xl border border-emerald-200 transition-colors text-center active:scale-95"
+                    className="min-h-11 py-2 px-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-extrabold text-[11px] rounded-xl border border-emerald-200 transition-colors flex items-center justify-center gap-1 active:scale-95 cursor-pointer"
                   >
-                    ✏️ Edit
+                    <Pencil className="w-3.5 h-3.5 shrink-0" />
+                    <span>Edit</span>
                   </button>
                   <button
+                    type="button"
                     onClick={() => handleOpenPhotoModal(t)}
-                    className="py-1.5 px-2 bg-purple-50 hover:bg-purple-100 text-purple-700 font-extrabold text-[10px] rounded-xl border border-purple-200 transition-colors text-center active:scale-95"
+                    className="min-h-11 py-2 px-1.5 bg-purple-50 hover:bg-purple-100 text-purple-700 font-extrabold text-[11px] rounded-xl border border-purple-200 transition-colors flex items-center justify-center gap-1 active:scale-95 cursor-pointer"
                   >
-                    📷 Foto
+                    <Camera className="w-3.5 h-3.5 shrink-0" />
+                    <span>Foto</span>
                   </button>
                   <button
+                    type="button"
                     onClick={() => {
                       setSelectedTeacher(t);
                       setNewPin('123456');
                       setShowResetPin(false);
                       setIsResetPinOpen(true);
                     }}
-                    className="py-1.5 px-2 bg-amber-50 hover:bg-amber-100 text-amber-700 font-extrabold text-[10px] rounded-xl border border-amber-200 transition-colors text-center active:scale-95"
+                    className="min-h-11 py-2 px-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 font-extrabold text-[11px] rounded-xl border border-amber-200 transition-colors flex items-center justify-center gap-1 active:scale-95 cursor-pointer"
                   >
-                    🔑 PIN
+                    <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                    <span>PIN</span>
                   </button>
                   <button
-                    onClick={() => handleResetDevice(t)}
-                    className="py-1.5 px-2 bg-blue-50 hover:bg-blue-100 text-blue-700 font-extrabold text-[10px] rounded-xl border border-blue-200 transition-colors text-center active:scale-95"
+                    type="button"
+                    onClick={() => handleOpenResetDeviceModal(t)}
+                    className="min-h-11 py-2 px-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 font-extrabold text-[11px] rounded-xl border border-blue-200 transition-colors flex items-center justify-center gap-1 active:scale-95 cursor-pointer"
                   >
-                    📱 Device
+                    <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                    <span>Reset HP</span>
                   </button>
                   <button
+                    type="button"
                     onClick={() => handleToggleStatus(t)}
-                    className={`py-1.5 px-2 font-extrabold text-[10px] rounded-xl border transition-colors text-center active:scale-95 col-span-3 ${
+                    className={`min-h-11 py-2 px-2 font-extrabold text-[11px] rounded-xl border transition-colors flex items-center justify-center gap-1.5 active:scale-95 col-span-3 cursor-pointer ${
                       t.is_active ? 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200' : 'bg-emerald-100 text-emerald-800 border-emerald-300'
                     }`}
                   >
-                    {t.is_active ? '🔒 Nonaktifkan Akun' : '🔓 Aktifkan Akun'}
+                    {t.is_active ? <Lock className="w-3.5 h-3.5 shrink-0" /> : <Unlock className="w-3.5 h-3.5 shrink-0" />}
+                    <span>{t.is_active ? 'Nonaktifkan Akun' : 'Aktifkan Akun'}</span>
                   </button>
                   <button
+                    type="button"
                     onClick={() => {
                       setSelectedTeacher(t);
                       setIsDeleteModalOpen(true);
                     }}
-                    className="py-1.5 px-2 bg-red-50 hover:bg-red-100 text-red-700 font-extrabold text-[10px] rounded-xl border border-red-200 transition-colors text-center active:scale-95"
+                    className="min-h-11 py-2 px-1.5 bg-red-50 hover:bg-red-100 text-red-700 font-extrabold text-[11px] rounded-xl border border-red-200 transition-colors flex items-center justify-center gap-1 active:scale-95 cursor-pointer"
                   >
-                    🗑️ Hapus
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>Hapus</span>
                   </button>
                 </div>
               ) : (
-                <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between">
+                <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => {
                       setSelectedTeacherForPoints(t);
                       setIsPointHistoryModalOpen(true);
                     }}
-                    className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 font-extrabold text-[10px] rounded-xl border border-amber-200 transition-colors shadow-2xs cursor-pointer"
+                    className="min-h-11 px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 font-extrabold text-[11px] rounded-xl border border-amber-200 transition-colors shadow-2xs cursor-pointer inline-flex items-center gap-1.5"
                   >
-                    ⭐ Riwayat Poin
+                    <Star className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span>Riwayat Poin</span>
                   </button>
-                  <span className="text-[10px] font-bold text-slate-400 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200">
-                    👁️ Akses Lihat (Read-Only)
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-500 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200">
+                    <Eye className="w-3.5 h-3.5 shrink-0" />
+                    <span>Akses Lihat (Read-Only)</span>
                   </span>
                 </div>
               )}
@@ -955,6 +1080,7 @@ export const TeacherManagementTable: React.FC<TeacherManagementTableProps> = ({
             <tr>
               <th className="p-3">Nama & NPP</th>
               <th className="p-3">Role & Jabatan</th>
+              <th className="p-3">Perangkat HP (1 Akun = 1 HP)</th>
               <th className="p-3">Kontak WA</th>
               <th className="p-3">Status</th>
               <th className="p-3 text-center">Poin Disiplin</th>
@@ -999,13 +1125,50 @@ export const TeacherManagementTable: React.FC<TeacherManagementTableProps> = ({
                       )}
                       {t.teaching_assignment && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] font-bold bg-teal-50 text-teal-800 border border-teal-200">
-                          <span>📖</span>
+                          <BookOpen className="w-3 h-3 text-teal-700 shrink-0" />
                           <span>{Array.isArray(t.teaching_assignment) ? t.teaching_assignment.join(', ') : t.teaching_assignment}</span>
                         </span>
                       )}
                     </div>
                     <p className="text-[11px] text-slate-500 font-medium mt-0.5">{t.position}</p>
                   </td>
+                <td className="p-3">
+                  {(() => {
+                    const dev = deviceOverviewMap[t.id];
+                    const hasBound = Boolean(dev?.device_name || dev?.bound_at || dev?.device_uuid_preview);
+                    const resetCount = dev?.reset_count_30d || 0;
+                    const lastActive = dev?.last_used_at || dev?.bound_at;
+                    const lastActiveStr = lastActive
+                      ? new Date(lastActive).toLocaleDateString('id-ID', {
+                          timeZone: 'Asia/Jakarta',
+                          day: '2-digit',
+                          month: 'short',
+                        })
+                      : null;
+                    return (
+                      <div className="space-y-1 max-w-48">
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
+                          <Smartphone className={`w-3.5 h-3.5 shrink-0 ${hasBound ? 'text-emerald-600' : 'text-slate-400'}`} />
+                          <span className="truncate">
+                            {hasBound ? dev?.device_name || 'HP Terdaftar' : 'Belum Terikat'}
+                          </span>
+                        </div>
+                        {hasBound && (
+                          <div className="text-[10px] text-slate-500 flex items-center gap-1.5 flex-wrap">
+                            <span>{formatDevicePlatformLabel(dev?.device_platform)}</span>
+                            {lastActiveStr && <span>• Aktif {lastActiveStr}</span>}
+                          </div>
+                        )}
+                        {resetCount > 0 && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                            <ShieldAlert className="w-3 h-3 shrink-0" />
+                            <span>Reset 30h: {resetCount}x</span>
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </td>
                 <td className="p-3 text-slate-600 font-medium">{t.phone_number}</td>
                 <td className="p-3">
                   <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
@@ -1024,68 +1187,81 @@ export const TeacherManagementTable: React.FC<TeacherManagementTableProps> = ({
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-950 font-black text-xs transition-all active:scale-95 cursor-pointer shadow-2xs"
                     title="Klik untuk melihat riwayat rincian poin guru ini"
                   >
-                    <span>⭐</span>
+                    <Star className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                     <span>{teacherPointsMap[t.id] ?? 0} Poin</span>
                   </button>
                 </td>
                 <td className="p-3 text-right">
                   {!effectiveReadOnly ? (
-                    <div className="space-x-1.5 inline-block">
+                    <div className="gap-1.5 inline-flex flex-wrap justify-end">
                       <button
+                        type="button"
                         onClick={() => {
                           setSelectedTeacherForPoints(t);
                           setIsPointHistoryModalOpen(true);
                         }}
-                        className="px-2.5 py-1 bg-amber-50 text-amber-900 hover:bg-amber-100 font-bold rounded-lg transition-colors border border-amber-200"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-amber-50 text-amber-900 hover:bg-amber-100 font-bold rounded-lg transition-colors border border-amber-200 cursor-pointer"
                         title="Lihat riwayat perolehan poin"
                       >
-                        ⭐ Poin
+                        <Star className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        <span>Poin</span>
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleOpenEditModal(t)}
-                        className="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold rounded-lg transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold rounded-lg transition-colors cursor-pointer"
                       >
-                        ✏️ Edit
+                        <Pencil className="w-3.5 h-3.5 shrink-0" />
+                        <span>Edit</span>
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleOpenPhotoModal(t)}
-                        className="px-2.5 py-1 bg-purple-50 text-purple-700 hover:bg-purple-100 font-bold rounded-lg transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-purple-50 text-purple-700 hover:bg-purple-100 font-bold rounded-lg transition-colors cursor-pointer"
                       >
-                        📷 Foto
+                        <Camera className="w-3.5 h-3.5 shrink-0" />
+                        <span>Foto</span>
                       </button>
                       <button
+                        type="button"
                         onClick={() => {
                           setSelectedTeacher(t);
                           setNewPin('123456');
                           setShowResetPin(false);
                           setIsResetPinOpen(true);
                         }}
-                        className="px-2.5 py-1 bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold rounded-lg transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-amber-50 text-amber-700 hover:bg-amber-100 font-bold rounded-lg transition-colors cursor-pointer"
                       >
-                        🔑 PIN
+                        <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                        <span>PIN</span>
                       </button>
                       <button
-                        onClick={() => handleResetDevice(t)}
-                        className="px-2.5 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold rounded-lg transition-colors"
+                        type="button"
+                        onClick={() => handleOpenResetDeviceModal(t)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold rounded-lg transition-colors cursor-pointer"
                       >
-                        📱 Device
+                        <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                        <span>Reset HP</span>
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleToggleStatus(t)}
-                        className={`px-2.5 py-1 font-bold rounded-lg transition-colors ${
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 font-bold rounded-lg transition-colors cursor-pointer ${
                           t.is_active ? 'bg-amber-50 text-amber-700 hover:bg-amber-100' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
                         }`}
                       >
                         {t.is_active ? 'Nonaktifkan' : 'Aktifkan'}
                       </button>
                       <button
+                        type="button"
                         onClick={() => {
                           setSelectedTeacher(t);
                           setIsDeleteModalOpen(true);
                         }}
-                        className="px-2.5 py-1 bg-red-50 text-red-700 hover:bg-red-100 font-bold rounded-lg transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-red-50 text-red-700 hover:bg-red-100 font-bold rounded-lg transition-colors cursor-pointer"
                       >
-                        🗑️ Hapus
+                        <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>Hapus</span>
                       </button>
                     </div>
                   ) : (
@@ -1776,6 +1952,148 @@ export const TeacherManagementTable: React.FC<TeacherManagementTableProps> = ({
             </div>
           </div>
         )}
+      </Modal>
+
+      {/* Modal Konfirmasi & Audit Reset Ikatan Perangkat HP (Infinix Note 8 100dvh Standard) */}
+      <Modal
+        isOpen={isResetDeviceModalOpen && Boolean(resetDeviceTeacher)}
+        onClose={() => {
+          if (!isResettingDevice) {
+            setIsResetDeviceModalOpen(false);
+            setResetDeviceTeacher(null);
+            setResetDeviceReason('');
+          }
+        }}
+        title="Reset Ikatan Perangkat HP"
+        maxWidth="lg"
+        mobileFullscreen
+      >
+        {resetDeviceTeacher && (() => {
+          const boundInfo = deviceOverviewMap[resetDeviceTeacher.id];
+          const resetCount = boundInfo?.reset_count_30d || 0;
+          const quickReasons = [
+            'Ganti HP baru',
+            'Migrasi Chrome PWA ke APK SAGA',
+            'HP hilang atau rusak',
+            'Clear cache / ganti browser HP',
+          ];
+
+          return (
+            <form onSubmit={handleConfirmResetDevice} className="flex flex-col h-full justify-between gap-4">
+              <div className="space-y-4 text-xs sm:text-sm">
+                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                  <div className="flex items-start gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 flex items-center justify-center shrink-0">
+                      <SagaDeviceShieldIcon className="w-6 h-6" />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <h4 className="font-bold text-slate-900 truncate">{resetDeviceTeacher.full_name}</h4>
+                      <p className="text-xs text-slate-600">NPP: {resetDeviceTeacher.nip || '-'}</p>
+                    </div>
+                    {resetCount > 0 && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold shrink-0">
+                        <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                        <span>Reset 30h: {resetCount}x</span>
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-1 text-xs">
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500">Perangkat Terikat Saat Ini:</span>
+                      <span className="font-bold text-slate-900 text-right">
+                        {boundInfo?.device_name || 'Belum ada metadata perangkat'}
+                      </span>
+                    </div>
+                    {boundInfo?.device_platform && (
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-500">Platform:</span>
+                        <span className="font-semibold text-slate-800">
+                          {formatDevicePlatformLabel(boundInfo.device_platform)}
+                        </span>
+                      </div>
+                    )}
+                    {boundInfo?.last_used_at && (
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-500">Terakhir Aktif:</span>
+                        <span className="font-semibold text-slate-800">
+                          {new Date(boundInfo.last_used_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 leading-relaxed flex items-start gap-2.5">
+                  <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                  <span>
+                    Setelah direset, seluruh sesi login pada HP lama milik guru tersebut akan <strong>otomatis keluar (force logout)</strong> dan ikatan baru hanya berlaku di HP pribadi yang digunakan berikutnya.
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-slate-700">
+                    Pilih Cepat atau Tulis Alasan Reset (Wajib Audit):
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {quickReasons.map((qr) => (
+                      <button
+                        key={qr}
+                        type="button"
+                        onClick={() => setResetDeviceReason(qr)}
+                        className={`min-h-11 px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
+                          resetDeviceReason === qr
+                            ? 'bg-slate-900 text-white border-slate-900'
+                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        {qr}
+                      </button>
+                    ))}
+                  </div>
+                  <textarea
+                    rows={3}
+                    required
+                    minLength={5}
+                    maxLength={300}
+                    value={resetDeviceReason}
+                    onChange={(e) => setResetDeviceReason(e.target.value)}
+                    placeholder="Contoh: Guru ganti HP baru setelah verifikasi langsung di ruang Tata Usaha..."
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                  />
+                  <p className="text-[11px] text-slate-500">
+                    Minimal 5 karakter. Aksi ini dicatat permanen atas nama Admin dan waktu WIB saat ini.
+                  </p>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-200 flex gap-2.5 sticky bottom-0 bg-white pb-[max(8px,env(safe-area-inset-bottom))]">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="flex-1 min-h-12"
+                  disabled={isResettingDevice}
+                  onClick={() => {
+                    setIsResetDeviceModalOpen(false);
+                    setResetDeviceTeacher(null);
+                    setResetDeviceReason('');
+                  }}
+                >
+                  Batal
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  className="flex-1 min-h-12 bg-[#0D5C46] hover:bg-[#094736] font-bold"
+                  isLoading={isResettingDevice}
+                  disabled={isResettingDevice || resetDeviceReason.trim().length < 5}
+                >
+                  Lepas Ikatan &amp; Logout HP Lama
+                </Button>
+              </div>
+            </form>
+          );
+        })()}
       </Modal>
 
       {/* Modal Riwayat Pendapatan Poin Transparan Guru */}

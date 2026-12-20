@@ -486,7 +486,9 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
     const handleRealtimeUpdate = () => {
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
-        loadNotifications(true);
+        // Respect SupabaseProvider L1 TTL caches: real DB notification/attendance/leave mutations
+        // already invalidate the matching cache slice prior to emitting events.
+        loadNotifications(false);
       }, 2000);
     };
 
@@ -505,7 +507,13 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
     // Supabase Realtime subscription via service
     let unsubRealtime = () => {};
     if (user?.id) {
-      unsubRealtime = NotificationService.subscribeRealtime(user.id, handleRealtimeUpdate);
+      unsubRealtime = NotificationService.subscribeRealtime(user.id, (ev) => {
+        if (ev?.table === 'notification_reads' || ev?.eventType === 'READ') {
+          syncReadIdsFromService();
+          return;
+        }
+        handleRealtimeUpdate();
+      });
     }
 
     window.addEventListener('smart_absensi_scanned', handleRealtimeUpdate);
@@ -526,7 +534,7 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
       window.removeEventListener('smart_absensi_notifications_updated', handleRealtimeUpdate);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [loadNotifications, user?.id]);
+  }, [loadNotifications, syncReadIdsFromService, user?.id]);
 
   // Close dropdown when clicking outside
   useEffect(() => {

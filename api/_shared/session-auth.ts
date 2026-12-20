@@ -387,7 +387,7 @@ export interface AuthenticateUserOptions {
   includeAvatar?: boolean;
 }
 
-const SESSION_LAST_SEEN_THROTTLE_MS = 30 * 60 * 1000; // Update last_seen_at max once per 30m to save Log Ingestion
+export const SESSION_LAST_SEEN_THROTTLE_MS = 4 * 60 * 60 * 1000; // Update last_seen_at max once per 4h to save Log Ingestion
 
 export async function authenticateUser(req: any, options?: AuthenticateUserOptions): Promise<AuthContext> {
   const includeAvatar = options?.includeAvatar === true;

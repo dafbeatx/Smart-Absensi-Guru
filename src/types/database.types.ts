@@ -29,10 +29,33 @@ export type AttendanceAction = 'CHECK_IN' | 'CHECK_OUT' | 'ALREADY_COMPLETED';
 
 export type DeviceBindingStatus = 'ACTIVE' | 'UNBOUND' | 'DIFFERENT_DEVICE' | 'NEEDS_ADMIN_RESET' | 'UNAVAILABLE';
 
+export type DeviceConflictType =
+  | 'DEVICE_MISMATCH'
+  | 'DEVICE_OWNED_BY_OTHER'
+  | 'DESKTOP_NOT_ALLOWED'
+  | 'DESKTOP_SITE_ON_MOBILE';
+
+export interface BoundDeviceInfo {
+  device_name: string | null;
+  device_platform: string | null;
+  device_os: string | null;
+  bound_at: string | null;
+  last_used_at: string | null;
+  device_uuid_preview?: string | null;
+}
+
+export interface AdminDeviceOverviewEntry extends BoundDeviceInfo {
+  reset_count_30d: number;
+}
+
 export interface DeviceBindingCheckResult {
   status: DeviceBindingStatus;
   message: string;
   registered_uuid?: string;
+  conflict_type?: DeviceConflictType;
+  is_desktop_mode?: boolean;
+  is_multi_device_exempt?: boolean;
+  bound_device?: BoundDeviceInfo | null;
 }
 
 export type NotificationSeverity = 'INFO' | 'SUCCESS' | 'WARNING' | 'CRITICAL';

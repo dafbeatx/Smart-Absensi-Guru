@@ -5,7 +5,7 @@ import {
   useTabBackNavigation,
 } from '../../../hooks/useBackNavigation';
 import { useAuthStore } from '../../../store/useAuthStore';
-import { getOrCreateDeviceUUID } from '../../../utils/device.utils';
+import { getOrCreateDeviceUUID, resolveDeviceBindingDisplay } from '../../../utils/device.utils';
 import { hasRecoverableCorrectionDraft } from '../../../utils/correction-draft.utils';
 import { useToastStore } from '../../../store/useToastStore';
 import { Modal } from '../../../components/ui/Modal';
@@ -577,7 +577,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
     }
   }, [user, deviceUUID]);
 
-  const fetchNotificationsForKepsek = useCallback(async () => {
+  const fetchNotificationsForKepsek = useCallback(async (forceRefresh = false) => {
     if (!user?.id) return;
     try {
       const provider = ProviderFactory.getProvider();
@@ -588,7 +588,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
         NotificationService.subscribeUserToPush(user.id).catch(() => {});
       }
 
-      const notifs = await provider.getNotifications(user.id, authToken, user.role, true).catch(() => []);
+      const notifs = await provider.getNotifications(user.id, authToken, user.role, forceRefresh).catch(() => []);
       const readIds = NotificationService.getReadNotificationIds(user.id);
       let allItems: AppNotification[] = (notifs || []).map((n) => ({
         ...n,
@@ -740,17 +740,31 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
   }, []);
 
   const handleManualRefresh = useCallback(() => {
+    const provider = ProviderFactory.getProvider() as { invalidateCacheSlice?: (s: string[]) => void };
+    provider.invalidateCacheSlice?.(['attendance', 'leaves', 'notifications', 'users']);
     fetchUsersFromBackend();
     fetchPendingRequests();
     fetchAttendanceRecords();
     fetchComplaintsCount();
     fetchMyAttendance();
-    fetchNotificationsForKepsek();
+    fetchNotificationsForKepsek(true);
   }, [
     fetchUsersFromBackend,
     fetchPendingRequests,
     fetchAttendanceRecords,
     fetchComplaintsCount,
+    fetchMyAttendance,
+    fetchNotificationsForKepsek,
+  ]);
+
+  const handlePassiveSync = useCallback(() => {
+    fetchPendingRequests();
+    fetchAttendanceRecords();
+    fetchMyAttendance();
+    fetchNotificationsForKepsek(false);
+  }, [
+    fetchPendingRequests,
+    fetchAttendanceRecords,
     fetchMyAttendance,
     fetchNotificationsForKepsek,
   ]);
@@ -798,14 +812,41 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
       }, 500);
     };
 
+    let notifDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const debouncedFetchNotifs = () => {
+      if (notifDebounceTimer) clearTimeout(notifDebounceTimer);
+      notifDebounceTimer = setTimeout(() => {
+        fetchNotificationsForKepsek(false);
+      }, 600);
+    };
+
+    const syncLocalReadState = () => {
+      if (!user?.id) return;
+      const readSet = NotificationService.getReadNotificationIds(user.id);
+      setNotifications((prev) =>
+        prev.map((n) => ({ ...n, is_read: Boolean(n.is_read) || readSet.has(n.id) }))
+      );
+    };
+
     const unsubNotifRealtime = user?.id
-      ? NotificationService.subscribeRealtime(user.id, () => {
-          fetchNotificationsForKepsek();
+      ? NotificationService.subscribeRealtime(user.id, (ev) => {
+          if (ev?.table === 'notification_reads' || ev?.eventType === 'READ') {
+            syncLocalReadState();
+            return;
+          }
+          debouncedFetchNotifs();
         })
       : () => {};
 
     const handleNotifEvent = () => {
-      fetchNotificationsForKepsek();
+      debouncedFetchNotifs();
+    };
+
+    const handleNotifReadEvent = (e: Event) => {
+      syncLocalReadState();
+      if ((e as CustomEvent<any>)?.detail?.fromRemote === true) {
+        debouncedFetchNotifs();
+      }
     };
 
     window.addEventListener('smart_absensi_scanned', handleScannedEvent);
@@ -815,7 +856,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
     window.addEventListener('smart_absensi_teachers_updated', handleSyncTeachers);
     window.addEventListener('smart_absensi_complaints_updated', handleComplaintsUpdated);
     window.addEventListener('smart_absensi_notifications_updated', handleNotifEvent);
-    window.addEventListener('smart_absensi_notifications_read_updated', handleNotifEvent);
+    window.addEventListener('smart_absensi_notifications_read_updated', handleNotifReadEvent);
     window.addEventListener('smart_absensi_notification_pushed', handleNotifEvent);
     const handleStorageKeyFiltered = (e: StorageEvent) => {
       if (!e.key) {
@@ -833,6 +874,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
     return () => {
       if (scanDebounceTimer) clearTimeout(scanDebounceTimer);
       if (leaveDebounceTimer) clearTimeout(leaveDebounceTimer);
+      if (notifDebounceTimer) clearTimeout(notifDebounceTimer);
       unsubNotifRealtime();
       window.removeEventListener('smart_absensi_scanned', handleScannedEvent);
       window.removeEventListener('smart_absensi_records_updated', handleScannedEvent);
@@ -841,7 +883,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
       window.removeEventListener('smart_absensi_teachers_updated', handleSyncTeachers);
       window.removeEventListener('smart_absensi_complaints_updated', handleComplaintsUpdated);
       window.removeEventListener('smart_absensi_notifications_updated', handleNotifEvent);
-      window.removeEventListener('smart_absensi_notifications_read_updated', handleNotifEvent);
+      window.removeEventListener('smart_absensi_notifications_read_updated', handleNotifReadEvent);
       window.removeEventListener('smart_absensi_notification_pushed', handleNotifEvent);
       window.removeEventListener('storage', handleStorageKeyFiltered);
     };
@@ -856,13 +898,13 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
   ]);
 
   useCrossDeviceSync({
-    onSync: handleManualRefresh,
+    onSync: handlePassiveSync,
     cooldownMs: 600000,
     enabled: !!user?.id,
   });
 
   useLiveAttendanceSync({
-    onSync: handleManualRefresh,
+    onSync: handlePassiveSync,
     heartbeatIntervalMs: 900000,
     enabled: !!user?.id,
   });
@@ -2117,26 +2159,38 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
               )}
 
               {/* Device Binding Status */}
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between text-xs gap-2">
-                  <span className="font-bold text-[#0F172A] text-xs sm:text-sm flex items-center gap-2">
-                    <SagaDeviceShieldIcon className="w-5 h-5 shrink-0" />
-                    <span>Keamanan Perangkat (1 Akun = 1 HP)</span>
-                  </span>
-                  <span
-                    className={`px-2.5 py-0.5 text-[11px] font-bold rounded-full border shrink-0 ${
-                      deviceBindingStatus.status === 'ACTIVE'
-                        ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                        : 'bg-amber-100 text-amber-900 border-amber-300'
-                    }`}
-                  >
-                    {deviceBindingStatus.status === 'ACTIVE' ? 'TERIKAT AKTIF' : deviceBindingStatus.status}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-600 font-medium leading-relaxed bg-white p-3 rounded-xl border border-slate-200">
-                  {deviceBindingStatus.message}
-                </p>
-              </div>
+              {(() => {
+                const display = resolveDeviceBindingDisplay(deviceBindingStatus, deviceUUID);
+                return (
+                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between text-xs gap-2">
+                      <span className="font-bold text-[#0F172A] text-xs sm:text-sm flex items-center gap-2">
+                        <SagaDeviceShieldIcon className="w-5 h-5 shrink-0" />
+                        <span>Keamanan Perangkat (1 Akun = 1 HP)</span>
+                      </span>
+                      <span className={`px-2.5 py-0.5 text-[11px] font-bold rounded-full border shrink-0 ${display.badgeClassName}`}>
+                        {display.badgeText}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-700 font-medium leading-relaxed bg-white p-3 rounded-xl border border-slate-200">
+                      {deviceBindingStatus.message}
+                    </p>
+                    {display.desktopSiteWarning && (
+                      <p className="text-xs text-amber-900 font-semibold leading-relaxed bg-amber-50 p-3 rounded-xl border border-amber-200">
+                        {display.desktopSiteWarning}
+                      </p>
+                    )}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-slate-600 bg-white/70 p-2.5 rounded-xl border border-slate-200/80">
+                      <div className="truncate">
+                        Perangkat Saat Ini: <strong className="text-slate-900">{display.currentDeviceLabel}</strong>
+                      </div>
+                      <div className="truncate sm:text-right">
+                        HP Terdaftar: <strong className="text-slate-900">{display.registeredDeviceLabel}</strong>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Biometric Fingerprint HP */}
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">

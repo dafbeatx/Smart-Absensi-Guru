@@ -315,27 +315,38 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
       return;
     }
 
-    // 1.5 Strict Device Binding Check (Exempting Dafa Maulana, S.Pd)
+    // 1.5 Fail-Closed + Offline-Safe Strict Device Binding Check (1 Akun = 1 HP & 1 HP = 1 Akun)
     const scanUser = useAuthStore.getState().user;
-    const isExempted = scanUser && scanUser.full_name.toLowerCase().includes('dafa maulana');
-
-    if (!isExempted && scanUser) {
+    if (scanUser) {
       try {
         const provider = ProviderFactory.getProvider();
-        const deviceUUID = useAuthStore.getState().deviceUUID || getOrCreateDeviceUUID();
-        const token = useAuthStore.getState().token || 'TOKEN';
-        const bindingCheck = await provider.checkDeviceBinding(scanUser.id, deviceUUID, token);
+        const activeDeviceUUID = useAuthStore.getState().deviceUUID || getOrCreateDeviceUUID();
+        const authToken = useAuthStore.getState().token || '';
+        const bindingCheck = provider.verifyAttendanceDevice
+          ? await provider.verifyAttendanceDevice(scanUser.id, activeDeviceUUID, authToken, { isOfflineMode })
+          : await provider.checkDeviceBinding(scanUser.id, activeDeviceUUID, authToken);
 
-        if (bindingCheck.status === 'DIFFERENT_DEVICE') {
-          logger.warn('QRScannerOverlay', 'Attendance rejected due to Strict Device Binding mismatch');
+        if (!bindingCheck || bindingCheck.status !== 'ACTIVE') {
+          logger.warn('QRScannerOverlay', 'Attendance rejected due to strict device binding gate:', bindingCheck);
           SoundService.playError();
-          setRejectionReason('Absensi Ditolak! HP Ini Tidak Terdaftar.\n\nPembatasan Strict (1 Akun = 1 HP) aktif untuk mencegah titip absen. Silakan gunakan HP pribadi yang terdaftar atau ajukan reset device ke Admin.');
+          setRejectionReason(
+            bindingCheck?.message
+              ? `Absensi Ditolak!\n\n${bindingCheck.message}`
+              : 'Absensi Ditolak! HP ini belum terdaftar atau tidak cocok dengan perangkat resmi akun Anda. Hubungi Admin/Operator bila Anda mengganti HP.'
+          );
           setIsRejectionModalOpen(true);
           isProcessingRef.current = false;
           return;
         }
       } catch (e) {
-        console.warn('Device binding check exception during scan:', e);
+        logger.warn('QRScannerOverlay', 'Device binding check error during scan:', e);
+        SoundService.playError();
+        setRejectionReason(
+          'Absensi Ditolak! Status keamanan perangkat HP belum dapat diverifikasi saat ini. Pastikan koneksi internet aktif lalu pindai ulang.'
+        );
+        setIsRejectionModalOpen(true);
+        isProcessingRef.current = false;
+        return;
       }
     }
 

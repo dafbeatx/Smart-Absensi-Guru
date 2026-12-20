@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { UserProfile } from '../types/database.types';
 import {
+  clearVerifiedDeviceCache,
   getOrCreateDeviceUUID,
   getDeviceModelString,
   reconcilePersistentDeviceUUID,
@@ -48,6 +49,7 @@ export const useAuthStore = create<AuthState>()(
       logout: () => {
         const currentToken = get().token;
         const currentUser = get().user;
+        clearVerifiedDeviceCache();
         if (typeof window !== 'undefined') {
           try {
             window.dispatchEvent(

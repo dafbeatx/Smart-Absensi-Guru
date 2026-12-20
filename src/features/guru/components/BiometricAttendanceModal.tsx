@@ -17,6 +17,7 @@ import { GPSService } from '../../../services/gps.service';
 import type { GPSCoordinates } from '../../../services/gps.service';
 import { BiometricService } from '../../../services/biometric.service';
 import { AttendanceRepository } from '../../../repositories/AttendanceRepository';
+import { ProviderFactory } from '../../../providers/provider-factory';
 import { SoundService } from '../../../services/audio.service';
 import { SpeechService } from '../../../services/speech.service';
 import { CONSTANTS } from '../../../config/constants';
@@ -63,6 +64,8 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
   const [isEnrolled, setIsEnrolled] = useState<boolean>(false);
   const [isVerifyingBio, setIsVerifyingBio] = useState<boolean>(false);
   const [bioError, setBioError] = useState<string | null>(null);
+  const [deviceGateError, setDeviceGateError] = useState<string | null>(null);
+  const [isCheckingDeviceGate, setIsCheckingDeviceGate] = useState<boolean>(false);
 
   const [attendanceSuccess, setAttendanceSuccess] = useState<{
     timestamp: string;
@@ -191,6 +194,35 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
     }
   }, [user?.id]);
 
+  // Verifikasi ketat ikatan HP (1 Akun = 1 HP & 1 HP = 1 Akun, menolak Laptop/Desktop)
+  const verifyDeviceForBiometric = useCallback(async (): Promise<boolean> => {
+    if (!user?.id) return false;
+    setIsCheckingDeviceGate(true);
+    try {
+      const provider = ProviderFactory.getProvider();
+      const activeDeviceUUID = deviceUUID || getOrCreateDeviceUUID();
+      const isOfflineMode = typeof navigator !== 'undefined' && !navigator.onLine;
+      const checkRes = provider.verifyAttendanceDevice
+        ? await provider.verifyAttendanceDevice(user.id, activeDeviceUUID, token || '', { isOfflineMode })
+        : await provider.checkDeviceBinding(user.id, activeDeviceUUID, token || '');
+
+      if (!checkRes || checkRes.status !== 'ACTIVE') {
+        setDeviceGateError(
+          checkRes?.message ||
+            'HP ini tidak terdaftar untuk presensi Sidik Jari akun Anda. Gunakan HP pribadi yang terdaftar atau hubungi Operator/Admin untuk reset ikatan perangkat.'
+        );
+        return false;
+      }
+      setDeviceGateError(null);
+      return true;
+    } catch {
+      setDeviceGateError('Status keamanan perangkat HP belum dapat diverifikasi. Periksa koneksi internet lalu coba kembali.');
+      return false;
+    } finally {
+      setIsCheckingDeviceGate(false);
+    }
+  }, [user?.id, deviceUUID, token]);
+
   useEffect(() => {
     let isMounted = true;
     if (isOpen) {
@@ -198,7 +230,9 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
       setGpsCoords(null);
       setAttendanceSuccess(null);
       setBioError(null);
+      setDeviceGateError(null);
       checkBiometrics();
+      verifyDeviceForBiometric();
       checkGPSLocation();
 
       // Pre-warming watcher hidup selama modal Biometrik terbuka + cleanup otomatis saat ditutup
@@ -227,7 +261,7 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
         stopWatch();
       };
     }
-  }, [isOpen, checkBiometrics, checkGPSLocation, evaluateAndApplyBiometricGPS]);
+  }, [isOpen, checkBiometrics, verifyDeviceForBiometric, checkGPSLocation, evaluateAndApplyBiometricGPS]);
 
   /**
    * Helper inti untuk menyimpan transaksi absensi ke repository backend
@@ -237,6 +271,12 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
     if (!user?.id || !gpsCoords) return;
 
     try {
+      const deviceAllowed = await verifyDeviceForBiometric();
+      if (!deviceAllowed) {
+        SoundService.play('ERROR');
+        setIsVerifyingBio(false);
+        return;
+      }
       const activeToken = token || `TOKEN_${user.id}_${Date.now()}`;
       const activeDeviceUUID = deviceUUID || getOrCreateDeviceUUID();
 
@@ -369,6 +409,12 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
       return;
     }
 
+    const deviceAllowed = await verifyDeviceForBiometric();
+    if (!deviceAllowed) {
+      SoundService.play('ERROR');
+      return;
+    }
+
     if (!isInsideGeofence || !gpsCoords) {
       setBioError(`Absensi ditolak! Posisi Anda terdeteksi berada di luar area sekolah (${gpsCoords?.distanceMeters || 0}m > ${effectiveAllowedRadius}m).`);
       SoundService.play('ERROR');
@@ -404,6 +450,12 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
     if (!user?.id) return;
     if (isBiometricLocked && biometricGate) {
       setBioError(biometricGate.lockReason);
+      SoundService.play('ERROR');
+      return;
+    }
+
+    const deviceAllowed = await verifyDeviceForBiometric();
+    if (!deviceAllowed) {
       SoundService.play('ERROR');
       return;
     }
@@ -464,8 +516,45 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
         mobileFullscreen
       >
       <div className="space-y-4 text-slate-800">
-        {/* State 0: Fitur Sidik Jari Terkunci (< 200 Poin Bulan Berjalan WIB) */}
-        {isBiometricLocked && biometricGate ? (
+        {/* State 0b: Ditolak oleh Gerbang Keamanan Perangkat (1 Akun = 1 HP / 1 HP = 1 Akun / Laptop) */}
+        {!isBiometricLocked && deviceGateError ? (
+          <div className="py-4 space-y-4">
+            <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 space-y-2.5">
+              <div className="flex items-start gap-3">
+                <div className="w-11 h-11 rounded-xl bg-rose-100 border border-rose-200 text-rose-700 flex items-center justify-center shrink-0">
+                  <SagaDeviceShieldIcon className="w-6 h-6" />
+                </div>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <h3 className="text-sm sm:text-base font-bold text-rose-900">
+                    Perangkat Belum Terverifikasi untuk Presensi
+                  </h3>
+                  <p className="text-xs sm:text-sm text-rose-900/90 leading-relaxed whitespace-pre-line">
+                    {deviceGateError}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <Button
+                variant="secondary"
+                disabled={isCheckingDeviceGate}
+                onClick={() => void verifyDeviceForBiometric()}
+                className="w-full min-h-12 py-3 text-xs font-bold"
+              >
+                {isCheckingDeviceGate ? 'Memeriksa Perangkat...' : 'Periksa Ulang Perangkat'}
+              </Button>
+              <Button
+                variant="primary"
+                onClick={handleModalClose}
+                className="w-full min-h-12 py-3 text-xs font-bold bg-[#0D5C46] hover:bg-[#094736]"
+              >
+                Tutup
+              </Button>
+            </div>
+          </div>
+        ) : /* State 0: Fitur Sidik Jari Terkunci (< 200 Poin Bulan Berjalan WIB) */
+        isBiometricLocked && biometricGate ? (
           <div className="py-4 space-y-4">
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
               <div className="flex items-start gap-3">

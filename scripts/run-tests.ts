@@ -7,6 +7,7 @@ import { MasterTestRunner } from '../src/services/test-runner.service';
 import { runBroadcastWave1SecurityTestSuite } from '../src/services/__tests__/broadcast-wave1-security.test';
 import { runBroadcastWavesServerSecurityTestSuite } from '../src/services/__tests__/broadcast-waves-server-security.test';
 import { runCorrectionUpdateGuardTestSuite } from '../src/services/__tests__/correction-update-guard.test';
+import { runDeviceBindingSecurityTestSuite } from '../src/services/__tests__/device-binding-security.test';
 
 async function main() {
   console.log('\n============================================================');
@@ -45,6 +46,17 @@ async function main() {
   });
   summary.totalPassed += qcGuardSuite.passed;
   summary.totalFailed += qcGuardSuite.failed;
+  summary.totalSuites += 1;
+
+  const deviceBindingSuite = await runDeviceBindingSecurityTestSuite();
+  summary.suites.push({
+    suiteName: deviceBindingSuite.suiteName,
+    passed: deviceBindingSuite.passed,
+    failed: deviceBindingSuite.failed,
+    results: deviceBindingSuite.results,
+  });
+  summary.totalPassed += deviceBindingSuite.passed;
+  summary.totalFailed += deviceBindingSuite.failed;
   summary.totalSuites += 1;
 
   summary.suites.forEach((suite, idx) => {

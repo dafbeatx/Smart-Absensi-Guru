@@ -49,10 +49,18 @@ class IndexedDBService {
   /**
    * Update sync status of an offline record
    */
-  public async updateStatus(id: string, status: 'PENDING' | 'SYNCING' | 'FAILED'): Promise<void> {
+  public async updateStatus(
+    id: string,
+    status: 'PENDING' | 'SYNCING' | 'FAILED',
+    failureReason?: string
+  ): Promise<void> {
     try {
       if (typeof indexedDB === 'undefined') return;
-      await dexieDB.offline_attendance_queue.update(id, { sync_status: status });
+      const updates: Partial<OfflineAttendanceRecord> = { sync_status: status };
+      if (failureReason !== undefined) {
+        updates.failure_reason = failureReason;
+      }
+      await dexieDB.offline_attendance_queue.update(id, updates);
     } catch (e) {
       console.warn('Dexie updateStatus failed:', (e as Error).message);
     }

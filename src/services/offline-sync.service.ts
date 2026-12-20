@@ -8,7 +8,7 @@ import { indexedDBService } from './indexed-db.service';
 import { ProviderFactory } from '../providers/provider-factory';
 import { useAuthStore } from '../store/useAuthStore';
 import { NotificationService } from './notification-permission.service';
-import { getOrCreateDeviceUUID, isValidDeviceUUID } from '../utils/device.utils';
+import { getOrCreateDeviceUUID, isPermanentDeviceRejectionError, isValidDeviceUUID } from '../utils/device.utils';
 import type { UserProfile, TeachingSlot, StudentItem } from '../types/database.types';
 
 export interface OfflineSyncStats {
@@ -298,10 +298,13 @@ export class OfflineSyncService {
             failedCount++;
           }
         } catch (itemError) {
+          const errMsg = itemError instanceof Error ? itemError.message : String(itemError || '');
+          const isPermanentReject = isPermanentDeviceRejectionError(errMsg);
           console.warn('Sync failed for item:', record.id, itemError);
           await dexieDB.offline_attendance_queue.update(record.id, {
             sync_status: 'FAILED',
             retry_count: (record.retry_count || 0) + 1,
+            ...(isPermanentReject ? { failure_reason: errMsg } : {}),
           });
           failedCount++;
         }

@@ -3,6 +3,7 @@ import { GPSService } from './gps.service';
 import type { GPSCoordinates } from './gps.service';
 import { getBiometricAllowedRadius } from '../utils/geofence.utils';
 import { getOrCreateDeviceUUID, isValidDeviceUUID } from '../utils/device.utils';
+import { ProviderFactory } from '../providers/provider-factory';
 import { AttendanceRepository } from '../repositories/AttendanceRepository';
 import { indexedDBService } from './indexed-db.service';
 import { getErrorDefinition } from '../config/error-codes';
@@ -99,13 +100,32 @@ export class AttendanceEngine {
         };
       }
 
-      // Step 3: Checking Duplicate Check-in
+      // Step 3: Device Binding Verification (Fail-Closed + Offline-Safe; exempt DEV_ test tokens)
       notify('CHECKING_DUPLICATE');
-      // [Validation against today's local check-in record]
+      const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+      const effectiveDeviceUUID = isValidDeviceUUID(deviceUUID) ? deviceUUID.trim() : getOrCreateDeviceUUID();
+      if (!token.includes('DEV_')) {
+        const provider = ProviderFactory.getProvider();
+        const deviceCheck = provider.verifyAttendanceDevice
+          ? await provider.verifyAttendanceDevice(userId, effectiveDeviceUUID, token, { isOfflineMode: !isOnline })
+          : await provider.checkDeviceBinding(userId, effectiveDeviceUUID, token);
+
+        if (!deviceCheck || deviceCheck.status !== 'ACTIVE') {
+          notify('ERROR');
+          return {
+            success: false,
+            step: 'ERROR',
+            error: {
+              code: 'DEV_001',
+              message: deviceCheck?.message || 'Perangkat tidak sesuai dengan HP terdaftar.',
+              solution: 'Gunakan HP pribadi yang terdaftar atau hubungi Operator/Admin untuk reset ikatan HP.',
+            },
+          };
+        }
+      }
 
       // Step 4: Saving Attendance Transaction
       notify('SAVING');
-      const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
       const nowISO = new Date().toISOString();
       const timeFormatted = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
 
@@ -242,7 +262,30 @@ export class AttendanceEngine {
         };
       }
 
-      // Step 2: Prompting & Verifying Biometric
+      // Step 2: Device Binding Verification (Fail-Closed + Offline-Safe; exempt DEV_ test tokens)
+      const isOnlineBio = typeof navigator !== 'undefined' ? navigator.onLine : true;
+      const effectiveBioDeviceUUID = isValidDeviceUUID(deviceUUID) ? deviceUUID.trim() : getOrCreateDeviceUUID();
+      if (!token.includes('DEV_')) {
+        const provider = ProviderFactory.getProvider();
+        const bioDeviceCheck = provider.verifyAttendanceDevice
+          ? await provider.verifyAttendanceDevice(userId, effectiveBioDeviceUUID, token, { isOfflineMode: !isOnlineBio })
+          : await provider.checkDeviceBinding(userId, effectiveBioDeviceUUID, token);
+
+        if (!bioDeviceCheck || bioDeviceCheck.status !== 'ACTIVE') {
+          notify('ERROR');
+          return {
+            success: false,
+            step: 'ERROR',
+            error: {
+              code: 'DEV_001',
+              message: bioDeviceCheck?.message || 'Perangkat tidak sesuai dengan HP terdaftar.',
+              solution: 'Gunakan HP pribadi yang terdaftar atau hubungi Operator/Admin untuk reset ikatan HP.',
+            },
+          };
+        }
+      }
+
+      // Step 3: Prompting & Verifying Biometric
       notify('PROMPTING_BIOMETRIC');
       const bioResult = await BiometricService.verifyBiometric(userId);
       notify('VALIDATING_BIOMETRIC');

@@ -12,6 +12,7 @@ import type {
   ActivityNotificationDTO,
   BroadcastResult,
   DeviceBindingCheckResult,
+  AdminDeviceOverviewEntry,
   TeacherMoodType,
   TeacherMoodLog,
   BurnoutAnalytics,
@@ -115,7 +116,7 @@ export interface IDataProvider {
   // Auth API
   login(dto: LoginDTO): Promise<LoginResponseDTO>;
   verifySession(token: string): Promise<UserProfile>;
-  resetDevice(userId: string, token: string): Promise<boolean>;
+  resetDevice(userId: string, token: string, reason?: string): Promise<boolean>;
   changePin(userId: string, newPin: string, token: string): Promise<boolean>;
   resetPin(userId: string, newPin: string, token: string): Promise<boolean>;
   resetAllPinsToDefault?(
@@ -123,6 +124,13 @@ export interface IDataProvider {
     options?: { excludeSelf?: boolean }
   ): Promise<{ resetCount: number; message: string }>;
   checkDeviceBinding(userId: string, currentDeviceUUID: string, token: string): Promise<DeviceBindingCheckResult>;
+  verifyAttendanceDevice?(
+    userId: string,
+    currentDeviceUUID: string,
+    token: string,
+    options?: { isOfflineMode?: boolean }
+  ): Promise<DeviceBindingCheckResult>;
+  getAdminDeviceOverview?(token: string): Promise<Record<string, AdminDeviceOverviewEntry>>;
 
   // Attendance API
   scanAttendance(dto: ScanAttendanceDTO): Promise<AttendanceResponseDTO>;
@@ -155,7 +163,7 @@ export interface IDataProvider {
     idsOrToken?: string[] | string,
     token?: string
   ): Promise<MarkReadResult | boolean>;
-  getNotificationPreferences(userId: string, token?: string): Promise<NotificationPreferences | null>;
+  getNotificationPreferences(userId: string, token?: string, forceRefresh?: boolean): Promise<NotificationPreferences | null>;
   saveNotificationPreferences(
     userIdOrPrefs: string | Partial<NotificationPreferences>,
     prefsOrToken?: Partial<NotificationPreferences> | string,

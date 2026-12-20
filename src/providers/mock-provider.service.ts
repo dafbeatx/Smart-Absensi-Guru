@@ -30,6 +30,8 @@ import type {
   BroadcastAnnouncementDTO,
   BroadcastResult,
   DeviceBindingCheckResult,
+  BoundDeviceInfo,
+  AdminDeviceOverviewEntry,
   AttendanceAction,
   TeacherMoodType,
   TeacherMoodLog,
@@ -137,6 +139,13 @@ import { normalizeScoringConfig } from '../utils/scoring.utils';
 import { normalizeAcademicYearString } from '../utils/academic-year.utils';
 import { getInitialSeedTeacherPointLogs } from '../utils/teacher-point-seed.utils';
 import { OFFICIAL_STUDENTS_2026_2027 } from '../data/official-students-2026-2027';
+import {
+  clearVerifiedDeviceCache,
+  getClientDeviceMetadata,
+  getVerifiedDeviceCache,
+  isValidDeviceUUID,
+  saveVerifiedDeviceCache,
+} from '../utils/device.utils';
 
 const memoryStore = new Map<string, string>();
 
@@ -175,6 +184,52 @@ function safeRemoveStorage(key: string): void {
 }
 
 export class MockProvider implements IDataProvider {
+  private multiDeviceExemptUserIds = new Set<string>();
+
+  public setMultiDeviceExemptForTesting(userId: string, exempt: boolean): void {
+    if (exempt) {
+      this.multiDeviceExemptUserIds.add(userId);
+    } else {
+      this.multiDeviceExemptUserIds.delete(userId);
+    }
+  }
+
+  public clearDeviceBindingsForTesting(): void {
+    this.multiDeviceExemptUserIds.clear();
+    clearVerifiedDeviceCache();
+    for (const key of Array.from(memoryStore.keys())) {
+      if (
+        key.startsWith('smart_absensi_bound_device_') ||
+        key.startsWith('smart_absensi_device_owner_') ||
+        key.startsWith('smart_absensi_device_reset_history_')
+      ) {
+        safeRemoveStorage(key);
+      }
+    }
+  }
+
+  private readBoundRecord(userId: string): (BoundDeviceInfo & { device_uuid: string }) | null {
+    const raw = safeGetStorage(`smart_absensi_bound_device_${userId}`);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.device_uuid === 'string') {
+        return parsed;
+      }
+    } catch {
+      // Legacy plain UUID string format
+    }
+    return {
+      device_uuid: raw,
+      device_name: 'HP Guru Terdaftar',
+      device_platform: 'MOBILE_WEB',
+      device_os: 'Mobile OS',
+      bound_at: null,
+      last_used_at: null,
+      device_uuid_preview: raw.slice(0, 8),
+    };
+  }
+
   public async login(dto: LoginDTO): Promise<LoginResponseDTO> {
     await new Promise((r) => setTimeout(r, 300));
 
@@ -288,13 +343,34 @@ export class MockProvider implements IDataProvider {
     };
   }
 
-  public async resetDevice(userId: string, _token: string): Promise<boolean> {
+  public async resetDevice(userId: string, _token: string, reason = 'Reset ikatan perangkat oleh Admin'): Promise<boolean> {
+    const existing = this.readBoundRecord(userId);
+    if (existing?.device_uuid) {
+      safeRemoveStorage(`smart_absensi_device_owner_${existing.device_uuid}`);
+    }
+    safeRemoveStorage(`smart_absensi_bound_device_${userId}`);
+    clearVerifiedDeviceCache();
+
+    // Record persistent mock 30-day audit history
+    try {
+      const histKey = `smart_absensi_device_reset_history_${userId}`;
+      const prevRaw = safeGetStorage(histKey);
+      const prevArr: Array<{ resetAt: string; reason: string; oldUuid?: string }> = prevRaw ? JSON.parse(prevRaw) : [];
+      prevArr.push({
+        resetAt: new Date().toISOString(),
+        reason: reason.trim() || 'Reset perangkat oleh Admin',
+        oldUuid: existing?.device_uuid,
+      });
+      safeSetStorage(histKey, JSON.stringify(prevArr));
+    } catch {
+      // ignore
+    }
+
     if (typeof window !== 'undefined') {
       try {
-        localStorage.removeItem(`smart_absensi_bound_device_${userId}`);
-        window.dispatchEvent(new CustomEvent('smart_absensi_device_reset', { detail: { userId } }));
+        window.dispatchEvent(new CustomEvent('smart_absensi_device_reset', { detail: { userId, reason } }));
       } catch (e) {
-        console.warn('Failed to reset device binding in localStorage:', e);
+        console.warn('Failed to dispatch device reset event:', e);
       }
     }
     return true;
@@ -321,41 +397,220 @@ export class MockProvider implements IDataProvider {
     };
   }
 
-  public async checkDeviceBinding(userId: string, currentDeviceUUID: string, _token: string): Promise<DeviceBindingCheckResult> {
-    const sessionUser = useAuthStore.getState().user;
-    const isExempted = sessionUser && sessionUser.full_name.toLowerCase().includes('dafa maulana');
-
-    if (isExempted) {
+  public async checkDeviceBinding(
+    userId: string,
+    currentDeviceUUID: string,
+    _token: string,
+    options?: { autoBind?: boolean }
+  ): Promise<DeviceBindingCheckResult> {
+    if (this.multiDeviceExemptUserIds.has(userId)) {
       return {
         status: 'ACTIVE',
-        message: '🚀 Akses Khusus Dafa Maulana, S.Pd: Multi-Perangkat Aktif (Bypass Pembatasan)',
+        is_multi_device_exempt: true,
+        message: 'Akses Multi-Perangkat resmi aktif untuk akun ini.',
         registered_uuid: currentDeviceUUID,
       };
     }
 
-    const boundUUID = safeGetStorage(`smart_absensi_bound_device_${userId}`);
-    if (!boundUUID) {
-      safeSetStorage(`smart_absensi_bound_device_${userId}`, currentDeviceUUID);
+    const deviceMeta = getClientDeviceMetadata(currentDeviceUUID);
+    const existingBinding = this.readBoundRecord(userId);
+
+    // Desktop/Laptop policy: allow dashboard access without ever auto-binding or triggering false lock
+    if (deviceMeta.category === 'DESKTOP_WORKSTATION') {
+      if (existingBinding) {
+        return {
+          status: 'ACTIVE',
+          is_desktop_mode: true,
+          registered_uuid: existingBinding.device_uuid,
+          bound_device: existingBinding,
+          conflict_type: deviceMeta.isDesktopSiteOnMobile ? 'DESKTOP_SITE_ON_MOBILE' : undefined,
+          message: deviceMeta.isDesktopSiteOnMobile
+            ? deviceMeta.desktopSiteWarning || 'Matikan mode Situs desktop di browser HP Anda.'
+            : `Anda masuk melalui Laptop/Desktop. Akun tetap aman terikat ke ${existingBinding.device_name || 'HP presensi Anda'}.`,
+        };
+      }
+      return {
+        status: 'UNBOUND',
+        is_desktop_mode: true,
+        conflict_type: deviceMeta.isDesktopSiteOnMobile ? 'DESKTOP_SITE_ON_MOBILE' : undefined,
+        message: deviceMeta.isDesktopSiteOnMobile
+          ? deviceMeta.desktopSiteWarning || 'Matikan mode Situs desktop di browser HP Anda.'
+          : 'Anda membuka dari Laptop/Desktop. Gunakan HP pribadi untuk mengikat perangkat presensi.',
+      };
+    }
+
+    if (!isValidDeviceUUID(currentDeviceUUID)) {
+      return {
+        status: 'UNAVAILABLE',
+        message: 'Identitas perangkat HP tidak terbaca. Muat ulang aplikasi lalu coba kembali.',
+      };
+    }
+
+    // Bidirectional check (1 HP = 1 Akun): ensure physical device UUID is not owned by another active teacher
+    const existingOwner = safeGetStorage(`smart_absensi_device_owner_${currentDeviceUUID}`);
+    if (existingOwner && existingOwner !== userId) {
+      return {
+        status: 'DIFFERENT_DEVICE',
+        conflict_type: 'DEVICE_OWNED_BY_OTHER',
+        registered_uuid: existingBinding?.device_uuid,
+        bound_device: existingBinding,
+        message:
+          'HP ini masih terdaftar untuk akun guru lain (aturan 1 HP = 1 Akun mencegah titip absen). Gunakan HP pribadi masing-masing atau hubungi Admin untuk melepas ikatan lama.',
+      };
+    }
+
+    if (!existingBinding) {
+      if (options?.autoBind === false) {
+        return {
+          status: 'UNBOUND',
+          message: 'HP ini belum terikat ke akun Anda. Lakukan presensi pertama dari HP ini untuk mengikat perangkat.',
+        };
+      }
+      const nowIso = new Date().toISOString();
+      const newRecord: BoundDeviceInfo & { device_uuid: string } = {
+        device_uuid: currentDeviceUUID,
+        device_name: deviceMeta.deviceModel,
+        device_platform: deviceMeta.platform,
+        device_os: deviceMeta.osLabel,
+        bound_at: nowIso,
+        last_used_at: nowIso,
+        device_uuid_preview: currentDeviceUUID.slice(0, 8),
+      };
+      safeSetStorage(`smart_absensi_bound_device_${userId}`, JSON.stringify(newRecord));
+      safeSetStorage(`smart_absensi_device_owner_${currentDeviceUUID}`, userId);
+      saveVerifiedDeviceCache({
+        userId,
+        deviceUUID: currentDeviceUUID,
+        status: 'ACTIVE',
+        boundDeviceName: newRecord.device_name,
+        boundDevicePlatform: newRecord.device_platform,
+      });
       return {
         status: 'ACTIVE',
-        message: '🔒 Keamanan Perangkat Presensi: HP ini telah terikat aktif dengan akun Anda (1 Akun = 1 HP).',
+        message: 'Keamanan Perangkat Presensi: HP ini telah terikat aktif dengan akun Anda (1 Akun = 1 HP).',
         registered_uuid: currentDeviceUUID,
+        bound_device: newRecord,
       };
     }
 
-    if (boundUUID === currentDeviceUUID) {
+    if (existingBinding.device_uuid === currentDeviceUUID) {
+      const updatedRecord = { ...existingBinding, last_used_at: new Date().toISOString() };
+      safeSetStorage(`smart_absensi_bound_device_${userId}`, JSON.stringify(updatedRecord));
+      safeSetStorage(`smart_absensi_device_owner_${currentDeviceUUID}`, userId);
+      saveVerifiedDeviceCache({
+        userId,
+        deviceUUID: currentDeviceUUID,
+        status: 'ACTIVE',
+        boundDeviceName: updatedRecord.device_name,
+        boundDevicePlatform: updatedRecord.device_platform,
+      });
       return {
         status: 'ACTIVE',
-        message: '🔒 Keamanan Perangkat Presensi: HP ini telah terikat aktif dengan akun Anda (1 Akun = 1 HP).',
-        registered_uuid: boundUUID,
+        message: 'Keamanan Perangkat Presensi: HP ini telah terikat aktif dengan akun Anda (1 Akun = 1 HP).',
+        registered_uuid: existingBinding.device_uuid,
+        bound_device: updatedRecord,
       };
     }
 
+    clearVerifiedDeviceCache();
     return {
       status: 'DIFFERENT_DEVICE',
-      message: '🚨 Terdeteksi HP Berbeda! Pembatasan Strict (1 Akun = 1 HP) aktif. Mencegah titip absen antar guru. Hubungi Admin jika Anda resmi mengganti HP.',
-      registered_uuid: boundUUID,
+      conflict_type: 'DEVICE_MISMATCH',
+      message: `Terdeteksi HP berbeda! Akun Anda masih terikat ke ${existingBinding.device_name || 'HP lama'}. Gunakan HP terdaftar atau hubungi Admin untuk reset perangkat.`,
+      registered_uuid: existingBinding.device_uuid,
+      bound_device: existingBinding,
     };
+  }
+
+  public async verifyAttendanceDevice(
+    userId: string,
+    currentDeviceUUID: string,
+    token: string,
+    options?: { isOfflineMode?: boolean }
+  ): Promise<DeviceBindingCheckResult> {
+    if (this.multiDeviceExemptUserIds.has(userId)) {
+      return {
+        status: 'ACTIVE',
+        is_multi_device_exempt: true,
+        message: 'Akses Multi-Perangkat resmi aktif untuk akun ini.',
+        registered_uuid: currentDeviceUUID,
+      };
+    }
+
+    const deviceMeta = getClientDeviceMetadata(currentDeviceUUID);
+    if (deviceMeta.category === 'DESKTOP_WORKSTATION') {
+      return {
+        status: 'DIFFERENT_DEVICE',
+        is_desktop_mode: true,
+        conflict_type: deviceMeta.isDesktopSiteOnMobile ? 'DESKTOP_SITE_ON_MOBILE' : 'DESKTOP_NOT_ALLOWED',
+        message: deviceMeta.isDesktopSiteOnMobile
+          ? deviceMeta.desktopSiteWarning || 'Matikan mode Situs desktop di browser HP sebelum melakukan presensi.'
+          : 'Presensi QR dan Sidik Jari hanya dapat dilakukan dari HP pribadi yang terdaftar, bukan dari Laptop atau Komputer Desktop.',
+      };
+    }
+
+    const isOffline = Boolean(options?.isOfflineMode) || (typeof navigator !== 'undefined' && navigator.onLine === false);
+    if (isOffline) {
+      const verified = getVerifiedDeviceCache(userId, deviceMeta.deviceUUID);
+      if (verified && verified.status === 'ACTIVE') {
+        return {
+          status: 'ACTIVE',
+          registered_uuid: deviceMeta.deviceUUID,
+          message: 'Perangkat HP terverifikasi secara lokal untuk mode offline.',
+        };
+      }
+      return {
+        status: 'DIFFERENT_DEVICE',
+        conflict_type: 'DEVICE_MISMATCH',
+        message:
+          'HP ini belum terverifikasi aktif untuk presensi offline. Pastikan Anda sudah pernah login dan memindai dari HP terdaftar saat sinyal tersedia.',
+      };
+    }
+
+    return this.checkDeviceBinding(userId, deviceMeta.deviceUUID, token, { autoBind: true });
+  }
+
+  public async getAdminDeviceOverview(_token: string): Promise<Record<string, AdminDeviceOverviewEntry>> {
+    const overview: Record<string, AdminDeviceOverviewEntry> = {};
+    const thirtyDaysAgoMs = Date.now() - 30 * 24 * 60 * 60 * 1000;
+
+    for (const [key, val] of memoryStore.entries()) {
+      if (key.startsWith('smart_absensi_bound_device_')) {
+        const uid = key.replace('smart_absensi_bound_device_', '');
+        const rec = this.readBoundRecord(uid);
+        if (rec) {
+          overview[uid] = {
+            device_name: rec.device_name,
+            device_platform: rec.device_platform,
+            device_os: rec.device_os,
+            bound_at: rec.bound_at,
+            last_used_at: rec.last_used_at,
+            device_uuid_preview: rec.device_uuid_preview,
+            reset_count_30d: overview[uid]?.reset_count_30d || 0,
+          };
+        }
+      } else if (key.startsWith('smart_absensi_device_reset_history_')) {
+        const uid = key.replace('smart_absensi_device_reset_history_', '');
+        try {
+          const hist: Array<{ resetAt: string }> = JSON.parse(val);
+          const count30d = hist.filter((h) => new Date(h.resetAt).getTime() >= thirtyDaysAgoMs).length;
+          overview[uid] = {
+            ...(overview[uid] || {
+              device_name: null,
+              device_platform: null,
+              device_os: null,
+              bound_at: null,
+              last_used_at: null,
+              device_uuid_preview: null,
+            }),
+            reset_count_30d: count30d,
+          };
+        } catch {
+          // ignore
+        }
+      }
+    }
+    return overview;
   }
 
   public async scanAttendance(dto: ScanAttendanceDTO): Promise<AttendanceResponseDTO> {
@@ -363,6 +618,13 @@ export class MockProvider implements IDataProvider {
     
     const sessionUser = useAuthStore.getState().user;
     const userId = dto.user_id || sessionUser?.id || 'usr_uuid_1001';
+
+    if (isValidDeviceUUID(dto.device_uuid) && dto.device_uuid !== 'DEV_TEST_UUID') {
+      const deviceCheck = await this.verifyAttendanceDevice(userId, dto.device_uuid, dto.token || '');
+      if (deviceCheck.status !== 'ACTIVE') {
+        throw new Error(`Absensi Ditolak! ${deviceCheck.message}`);
+      }
+    }
 
     const timeStr = dto.timestamp
       ? new Date(dto.timestamp).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB'
@@ -2039,7 +2301,7 @@ export class MockProvider implements IDataProvider {
     return true;
   }
 
-  public async getNotificationPreferences(userId: string, _token?: string): Promise<NotificationPreferences | null> {
+  public async getNotificationPreferences(userId: string, _token?: string, _forceRefresh?: boolean): Promise<NotificationPreferences | null> {
     const effectiveUserId = userId || useAuthStore.getState().user?.id || 'usr_uuid_1001';
     const key = `smart_absensi_notif_prefs_${effectiveUserId}`;
     const saved = safeGetStorage(key);

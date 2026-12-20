@@ -159,17 +159,20 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
   });
 
   useEffect(() => {
-    const loadSettings = async () => {
+    const loadSettings = async (forceRefresh = false) => {
       try {
-        const st = await ProviderFactory.getProvider().getSettings(true);
+        const st = await ProviderFactory.getProvider().getSettings(forceRefresh);
         if (st) setSettings(st);
       } catch (err) {
         console.warn('Gagal memuat pengaturan:', err);
       }
     };
-    loadSettings();
-    window.addEventListener('smart_absensi_settings_updated', loadSettings);
-    return () => window.removeEventListener('smart_absensi_settings_updated', loadSettings);
+    const handleExplicitSettingsUpdate = () => {
+      void loadSettings(true);
+    };
+    void loadSettings(false);
+    window.addEventListener('smart_absensi_settings_updated', handleExplicitSettingsUpdate);
+    return () => window.removeEventListener('smart_absensi_settings_updated', handleExplicitSettingsUpdate);
   }, []);
 
   // Status absensi pribadi Admin hari ini (real data from DB)
@@ -841,6 +844,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
                   setIsCorrectionModalOpen(true);
                 }}
                 onRefreshAttendance={async () => {
+                  const provider = ProviderFactory.getProvider() as { invalidateCacheSlice?: (s: string[]) => void };
+                  provider.invalidateCacheSlice?.(['attendance', 'leaves']);
                   await fetchAttendanceRecords();
                   await fetchPendingRequests();
                 }}
@@ -1127,6 +1132,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
               auditLogs={[]}
               onBackToDashboard={() => setActiveTab('DASHBOARD')}
               onRefresh={() => {
+                const provider = ProviderFactory.getProvider() as { invalidateCacheSlice?: (s: string[]) => void };
+                provider.invalidateCacheSlice?.(['attendance', 'leaves']);
                 fetchAttendanceRecords();
                 fetchPendingRequests();
               }}

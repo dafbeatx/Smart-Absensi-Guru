@@ -302,9 +302,9 @@ export class NotificationPermissionService {
       const permission = await Notification.requestPermission();
 
       if (permission === 'granted') {
-        // Otomatis daftarkan Web Push Subscription ke Google FCM / Supabase di background
+        // Otomatis daftarkan Web Push Subscription ke Google FCM / Supabase di background (explicit user action)
         const effectiveUserId = userId || useAuthStore.getState().user?.id;
-        await this.subscribeUserToPush(effectiveUserId).catch((err) =>
+        await this.subscribeUserToPush(effectiveUserId, true, { forceSync: true }).catch((err) =>
           console.warn('Silent failure subscribing user to push:', err)
         );
 
@@ -862,7 +862,59 @@ export class NotificationPermissionService {
    * Daftarkan PushSubscription ke Google FCM / Apple APNs via ServiceWorker PushManager
    * dan simpan endpoint ke Supabase Database dengan user_id yang tepat
    */
-  public async subscribeUserToPush(userId?: string, allowConflictRotation = true): Promise<boolean> {
+  private static readonly PUSH_FINGERPRINT_TTL_MS = 24 * 60 * 60 * 1000;
+  private static memoryPushFingerprints = new Map<string, { fingerprint: string; syncedAt: number }>();
+
+  private buildPushFingerprint(userId: string, endpoint: string, p256dh: string): string {
+    return `${userId}::${endpoint.trim()}::${p256dh.trim()}`;
+  }
+
+  private getStoredPushFingerprint(userId: string): { fingerprint: string; syncedAt: number } | null {
+    const mem = NotificationPermissionService.memoryPushFingerprints.get(userId);
+    if (typeof localStorage !== 'undefined') {
+      try {
+        const raw = localStorage.getItem(`smart_absensi_push_fingerprint_v1_${userId}`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed.fingerprint === 'string' && typeof parsed.syncedAt === 'number') {
+            return parsed;
+          }
+        }
+      } catch {
+        // ignore storage parse failure
+      }
+    }
+    return mem || null;
+  }
+
+  private saveStoredPushFingerprint(userId: string, fingerprint: string): void {
+    const entry = { fingerprint, syncedAt: Date.now() };
+    NotificationPermissionService.memoryPushFingerprints.set(userId, entry);
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(`smart_absensi_push_fingerprint_v1_${userId}`, JSON.stringify(entry));
+      } catch {
+        // ignore quota errors
+      }
+    }
+  }
+
+  private clearStoredPushFingerprint(userId: string): void {
+    NotificationPermissionService.memoryPushFingerprints.delete(userId);
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.removeItem(`smart_absensi_push_fingerprint_v1_${userId}`);
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  public async subscribeUserToPush(
+    userId?: string,
+    allowConflictRotation = true,
+    options?: { forceSync?: boolean }
+  ): Promise<boolean> {
     if (
       typeof window === 'undefined' ||
       !('serviceWorker' in navigator) ||
@@ -893,11 +945,26 @@ export class NotificationPermissionService {
         return false;
       }
 
-      const p256dh = arrayBufferToBase64Url(subscription.getKey('p256dh'));
+      let p256dh = arrayBufferToBase64Url(subscription.getKey('p256dh'));
       const auth = arrayBufferToBase64Url(subscription.getKey('auth'));
       const isMobile = /mobile|android|iphone|ipad/i.test(navigator.userAgent);
 
       const effectiveUserId = userId || useAuthStore.getState().user?.id || 'unknown_user';
+      const currentFingerprint = this.buildPushFingerprint(effectiveUserId, subscription.endpoint, p256dh);
+
+      // 24-hour fingerprint throttle: avoid redundant POST /api/push-subscriptions on every dashboard mount
+      if (!options?.forceSync && !this.hasPushCloudSyncIssue(effectiveUserId)) {
+        const storedFp = this.getStoredPushFingerprint(effectiveUserId);
+        if (
+          storedFp &&
+          storedFp.fingerprint === currentFingerprint &&
+          Date.now() - storedFp.syncedAt < NotificationPermissionService.PUSH_FINGERPRINT_TTL_MS
+        ) {
+          this.lastPushSaveResult = { success: true, persisted: true };
+          return true;
+        }
+      }
+
       const provider = ProviderFactory.getProvider();
 
       let saveResult = await provider.savePushSubscription({
@@ -925,10 +992,11 @@ export class NotificationPermissionService {
           });
           if (freshSub) {
             subscription = freshSub;
+            p256dh = arrayBufferToBase64Url(freshSub.getKey('p256dh'));
             saveResult = await provider.savePushSubscription({
               user_id: effectiveUserId,
               endpoint: freshSub.endpoint,
-              p256dh: arrayBufferToBase64Url(freshSub.getKey('p256dh')),
+              p256dh,
               auth: arrayBufferToBase64Url(freshSub.getKey('auth')),
               device_type: isMobile ? 'MOBILE' : 'DESKTOP',
               user_agent: navigator.userAgent,
@@ -942,6 +1010,7 @@ export class NotificationPermissionService {
       this.lastPushSaveResult = saveResult;
 
       if (!saveResult.success || !saveResult.persisted) {
+        this.clearStoredPushFingerprint(effectiveUserId);
         console.warn(
           '[PushManager] Web Push Subscription gagal disimpan ke database:',
           saveResult.errorCode,
@@ -965,6 +1034,10 @@ export class NotificationPermissionService {
         localStorage.removeItem(`smart_absensi_push_cloud_sync_failed_${effectiveUserId}`);
         localStorage.setItem(`smart_absensi_push_cloud_synced_${effectiveUserId}`, 'true');
       }
+      this.saveStoredPushFingerprint(
+        effectiveUserId,
+        this.buildPushFingerprint(effectiveUserId, subscription.endpoint, p256dh)
+      );
 
       console.info('[PushManager] Web Push Subscription berhasil tersimpan ke database untuk user:', effectiveUserId);
       if (typeof window !== 'undefined') {
@@ -1027,6 +1100,9 @@ export class NotificationPermissionService {
         }
         await subscription.unsubscribe().catch(() => {});
       }
+      if (explicitUserId) {
+        this.clearStoredPushFingerprint(explicitUserId);
+      }
       if (explicitUserId && typeof localStorage !== 'undefined') {
         localStorage.removeItem(`smart_absensi_push_cloud_sync_failed_${explicitUserId}`);
         localStorage.removeItem(`smart_absensi_push_cloud_synced_${explicitUserId}`);
@@ -1055,7 +1131,7 @@ export class NotificationPermissionService {
         // ignore
       }
     }
-    return this.subscribeUserToPush(effectiveUserId, false);
+    return this.subscribeUserToPush(effectiveUserId, false, { forceSync: true });
   }
 
   private static recentPushTags = new Map<string, number>();

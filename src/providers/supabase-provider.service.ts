@@ -26,6 +26,8 @@ import type {
   MarkReadResult,
   BroadcastAnnouncementDTO,
   BroadcastResult,
+  DeviceBindingCheckResult,
+  AdminDeviceOverviewEntry,
   AttendanceStatus,
   LeaveType,
   ApprovalStatus,
@@ -128,7 +130,13 @@ import {
 } from '../utils/geofence.utils';
 import { evaluateBiometricPointsGate } from '../utils/biometric-gate.utils';
 import { logger } from '../utils/logger.utils';
-import { detectNativeContainer, getClientDeviceMetadata } from '../utils/device.utils';
+import {
+  clearVerifiedDeviceCache,
+  detectNativeContainer,
+  getClientDeviceMetadata,
+  getVerifiedDeviceCache,
+  saveVerifiedDeviceCache,
+} from '../utils/device.utils';
 import { convertToWebP } from '../utils/image.utils';
 import {
   normalizeDayOfWeek,
@@ -153,7 +161,12 @@ import {
 import { OFFICIAL_STUDENTS_2026_2027 } from '../data/official-students-2026-2027';
 import { getSafeInitialTeacherPointLogs } from '../utils/teacher-point-seed.utils';
 import { resolveBehaviorLogType } from '../utils/student-behavior.utils';
-import { buildAuthenticatedFetchOptions, detectClientPlatformHeader, resolveClientAuthToken } from '../utils/api-auth.utils';
+import {
+  buildAuthenticatedFetchOptions,
+  detectClientPlatformHeader,
+  isServerVerifiableToken,
+  resolveClientAuthToken,
+} from '../utils/api-auth.utils';
 import {
   sanitizeNotificationText,
   sanitizeNotificationActionUrl,
@@ -188,11 +201,28 @@ export class SupabaseProvider implements IDataProvider {
   // In-flight request deduplication map to prevent parallel duplicate queries
   private inFlightRequests: Map<string, Promise<any>> = new Map();
 
-  // Realtime channel singletons to prevent duplicate subscriptions per client
+  // Realtime channel singletons & listener multiplexers to prevent duplicate subscriptions per client
+  private static readonly REALTIME_IDLE_DISCONNECT_MS = 15000;
+  private static readonly REALTIME_MAX_ERROR_STREAK = 5;
+  private static readonly PREFS_CACHE_TTL_MS = 900000; // 15 minutes L1 TTL
+
   private activeNotificationChannel: any = null;
   private activeNotifBroadcastChannel: any = null;
+  private activeNotificationUserId: string | null = null;
+  private notificationListeners: Map<
+    string,
+    Set<(event: { table: string; eventType: string; payload?: any }) => void>
+  > = new Map();
   private activeAttendanceChannel: any = null;
+  private attendanceListeners: Set<(event: { table: string; eventType: string }) => void> = new Set();
+  private activeSettingsChannel: any = null;
+  private settingsListeners: Set<(event: { key?: string; eventType: string }) => void> = new Set();
+  private activeMeetingMinutesChannel: any = null;
+  private meetingMinutesListeners: Set<(event: { eventType: string; payload?: any }) => void> = new Set();
   private realtimeIdleTimer: ReturnType<typeof setTimeout> | null = null;
+  private realtimeConsecutiveErrors: number = 0;
+  private realtimeCircuitOpenUntil: number = 0;
+  private lastRealtimeResumeMs: number = 0;
 
   /** Only the 34 core global config keys read by getSettings(); excludes 280KB+ exam_schedule/oral_exam KV blobs */
   private static readonly CORE_SYSTEM_SETTINGS_KEYS = [
@@ -230,6 +260,7 @@ export class SupabaseProvider implements IDataProvider {
   private cachedDeviceBinding: Map<string, { data: any; timestamp: number }> = new Map();
   private cachedNotifications: Map<string, { data: AppNotification[]; timestamp: number }> = new Map();
   private cachedNotificationReads: Map<string, { data: Set<string>; timestamp: number }> = new Map();
+  private cachedNotificationPreferences: Map<string, { data: NotificationPreferences; timestamp: number }> = new Map();
   private cachedTeachingSchedules: Map<string, { data: TeachingSlot[]; timestamp: number }> = new Map();
   private teachingSchedulesCooldownUntil: number = 0;
   private cachedExamCommittees: Map<string, { data: ExamCommitteeMember[]; timestamp: number }> = new Map();
@@ -268,6 +299,36 @@ export class SupabaseProvider implements IDataProvider {
     return msg.includes('must_change_pin') && (msg.includes('schema cache') || msg.includes('does not exist') || msg.includes('column'));
   }
 
+  public invalidateCacheSlice(slices: Array<'attendance' | 'leaves' | 'notifications' | 'settings' | 'users' | 'holidays' | 'all'>): void {
+    for (const slice of slices) {
+      if (slice === 'all') {
+        this.clearAllCaches();
+        return;
+      }
+      if (slice === 'attendance') {
+        this.invalidateAttendanceCaches();
+      } else if (slice === 'leaves') {
+        this.cachedAllLeaves = null;
+        this.cachedAllLeavesTimestamp = 0;
+        this.cachedPendingLeaves = null;
+        this.cachedPendingLeavesTimestamp = 0;
+        this.cachedUserLeaves.clear();
+      } else if (slice === 'notifications') {
+        this.cachedNotifications.clear();
+        this.cachedNotificationReads.clear();
+      } else if (slice === 'settings') {
+        this.cachedSettings = null;
+        this.cachedSettingsTimestamp = 0;
+      } else if (slice === 'users') {
+        this.cachedUsers = null;
+        this.cachedUsersTimestamp = 0;
+      } else if (slice === 'holidays') {
+        this.cachedHolidays = null;
+        this.cachedHolidaysTimestamp = 0;
+      }
+    }
+  }
+
   public clearAllCaches(): void {
     this.cachedSettings = null;
     this.cachedSettingsTimestamp = 0;
@@ -296,6 +357,7 @@ export class SupabaseProvider implements IDataProvider {
     this.cachedDeviceBinding.clear();
     this.cachedNotifications.clear();
     this.cachedNotificationReads.clear();
+    this.cachedNotificationPreferences.clear();
     this.cachedTeachingSchedules.clear();
     this.cachedExamCommittees.clear();
     this.cachedExamSchedules.clear();
@@ -303,6 +365,8 @@ export class SupabaseProvider implements IDataProvider {
     this.cachedOralExamAssignments.clear();
     this.cachedOralExamSessions.clear();
     this.inFlightRequests.clear();
+    this.realtimeConsecutiveErrors = 0;
+    this.realtimeCircuitOpenUntil = 0;
   }
 
   private getLocalTeachingAssignments(): Record<string, string> {
@@ -359,15 +423,23 @@ export class SupabaseProvider implements IDataProvider {
       'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZucHBmbWpzYnF4YnRpb3lwbmFwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzNzcyNDksImV4cCI6MjEwNDk1MzI0OX0.ewXX-KW3SMEF-KtOZ5P1MY5IpZSJQImDt5g9maTOWfE';
 
     this.client = createClient(url, key, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
       realtime: {
         reconnectAfterMs: (tries: number) => {
           if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-            return 60000;
+            return 600000;
           }
           if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
-            return 30000;
+            return 600000;
           }
-          return [1000, 2000, 5000, 10000][tries - 1] ?? 15000;
+          if (Date.now() < this.realtimeCircuitOpenUntil) {
+            return 300000;
+          }
+          return [2000, 5000, 15000, 30000][tries - 1] ?? 60000;
         },
       },
     });
@@ -387,9 +459,11 @@ export class SupabaseProvider implements IDataProvider {
         try {
           if (
             (typeof document === 'undefined' || document.visibilityState === 'visible') &&
+            Date.now() >= this.realtimeCircuitOpenUntil &&
             this.client.getChannels().length > 0 &&
             !this.client.realtime.isConnected()
           ) {
+            this.realtimeConsecutiveErrors = 0;
             this.client.realtime.connect();
           }
         } catch {
@@ -407,13 +481,19 @@ export class SupabaseProvider implements IDataProvider {
                   void this.client.realtime.disconnect();
                 } catch {}
               }
-            }, 120000);
+            }, SupabaseProvider.REALTIME_IDLE_DISCONNECT_MS);
           } else {
             if (this.realtimeIdleTimer) {
               clearTimeout(this.realtimeIdleTimer);
               this.realtimeIdleTimer = null;
             }
-            if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+            const now = Date.now();
+            if (
+              (typeof navigator === 'undefined' || navigator.onLine !== false) &&
+              now >= this.realtimeCircuitOpenUntil &&
+              now - this.lastRealtimeResumeMs >= 3000
+            ) {
+              this.lastRealtimeResumeMs = now;
               try {
                 if (this.client.getChannels().length > 0 && !this.client.realtime.isConnected()) {
                   this.client.realtime.connect();
@@ -428,15 +508,32 @@ export class SupabaseProvider implements IDataProvider {
 
   private handleRealtimeChannelStatus(channelLabel: string, status: string): void {
     logger.info('SupabaseProvider', `Realtime ${channelLabel} status:`, status);
-    if (
-      (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') &&
-      typeof navigator !== 'undefined' &&
-      navigator.onLine === false
-    ) {
-      try {
-        void this.client.realtime.disconnect();
-      } catch {
-        // ignore disconnect failure while offline
+    if (status === 'SUBSCRIBED') {
+      this.realtimeConsecutiveErrors = 0;
+      this.realtimeCircuitOpenUntil = 0;
+      return;
+    }
+
+    if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+      this.realtimeConsecutiveErrors += 1;
+      const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      const isHidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+      const circuitTripped = this.realtimeConsecutiveErrors >= SupabaseProvider.REALTIME_MAX_ERROR_STREAK;
+
+      if (circuitTripped) {
+        this.realtimeCircuitOpenUntil = Date.now() + 5 * 60 * 1000;
+        logger.warn(
+          'SupabaseProvider',
+          `Realtime circuit breaker opened for 5m after ${this.realtimeConsecutiveErrors} consecutive failures (${channelLabel}).`
+        );
+      }
+
+      if (isOffline || isHidden || circuitTripped) {
+        try {
+          void this.client.realtime.disconnect();
+        } catch {
+          // ignore disconnect failure while offline or backing off
+        }
       }
     }
   }
@@ -783,20 +880,54 @@ export class SupabaseProvider implements IDataProvider {
     throw new Error('Sesi pengguna tidak valid. Silakan login kembali.');
   }
 
-  public async resetDevice(userId: string, _token: string): Promise<boolean> {
+  public async resetDevice(userId: string, token: string, reason = 'Reset ikatan perangkat oleh Admin Website'): Promise<boolean> {
+    this.cachedDeviceBinding.clear();
+    clearVerifiedDeviceCache();
     if (typeof window !== 'undefined') {
       try {
         localStorage.removeItem(`smart_absensi_bound_device_${userId}`);
-        window.dispatchEvent(new CustomEvent('smart_absensi_device_reset', { detail: { userId } }));
+        window.dispatchEvent(new CustomEvent('smart_absensi_device_reset', { detail: { userId, reason } }));
       } catch (e) {
-        console.warn('Failed to reset device binding in localStorage:', e);
+        console.warn('Failed to clear local device binding cache:', e);
       }
     }
-    this.cachedDeviceBinding.clear();
-    try {
-      await this.client.from('device_bindings').delete().eq('user_id', userId);
-    } catch (e) {
-      logger.warn('SupabaseProvider', 'Failed to delete device binding from DB:', e);
+
+    const isDevMode = Boolean(typeof import.meta !== 'undefined' && import.meta.env?.DEV);
+
+    if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
+      try {
+        const resp = await fetch(
+          '/api/auth/login?action=reset-device',
+          buildAuthenticatedFetchOptions(
+            'POST',
+            {
+              target_user_id: userId,
+              reason: (reason || 'Reset ikatan perangkat oleh Admin Website').trim(),
+            },
+            token
+          )
+        );
+        const json = await resp.json().catch(() => null);
+        if (resp.ok && json?.success) {
+          return true;
+        }
+        if (!(isDevMode && resp.status === 404)) {
+          throw new Error(json?.errorMessage || 'Gagal melepaskan ikatan perangkat di server.');
+        }
+      } catch (err) {
+        if (!isDevMode) {
+          throw err instanceof Error ? err : new Error('Gagal terhubung ke server saat mereset perangkat.');
+        }
+      }
+    }
+
+    if (isDevMode || typeof window === 'undefined') {
+      try {
+        await this.client.from('device_bindings').delete().eq('user_id', userId);
+        return true;
+      } catch (e) {
+        logger.warn('SupabaseProvider', 'Dev fallback delete device_bindings error:', e);
+      }
     }
     return true;
   }
@@ -981,6 +1112,30 @@ export class SupabaseProvider implements IDataProvider {
     const userLng = sanitizeCoordinate(dto.user_lng, false, Number.NaN);
     if (!Number.isFinite(userLat) || !Number.isFinite(userLng) || (userLat === 0 && userLng === 0)) {
       throw new Error('Absensi Ditolak! Koordinat GPS Anda tidak valid atau belum terkunci. Pastikan GPS aktif lalu coba lagi.');
+    }
+
+    // Enforce device binding on online browser transactions before recording attendance
+    const resolvedToken = dto.token || resolveClientAuthToken() || '';
+    const isSyntheticTestToken =
+      resolvedToken.startsWith('DEV_') ||
+      resolvedToken.startsWith('MOCK_') ||
+      resolvedToken.startsWith('TOKEN_') ||
+      resolvedToken.startsWith('SYNC_DEV_');
+    const isOnlineBrowser =
+      typeof window !== 'undefined' &&
+      (typeof navigator === 'undefined' || navigator.onLine !== false);
+    const userIdForGate = dto.user_id || useAuthStore.getState().user?.id || '';
+
+    if (isOnlineBrowser && !isSyntheticTestToken && userIdForGate) {
+      const deviceCheck = await this.verifyAttendanceDevice(
+        userIdForGate,
+        dto.device_uuid,
+        resolvedToken,
+        { isOfflineMode: false }
+      );
+      if (deviceCheck.status !== 'ACTIVE') {
+        throw new Error(`Absensi Ditolak! ${deviceCheck.message}`);
+      }
     }
     const distanceMeters = calculateDistanceMeters(
       userLat,
@@ -2260,63 +2415,67 @@ export class SupabaseProvider implements IDataProvider {
   public subscribeToAttendanceUpdates(
     callback: (event: { table: string; eventType: string }) => void
   ): () => void {
-    // Unsubscribe previous active channel to prevent duplicate listeners
-    if (this.activeAttendanceChannel) {
-      try {
-        this.client.removeChannel(this.activeAttendanceChannel);
-      } catch (e) {
-        logger.warn('SupabaseProvider', 'Error cleaning up previous activeAttendanceChannel:', e);
-      }
-      this.activeAttendanceChannel = null;
+    this.attendanceListeners.add(callback);
+
+    if (!this.activeAttendanceChannel) {
+      const channelId = `realtime_live_tracking_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const channel = this.client
+        .channel(channelId)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'attendance' },
+          (payload) => {
+            logger.info('SupabaseProvider', 'Realtime change detected in attendance table:', payload.eventType);
+            this.invalidateAttendanceCaches();
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new Event('smart_absensi_records_updated'));
+            }
+            for (const listener of this.attendanceListeners) {
+              try {
+                listener({ table: 'attendance', eventType: payload.eventType });
+              } catch {}
+            }
+          }
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'leaves' },
+          (payload) => {
+            logger.info('SupabaseProvider', 'Realtime change detected in leaves table:', payload.eventType);
+            this.cachedAllLeaves = null;
+            this.cachedAllLeavesTimestamp = 0;
+            this.cachedPendingLeaves = null;
+            this.cachedPendingLeavesTimestamp = 0;
+            this.cachedUserLeaves.clear();
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new Event('smart_absensi_leaves_updated'));
+              window.dispatchEvent(new Event('smart_absensi_records_updated'));
+            }
+            for (const listener of this.attendanceListeners) {
+              try {
+                listener({ table: 'leaves', eventType: payload.eventType });
+              } catch {}
+            }
+          }
+        )
+        .subscribe((status) => {
+          this.handleRealtimeChannelStatus(`channel [${channelId}]`, status);
+        });
+
+      this.pauseRealtimeIfOffline();
+      this.activeAttendanceChannel = channel;
     }
 
-    const channelId = `realtime_live_tracking_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-    const channel = this.client
-      .channel(channelId)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'attendance' },
-        (payload) => {
-          logger.info('SupabaseProvider', 'Realtime change detected in attendance table:', payload.eventType);
-          this.invalidateAttendanceCaches();
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new Event('smart_absensi_records_updated'));
-          }
-          callback({ table: 'attendance', eventType: payload.eventType });
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'leaves' },
-        (payload) => {
-          logger.info('SupabaseProvider', 'Realtime change detected in leaves table:', payload.eventType);
-          this.cachedAllLeaves = null;
-          this.cachedAllLeavesTimestamp = 0;
-          this.cachedPendingLeaves = null;
-          this.cachedPendingLeavesTimestamp = 0;
-          this.cachedUserLeaves.clear();
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new Event('smart_absensi_leaves_updated'));
-            window.dispatchEvent(new Event('smart_absensi_records_updated'));
-          }
-          callback({ table: 'leaves', eventType: payload.eventType });
-        }
-      )
-      .subscribe((status) => {
-        this.handleRealtimeChannelStatus(`channel [${channelId}]`, status);
-      });
-
-    this.pauseRealtimeIfOffline();
-    this.activeAttendanceChannel = channel;
-
     return () => {
-      try {
-        this.client.removeChannel(channel);
-        if (this.activeAttendanceChannel === channel) {
-          this.activeAttendanceChannel = null;
+      this.attendanceListeners.delete(callback);
+      if (this.attendanceListeners.size === 0 && this.activeAttendanceChannel) {
+        const channelToRemove = this.activeAttendanceChannel;
+        this.activeAttendanceChannel = null;
+        try {
+          this.client.removeChannel(channelToRemove);
+        } catch (err) {
+          logger.warn('SupabaseProvider', 'Error removing realtime channel:', err);
         }
-      } catch (err) {
-        logger.warn('SupabaseProvider', 'Error removing realtime channel:', err);
       }
     };
   }
@@ -2958,36 +3117,51 @@ export class SupabaseProvider implements IDataProvider {
   public subscribeToSettingsUpdates(
     callback: (event: { key?: string; eventType: string }) => void
   ): () => void {
-    const channelId = `realtime_system_settings_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-    const channel = this.client
-      .channel(channelId)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'system_settings' },
-        (payload: any) => {
-          const changedKey = String(payload?.new?.key || payload?.old?.key || '');
-          if (changedKey && !SupabaseProvider.CORE_SYSTEM_SETTINGS_KEY_SET.has(changedKey)) {
-            return;
-          }
-          this.cachedSettings = null;
-          this.cachedSettingsTimestamp = 0;
-          callback({
-            key: changedKey || undefined,
-            eventType: String(payload?.eventType || 'UPDATE'),
-          });
-        }
-      )
-      .subscribe((status) => {
-        this.handleRealtimeChannelStatus(`settings channel [${channelId}]`, status);
-      });
+    this.settingsListeners.add(callback);
 
-    this.pauseRealtimeIfOffline();
+    if (!this.activeSettingsChannel) {
+      const channelId = `realtime_system_settings_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const channel = this.client
+        .channel(channelId)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'system_settings' },
+          (payload: any) => {
+            const changedKey = String(payload?.new?.key || payload?.old?.key || '');
+            if (changedKey && !SupabaseProvider.CORE_SYSTEM_SETTINGS_KEY_SET.has(changedKey)) {
+              return;
+            }
+            this.cachedSettings = null;
+            this.cachedSettingsTimestamp = 0;
+            const evt = {
+              key: changedKey || undefined,
+              eventType: String(payload?.eventType || 'UPDATE'),
+            };
+            for (const listener of this.settingsListeners) {
+              try {
+                listener(evt);
+              } catch {}
+            }
+          }
+        )
+        .subscribe((status) => {
+          this.handleRealtimeChannelStatus(`settings channel [${channelId}]`, status);
+        });
+
+      this.pauseRealtimeIfOffline();
+      this.activeSettingsChannel = channel;
+    }
 
     return () => {
-      try {
-        this.client.removeChannel(channel);
-      } catch (e) {
-        logger.warn('SupabaseProvider', 'Error removing settings realtime channel:', e);
+      this.settingsListeners.delete(callback);
+      if (this.settingsListeners.size === 0 && this.activeSettingsChannel) {
+        const channelToRemove = this.activeSettingsChannel;
+        this.activeSettingsChannel = null;
+        try {
+          this.client.removeChannel(channelToRemove);
+        } catch (e) {
+          logger.warn('SupabaseProvider', 'Error removing settings realtime channel:', e);
+        }
       }
     };
   }
@@ -3450,72 +3624,208 @@ export class SupabaseProvider implements IDataProvider {
   public async checkDeviceBinding(
     userId: string,
     currentDeviceUUID: string,
-    _token: string
-  ): Promise<{ status: 'ACTIVE' | 'UNBOUND' | 'DIFFERENT_DEVICE' | 'NEEDS_ADMIN_RESET' | 'UNAVAILABLE'; message: string; registered_uuid?: string }> {
-    const cacheKey = `${userId}_${currentDeviceUUID}`;
+    token: string
+  ): Promise<DeviceBindingCheckResult> {
+    const deviceMeta = getClientDeviceMetadata(currentDeviceUUID);
+    const effectiveUuid = deviceMeta.deviceUUID;
+    const cacheKey = `${userId}_${effectiveUuid}_${deviceMeta.category}`;
     const cached = this.cachedDeviceBinding.get(cacheKey);
     if (cached && Date.now() - cached.timestamp < 300000) { // 5 minutes TTL
       return cached.data;
     }
 
-    return this.dedupeRequest(`checkDeviceBinding_${cacheKey}`, async () => {
+    return this.dedupeRequest(`checkDeviceBinding_${cacheKey}`, async (): Promise<DeviceBindingCheckResult> => {
+      const isDevMode = Boolean(typeof import.meta !== 'undefined' && import.meta.env?.DEV);
+
       try {
-        const sessionUser = useAuthStore.getState().user;
-        if (sessionUser && sessionUser.full_name.toLowerCase().includes('dafa maulana')) {
-          const res = {
-            status: 'ACTIVE' as const,
-            message: '🚀 Akses Khusus Dafa Maulana, S.Pd: Multi-Perangkat Aktif (Bypass Pembatasan)',
-            registered_uuid: currentDeviceUUID,
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          if (deviceMeta.category === 'DESKTOP_WORKSTATION') {
+            return {
+              status: 'ACTIVE',
+              is_desktop_mode: true,
+              conflict_type: deviceMeta.isDesktopSiteOnMobile ? 'DESKTOP_SITE_ON_MOBILE' : undefined,
+              message: deviceMeta.isDesktopSiteOnMobile
+                ? deviceMeta.desktopSiteWarning || 'Matikan mode Situs desktop di browser HP Anda.'
+                : 'Mode Laptop/Desktop (Offline). Presensi QR/Sidik Jari tetap hanya melalui HP terdaftar.',
+            };
+          }
+          const verifiedLocal = getVerifiedDeviceCache(userId, effectiveUuid);
+          if (verifiedLocal && verifiedLocal.status === 'ACTIVE') {
+            return {
+              status: 'ACTIVE',
+              registered_uuid: effectiveUuid,
+              is_multi_device_exempt: verifiedLocal.isMultiDeviceExempt,
+              message: 'Perangkat HP terverifikasi secara lokal (Mode Offline).',
+            };
+          }
+          return {
+            status: 'UNAVAILABLE',
+            message: 'Koneksi sedang offline dan HP ini belum memiliki verifikasi perangkat lokal yang aktif.',
           };
+        }
+
+        const effectiveToken = token || resolveClientAuthToken() || '';
+        const canUseServerApi =
+          typeof window !== 'undefined' &&
+          typeof window.fetch === 'function' &&
+          (isServerVerifiableToken(effectiveToken) || window.location.protocol.startsWith('http'));
+
+        if (canUseServerApi && isServerVerifiableToken(effectiveToken)) {
+          try {
+            const resp = await fetch(
+              '/api/auth/login?action=device-status',
+              buildAuthenticatedFetchOptions(
+                'POST',
+                {
+                  device_uuid: effectiveUuid,
+                  device_category: deviceMeta.category,
+                  device_name: deviceMeta.deviceModel,
+                  device_platform: deviceMeta.platform,
+                  device_os: deviceMeta.osLabel,
+                  is_desktop_site_on_mobile: deviceMeta.isDesktopSiteOnMobile,
+                  auto_bind: deviceMeta.category === 'MOBILE_ATTENDANCE',
+                },
+                effectiveToken
+              )
+            );
+            const json = await resp.json().catch(() => null);
+            if (resp.ok && json?.success && json?.status) {
+              const result: DeviceBindingCheckResult = {
+                status: json.status,
+                message: json.message,
+                registered_uuid: json.registered_uuid,
+                conflict_type: json.conflict_type,
+                is_desktop_mode: json.is_desktop_mode,
+                is_multi_device_exempt: json.is_multi_device_exempt,
+                bound_device: json.bound_device,
+              };
+              if (result.status === 'ACTIVE' && (!result.is_desktop_mode || result.is_multi_device_exempt)) {
+                saveVerifiedDeviceCache({
+                  userId,
+                  deviceUUID: effectiveUuid,
+                  status: 'ACTIVE',
+                  isMultiDeviceExempt: result.is_multi_device_exempt,
+                  boundDeviceName: result.bound_device?.device_name,
+                  boundDevicePlatform: result.bound_device?.device_platform,
+                });
+              } else if (result.status === 'DIFFERENT_DEVICE') {
+                clearVerifiedDeviceCache();
+              }
+              this.cachedDeviceBinding.set(cacheKey, { data: result, timestamp: Date.now() });
+              return result;
+            }
+            if (!(isDevMode && resp.status === 404)) {
+              return {
+                status: 'UNAVAILABLE',
+                message: json?.errorMessage || 'Status pengikatan perangkat gagal diverifikasi di server.',
+              };
+            }
+          } catch {
+            if (!isDevMode) {
+              return {
+                status: 'UNAVAILABLE',
+                message: 'Gagal memeriksa status perangkat ke server. Periksa koneksi internet Anda.',
+              };
+            }
+          }
+        }
+
+        // Fallback direct PostgREST ONLY for Node CLI tests / local Vite dev without serverless API
+        if (!isDevMode && typeof window !== 'undefined') {
+          return {
+            status: 'UNAVAILABLE',
+            message: 'Sesi keamanan server belum terverifikasi. Silakan login ulang.',
+          };
+        }
+
+        if (deviceMeta.category === 'DESKTOP_WORKSTATION') {
+          const { data: existingDesk } = await this.client
+            .from('device_bindings')
+            .select('id, user_id, device_uuid, device_name, bound_at, last_used_at')
+            .eq('user_id', userId)
+            .maybeSingle();
+          const res: DeviceBindingCheckResult = existingDesk
+            ? {
+                status: 'ACTIVE',
+                is_desktop_mode: true,
+                registered_uuid: existingDesk.device_uuid,
+                message: `Anda masuk melalui Laptop/Desktop. Akun tetap aman terikat ke ${existingDesk.device_name || 'HP Anda'}.`,
+              }
+            : {
+                status: 'UNBOUND',
+                is_desktop_mode: true,
+                message: 'Belum ada HP presensi terdaftar. Masuk dari HP pribadi untuk mengikat perangkat.',
+              };
           this.cachedDeviceBinding.set(cacheKey, { data: res, timestamp: Date.now() });
           return res;
         }
 
         const { data: binding, error } = await this.client
           .from('device_bindings')
-          .select('id, user_id, device_uuid')
+          .select('id, user_id, device_uuid, device_name, bound_at, last_used_at')
           .eq('user_id', userId)
           .maybeSingle();
 
         if (error) {
-          // Tabel belum ada atau belum ada RLS policy — TIDAK boleh return ACTIVE
-          logger.warn('SupabaseProvider', 'device_bindings query error (tabel mungkin belum dibuat):', error.message);
+          logger.warn('SupabaseProvider', 'device_bindings query error:', error.message);
           return {
             status: 'UNAVAILABLE',
-            message: 'Status binding tidak dapat diverifikasi. Tabel device_bindings belum tersedia atau RLS policy error. Hubungi Admin.',
+            message: 'Status perangkat belum dapat diverifikasi. Tabel device_bindings belum tersedia atau RLS membatasi.',
+          };
+        }
+
+        // Check bidirectional uniqueness (1 HP = 1 Akun)
+        const { data: otherOwners } = await this.client
+          .from('device_bindings')
+          .select('id, user_id, device_uuid')
+          .eq('device_uuid', effectiveUuid)
+          .neq('user_id', userId)
+          .limit(1);
+
+        if (otherOwners && otherOwners.length > 0) {
+          return {
+            status: 'DIFFERENT_DEVICE',
+            conflict_type: 'DEVICE_OWNED_BY_OTHER',
+            message:
+              'HP ini masih terdaftar untuk akun guru lain (aturan 1 HP = 1 Akun mencegah titip absen). Gunakan HP pribadi masing-masing atau minta Admin melepas ikatan lama.',
           };
         }
 
         if (!binding) {
-          // Auto-register device pertama kali
           await this.client.from('device_bindings').insert({
             user_id: userId,
-            device_uuid: currentDeviceUUID,
+            device_uuid: effectiveUuid,
+            device_name: deviceMeta.deviceModel,
             bound_at: new Date().toISOString(),
+            last_used_at: new Date().toISOString(),
           });
 
-          const res = {
-            status: 'UNBOUND' as const,
-            message: 'Perangkat belum terikat. Lakukan absensi pertama untuk mengikat HP ini.',
-            registered_uuid: currentDeviceUUID,
+          const res: DeviceBindingCheckResult = {
+            status: 'ACTIVE',
+            message: 'HP pribadi Anda berhasil didaftarkan untuk presensi (1 Akun = 1 HP).',
+            registered_uuid: effectiveUuid,
           };
+          saveVerifiedDeviceCache({ userId, deviceUUID: effectiveUuid, status: 'ACTIVE' });
           this.cachedDeviceBinding.set(cacheKey, { data: res, timestamp: Date.now() });
           return res;
         }
 
-        if (binding.device_uuid === currentDeviceUUID) {
-          const res = {
-            status: 'ACTIVE' as const,
-            message: 'Terikat Aktif dengan HP ini',
+        if (binding.device_uuid === effectiveUuid) {
+          const res: DeviceBindingCheckResult = {
+            status: 'ACTIVE',
+            message: 'Terikat aktif dengan HP presensi Anda (1 Akun = 1 HP).',
             registered_uuid: binding.device_uuid,
           };
+          saveVerifiedDeviceCache({ userId, deviceUUID: effectiveUuid, status: 'ACTIVE' });
           this.cachedDeviceBinding.set(cacheKey, { data: res, timestamp: Date.now() });
           return res;
         }
 
-        const res = {
-          status: 'DIFFERENT_DEVICE' as const,
-          message: 'Terdeteksi Menggunakan HP Berbeda! Mohon ajukan reset device ke Admin/Operator jika Anda ganti HP.',
+        clearVerifiedDeviceCache();
+        const res: DeviceBindingCheckResult = {
+          status: 'DIFFERENT_DEVICE',
+          conflict_type: 'DEVICE_MISMATCH',
+          message: `HP ini tidak cocok dengan perangkat terdaftar (${binding.device_name || 'HP lama'}). Hubungi Admin/Operator jika Anda resmi mengganti HP.`,
           registered_uuid: binding.device_uuid,
         };
         this.cachedDeviceBinding.set(cacheKey, { data: res, timestamp: Date.now() });
@@ -3524,8 +3834,140 @@ export class SupabaseProvider implements IDataProvider {
         logger.error('SupabaseProvider', 'checkDeviceBinding exception:', err);
         return {
           status: 'UNAVAILABLE',
-          message: 'Gagal memeriksa binding perangkat. Koneksi ke server bermasalah.',
+          message: 'Gagal memeriksa ikatan perangkat. Koneksi ke server bermasalah.',
         };
+      }
+    });
+  }
+
+  public async verifyAttendanceDevice(
+    userId: string,
+    currentDeviceUUID: string,
+    token: string,
+    options?: { isOfflineMode?: boolean }
+  ): Promise<DeviceBindingCheckResult> {
+    const deviceMeta = getClientDeviceMetadata(currentDeviceUUID);
+    const effectiveUuid = deviceMeta.deviceUUID;
+    const isOffline = Boolean(options?.isOfflineMode) || (typeof navigator !== 'undefined' && navigator.onLine === false);
+    const verifiedLocal = getVerifiedDeviceCache(userId, effectiveUuid);
+
+    if (deviceMeta.category === 'DESKTOP_WORKSTATION' && !verifiedLocal?.isMultiDeviceExempt) {
+      return {
+        status: 'DIFFERENT_DEVICE',
+        is_desktop_mode: true,
+        conflict_type: deviceMeta.isDesktopSiteOnMobile ? 'DESKTOP_SITE_ON_MOBILE' : 'DESKTOP_NOT_ALLOWED',
+        message: deviceMeta.isDesktopSiteOnMobile
+          ? deviceMeta.desktopSiteWarning || 'Matikan mode Situs desktop pada browser HP sebelum melakukan presensi.'
+          : 'Presensi QR dan Sidik Jari hanya dapat dilakukan dari HP pribadi Anda yang terdaftar, bukan dari Laptop atau Komputer Desktop.',
+      };
+    }
+
+    if (isOffline) {
+      if (deviceMeta.category === 'MOBILE_ATTENDANCE' && verifiedLocal && verifiedLocal.status === 'ACTIVE') {
+        return {
+          status: 'ACTIVE',
+          registered_uuid: effectiveUuid,
+          is_multi_device_exempt: verifiedLocal.isMultiDeviceExempt,
+          message: 'Perangkat HP terverifikasi secara lokal untuk mode offline.',
+        };
+      }
+      return {
+        status: 'DIFFERENT_DEVICE',
+        conflict_type: 'DEVICE_MISMATCH',
+        message:
+          'HP ini belum terverifikasi aktif untuk presensi offline. Pastikan Anda menggunakan HP terdaftar dan sudah login saat sinyal tersedia.',
+      };
+    }
+
+    const effectiveToken = token || resolveClientAuthToken() || '';
+    const isDevMode = Boolean(typeof import.meta !== 'undefined' && import.meta.env?.DEV);
+
+    if (typeof window !== 'undefined' && typeof window.fetch === 'function' && isServerVerifiableToken(effectiveToken)) {
+      try {
+        const resp = await fetch(
+          '/api/auth/login?action=verify-attendance-device',
+          buildAuthenticatedFetchOptions(
+            'POST',
+            {
+              device_uuid: effectiveUuid,
+              device_category: deviceMeta.category,
+              device_name: deviceMeta.deviceModel,
+              device_platform: deviceMeta.platform,
+              device_os: deviceMeta.osLabel,
+              is_desktop_site_on_mobile: deviceMeta.isDesktopSiteOnMobile,
+            },
+            effectiveToken
+          )
+        );
+        const json = await resp.json().catch(() => null);
+        if (resp.ok && json?.success && json?.status === 'ACTIVE') {
+          saveVerifiedDeviceCache({
+            userId,
+            deviceUUID: effectiveUuid,
+            status: 'ACTIVE',
+            isMultiDeviceExempt: json.is_multi_device_exempt,
+            boundDeviceName: json.bound_device?.device_name,
+            boundDevicePlatform: json.bound_device?.device_platform,
+          });
+          this.cachedDeviceBinding.set(`${userId}_${effectiveUuid}_${deviceMeta.category}`, {
+            data: json,
+            timestamp: Date.now(),
+          });
+          return json as DeviceBindingCheckResult;
+        }
+        if (resp.status === 403 || resp.status === 409) {
+          clearVerifiedDeviceCache();
+          this.cachedDeviceBinding.delete(`${userId}_${effectiveUuid}_${deviceMeta.category}`);
+          return {
+            status: 'DIFFERENT_DEVICE',
+            conflict_type: json?.conflict_type || 'DEVICE_MISMATCH',
+            registered_uuid: json?.registered_uuid,
+            bound_device: json?.bound_device,
+            is_desktop_mode: json?.is_desktop_mode,
+            message: json?.errorMessage || json?.message || 'HP ini tidak terdaftar untuk presensi akun ini.',
+          };
+        }
+        if (!(isDevMode && resp.status === 404)) {
+          return {
+            status: 'UNAVAILABLE',
+            message: json?.errorMessage || 'Verifikasi perangkat ke server belum berhasil. Periksa koneksi Anda.',
+          };
+        }
+      } catch {
+        // Offline-safe fallback if connection dropped mid-request
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          return this.verifyAttendanceDevice(userId, effectiveUuid, effectiveToken, { isOfflineMode: true });
+        }
+        if (!isDevMode) {
+          return {
+            status: 'UNAVAILABLE',
+            message: 'Gagal memverifikasi perangkat HP ke server. Periksa koneksi internet Anda.',
+          };
+        }
+      }
+    }
+
+    return this.checkDeviceBinding(userId, effectiveUuid, effectiveToken);
+  }
+
+  public async getAdminDeviceOverview(token: string): Promise<Record<string, AdminDeviceOverviewEntry>> {
+    const effectiveToken = token || resolveClientAuthToken() || '';
+    if (typeof window === 'undefined' || typeof window.fetch !== 'function' || !isServerVerifiableToken(effectiveToken)) {
+      return {};
+    }
+    return this.dedupeRequest('adminDeviceOverview', async () => {
+      try {
+        const resp = await fetch(
+          '/api/auth/login?action=admin-device-overview',
+          buildAuthenticatedFetchOptions('GET', undefined, effectiveToken)
+        );
+        const json = await resp.json().catch(() => null);
+        if (resp.ok && json?.success && json?.devicesByUserId) {
+          return json.devicesByUserId as Record<string, AdminDeviceOverviewEntry>;
+        }
+        return {};
+      } catch {
+        return {};
       }
     });
   }
@@ -3596,45 +4038,18 @@ export class SupabaseProvider implements IDataProvider {
     notificationId?: string;
   }): void {
     try {
-      if (this.activeNotifBroadcastChannel) {
-        this.activeNotifBroadcastChannel
-          .send({
-            type: 'broadcast',
-            event: 'notif_sync',
-            payload: { ...payload, sentAt: Date.now() },
-          })
-          .catch(() => {});
+      // Hanya kirim via activeNotifBroadcastChannel yang sudah terhubung;
+      // dilarang membuat kanal sementara berulang yang membanjiri Supabase Realtime logs.
+      if (!this.activeNotifBroadcastChannel || typeof this.activeNotifBroadcastChannel.send !== 'function') {
         return;
       }
-
-      const tempChannel = this.client.channel('saga_notif_sync_bus');
-      let settled = false;
-      const cleanup = () => {
-        if (settled) return;
-        settled = true;
-        try {
-          this.client.removeChannel(tempChannel);
-        } catch {
-          // ignore
-        }
-      };
-
-      const timeoutId = setTimeout(cleanup, 2000);
-      tempChannel.subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          tempChannel
-            .send({
-              type: 'broadcast',
-              event: 'notif_sync',
-              payload: { ...payload, sentAt: Date.now() },
-            })
-            .catch(() => {})
-            .finally(() => {
-              clearTimeout(timeoutId);
-              setTimeout(cleanup, 150);
-            });
-        }
-      });
+      Promise.resolve(
+        this.activeNotifBroadcastChannel.send({
+          type: 'broadcast',
+          event: 'notif_sync',
+          payload: { ...payload, sentAt: Date.now() },
+        })
+      ).catch(() => {});
     } catch {
       // non-fatal cross-device signal
     }
@@ -4027,120 +4442,184 @@ export class SupabaseProvider implements IDataProvider {
     userId: string,
     callback: (event: { table: string; eventType: string; payload?: any }) => void
   ): () => void {
-    if (this.activeNotificationChannel) {
-      try {
-        this.client.removeChannel(this.activeNotificationChannel);
-      } catch (e) {
-        logger.warn('SupabaseProvider', 'Error cleaning up previous activeNotificationChannel:', e);
+    const cleanUserId = userId || 'anonymous';
+
+    // If user changed cleanly tear down previous user's channels
+    if (this.activeNotificationUserId && this.activeNotificationUserId !== cleanUserId) {
+      if (this.activeNotificationChannel) {
+        try {
+          this.client.removeChannel(this.activeNotificationChannel);
+        } catch (e) {
+          logger.warn('SupabaseProvider', 'Error cleaning up previous activeNotificationChannel:', e);
+        }
+        this.activeNotificationChannel = null;
       }
-      this.activeNotificationChannel = null;
-    }
-    if (this.activeNotifBroadcastChannel) {
-      try {
-        this.client.removeChannel(this.activeNotifBroadcastChannel);
-      } catch {
-        // ignore
+      if (this.activeNotifBroadcastChannel) {
+        try {
+          this.client.removeChannel(this.activeNotifBroadcastChannel);
+        } catch {
+          // ignore
+        }
+        this.activeNotifBroadcastChannel = null;
       }
-      this.activeNotifBroadcastChannel = null;
+      this.notificationListeners.clear();
+      this.activeNotificationUserId = null;
     }
 
-    const channelId = `realtime_notifications_${userId}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-    const channel = this.client
-      .channel(channelId)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'notifications' },
-        (payload) => {
-          const record = (payload.new || payload.old) as any;
-          if (record) {
-            const isTargetedToOther =
-              (record.recipient_user_id && record.recipient_user_id !== userId) ||
-              (!record.recipient_user_id && record.user_id && record.user_id !== userId);
-            const isBroadcast = !record.recipient_user_id && !record.user_id;
+    let listenersForUser = this.notificationListeners.get(cleanUserId);
+    if (!listenersForUser) {
+      listenersForUser = new Set();
+      this.notificationListeners.set(cleanUserId, listenersForUser);
+    }
+    listenersForUser.add(callback);
 
-            if (isTargetedToOther && !isBroadcast) {
-              return;
+    const notifyListeners = (ev: { table: string; eventType: string; payload?: any }) => {
+      const currentSet = this.notificationListeners.get(cleanUserId);
+      if (!currentSet) return;
+      for (const listener of currentSet) {
+        try {
+          listener(ev);
+        } catch {}
+      }
+    };
+
+    if (!this.activeNotificationChannel) {
+      const channelId = `realtime_notifications_${cleanUserId}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const channel = this.client
+        .channel(channelId)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'notifications' },
+          (payload) => {
+            // Note: Do NOT add a narrow server filter like recipient_user_id=eq.X on notifications,
+            // because school announcements and role-targeted broadcasts have NULL recipient_user_id.
+            // Filter strictly by audience (personal + broadcast/role) here before invalidating caches or waking UI.
+            const record = (payload.new || payload.old) as any;
+            if (record) {
+              const activeUser = useAuthStore.getState().user;
+              const matchesUserAudience = matchesNotificationAudience(
+                {
+                  userId: cleanUserId,
+                  userRole: activeUser?.role,
+                  teachingAssignment: activeUser?.id === cleanUserId ? activeUser?.teaching_assignment : null,
+                  position: activeUser?.id === cleanUserId ? activeUser?.position : null,
+                },
+                record
+              );
+              if (!matchesUserAudience) {
+                return;
+              }
+            }
+
+            logger.info('SupabaseProvider', 'Realtime change in notifications table:', payload.eventType);
+            if (payload.eventType === 'DELETE' && (payload.old as any)?.id) {
+              NotificationService.removeNotificationFromCache(String((payload.old as any).id));
+            }
+            this.cachedNotifications.clear();
+            this.cachedNotificationReads.clear();
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('smart_absensi_notifications_updated', { detail: payload }));
+            }
+            notifyListeners({ table: 'notifications', eventType: payload.eventType, payload });
+          }
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'notification_reads',
+            filter: `user_id=eq.${cleanUserId}`,
+          },
+          (payload) => {
+            logger.info('SupabaseProvider', 'Realtime change in notification_reads table:', payload.eventType);
+            this.cachedNotifications.clear();
+            this.cachedNotificationReads.delete(cleanUserId);
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(
+                new CustomEvent('smart_absensi_notifications_read_updated', {
+                  detail: { ...(typeof payload === 'object' && payload ? payload : {}), fromRemote: true },
+                })
+              );
+            }
+            notifyListeners({ table: 'notification_reads', eventType: payload.eventType, payload });
+          }
+        )
+        .subscribe((status) => {
+          this.handleRealtimeChannelStatus(`notifications channel [${channelId}]`, status);
+        });
+
+      // Dedicated Realtime Broadcast bus for instant cross-device sync (works even when RLS blocks anon SELECT)
+      const syncChannel = this.client
+        .channel('saga_notif_sync_bus')
+        .on('broadcast', { event: 'notif_sync' }, ({ payload }) => {
+          if (!payload) return;
+          const targetUid = payload.userId;
+          if (payload.kind === 'READ' || payload.kind === 'PREFS') {
+            if (targetUid && targetUid !== cleanUserId) return;
+          }
+          if (payload.kind === 'BROADCAST' && targetUid && targetUid !== cleanUserId) {
+            return;
+          }
+          if (payload.kind === 'DELETED' && payload.notificationId) {
+            NotificationService.removeNotificationFromCache(String(payload.notificationId));
+          }
+          if (payload.kind === 'PREFS') {
+            this.cachedNotificationPreferences.delete(cleanUserId);
+          } else {
+            this.cachedNotifications.clear();
+            this.cachedNotificationReads.delete(cleanUserId);
+          }
+
+          if (typeof window !== 'undefined') {
+            if (payload.kind === 'READ') {
+              window.dispatchEvent(
+                new CustomEvent('smart_absensi_notifications_read_updated', {
+                  detail: { ...payload, fromRemote: true },
+                })
+              );
+            } else if (payload.kind === 'PREFS') {
+              window.dispatchEvent(new CustomEvent('smart_absensi_prefs_updated', { detail: { ...payload, fromRemote: true } }));
+            } else {
+              window.dispatchEvent(
+                new CustomEvent('smart_absensi_notifications_updated', {
+                  detail: { ...payload, fromRemote: true },
+                })
+              );
             }
           }
+          notifyListeners({ table: 'notif_sync', eventType: payload.kind || 'UPDATE', payload });
+        })
+        .subscribe();
 
-          logger.info('SupabaseProvider', 'Realtime change in notifications table:', payload.eventType);
-          if (payload.eventType === 'DELETE' && (payload.old as any)?.id) {
-            NotificationService.removeNotificationFromCache(String((payload.old as any).id));
-          }
-          this.cachedNotifications.clear();
-          this.cachedNotificationReads.clear();
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('smart_absensi_notifications_updated', { detail: payload }));
-          }
-          callback({ table: 'notifications', eventType: payload.eventType, payload });
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'notification_reads',
-          filter: `user_id=eq.${userId}`,
-        },
-        (payload) => {
-          logger.info('SupabaseProvider', 'Realtime change in notification_reads table:', payload.eventType);
-          this.cachedNotifications.clear();
-          this.cachedNotificationReads.clear();
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('smart_absensi_notifications_read_updated', { detail: payload }));
-          }
-          callback({ table: 'notification_reads', eventType: payload.eventType, payload });
-        }
-      )
-      .subscribe((status) => {
-        this.handleRealtimeChannelStatus(`notifications channel [${channelId}]`, status);
-      });
-
-    // Dedicated Realtime Broadcast bus for instant cross-device sync (works even when RLS blocks anon SELECT)
-    const syncChannel = this.client
-      .channel('saga_notif_sync_bus')
-      .on('broadcast', { event: 'notif_sync' }, ({ payload }) => {
-        if (!payload) return;
-        const targetUid = payload.userId;
-        if (payload.kind === 'READ' || payload.kind === 'PREFS') {
-          if (targetUid && targetUid !== userId) return;
-        }
-        if (payload.kind === 'DELETED' && payload.notificationId) {
-          NotificationService.removeNotificationFromCache(String(payload.notificationId));
-        }
-        this.cachedNotifications.clear();
-        this.cachedNotificationReads.clear();
-
-        if (typeof window !== 'undefined') {
-          if (payload.kind === 'READ') {
-            window.dispatchEvent(new CustomEvent('smart_absensi_notifications_read_updated', { detail: payload }));
-          } else if (payload.kind === 'PREFS') {
-            window.dispatchEvent(new CustomEvent('smart_absensi_prefs_updated', { detail: payload }));
-          } else {
-            window.dispatchEvent(new CustomEvent('smart_absensi_notifications_updated', { detail: payload }));
-          }
-        }
-        callback({ table: 'notif_sync', eventType: payload.kind || 'UPDATE', payload });
-      })
-      .subscribe();
-
-    this.pauseRealtimeIfOffline();
-    this.activeNotificationChannel = channel;
-    this.activeNotifBroadcastChannel = syncChannel;
+      this.pauseRealtimeIfOffline();
+      this.activeNotificationChannel = channel;
+      this.activeNotifBroadcastChannel = syncChannel;
+      this.activeNotificationUserId = cleanUserId;
+    }
 
     return () => {
-      try {
-        this.client.removeChannel(channel);
-        if (this.activeNotificationChannel === channel) {
-          this.activeNotificationChannel = null;
+      const setForUser = this.notificationListeners.get(cleanUserId);
+      if (setForUser) {
+        setForUser.delete(callback);
+        if (setForUser.size === 0) {
+          this.notificationListeners.delete(cleanUserId);
         }
-        this.client.removeChannel(syncChannel);
-        if (this.activeNotifBroadcastChannel === syncChannel) {
-          this.activeNotifBroadcastChannel = null;
+      }
+
+      const hasAnyListeners = Array.from(this.notificationListeners.values()).some((s) => s.size > 0);
+      if (!hasAnyListeners) {
+        const ch = this.activeNotificationChannel;
+        const syncCh = this.activeNotifBroadcastChannel;
+        this.activeNotificationChannel = null;
+        this.activeNotifBroadcastChannel = null;
+        this.activeNotificationUserId = null;
+        try {
+          if (ch) this.client.removeChannel(ch);
+          if (syncCh) this.client.removeChannel(syncCh);
+        } catch (err) {
+          logger.warn('SupabaseProvider', 'Error removing realtime notifications channel:', err);
         }
-      } catch (err) {
-        logger.warn('SupabaseProvider', 'Error removing realtime notifications channel:', err);
       }
     };
   }
@@ -4385,7 +4864,20 @@ export class SupabaseProvider implements IDataProvider {
     }
   }
 
-  public async getNotificationPreferences(userId: string, token?: string): Promise<NotificationPreferences | null> {
+  public async getNotificationPreferences(
+    userId: string,
+    token?: string,
+    forceRefresh = false
+  ): Promise<NotificationPreferences | null> {
+    if (!forceRefresh && userId) {
+      const cached = this.cachedNotificationPreferences.get(userId);
+      if (cached && Date.now() - cached.timestamp < SupabaseProvider.PREFS_CACHE_TTL_MS) {
+        return cached.data;
+      }
+    } else if (forceRefresh && userId) {
+      this.cachedNotificationPreferences.delete(userId);
+    }
+
     const defaultPrefs: NotificationPreferences = {
       user_id: userId,
       push_enabled: true,
@@ -4409,7 +4901,7 @@ export class SupabaseProvider implements IDataProvider {
       updated_at: new Date().toISOString(),
     };
 
-    return this.dedupeRequest(`getNotificationPreferences_${userId}`, async () => {
+    return this.dedupeRequest(`getNotificationPreferences_${userId}_${forceRefresh ? 'fresh' : 'cached'}`, async () => {
       try {
         const proxyRes = await this.callNotificationCloudProxy(
           'GET',
@@ -4418,10 +4910,14 @@ export class SupabaseProvider implements IDataProvider {
           token
         );
         if (proxyRes.ok && proxyRes.data?.preferences) {
-          return {
+          const resolved: NotificationPreferences = {
             ...defaultPrefs,
             ...proxyRes.data.preferences,
           };
+          if (userId) {
+            this.cachedNotificationPreferences.set(userId, { data: resolved, timestamp: Date.now() });
+          }
+          return resolved;
         }
         if (!proxyRes.fallbackAllowed) {
           return defaultPrefs;
@@ -4439,7 +4935,7 @@ export class SupabaseProvider implements IDataProvider {
         }
 
         if (data) {
-          return {
+          const resolved: NotificationPreferences = {
             user_id: data.user_id,
             push_enabled: data.push_enabled ?? true,
             attendance_enabled: data.attendance_enabled ?? true,
@@ -4460,8 +4956,15 @@ export class SupabaseProvider implements IDataProvider {
             event_alerts: data.schedule_enabled ?? true,
             updated_at: data.updated_at,
           };
+          if (userId) {
+            this.cachedNotificationPreferences.set(userId, { data: resolved, timestamp: Date.now() });
+          }
+          return resolved;
         }
 
+        if (userId) {
+          this.cachedNotificationPreferences.set(userId, { data: defaultPrefs, timestamp: Date.now() });
+        }
         return defaultPrefs;
       } catch (err: any) {
         logger.warn('SupabaseProvider', 'getNotificationPreferences exception:', err.message);
@@ -4493,6 +4996,7 @@ export class SupabaseProvider implements IDataProvider {
 
       if (proxyRes.ok && proxyRes.data?.success) {
         if (userId) {
+          this.cachedNotificationPreferences.delete(userId);
           this.emitRealtimeNotifSync({ userId, kind: 'PREFS' });
         }
         return true;
@@ -4532,6 +5036,7 @@ export class SupabaseProvider implements IDataProvider {
         return false;
       }
       if (userId) {
+        this.cachedNotificationPreferences.delete(userId);
         this.emitRealtimeNotifSync({ userId, kind: 'PREFS' });
       }
       return true;
@@ -10079,33 +10584,47 @@ export class SupabaseProvider implements IDataProvider {
   public subscribeToMeetingMinutesUpdates(
     callback: (event: { eventType: string; payload?: any }) => void
   ): () => void {
-    const channelId = `realtime_meeting_minutes_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-    const channel = this.client
-      .channel(channelId)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'meeting_minutes' },
-        (payload) => {
-          logger.info('SupabaseProvider', 'Realtime change detected in meeting_minutes:', payload.eventType);
-          this.cachedMeetingMinutes = null;
-          this.cachedMeetingMinutesTimestamp = 0;
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('smart_absensi_meeting_minutes_updated'));
-          }
-          callback({ eventType: payload.eventType, payload });
-        }
-      )
-      .subscribe((status) => {
-        this.handleRealtimeChannelStatus(`meeting_minutes channel [${channelId}]`, status);
-      });
+    this.meetingMinutesListeners.add(callback);
 
-    this.pauseRealtimeIfOffline();
+    if (!this.activeMeetingMinutesChannel) {
+      const channelId = `realtime_meeting_minutes_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const channel = this.client
+        .channel(channelId)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'meeting_minutes' },
+          (payload) => {
+            logger.info('SupabaseProvider', 'Realtime change detected in meeting_minutes:', payload.eventType);
+            this.cachedMeetingMinutes = null;
+            this.cachedMeetingMinutesTimestamp = 0;
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('smart_absensi_meeting_minutes_updated'));
+            }
+            for (const listener of this.meetingMinutesListeners) {
+              try {
+                listener({ eventType: payload.eventType, payload });
+              } catch {}
+            }
+          }
+        )
+        .subscribe((status) => {
+          this.handleRealtimeChannelStatus(`meeting_minutes channel [${channelId}]`, status);
+        });
+
+      this.pauseRealtimeIfOffline();
+      this.activeMeetingMinutesChannel = channel;
+    }
 
     return () => {
-      try {
-        this.client.removeChannel(channel);
-      } catch (e) {
-        logger.warn('SupabaseProvider', 'Error removing meeting_minutes realtime channel:', e);
+      this.meetingMinutesListeners.delete(callback);
+      if (this.meetingMinutesListeners.size === 0 && this.activeMeetingMinutesChannel) {
+        const channelToRemove = this.activeMeetingMinutesChannel;
+        this.activeMeetingMinutesChannel = null;
+        try {
+          this.client.removeChannel(channelToRemove);
+        } catch (e) {
+          logger.warn('SupabaseProvider', 'Error removing meeting_minutes realtime channel:', e);
+        }
       }
     };
   }

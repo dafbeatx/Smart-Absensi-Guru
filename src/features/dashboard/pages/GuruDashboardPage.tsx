@@ -8,7 +8,7 @@ import {
   BACK_PRIORITIES,
 } from '../../../hooks/useBackNavigation';
 import { useAuthStore } from '../../../store/useAuthStore';
-import { getOrCreateDeviceUUID } from '../../../utils/device.utils';
+import { getOrCreateDeviceUUID, resolveDeviceBindingDisplay } from '../../../utils/device.utils';
 import { useToastStore } from '../../../store/useToastStore';
 import { Badge } from '../../../components/ui/Badge';
 import { Modal } from '../../../components/ui/Modal';
@@ -1401,13 +1401,51 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
   // Ref to hold the latest loadAllData and correction-modal opener for event listeners
   const loadAllDataRef = useRef<(() => void) | null>(null);
   const handleOpenCorrectionModalRef = useRef<(targetDate?: string) => void>(() => {});
+  const selectedMonthRef = useRef<number>(selectedMonth);
+  selectedMonthRef.current = selectedMonth;
+  const selectedYearRef = useRef<number>(selectedYear);
+  selectedYearRef.current = selectedYear;
+  const effectiveUserRef = useRef<UserProfile>(effectiveUser);
+  effectiveUserRef.current = effectiveUser;
+
+  // Lightweight monthly attendance effect when guru switches month/year in History/Rekap
+  // (Avoids tearing down Realtime notification channel & reloading all 14 endpoints)
+  const initialMonthYearRef = useRef<string>(`${effectiveUser?.id || ''}_${selectedMonth}_${selectedYear}`);
+  useEffect(() => {
+    const key = `${effectiveUser?.id || ''}_${selectedMonth}_${selectedYear}`;
+    if (!effectiveUser?.id || initialMonthYearRef.current === key) {
+      initialMonthYearRef.current = key;
+      return;
+    }
+    initialMonthYearRef.current = key;
+    let cancelled = false;
+    setIsLoadingHistory(true);
+    ProviderFactory.getProvider()
+      .getMonthlyAttendance(effectiveUser.id, String(selectedMonth), String(selectedYear), token || '')
+      .then((history) => {
+        if (!cancelled) setAttendanceHistory(history || []);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          handleAppError(err, 'GuruDashboard.loadMonthlyAttendance', 'Gagal memuat riwayat bulanan', false);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingHistory(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveUser?.id, selectedMonth, selectedYear, token]);
 
   // Load Settings, Today Attendance, Holidays, Monthly History, Notifications, & Device Binding
   useEffect(() => {
     const loadAllData = async () => {
-      if (!effectiveUser) return;
+      if (!effectiveUserRef.current?.id) return;
       const provider = ProviderFactory.getProvider();
       const authToken = token || '';
+      const activeMonth = selectedMonthRef.current;
+      const activeYear = selectedYearRef.current;
 
       // 0. Sync Profile Avatar & Details from LocalStorage smart_absensi_teachers & DB
       try {
@@ -1419,26 +1457,27 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
         if (Array.isArray(teacherList) && teacherList.length > 0) {
           setAllRegisteredTeachers(teacherList);
         }
+        const userSnap = effectiveUserRef.current;
         const matched = teacherList.find(
           (t) =>
             t &&
-            (t.id === effectiveUser.id ||
-              (Boolean(t.nip) && Boolean(effectiveUser.nip) && t.nip === effectiveUser.nip) ||
+            (t.id === userSnap.id ||
+              (Boolean(t.nip) && Boolean(userSnap.nip) && t.nip === userSnap.nip) ||
               (Boolean(t.full_name) &&
-                Boolean(effectiveUser.full_name) &&
-                t.full_name.toLowerCase() === effectiveUser.full_name.toLowerCase()))
+                Boolean(userSnap.full_name) &&
+                t.full_name.toLowerCase() === userSnap.full_name.toLowerCase()))
         );
-        if (matched && matched.avatar_url && matched.avatar_url !== effectiveUser.avatar_url) {
+        if (matched && matched.avatar_url && matched.avatar_url !== userSnap.avatar_url) {
           useAuthStore.getState().updateUserProfile({ avatar_url: matched.avatar_url });
         }
       } catch {
         // ignore profile sync warning
       }
 
-      // 1. Settings
+      // 1. Settings (respect 15m L1 TTL cache on mount/routine sync)
       let loadedSettings: SystemSettings | null = null;
       try {
-        const sysSettings = await provider.getSettings(true);
+        const sysSettings = await provider.getSettings(false);
         if (sysSettings) {
           useSettingsStore.getState().setSettingsLocally(sysSettings);
           loadedSettings = sysSettings;
@@ -1502,8 +1541,8 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       try {
         const history = await provider.getMonthlyAttendance(
           effectiveUser.id,
-          String(selectedMonth),
-          String(selectedYear),
+          String(activeMonth),
+          String(activeYear),
           authToken
         );
         loadedHistory = history || [];
@@ -1570,12 +1609,14 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
         console.warn('Failed to schedule attendance reminders:', errReminder);
       }
 
-      // 5. Backend-Driven Notifications & Official School Announcements (forceRefresh ensures deleted/read updates reflect immediately)
+      // 5. Backend-Driven Notifications & Official School Announcements (respects L1 TTL cache; realtime & read mutations clear cache)
       try {
         NotificationService.syncPreferencesFromCloud(effectiveUser.id, authToken).catch(() => {});
         NotificationService.syncPendingReads(effectiveUser.id).catch(() => {});
 
-        const notifs = await provider.getNotifications(effectiveUser.id, authToken, effectiveUser.role, true).catch(() => []);
+        const notifs = await provider
+          .getNotifications(effectiveUser.id, authToken, effectiveUserRef.current.role, false)
+          .catch(() => []);
         const readIds = NotificationService.getReadNotificationIds(effectiveUser.id);
 
         let allItems: AppNotification[] = (notifs || []).map((n) => ({
@@ -1627,7 +1668,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
         }
 
         // 5.2 Merge with Realtime Cached Notifications
-        const cachedNotifs = NotificationService.getCachedNotifications(effectiveUser.id, effectiveUser.role);
+        const cachedNotifs = NotificationService.getCachedNotifications(effectiveUser.id, effectiveUserRef.current.role);
         if (Array.isArray(cachedNotifs) && cachedNotifs.length > 0) {
           cachedNotifs.forEach((cn) => {
             const cnId = cn.id || `cn_${cn.title}_${cn.time}`;
@@ -1861,16 +1902,16 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
         const currentDay = parseInt(todayStr.substring(8, 10), 10);
 
         const maxDayToCheck =
-          selectedYear === currentYear && selectedMonth === currentMonth
+          activeYear === currentYear && activeMonth === currentMonth
             ? currentDay
-            : new Date(selectedYear, selectedMonth, 0).getDate();
+            : new Date(activeYear, activeMonth, 0).getDate();
 
         const missingAttNotifs: AppNotification[] = [];
 
         for (let d = 1; d <= maxDayToCheck; d++) {
           const dayPad = String(d).padStart(2, '0');
-          const monthPad = String(selectedMonth).padStart(2, '0');
-          const dateStr = `${selectedYear}-${monthPad}-${dayPad}`;
+          const monthPad = String(activeMonth).padStart(2, '0');
+          const dateStr = `${activeYear}-${monthPad}-${dayPad}`;
 
           // If date is today, only trigger if time has passed check-in deadline
           if (dateStr === todayStr && currentTime < checkinEnd) {
@@ -2047,15 +2088,163 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       NotificationService.subscribeUserToPush(effectiveUser.id).catch(() => {});
     }
 
-    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-    const debouncedLoadAllData = () => {
-      if (debounceTimer) clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(() => {
-        loadAllData();
-      }, 500);
+    // Targeted slice refreshers: prevent small events (read/settings/holidays/notifs) from triggering 14-query avalanche
+    const syncNotificationReadFlagsLocally = () => {
+      const readIds = NotificationService.getReadNotificationIds(effectiveUser.id);
+      setNotifications((prev) =>
+        prev.map((n) => ({
+          ...n,
+          is_read: Boolean(n.is_read) || readIds.has(n.id),
+        }))
+      );
     };
 
-    const handleScannedEvent = () => debouncedLoadAllData();
+    const refreshNotificationsOnly = async (forceRefresh = false) => {
+      try {
+        const provider = ProviderFactory.getProvider();
+        const authToken = token || '';
+        const notifs = await provider
+          .getNotifications(effectiveUser.id, authToken, effectiveUserRef.current.role, forceRefresh)
+          .catch(() => []);
+        const readIds = NotificationService.getReadNotificationIds(effectiveUser.id);
+        const merged: AppNotification[] = (notifs || []).map((n) => ({
+          ...n,
+          is_read: Boolean(n.is_read) || readIds.has(n.id),
+        }));
+        const cachedNotifs = NotificationService.getCachedNotifications(effectiveUser.id, effectiveUserRef.current.role);
+        if (Array.isArray(cachedNotifs)) {
+          cachedNotifs.forEach((cn) => {
+            const cnId = cn.id || `cn_${cn.title}_${cn.time}`;
+            if (!merged.some((item) => item.id === cnId)) {
+              merged.push({
+                id: cnId,
+                user_id: effectiveUser.id,
+                title: cn.title,
+                message: cn.body,
+                type: cn.type === 'LEAVE_REQUEST' ? 'WARNING' : cn.type === 'EVENT' ? 'INFO' : 'SUCCESS',
+                is_read: Boolean(cn.isRead) || readIds.has(cnId),
+                action_type: cn.actionType,
+                action_date: cn.actionDate,
+                action_target_id: cn.actionTargetId,
+                created_at: cn.createdAt || new Date().toISOString(),
+              });
+            }
+          });
+        }
+        setNotifications((prev) => {
+          const clientGenerated = prev.filter(
+            (n) =>
+              n.id?.startsWith(`notif_teaching_sched_${effectiveUser.id}_`) ||
+              n.id?.startsWith(`notif_piket_${effectiveUser.id}_`) ||
+              n.id?.startsWith(`notif_missing_att_${effectiveUser.id}_`) ||
+              n.id?.startsWith(`notif_payday_${effectiveUser.id}_`)
+          );
+          const combined = [...merged];
+          clientGenerated.forEach((cg) => {
+            if (!combined.some((item) => item.id === cg.id)) {
+              combined.push({ ...cg, is_read: Boolean(cg.is_read) || readIds.has(cg.id) });
+            }
+          });
+          combined.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+          return combined;
+        });
+      } catch (err) {
+        handleAppError(err, 'GuruDashboard.refreshNotificationsOnly', 'Gagal menyegarkan notifikasi', false);
+      }
+    };
+
+    let notifDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const debouncedRefreshNotifications = () => {
+      if (notifDebounceTimer) clearTimeout(notifDebounceTimer);
+      notifDebounceTimer = setTimeout(() => {
+        void refreshNotificationsOnly(false);
+      }, 600);
+    };
+
+    const refreshSettingsSlice = async () => {
+      try {
+        const sysSettings = await ProviderFactory.getProvider().getSettings(true);
+        if (sysSettings) {
+          useSettingsStore.getState().setSettingsLocally(sysSettings);
+        }
+      } catch (err) {
+        handleAppError(err, 'GuruDashboard.refreshSettingsSlice', 'Gagal memperbarui pengaturan', false);
+      }
+    };
+
+    const refreshHolidaysSlice = async () => {
+      try {
+        const holidays = await ProviderFactory.getProvider().getHolidays(token || '');
+        const loadedHolidays = holidays || [];
+        setAllHolidays(loadedHolidays);
+        const todayIso = new Date().toISOString().substring(0, 10);
+        const holidayToday = loadedHolidays.find((h) => {
+          if (h.date !== todayIso) return false;
+          if (h.category_type === 'SCHEDULE' || h.is_holiday === false) return false;
+          if (h.is_holiday === undefined && ['RAPAT', 'UJIAN', 'UPACARA', 'WORKSHOP'].includes(h.type)) {
+            return false;
+          }
+          return true;
+        });
+        setTodayHoliday(holidayToday || null);
+        const scheduleToday = loadedHolidays.find((h) => {
+          if (h.date !== todayIso) return false;
+          if (h.category_type === 'SCHEDULE' || h.is_holiday === false) return true;
+          if (h.is_holiday === undefined && ['RAPAT', 'UJIAN', 'UPACARA', 'WORKSHOP'].includes(h.type)) {
+            return true;
+          }
+          return false;
+        });
+        setTodaySchedule(scheduleToday || null);
+      } catch (err) {
+        handleAppError(err, 'GuruDashboard.refreshHolidaysSlice', 'Gagal memperbarui agenda sekolah', false);
+      }
+    };
+
+    let attendanceDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const debouncedRefreshAttendanceSlice = () => {
+      if (attendanceDebounceTimer) clearTimeout(attendanceDebounceTimer);
+      attendanceDebounceTimer = setTimeout(async () => {
+        try {
+          const provider = ProviderFactory.getProvider();
+          const authToken = token || '';
+          const [today, history, leaves] = await Promise.all([
+            provider.getTodayAttendance(effectiveUser.id, authToken).catch(() => null),
+            provider
+              .getMonthlyAttendance(
+                effectiveUser.id,
+                String(selectedMonthRef.current),
+                String(selectedYearRef.current),
+                authToken
+              )
+              .catch(() => []),
+            provider.getUserLeaves(effectiveUser.id, authToken).catch(() => []),
+          ]);
+          setTodayAttendance(today);
+          setAttendanceHistory(history || []);
+          setUserLeaves(leaves || []);
+        } catch (err) {
+          handleAppError(err, 'GuruDashboard.refreshAttendanceSlice', 'Gagal menyegarkan presensi', false);
+        }
+      }, 450);
+    };
+
+    const handleNotificationsReadUpdated = (e: Event) => {
+      syncNotificationReadFlagsLocally();
+      if ((e as CustomEvent<any>)?.detail?.fromRemote === true) {
+        debouncedRefreshNotifications();
+      }
+    };
+
+    const refreshUsersFallback = async () => {
+      try {
+        const users = await ProviderFactory.getProvider().getAllUsers(token || '');
+        if (Array.isArray(users) && users.length > 0) {
+          setAllRegisteredTeachers(users);
+        }
+      } catch {}
+    };
+
     const handleTeachersInstantSync = () => {
       try {
         const saved = localStorage.getItem('smart_absensi_teachers');
@@ -2063,12 +2252,13 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed) && parsed.length > 0) {
             setAllRegisteredTeachers(parsed);
+            return;
           }
         }
       } catch {
         // ignore
       }
-      debouncedLoadAllData();
+      void refreshUsersFallback();
     };
     const handleNotificationPushed = (e: Event) => {
       try {
@@ -2117,7 +2307,13 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       } catch {}
     };
 
-    const unsubNotifRealtime = NotificationService.subscribeRealtime(effectiveUser.id, debouncedLoadAllData);
+    const unsubNotifRealtime = NotificationService.subscribeRealtime(effectiveUser.id, (ev) => {
+      if (ev?.table === 'notification_reads' || ev?.eventType === 'READ') {
+        syncNotificationReadFlagsLocally();
+        return;
+      }
+      debouncedRefreshNotifications();
+    });
 
     const handleNotificationNavigate = (e: Event) => {
       try {
@@ -2153,19 +2349,19 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       }
     };
 
-    window.addEventListener('smart_absensi_scanned', handleScannedEvent);
-    window.addEventListener('smart_absensi_records_updated', handleScannedEvent);
+    window.addEventListener('smart_absensi_scanned', debouncedRefreshAttendanceSlice);
+    window.addEventListener('smart_absensi_records_updated', debouncedRefreshAttendanceSlice);
     window.addEventListener('smart_absensi_points_updated', handlePointsUpdated);
     window.addEventListener('smart_absensi_notification_pushed', handleNotificationPushed);
-    window.addEventListener('smart_absensi_notifications_updated', handleScannedEvent);
+    window.addEventListener('smart_absensi_notifications_updated', debouncedRefreshNotifications);
     window.addEventListener('smart_absensi_navigate_from_notification', handleNotificationNavigate);
     window.addEventListener('smart_absensi_teachers_updated', handleTeachersInstantSync);
-    window.addEventListener('smart_absensi_holidays_updated', handleScannedEvent);
-    window.addEventListener('smart_absensi_notifications_read_updated', handleScannedEvent);
-    window.addEventListener('smart_absensi_policy_updated', handleScannedEvent);
-    window.addEventListener('smart_absensi_settings_updated', handleScannedEvent);
-    window.addEventListener('smart_absensi_leaves_updated', handleScannedEvent);
-    window.addEventListener('smart_absensi_leave_updated', handleScannedEvent);
+    window.addEventListener('smart_absensi_holidays_updated', refreshHolidaysSlice);
+    window.addEventListener('smart_absensi_notifications_read_updated', handleNotificationsReadUpdated);
+    window.addEventListener('smart_absensi_policy_updated', refreshSettingsSlice);
+    window.addEventListener('smart_absensi_settings_updated', refreshSettingsSlice);
+    window.addEventListener('smart_absensi_leaves_updated', debouncedRefreshAttendanceSlice);
+    window.addEventListener('smart_absensi_leave_updated', debouncedRefreshAttendanceSlice);
     const handleTeachersStorage = (e: StorageEvent) => {
       if (!e.key || e.key.includes('teachers')) {
         handleTeachersInstantSync();
@@ -2173,24 +2369,25 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     };
     window.addEventListener('storage', handleTeachersStorage);
     return () => {
-      if (debounceTimer) clearTimeout(debounceTimer);
+      if (notifDebounceTimer) clearTimeout(notifDebounceTimer);
+      if (attendanceDebounceTimer) clearTimeout(attendanceDebounceTimer);
       unsubNotifRealtime();
-      window.removeEventListener('smart_absensi_scanned', handleScannedEvent);
-      window.removeEventListener('smart_absensi_records_updated', handleScannedEvent);
+      window.removeEventListener('smart_absensi_scanned', debouncedRefreshAttendanceSlice);
+      window.removeEventListener('smart_absensi_records_updated', debouncedRefreshAttendanceSlice);
       window.removeEventListener('smart_absensi_points_updated', handlePointsUpdated);
       window.removeEventListener('smart_absensi_notification_pushed', handleNotificationPushed);
-      window.removeEventListener('smart_absensi_notifications_updated', handleScannedEvent);
+      window.removeEventListener('smart_absensi_notifications_updated', debouncedRefreshNotifications);
       window.removeEventListener('smart_absensi_navigate_from_notification', handleNotificationNavigate);
       window.removeEventListener('smart_absensi_teachers_updated', handleTeachersInstantSync);
-      window.removeEventListener('smart_absensi_holidays_updated', handleScannedEvent);
-      window.removeEventListener('smart_absensi_notifications_read_updated', handleScannedEvent);
-      window.removeEventListener('smart_absensi_policy_updated', handleScannedEvent);
-      window.removeEventListener('smart_absensi_settings_updated', handleScannedEvent);
-      window.removeEventListener('smart_absensi_leaves_updated', handleScannedEvent);
-      window.removeEventListener('smart_absensi_leave_updated', handleScannedEvent);
+      window.removeEventListener('smart_absensi_holidays_updated', refreshHolidaysSlice);
+      window.removeEventListener('smart_absensi_notifications_read_updated', handleNotificationsReadUpdated);
+      window.removeEventListener('smart_absensi_policy_updated', refreshSettingsSlice);
+      window.removeEventListener('smart_absensi_settings_updated', refreshSettingsSlice);
+      window.removeEventListener('smart_absensi_leaves_updated', debouncedRefreshAttendanceSlice);
+      window.removeEventListener('smart_absensi_leave_updated', debouncedRefreshAttendanceSlice);
       window.removeEventListener('storage', handleTeachersStorage);
     };
-  }, [effectiveUser, token, selectedMonth, selectedYear, deviceUUID, isPreviewMode]);
+  }, [effectiveUser?.id, token, deviceUUID, isPreviewMode]);
 
   // Cross-device sync: auto-refresh data when user returns to the app from another device/tab
   const handleCrossDeviceSync = useCallback(() => {
@@ -5526,58 +5723,55 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
               </div>
 
               {/* Device Binding Status Section */}
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between text-xs gap-2">
-                  <span className="font-bold text-[#0F172A] text-xs sm:text-sm flex items-center gap-2">
-                    <SagaDeviceShieldIcon className="w-5 h-5 shrink-0" />
-                    <span>Keamanan Perangkat (1 Akun = 1 HP)</span>
-                  </span>
-                  <span className={`px-2.5 py-0.5 text-[11px] font-bold rounded-full border shrink-0 ${
-                    Boolean(effectiveUser?.full_name) && effectiveUser.full_name.toLowerCase().includes('dafa maulana')
-                      ? 'bg-sky-100 text-sky-900 border-sky-300'
-                      : deviceBindingStatus.status === 'ACTIVE'
-                      ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                      : deviceBindingStatus.status === 'DIFFERENT_DEVICE'
-                      ? 'bg-red-100 text-red-900 border-red-300'
-                      : deviceBindingStatus.status === 'UNAVAILABLE'
-                      ? 'bg-orange-100 text-orange-900 border-orange-300'
-                      : 'bg-amber-100 text-amber-900 border-amber-300'
-                  }`}>
-                    {Boolean(effectiveUser?.full_name) && effectiveUser.full_name.toLowerCase().includes('dafa maulana')
-                      ? 'MULTI-PERANGKAT'
-                      : deviceBindingStatus.status === 'ACTIVE'
-                      ? 'TERIKAT AKTIF (1 HP)'
-                      : deviceBindingStatus.status === 'DIFFERENT_DEVICE'
-                      ? 'HP BERBEDA (DIBLOKIR)'
-                      : deviceBindingStatus.status === 'UNAVAILABLE'
-                      ? 'TIDAK TERVERIFIKASI'
-                      : 'PERLU BINDING'}
-                  </span>
-                </div>
+              {(() => {
+                const display = resolveDeviceBindingDisplay(deviceBindingStatus, deviceUUID);
+                return (
+                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between text-xs gap-2">
+                      <span className="font-bold text-[#0F172A] text-xs sm:text-sm flex items-center gap-2">
+                        <SagaDeviceShieldIcon className="w-5 h-5 shrink-0" />
+                        <span>Keamanan Perangkat (1 Akun = 1 HP)</span>
+                      </span>
+                      <span className={`px-2.5 py-0.5 text-[11px] font-bold rounded-full border shrink-0 ${display.badgeClassName}`}>
+                        {display.badgeText}
+                      </span>
+                    </div>
 
-                <p className="text-xs text-slate-600 font-medium leading-relaxed bg-white p-3 rounded-xl border border-slate-200">
-                  {deviceBindingStatus.message}
-                </p>
+                    <p className="text-xs text-slate-700 font-medium leading-relaxed bg-white p-3 rounded-xl border border-slate-200">
+                      {deviceBindingStatus.message}
+                    </p>
 
-                <div className="flex items-center justify-between text-[11px] font-mono text-slate-500 pt-0.5">
-                  <span>HP Ini: <b>{deviceUUID ? deviceUUID.substring(0, 8) + '...' : 'Browser'}</b></span>
-                  <span>Terdaftar: <b>{deviceBindingStatus.registered_uuid ? deviceBindingStatus.registered_uuid.substring(0, 8) + '...' : '-'}</b></span>
-                </div>
+                    {display.desktopSiteWarning && (
+                      <p className="text-xs text-amber-900 font-semibold leading-relaxed bg-amber-50 p-3 rounded-xl border border-amber-200">
+                        {display.desktopSiteWarning}
+                      </p>
+                    )}
 
-                <div className="flex justify-end gap-2 pt-0.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      checkDeviceStatus();
-                      showToast('success', 'Status Perangkat Diperbarui', 'Pengecekan ulang binding HP selesai.');
-                    }}
-                    className="min-h-11 px-3 bg-white hover:bg-slate-100 text-[#0F172A] font-bold text-xs rounded-xl border border-slate-300 transition-colors cursor-pointer flex items-center gap-1.5"
-                  >
-                    <SagaRoleSwitchIcon className="w-4 h-4 text-[#0D5C46] shrink-0" />
-                    <span>Sinkron Ulang HP</span>
-                  </button>
-                </div>
-              </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-slate-600 pt-0.5 bg-white/70 p-2.5 rounded-xl border border-slate-200/80">
+                      <div className="truncate">
+                        Perangkat Saat Ini: <strong className="text-slate-900">{display.currentDeviceLabel}</strong>
+                      </div>
+                      <div className="truncate sm:text-right">
+                        HP Terdaftar: <strong className="text-slate-900">{display.registeredDeviceLabel}</strong>
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          checkDeviceStatus();
+                          showToast('success', 'Status Perangkat Diperbarui', 'Pengecekan ulang ikatan HP selesai.');
+                        }}
+                        className="min-h-11 px-3.5 bg-white hover:bg-slate-100 text-[#0F172A] font-bold text-xs rounded-xl border border-slate-300 transition-colors cursor-pointer flex items-center gap-1.5"
+                      >
+                        <SagaRoleSwitchIcon className="w-4 h-4 text-[#0D5C46] shrink-0" />
+                        <span>Sinkron Ulang HP</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Biometric Fingerprint HP Section */}
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">

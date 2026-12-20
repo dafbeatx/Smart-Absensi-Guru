@@ -6,6 +6,8 @@
  * including Chrome "Desktop site" spoofing heuristics on smartphones.
  */
 
+import type { DeviceBindingCheckResult } from '../types/database.types';
+
 export type DeviceAttendanceCategory = 'MOBILE_ATTENDANCE' | 'DESKTOP_WORKSTATION';
 export type ClientDevicePlatform =
   | 'ANDROID_APK'
@@ -279,7 +281,11 @@ function extractAndroidDeviceHint(ua: string): string | null {
  * including detecting Chrome on Android when "Desktop site" mode is accidentally enabled.
  */
 export const classifyClientDevice = (): ClientDeviceClassification => {
-  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+  if (
+    typeof window === 'undefined' ||
+    typeof navigator === 'undefined' ||
+    /^Node\.js/i.test(navigator.userAgent || '')
+  ) {
     return {
       category: 'MOBILE_ATTENDANCE',
       platform: 'NODE_TEST',
@@ -404,3 +410,160 @@ export const getClientDeviceMetadata = (explicitUuid?: string | null): ClientDev
     deviceModel: classification.modelLabel,
   };
 };
+
+// ─────────────────────────────────────────────────────────────────────────────
+// OFFLINE-SAFE VERIFIED DEVICE CACHE & PERMANENT REJECTION HELPERS
+// ─────────────────────────────────────────────────────────────────────────────
+
+const VERIFIED_DEVICE_CACHE_KEY = 'smart_absensi_verified_device_cache';
+const VERIFIED_DEVICE_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 hari
+
+export interface VerifiedDeviceCacheEntry {
+  userId: string;
+  deviceUUID: string;
+  status: 'ACTIVE';
+  isMultiDeviceExempt?: boolean;
+  verifiedAt: number;
+  boundDeviceName?: string | null;
+  boundDevicePlatform?: string | null;
+}
+
+export function saveVerifiedDeviceCache(entry: Omit<VerifiedDeviceCacheEntry, 'verifiedAt'>): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    const payload: VerifiedDeviceCacheEntry = {
+      ...entry,
+      verifiedAt: Date.now(),
+    };
+    localStorage.setItem(VERIFIED_DEVICE_CACHE_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore storage quota restrictions
+  }
+}
+
+export function getVerifiedDeviceCache(userId: string, deviceUUID: string): VerifiedDeviceCacheEntry | null {
+  if (!userId || !deviceUUID || typeof localStorage === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(VERIFIED_DEVICE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as VerifiedDeviceCacheEntry;
+    if (
+      parsed &&
+      parsed.status === 'ACTIVE' &&
+      parsed.userId === userId &&
+      parsed.deviceUUID === deviceUUID &&
+      typeof parsed.verifiedAt === 'number' &&
+      Date.now() - parsed.verifiedAt <= VERIFIED_DEVICE_CACHE_TTL_MS
+    ) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearVerifiedDeviceCache(): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.removeItem(VERIFIED_DEVICE_CACHE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export function isPermanentDeviceRejectionError(errMsg: unknown): boolean {
+  const msg = typeof errMsg === 'string' ? errMsg : errMsg instanceof Error ? errMsg.message : String(errMsg || '');
+  const lower = msg.toLowerCase();
+  return (
+    lower.includes('different_device') ||
+    lower.includes('device_owned_by_other') ||
+    lower.includes('device_mismatch') ||
+    lower.includes('desktop_not_allowed') ||
+    lower.includes('desktop_site_on_mobile') ||
+    lower.includes('hp ini tidak terdaftar') ||
+    lower.includes('hp ini tidak cocok') ||
+    lower.includes('hp ini masih terdaftar') ||
+    lower.includes('hp ini sudah digunakan akun guru lain') ||
+    lower.includes('akun guru lain') ||
+    lower.includes('laptop atau komputer desktop') ||
+    lower.includes('1 akun = 1 hp') ||
+    lower.includes('1 hp = 1 akun')
+  );
+}
+
+export function formatDevicePlatformLabel(platform: string | null | undefined): string {
+  switch ((platform || '').toUpperCase()) {
+    case 'ANDROID_APK':
+      return 'APK Android';
+    case 'ANDROID_PWA':
+      return 'Android PWA';
+    case 'IOS_PWA':
+      return 'iPhone / iOS';
+    case 'MOBILE_WEB':
+      return 'Browser HP';
+    case 'ELECTRON':
+      return 'Aplikasi Desktop';
+    case 'DESKTOP_WEB':
+      return 'Browser Laptop/PC';
+    default:
+      return platform || 'Perangkat Terdaftar';
+  }
+}
+
+export interface DeviceBindingDisplaySummary {
+  badgeText: string;
+  badgeClassName: string;
+  currentDeviceLabel: string;
+  registeredDeviceLabel: string;
+  desktopSiteWarning?: string;
+}
+
+export function resolveDeviceBindingDisplay(
+  binding: DeviceBindingCheckResult,
+  currentDeviceUUID?: string | null
+): DeviceBindingDisplaySummary {
+  const currentMeta = getClientDeviceMetadata(currentDeviceUUID);
+  const currentDeviceLabel = currentMeta.modelLabel;
+
+  let registeredDeviceLabel = 'Belum terdaftar';
+  if (binding.bound_device?.device_name) {
+    const plat = binding.bound_device.device_platform
+      ? ` (${formatDevicePlatformLabel(binding.bound_device.device_platform)})`
+      : '';
+    registeredDeviceLabel = `${binding.bound_device.device_name}${plat}`;
+  } else if (binding.registered_uuid) {
+    registeredDeviceLabel = `HP Terdaftar (${binding.registered_uuid.slice(0, 8)})`;
+  }
+
+  let badgeText = 'BELUM TERIKAT HP';
+  let badgeClassName = 'bg-amber-100 text-amber-900 border-amber-300';
+
+  if (binding.is_multi_device_exempt) {
+    badgeText = 'MULTI-PERANGKAT RESMI';
+    badgeClassName = 'bg-sky-100 text-sky-900 border-sky-300';
+  } else if (binding.conflict_type === 'DESKTOP_SITE_ON_MOBILE' || currentMeta.isDesktopSiteOnMobile) {
+    badgeText = 'MODE SITUS DESKTOP';
+    badgeClassName = 'bg-amber-100 text-amber-900 border-amber-300';
+  } else if (binding.is_desktop_mode) {
+    badgeText = 'MODE LAPTOP / DESKTOP';
+    badgeClassName = 'bg-sky-100 text-sky-900 border-sky-300';
+  } else if (binding.status === 'ACTIVE') {
+    badgeText = 'TERIKAT AKTIF (1 HP)';
+    badgeClassName = 'bg-emerald-100 text-emerald-900 border-emerald-300';
+  } else if (binding.status === 'DIFFERENT_DEVICE') {
+    badgeText = 'HP BERBEDA (DIBLOKIR)';
+    badgeClassName = 'bg-red-100 text-red-900 border-red-300';
+  } else if (binding.status === 'UNAVAILABLE') {
+    badgeText = 'MENUNGGU VERIFIKASI';
+    badgeClassName = 'bg-orange-100 text-orange-900 border-orange-300';
+  }
+
+  return {
+    badgeText,
+    badgeClassName,
+    currentDeviceLabel,
+    registeredDeviceLabel,
+    desktopSiteWarning: currentMeta.desktopSiteWarning,
+  };
+}
