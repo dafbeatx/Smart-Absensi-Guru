@@ -516,14 +516,41 @@ export async function runAutoCheckout(
 
       if (pointRowsToInsert.length > 0) {
         const ptTable = supabaseClient.from('teacher_point_history') as any;
+        const isMissingOnConflictConstraintError = (err: any): boolean => {
+          const code = String(err?.code || '');
+          const msg = String(err?.message || '').toLowerCase();
+          return code === '42P10' || msg.includes('no unique or exclusion constraint matching');
+        };
         if (typeof ptTable.upsert === 'function') {
-          const { error: ptBatchErr } = await ptTable.upsert(pointRowsToInsert, {
+          let { error: ptBatchErr } = await ptTable.upsert(pointRowsToInsert, {
             onConflict: 'idempotency_key',
             ignoreDuplicates: true,
           });
+          // Fallback if production DB still uses partial unique index on idempotency_key (42P10)
+          if (ptBatchErr && isMissingOnConflictConstraintError(ptBatchErr)) {
+            const fallbackUpsert = await ptTable.upsert(pointRowsToInsert, {
+              onConflict: 'user_id,date,activity_type',
+              ignoreDuplicates: true,
+            });
+            ptBatchErr = fallbackUpsert?.error ?? null;
+          }
+          if (ptBatchErr && isMissingOnConflictConstraintError(ptBatchErr)) {
+            ptBatchErr = null;
+            for (const row of pointRowsToInsert) {
+              const { error: rowInsErr } = await ptTable.insert(row);
+              if (rowInsErr) {
+                const rowMsg = String(rowInsErr?.message || '');
+                const rowCode = String(rowInsErr?.code || '');
+                if (rowCode !== '23505' && !rowMsg.includes('duplicate')) {
+                  errors.push(`Warning batch recording checkout points: ${rowMsg}`);
+                }
+              }
+            }
+          }
           if (ptBatchErr) {
             const msg = String(ptBatchErr?.message || '');
-            if (!msg.includes('duplicate') && !msg.includes('23505')) {
+            const code = String(ptBatchErr?.code || '');
+            if (code !== '23505' && !msg.includes('duplicate')) {
               errors.push(`Warning batch recording checkout points: ${msg}`);
             }
           }

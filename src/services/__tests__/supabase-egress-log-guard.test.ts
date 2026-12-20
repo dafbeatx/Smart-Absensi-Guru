@@ -1086,6 +1086,170 @@ export async function runSupabaseEgressLogGuardTestSuite(): Promise<TestSuiteRes
     ProviderFactory.setProvider(prevProvHealth);
   }
 
+  // ── 9. Gelombang 3: Auto-Checkout 42P10 Fallback Resilience ─────────────────
+  const fallbackUsers = [
+    { id: 'u_42p10_1', full_name: 'Guru Fallback 1', role: 'GURU', account_status: 'ACTIVE' },
+    { id: 'u_42p10_2', full_name: 'Guru Fallback 2', role: 'GURU', account_status: 'ACTIVE' },
+  ];
+  const fallbackAttRows = fallbackUsers.map((u) => ({
+    id: `att_${u.id}_2026-12-15`,
+    user_id: u.id,
+    date: '2026-12-15',
+    status: 'HADIR',
+    check_in_time: '07:05:00',
+    check_out_time: null as string | null,
+    verification_method: 'QR_GPS',
+    attendance_source: 'QR',
+    notes: null,
+  }));
+  const fallbackPointRows: any[] = [];
+  const seenOnConflicts: string[] = [];
+
+  const client42P10: any = {
+    from: (table: string) => {
+      const filters: Record<string, any> = {};
+      const execSelect = () => {
+        if (table === 'system_settings') {
+          return {
+            data: [
+              { key: 'auto_attendance_enabled', value: 'true' },
+              { key: 'auto_checkout_enabled', value: 'true' },
+              { key: 'work_checkout_start', value: '12:00' },
+              { key: 'auto_checkout_points', value: '15' },
+            ],
+            error: null,
+          };
+        }
+        if (table === 'users') return { data: fallbackUsers, error: null };
+        if (table === 'holidays' || table === 'leaves') return { data: [], error: null };
+        if (table === 'attendance') {
+          return { data: fallbackAttRows.filter((a) => !filters.date || a.date === filters.date), error: null };
+        }
+        if (table === 'teacher_point_history') return { data: [], error: null };
+        return { data: [], error: null };
+      };
+      const q: any = {
+        select: () => q,
+        eq: (c: string, v: any) => {
+          filters[c] = v;
+          return q;
+        },
+        in: () => q,
+        lte: () => q,
+        gte: () => q,
+        upsert: async (rows: any[], opts?: any) => {
+          const arr = Array.isArray(rows) ? rows : [rows];
+          if (table === 'attendance') {
+            for (const row of arr) {
+              const idx = fallbackAttRows.findIndex((a) => a.id === row.id);
+              if (idx >= 0) fallbackAttRows[idx] = { ...fallbackAttRows[idx], ...row };
+            }
+            return { data: arr, error: null };
+          }
+          if (table === 'teacher_point_history') {
+            const onConflict = String(opts?.onConflict || '');
+            seenOnConflicts.push(onConflict);
+            if (onConflict === 'idempotency_key') {
+              return {
+                data: null,
+                error: {
+                  code: '42P10',
+                  message: 'there is no unique or exclusion constraint matching the ON CONFLICT specification',
+                },
+              };
+            }
+            fallbackPointRows.push(...arr);
+            return { data: arr, error: null };
+          }
+          return { data: arr, error: null };
+        },
+        then: (resolve: any) => resolve(execSelect()),
+      };
+      return q;
+    },
+  };
+
+  const res42P10 = await runAutoCheckout(client42P10, { targetDateStr: '2026-12-15', forceRun: true });
+  assert(
+    'Gelombang 3 Auto-Checkout 42P10 Fallback: Automatically recovers from 42P10 using user_id,date,activity_type with 0 errors',
+    res42P10.processedCount === 2 &&
+      res42P10.errors.length === 0 &&
+      fallbackPointRows.length === 2 &&
+      seenOnConflicts[0] === 'idempotency_key' &&
+      seenOnConflicts[1] === 'user_id,date,activity_type'
+  );
+
+  // ── 10. Gelombang 3: Zero Direct Anon Device Table Queries + SQL 83A/83B Checks ─
+  let anonDeviceTableHits = 0;
+  const devGuardProv = new SupabaseProvider();
+  (devGuardProv as any).client = {
+    from: (table: string) => {
+      if (table === 'device_bindings' || table === 'device_reset_audit_logs') {
+        anonDeviceTableHits++;
+      }
+      return createQueryBuilder(table);
+    },
+    getChannels: () => [],
+    realtime: { isConnected: () => false, connect: () => {}, disconnect: () => Promise.resolve() },
+  };
+  const prevWinDev = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  let resetThrewAuthOnly = false;
+  try {
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      writable: true,
+      value: {
+        location: { origin: 'https://smart-absensi-guru-eight.vercel.app', protocol: 'https:' },
+        dispatchEvent: () => true,
+        fetch: async () => ({
+          ok: false,
+          status: 503,
+          json: async () => ({ errorMessage: 'Server unavailable' }),
+        }),
+      },
+    });
+    await devGuardProv.checkDeviceBinding('usr_dev_guard_1', 'uuid_dev_guard_12345', '');
+    try {
+      await devGuardProv.resetDevice('usr_dev_guard_1', 'tok_invalid', 'Testing server-only reset');
+    } catch {
+      resetThrewAuthOnly = true;
+    }
+  } finally {
+    if (prevWinDev) Object.defineProperty(globalThis, 'window', prevWinDev);
+    else delete (globalThis as any).window;
+  }
+
+  let sql83ChecksOk = false;
+  if (typeof process !== 'undefined' && process.versions?.node) {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const sql83a = fs.readFileSync(
+      path.resolve(process.cwd(), 'sql/83A_device_binding_metadata_audit_and_diagnostics.sql'),
+      'utf8'
+    );
+    const sql83b = fs.readFileSync(
+      path.resolve(process.cwd(), 'sql/83B_device_binding_unique_and_rls_hardening.sql'),
+      'utf8'
+    );
+    sql83ChecksOk =
+      sql83a.includes('is_multi_device_exempt') &&
+      sql83a.includes('device_platform') &&
+      sql83a.includes('device_os') &&
+      sql83a.includes('last_reset_at') &&
+      sql83a.includes('device_reset_audit_logs') &&
+      sql83a.includes('idx_teacher_point_history_idempotency_key_unique') &&
+      sql83a.includes('DROP INDEX IF EXISTS public.idx_teacher_point_history_idempotency') &&
+      sql83b.includes('idx_device_bindings_device_uuid_unique') &&
+      !sql83b.includes('idx_device_bindings_device_uuid_unique\n  ON public.device_bindings (device_uuid)\n  WHERE') &&
+      sql83b.includes('REVOKE ALL ON public.device_bindings FROM anon, authenticated') &&
+      sql83b.includes('REVOKE ALL ON public.device_reset_audit_logs FROM anon, authenticated');
+  }
+
+  assert(
+    'Gelombang 3 RLS & SQL 83A/83B Integrity: 0 anon queries to device tables and SQL 83A/83B non-partial indexes verified',
+    anonDeviceTableHits === 0 && resetThrewAuthOnly && sql83ChecksOk
+  );
+
   return {
     suiteName: 'Supabase Egress & Log Ingestion Guard Suite',
     passed,

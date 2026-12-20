@@ -895,44 +895,26 @@ export class SupabaseProvider implements IDataProvider {
       }
     }
 
-    const isDevMode = Boolean(typeof import.meta !== 'undefined' && import.meta.env?.DEV);
-
     if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
-      try {
-        const resp = await fetch(
-          '/api/auth/login?action=reset-device',
-          buildAuthenticatedFetchOptions(
-            'POST',
-            {
-              target_user_id: userId,
-              reason: (reason || 'Reset ikatan perangkat oleh Admin Website').trim(),
-            },
-            token
-          )
-        );
-        const json = await resp.json().catch(() => null);
-        if (resp.ok && json?.success) {
-          return true;
-        }
-        if (!(isDevMode && resp.status === 404)) {
-          throw new Error(json?.errorMessage || 'Gagal melepaskan ikatan perangkat di server.');
-        }
-      } catch (err) {
-        if (!isDevMode) {
-          throw err instanceof Error ? err : new Error('Gagal terhubung ke server saat mereset perangkat.');
-        }
+      const resp = await fetch(
+        '/api/auth/login?action=reset-device',
+        buildAuthenticatedFetchOptions(
+          'POST',
+          {
+            target_user_id: userId,
+            reason: (reason || 'Reset ikatan perangkat oleh Admin Website').trim(),
+          },
+          token
+        )
+      );
+      const json = await resp.json().catch(() => null);
+      if (resp.ok && json?.success) {
+        return true;
       }
+      throw new Error(json?.errorMessage || 'Gagal melepaskan ikatan perangkat di server.');
     }
 
-    if (isDevMode || typeof window === 'undefined') {
-      try {
-        await this.client.from('device_bindings').delete().eq('user_id', userId);
-        return true;
-      } catch (e) {
-        logger.warn('SupabaseProvider', 'Dev fallback delete device_bindings error:', e);
-      }
-    }
-    return true;
+    throw new Error('Reset ikatan perangkat wajib melalui endpoint server terautentikasi.');
   }
 
   public async changePin(userId: string, newPin: string, token: string): Promise<boolean> {
@@ -3644,8 +3626,6 @@ export class SupabaseProvider implements IDataProvider {
     }
 
     return this.dedupeRequest(`checkDeviceBinding_${cacheKey}`, async (): Promise<DeviceBindingCheckResult> => {
-      const isDevMode = Boolean(typeof import.meta !== 'undefined' && import.meta.env?.DEV);
-
       try {
         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
           if (deviceMeta.category === 'DESKTOP_WORKSTATION') {
@@ -3723,122 +3703,22 @@ export class SupabaseProvider implements IDataProvider {
               this.cachedDeviceBinding.set(cacheKey, { data: result, timestamp: Date.now() });
               return result;
             }
-            if (!(isDevMode && resp.status === 404)) {
-              return {
-                status: 'UNAVAILABLE',
-                message: json?.errorMessage || 'Status pengikatan perangkat gagal diverifikasi di server.',
-              };
-            }
+            return {
+              status: 'UNAVAILABLE',
+              message: json?.errorMessage || 'Status pengikatan perangkat gagal diverifikasi di server.',
+            };
           } catch {
-            if (!isDevMode) {
-              return {
-                status: 'UNAVAILABLE',
-                message: 'Gagal memeriksa status perangkat ke server. Periksa koneksi internet Anda.',
-              };
-            }
+            return {
+              status: 'UNAVAILABLE',
+              message: 'Gagal memeriksa status perangkat ke server. Periksa koneksi internet Anda.',
+            };
           }
         }
 
-        // Fallback direct PostgREST ONLY for Node CLI tests / local Vite dev without serverless API
-        if (!isDevMode && typeof window !== 'undefined') {
-          return {
-            status: 'UNAVAILABLE',
-            message: 'Sesi keamanan server belum terverifikasi. Silakan login ulang.',
-          };
-        }
-
-        if (deviceMeta.category === 'DESKTOP_WORKSTATION') {
-          const { data: existingDesk } = await this.client
-            .from('device_bindings')
-            .select('id, user_id, device_uuid, device_name, bound_at, last_used_at')
-            .eq('user_id', userId)
-            .maybeSingle();
-          const res: DeviceBindingCheckResult = existingDesk
-            ? {
-                status: 'ACTIVE',
-                is_desktop_mode: true,
-                registered_uuid: existingDesk.device_uuid,
-                message: `Anda masuk melalui Laptop/Desktop. Akun tetap aman terikat ke ${existingDesk.device_name || 'HP Anda'}.`,
-              }
-            : {
-                status: 'UNBOUND',
-                is_desktop_mode: true,
-                message: 'Belum ada HP presensi terdaftar. Masuk dari HP pribadi untuk mengikat perangkat.',
-              };
-          this.cachedDeviceBinding.set(cacheKey, { data: res, timestamp: Date.now() });
-          return res;
-        }
-
-        const { data: binding, error } = await this.client
-          .from('device_bindings')
-          .select('id, user_id, device_uuid, device_name, bound_at, last_used_at')
-          .eq('user_id', userId)
-          .maybeSingle();
-
-        if (error) {
-          logger.warn('SupabaseProvider', 'device_bindings query error:', error.message);
-          return {
-            status: 'UNAVAILABLE',
-            message: 'Status perangkat belum dapat diverifikasi. Tabel device_bindings belum tersedia atau RLS membatasi.',
-          };
-        }
-
-        // Check bidirectional uniqueness (1 HP = 1 Akun)
-        const { data: otherOwners } = await this.client
-          .from('device_bindings')
-          .select('id, user_id, device_uuid')
-          .eq('device_uuid', effectiveUuid)
-          .neq('user_id', userId)
-          .limit(1);
-
-        if (otherOwners && otherOwners.length > 0) {
-          return {
-            status: 'DIFFERENT_DEVICE',
-            conflict_type: 'DEVICE_OWNED_BY_OTHER',
-            message:
-              'HP ini masih terdaftar untuk akun guru lain (aturan 1 HP = 1 Akun mencegah titip absen). Gunakan HP pribadi masing-masing atau minta Admin melepas ikatan lama.',
-          };
-        }
-
-        if (!binding) {
-          await this.client.from('device_bindings').insert({
-            user_id: userId,
-            device_uuid: effectiveUuid,
-            device_name: deviceMeta.deviceModel,
-            bound_at: new Date().toISOString(),
-            last_used_at: new Date().toISOString(),
-          });
-
-          const res: DeviceBindingCheckResult = {
-            status: 'ACTIVE',
-            message: 'HP pribadi Anda berhasil didaftarkan untuk presensi (1 Akun = 1 HP).',
-            registered_uuid: effectiveUuid,
-          };
-          saveVerifiedDeviceCache({ userId, deviceUUID: effectiveUuid, status: 'ACTIVE' });
-          this.cachedDeviceBinding.set(cacheKey, { data: res, timestamp: Date.now() });
-          return res;
-        }
-
-        if (binding.device_uuid === effectiveUuid) {
-          const res: DeviceBindingCheckResult = {
-            status: 'ACTIVE',
-            message: 'Terikat aktif dengan HP presensi Anda (1 Akun = 1 HP).',
-            registered_uuid: binding.device_uuid,
-          };
-          saveVerifiedDeviceCache({ userId, deviceUUID: effectiveUuid, status: 'ACTIVE' });
-          this.cachedDeviceBinding.set(cacheKey, { data: res, timestamp: Date.now() });
-          return res;
-        }
-
-        clearVerifiedDeviceCache();
-        const res: DeviceBindingCheckResult = {
-          status: 'DIFFERENT_DEVICE',
-          conflict_type: 'DEVICE_MISMATCH',
-          message: `HP ini tidak cocok dengan perangkat terdaftar (${binding.device_name || 'HP lama'}). Hubungi Admin/Operator jika Anda resmi mengganti HP.`,
-          registered_uuid: binding.device_uuid,
+        return {
+          status: 'UNAVAILABLE',
+          message: 'Sesi keamanan server belum terverifikasi. Silakan login ulang.',
         };
-        this.cachedDeviceBinding.set(cacheKey, { data: res, timestamp: Date.now() });
-        return res;
       } catch (err) {
         logger.error('SupabaseProvider', 'checkDeviceBinding exception:', err);
         return {
