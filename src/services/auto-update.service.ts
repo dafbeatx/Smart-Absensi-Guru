@@ -6,6 +6,11 @@ export class AutoUpdateService {
   private static updateTriggered = false;
   private static pendingUpdateAvailable = false;
   private static checkIntervalTimer: ReturnType<typeof setInterval> | null = null;
+  private static jitterTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
+  private static lastCheckAtMs = 0;
+  private static readonly POLL_INTERVAL_MS = 8 * 60 * 1000; // 8 minutes (reduces boot/version storms)
+  private static readonly VISIBILITY_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes cooldown on tab switches
+  private static readonly MAX_JITTER_MS = 60 * 1000; // 0-60s random stagger prevents thundering herd after deploy
   private static unsavedGuards = new Map<string, () => boolean>();
   private static beforeReloadFlushers = new Map<string, () => void>();
 
@@ -72,36 +77,55 @@ export class AutoUpdateService {
     }
   }
 
+  private static scheduleWithJitter(delayBaseMs = 0): void {
+    const jitterMs = Math.floor(Math.random() * this.MAX_JITTER_MS);
+    if (this.jitterTimeoutTimer) clearTimeout(this.jitterTimeoutTimer);
+    this.jitterTimeoutTimer = setTimeout(() => {
+      this.jitterTimeoutTimer = null;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      void this.checkForUpdates();
+    }, delayBaseMs + jitterMs);
+  }
+
   /**
    * Initializes background version polling & visibilitychange listeners.
    */
   public static initAutoUpdateEngine(): void {
     if (typeof window === 'undefined') return;
 
-    // 1. Initial check after 1 second on app launch
+    // 1. Staggered initial check on app launch (1-15s)
     setTimeout(() => {
-      this.checkForUpdates();
-    }, 1000);
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      void this.checkForUpdates();
+    }, 1000 + Math.floor(Math.random() * 5000));
 
-    // 2. Periodic background polling every 15 seconds (only when visible & online to avoid offline noise)
+    // 2. Relaxed periodic background polling every 8 minutes with 0-60s jitter (only when visible & online)
     if (!this.checkIntervalTimer) {
       this.checkIntervalTimer = setInterval(() => {
-        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
         if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-        this.checkForUpdates();
-      }, 15000);
+        this.scheduleWithJitter(0);
+      }, this.POLL_INTERVAL_MS);
     }
 
-    // 3. Waking up screen / switching tabs on HP Mobile
+    // 3. Waking up screen / switching tabs on HP Mobile (with 5-minute cooldown + jitter)
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
-        this.checkForUpdates();
+        if (Date.now() - this.lastCheckAtMs >= this.VISIBILITY_COOLDOWN_MS) {
+          this.scheduleWithJitter(0);
+        }
+      } else if (this.jitterTimeoutTimer) {
+        clearTimeout(this.jitterTimeoutTimer);
+        this.jitterTimeoutTimer = null;
       }
     });
 
-    // 4. Online reconnection event
+    // 4. Online reconnection event (with 5-minute cooldown)
     window.addEventListener('online', () => {
-      this.checkForUpdates();
+      if (Date.now() - this.lastCheckAtMs >= this.VISIBILITY_COOLDOWN_MS) {
+        this.scheduleWithJitter(0);
+      }
     });
 
     // 5. Global chunk / module import error recovery
@@ -129,6 +153,7 @@ export class AutoUpdateService {
       return false;
     }
 
+    this.lastCheckAtMs = Date.now();
     this.isChecking = true;
     try {
       // Prevent browser cache when fetching version manifest

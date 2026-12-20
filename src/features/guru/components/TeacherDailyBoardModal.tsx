@@ -221,11 +221,14 @@ export const TeacherDailyBoardModal: React.FC<TeacherDailyBoardModalProps> = ({
     }
   }, [token, todayStr]);
 
-  // Initial fetch & auto-refresh setiap 5 menit
+  // Initial fetch & auto-refresh setiap 5 menit (hanya saat tab aktif/visible)
   useEffect(() => {
     if (!isOpen) return;
     fetchData();
-    const interval = setInterval(fetchData, 5 * 60 * 1000);
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      void fetchData();
+    }, 5 * 60 * 1000);
     return () => clearInterval(interval);
   }, [isOpen, fetchData]);
 

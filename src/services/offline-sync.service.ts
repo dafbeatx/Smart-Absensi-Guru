@@ -23,6 +23,33 @@ export interface OfflineSyncStats {
 
 type SyncStateListener = (stats: OfflineSyncStats) => void;
 
+const MAX_TRANSIENT_RETRIES = 3;
+
+export function isPermanentOfflineSyncError(errMsg: string): boolean {
+  if (!errMsg) return false;
+  if (isPermanentDeviceRejectionError(errMsg)) return true;
+  const normalized = errMsg.toLowerCase();
+  return (
+    /\bhttp\s*4\d{2}\b/.test(normalized) ||
+    normalized.includes('auth_') ||
+    normalized.includes('unauthorized') ||
+    normalized.includes('forbidden') ||
+    normalized.includes('ditolak') ||
+    normalized.includes('tidak diizinkan') ||
+    normalized.includes('tidak valid') ||
+    normalized.includes('invalid') ||
+    normalized.includes('di luar jam') ||
+    normalized.includes('hari libur') ||
+    normalized.includes('radius') ||
+    normalized.includes('geofence')
+  );
+}
+
+export function computeOfflineBackoffMs(retryCount: number): number {
+  const step = Math.max(1, retryCount);
+  return Math.min(300000, 30000 * Math.pow(2, step - 1));
+}
+
 export class OfflineSyncService {
   private static listeners: Set<SyncStateListener> = new Set();
   private static isSyncingInProgress = false;
@@ -254,7 +281,14 @@ export class OfflineSyncService {
       const provider = ProviderFactory.getProvider();
       const token = useAuthStore.getState().token || '';
 
+      const nowMs = Date.now();
       for (const record of pendingQueue) {
+        if (record.next_retry_at) {
+          const nextAtMs = Date.parse(record.next_retry_at);
+          if (!Number.isNaN(nextAtMs) && nextAtMs > nowMs) {
+            continue;
+          }
+        }
         try {
           await indexedDBService.updateStatus(record.id, 'SYNCING');
 
@@ -290,21 +324,47 @@ export class OfflineSyncService {
               }).catch(() => {});
             }
           } else {
-            record.retry_count = (record.retry_count || 0) + 1;
+            const nextRetryCount = (record.retry_count || 0) + 1;
+            const exhaustPermanent = nextRetryCount >= MAX_TRANSIENT_RETRIES;
             await dexieDB.offline_attendance_queue.update(record.id, {
-              sync_status: 'FAILED',
-              retry_count: record.retry_count,
+              sync_status: exhaustPermanent ? 'FAILED' : 'PENDING',
+              retry_count: nextRetryCount,
+              next_retry_at: exhaustPermanent
+                ? undefined
+                : new Date(Date.now() + computeOfflineBackoffMs(nextRetryCount)).toISOString(),
+              ...(exhaustPermanent
+                ? { failure_reason: 'Respons server presensi tidak lengkap setelah 3 kali percobaan.' }
+                : {}),
             });
             failedCount++;
           }
         } catch (itemError) {
           const errMsg = itemError instanceof Error ? itemError.message : String(itemError || '');
-          const isPermanentReject = isPermanentDeviceRejectionError(errMsg);
+          const normalized = errMsg.toLowerCase();
+
+          if (
+            normalized.includes('already') ||
+            normalized.includes('sudah tercatat') ||
+            normalized.includes('sudah lengkap') ||
+            normalized.includes('duplicate')
+          ) {
+            await indexedDBService.remove(record.id);
+            syncedCount++;
+            continue;
+          }
+
+          const isPermanentReject = isPermanentOfflineSyncError(errMsg);
+          const nextRetryCount = (record.retry_count || 0) + 1;
+          const shouldMarkFailed = isPermanentReject || nextRetryCount >= MAX_TRANSIENT_RETRIES;
+
           console.warn('Sync failed for item:', record.id, itemError);
           await dexieDB.offline_attendance_queue.update(record.id, {
-            sync_status: 'FAILED',
-            retry_count: (record.retry_count || 0) + 1,
-            ...(isPermanentReject ? { failure_reason: errMsg } : {}),
+            sync_status: shouldMarkFailed ? 'FAILED' : 'PENDING',
+            retry_count: nextRetryCount,
+            next_retry_at: shouldMarkFailed
+              ? undefined
+              : new Date(Date.now() + computeOfflineBackoffMs(nextRetryCount)).toISOString(),
+            ...(shouldMarkFailed ? { failure_reason: errMsg || 'Batas percobaan sinkronisasi tercapai (3x).' } : {}),
           });
           failedCount++;
         }

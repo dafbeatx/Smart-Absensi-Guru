@@ -1,4 +1,4 @@
-import React, { Suspense, useState, useEffect } from 'react';
+import React, { Suspense, useState, useEffect, useRef } from 'react';
 import { useAuthStore } from './store/useAuthStore';
 import { LoginPage } from './features/auth/pages/LoginPage';
 import { ForceChangePinModal } from './features/auth/components/ForceChangePinModal';
@@ -443,6 +443,9 @@ export const App: React.FC = () => {
     }
   }, [isAuthenticated, userId, userRole]);
 
+  const userMetaRef = useRef({ userPhone, userNip, userRole, userFullName });
+  userMetaRef.current = { userPhone, userNip, userRole, userFullName };
+
   useEffect(() => {
     // Inisialisasi Mobile Hardware & Gesture Back Navigation Engine (Web Browser PWA + Capacitor)
     const cleanupBackNav = BackNavigationService.init();
@@ -450,11 +453,12 @@ export const App: React.FC = () => {
     if (isAuthenticated && token) {
       AuthRepository.verifySession(token)
         .then((latestUser) => {
+          const { userPhone: curPhone, userNip: curNip, userRole: curRole, userFullName: curFullName } = userMetaRef.current;
           const isSameUser =
             latestUser &&
             (latestUser.id === userId ||
-              latestUser.phone_number === userPhone ||
-              (userNip && latestUser.nip === userNip));
+              latestUser.phone_number === curPhone ||
+              (curNip && latestUser.nip === curNip));
 
           if (!latestUser || !isSameUser || latestUser.is_active === false) {
             useToastStore.getState().showToast(
@@ -467,8 +471,8 @@ export const App: React.FC = () => {
           }
 
           if (
-            latestUser.role !== userRole ||
-            latestUser.full_name !== userFullName ||
+            latestUser.role !== curRole ||
+            latestUser.full_name !== curFullName ||
             Boolean(latestUser.must_change_pin) !== Boolean(useAuthStore.getState().user?.must_change_pin)
           ) {
             useAuthStore.getState().updateUserProfile({
@@ -520,7 +524,7 @@ export const App: React.FC = () => {
       cleanupBackNav();
       GPSService.stopBackgroundWarmUp();
     };
-  }, [isAuthenticated, token, userId, userPhone, userNip, userRole, userFullName]);
+  }, [isAuthenticated, token, userId]);
 
   if (!isAuthenticated || !user) {
     return (

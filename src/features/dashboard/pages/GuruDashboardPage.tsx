@@ -1596,14 +1596,14 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
           !hasLocalPendingCorrectionToday &&
           !isTodayNonAttendingStatus
         ) {
-          NotificationService.scheduleCheckinReminder(effectiveUser.full_name, effectiveUser.id);
+          NotificationService.scheduleCheckinReminder(effectiveUserRef.current.full_name, effectiveUser.id);
         } else if (
           loadedTodayAttendance?.check_in_time &&
           !loadedTodayAttendance?.check_out_time &&
           !hasLeaveOrCorrectionToday &&
           !hasLocalPendingCorrectionToday
         ) {
-          NotificationService.scheduleCheckoutReminder(effectiveUser.full_name, effectiveUser.id);
+          NotificationService.scheduleCheckoutReminder(effectiveUserRef.current.full_name, effectiveUser.id);
         }
       } catch (errReminder) {
         console.warn('Failed to schedule attendance reminders:', errReminder);
@@ -1720,7 +1720,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       try {
         const userSlots = await TeachingScheduleRepository.getTeacherSchedules(
           effectiveUser.id,
-          effectiveUser.full_name || undefined,
+          effectiveUserRef.current.full_name || undefined,
           authToken
         );
         setTeachingSlots(userSlots);
@@ -1795,16 +1795,17 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
         const todayDayOfWeek = new Date().getDay(); // 1 = Senin, ..., 5 = Jumat
         if (todayDayOfWeek >= 1 && todayDayOfWeek <= 5) {
           const todayPikets = (fetchedDuty || []).filter((s) => s && Number(s.day_of_week) === Number(todayDayOfWeek));
+          const myFullNameLower = effectiveUserRef.current.full_name?.toLowerCase() || '';
           const myPiket = todayPikets.find(
             (s) =>
               s &&
               (s.teacher_id === effectiveUser.id ||
                 (Boolean(s.teacher_name) &&
-                  Boolean(effectiveUser.full_name) &&
-                  s.teacher_name.toLowerCase().includes(effectiveUser.full_name.toLowerCase())) ||
-                (Boolean(effectiveUser.full_name) &&
+                  Boolean(myFullNameLower) &&
+                  s.teacher_name.toLowerCase().includes(myFullNameLower)) ||
+                (Boolean(myFullNameLower) &&
                   Boolean(s.teacher_name) &&
-                  effectiveUser.full_name.toLowerCase().includes(s.teacher_name.toLowerCase())))
+                  myFullNameLower.includes(s.teacher_name.toLowerCase())))
           );
 
           if (myPiket) {
@@ -1989,7 +1990,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
             if (typeof window !== 'undefined') {
               localStorage.setItem(todayAlertKey, '1');
             }
-            NotificationService.notifyTeacherMissingAttendance(effectiveUser.full_name, dateStr, effectiveUser.id);
+            NotificationService.notifyTeacherMissingAttendance(effectiveUserRef.current.full_name, dateStr, effectiveUser.id);
           }
         }
 
@@ -2021,7 +2022,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       // 10. Automated Payday Detection & Notification Push (H-2 s/d Hari H Tanggal 10)
       try {
         const todayDate = new Date();
-        const reminderInfo = getPaydayReminderInfo(todayDate, effectiveUser.full_name);
+        const reminderInfo = getPaydayReminderInfo(todayDate, effectiveUserRef.current.full_name);
         const todayIsoStr = getTodayDateInJakarta();
 
         if (reminderInfo.isReminderActive) {
@@ -2066,7 +2067,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
               localStorage.setItem(paydayUserKey, '1');
             }
             NotificationService.notifyPayday(
-              effectiveUser.full_name,
+              effectiveUserRef.current.full_name,
               todayIsoStr,
               effectiveUser.id,
               reminderInfo.title,

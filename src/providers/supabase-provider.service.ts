@@ -263,6 +263,8 @@ export class SupabaseProvider implements IDataProvider {
   private cachedNotificationPreferences: Map<string, { data: NotificationPreferences; timestamp: number }> = new Map();
   private cachedTeachingSchedules: Map<string, { data: TeachingSlot[]; timestamp: number }> = new Map();
   private teachingSchedulesCooldownUntil: number = 0;
+  private preferServerlessTeachingSchedules: boolean = false;
+  private cachedHomeroomClassProgress: Map<string, { data: HomeroomClassProgressSummary; timestamp: number }> = new Map();
   private cachedExamCommittees: Map<string, { data: ExamCommitteeMember[]; timestamp: number }> = new Map();
   private cachedExamSchedules: Map<string, { data: ExamScheduleData | null; timestamp: number }> = new Map();
   private cachedExamProgressSummary: Map<string, { data: Record<string, number>; timestamp: number }> = new Map();
@@ -359,6 +361,7 @@ export class SupabaseProvider implements IDataProvider {
     this.cachedNotificationReads.clear();
     this.cachedNotificationPreferences.clear();
     this.cachedTeachingSchedules.clear();
+    this.cachedHomeroomClassProgress.clear();
     this.cachedExamCommittees.clear();
     this.cachedExamSchedules.clear();
     this.cachedExamProgressSummary.clear();
@@ -2677,6 +2680,7 @@ export class SupabaseProvider implements IDataProvider {
           if (startStr && endStr) {
             const currDate = new Date(`${startStr}T12:00:00Z`);
             const endDateObj = new Date(`${endStr}T12:00:00Z`);
+            const affectedDates: string[] = [];
 
             while (currDate <= endDateObj) {
               const dateStr = currDate.toISOString().substring(0, 10);
@@ -2730,6 +2734,7 @@ export class SupabaseProvider implements IDataProvider {
               }
 
               NotificationService.dismissMissingAttendanceNotification(leaveRow.user_id, dateStr);
+              affectedDates.push(dateStr);
 
               if (upsertErr) {
                 if (existingRow) {
@@ -2742,35 +2747,39 @@ export class SupabaseProvider implements IDataProvider {
                 }
               }
 
-              // Void stale SYSTEM_AUTO / Auto Pulang points if teacher is excused for this date
-              if (lType !== 'KOREKSI_ABSEN' || status !== 'HADIR') {
-                try {
-                  const leaveSettings = await this.getSettings().catch(() => null);
-                  if (leaveSettings?.auto_attendance_allow_override_leave !== false) {
-                    const ptLogs = await this.getTeacherPointHistory(leaveRow.user_id, _token);
-                    for (const pt of ptLogs) {
-                      if (
-                        pt.date === dateStr &&
+              currDate.setUTCDate(currDate.getUTCDate() + 1);
+            }
+
+            // Batch void stale SYSTEM_AUTO / Auto Pulang points once across all affected leave dates
+            if (affectedDates.length > 0 && (lType !== 'KOREKSI_ABSEN' || status !== 'HADIR')) {
+              try {
+                const leaveSettings = await this.getSettings().catch(() => null);
+                if (leaveSettings?.auto_attendance_allow_override_leave !== false) {
+                  const ptLogs = await this.getTeacherPointHistory(leaveRow.user_id, _token);
+                  const affectedDateSet = new Set(affectedDates);
+                  const pointIdsToVoid = ptLogs
+                    .filter(
+                      (pt) =>
+                        affectedDateSet.has(pt.date) &&
                         pt.status !== 'VOIDED' &&
                         (pt.title?.includes('Otomatis Sistem') ||
                           pt.description?.includes('otomatis') ||
                           pt.description?.includes('Auto Pulang'))
-                      ) {
-                        await this.voidTeacherPointLog(
-                          pt.id,
-                          `Digantikan oleh pengajuan ${lType} yang disetujui`,
-                          undefined,
-                          _token
-                        ).catch(() => {});
-                      }
-                    }
-                  }
-                } catch {
-                  // Non-blocking best-effort cleanup
-                }
-              }
+                    )
+                    .map((pt) => pt.id)
+                    .filter(Boolean);
 
-              currDate.setUTCDate(currDate.getUTCDate() + 1);
+                  if (pointIdsToVoid.length > 0) {
+                    await this.voidTeacherPointLogsBatch(
+                      pointIdsToVoid,
+                      `Digantikan oleh pengajuan ${lType} yang disetujui`,
+                      _token
+                    ).catch(() => {});
+                  }
+                }
+              } catch {
+                // Non-blocking best-effort cleanup
+              }
             }
           }
         }
@@ -4025,10 +4034,14 @@ export class SupabaseProvider implements IDataProvider {
         return { ok: true, status: response.status, data, fallbackAllowed: false };
       }
 
-      const fallbackAllowed = response.status === 404 || response.status === 405;
+      // When user holds a server-verifiable session in production browser, NEVER fall back
+      // to anon PostgREST on sql/80-locked tables (avoids guaranteed 401/403 RLS log floods).
+      const isDevNoServerless = Boolean(typeof import.meta !== 'undefined' && import.meta.env?.DEV);
+      const isServerMode = isServerVerifiableToken(effectiveToken);
+      const fallbackAllowed = isDevNoServerless && !isServerMode && (response.status === 404 || response.status === 405);
       return { ok: false, status: response.status, data, fallbackAllowed };
     } catch {
-      return { ok: false, status: 0, data: null, fallbackAllowed: true };
+      return { ok: false, status: 0, data: null, fallbackAllowed: false };
     }
   }
 
@@ -5745,7 +5758,43 @@ export class SupabaseProvider implements IDataProvider {
 
     const dedupeKey = `getTeachingSchedules_${cacheKey}`;
     return this.dedupeRequest(dedupeKey, async () => {
+      const tryServerlessTeachingSchedules = async (): Promise<TeachingSlot[] | null> => {
+        if (typeof window === 'undefined' || typeof window.fetch !== 'function') return null;
+        try {
+          const qParams = new URLSearchParams();
+          if (filter?.teacher_user_id) qParams.set('teacher_user_id', filter.teacher_user_id);
+          if (filter?.academic_year) qParams.set('academic_year', filter.academic_year);
+          if (filter?.day_of_week !== undefined) qParams.set('day_of_week', String(filter.day_of_week));
+
+          const ep = `/api/admin/teaching-schedules${qParams.toString() ? '?' + qParams.toString() : ''}`;
+          const sResp = await fetch(ep, {
+            method: 'GET',
+            credentials: 'include',
+            headers: { 'X-SAGA-Platform': detectClientPlatformHeader() },
+          });
+          if (sResp.ok && sResp.headers.get('content-type')?.includes('application/json')) {
+            const sJson = await sResp.json().catch(() => null);
+            if (sJson?.success && Array.isArray(sJson?.data)) {
+              this.teachingSchedulesCooldownUntil = 0;
+              this.preferServerlessTeachingSchedules = true;
+              const mapped = sJson.data.map((row: any) => this.mapDbRowToTeachingSlot(row));
+              const sorted = sortTeachingSlots(mapped);
+              this.cachedTeachingSchedules.set(cacheKey, { data: sorted, timestamp: Date.now() });
+              return sorted;
+            }
+          }
+        } catch {
+          // Ignore serverless get fallback error
+        }
+        return null;
+      };
+
       try {
+        if (this.preferServerlessTeachingSchedules) {
+          const srvFirst = await tryServerlessTeachingSchedules();
+          if (srvFirst) return srvFirst;
+        }
+
         const scheduleCols = 'id, teacher_user_id, teacher_name, day_of_week, start_time, end_time, class_name, subject, room, academic_year, effective_from, effective_until, is_active, version, created_at, updated_at, created_by, updated_by';
 
         let query = this.client
@@ -5769,34 +5818,8 @@ export class SupabaseProvider implements IDataProvider {
           // Log complete HTTP status, PGRST code, and error details per instructions
           logger.error('SupabaseProvider', `getTeachingSchedules failed: HTTP ${status || 'unknown'} (${statusText || ''}) - PGRST Code: ${error.code || 'none'} - Message: ${error.message || ''} - Details: ${error.details || ''} - Hint: ${error.hint || ''}`);
 
-          // Coba serverless GET endpoint sebelum cooldown & mock fallback
-          if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
-            try {
-              const qParams = new URLSearchParams();
-              if (filter?.teacher_user_id) qParams.set('teacher_user_id', filter.teacher_user_id);
-              if (filter?.academic_year) qParams.set('academic_year', filter.academic_year);
-              if (filter?.day_of_week !== undefined) qParams.set('day_of_week', String(filter.day_of_week));
-
-              const ep = `/api/admin/teaching-schedules${qParams.toString() ? '?' + qParams.toString() : ''}`;
-              const sResp = await fetch(ep, {
-                method: 'GET',
-                credentials: 'include',
-                headers: { 'X-SAGA-Platform': detectClientPlatformHeader() },
-              });
-              if (sResp.ok && sResp.headers.get('content-type')?.includes('application/json')) {
-                const sJson = await sResp.json().catch(() => null);
-                if (sJson?.success && Array.isArray(sJson?.data)) {
-                  this.teachingSchedulesCooldownUntil = 0;
-                  const mapped = sJson.data.map((row: any) => this.mapDbRowToTeachingSlot(row));
-                  const sorted = sortTeachingSlots(mapped);
-                  this.cachedTeachingSchedules.set(cacheKey, { data: sorted, timestamp: Date.now() });
-                  return sorted;
-                }
-              }
-            } catch {
-              // Ignore serverless get fallback error
-            }
-          }
+          const srvResult = await tryServerlessTeachingSchedules();
+          if (srvResult) return srvResult;
 
           // Set a temporary cooldown (120 seconds) to protect egress from thousands of repeating errors
           this.teachingSchedulesCooldownUntil = Date.now() + 120000;
@@ -6197,6 +6220,9 @@ export class SupabaseProvider implements IDataProvider {
       const currentList = await this.getTeachingSchedules(_token);
       const currentMap = new Map(currentList.map((s) => [s.id, s]));
 
+      const rowsToUpsert: Record<string, any>[] = [];
+      const rowsToInsert: Record<string, any>[] = [];
+
       for (const s of schedules) {
         const parsedTime = parseScheduleTime(s.time);
         const startTime = s.start_time || parsedTime?.startTime || '07:00';
@@ -6220,10 +6246,25 @@ export class SupabaseProvider implements IDataProvider {
         if (s.effective_until) dbRow.effective_until = s.effective_until;
 
         if (s.id && currentMap.has(s.id)) {
-          await this.client.from('teaching_schedules').update(dbRow).eq('id', s.id);
+          rowsToUpsert.push({ id: s.id, ...dbRow });
         } else {
-          await this.client.from('teaching_schedules').insert([dbRow]);
+          rowsToInsert.push(dbRow);
         }
+      }
+
+      if (rowsToUpsert.length > 0) {
+        const tbl = this.client.from('teaching_schedules') as any;
+        if (typeof tbl.upsert === 'function') {
+          await tbl.upsert(rowsToUpsert, { onConflict: 'id' });
+        } else {
+          for (const row of rowsToUpsert) {
+            const { id, ...rest } = row;
+            await this.client.from('teaching_schedules').update(rest).eq('id', id);
+          }
+        }
+      }
+      if (rowsToInsert.length > 0) {
+        await this.client.from('teaching_schedules').insert(rowsToInsert);
       }
 
       try {
@@ -7877,9 +7918,25 @@ export class SupabaseProvider implements IDataProvider {
       }
     } catch (fetchErr: any) {
       logger.warn('SupabaseProvider', 'Serverless proxy fetch exception:', fetchErr?.message);
+      if (isServerVerifiableToken(effectiveToken)) {
+        return {
+          success: false,
+          persisted: false,
+          errorCode: 'NETWORK_ERROR',
+          errorMessage: 'Gagal menghubungi proxy langganan push server. Periksa koneksi Anda.',
+        };
+      }
     }
 
-    // 4. Fallback Direct Supabase Client Query (jika serverless proxy tidak terjangkau)
+    // 4. Fallback Direct Supabase Client Query (HANYA untuk non-server token / dev lokal)
+    if (typeof window !== 'undefined' && isServerVerifiableToken(effectiveToken)) {
+      return {
+        success: false,
+        persisted: false,
+        errorCode: 'NETWORK_ERROR',
+        errorMessage: 'Proxy langganan notifikasi tidak merespons (akses langsung anon dinonaktifkan oleh RLS).',
+      };
+    }
     try {
       const nowIso = new Date().toISOString();
       const payload = {
@@ -8198,6 +8255,58 @@ export class SupabaseProvider implements IDataProvider {
 
   public async getRegisteredTeachers(token?: string): Promise<UserProfile[]> {
     return this.getAllUsers(token || '');
+  }
+
+  public async voidTeacherPointLogsBatch(
+    pointIds: string[],
+    voidReason: string,
+    _token?: string
+  ): Promise<boolean> {
+    const cleanIds = Array.from(new Set(pointIds.map((id) => String(id || '').trim()).filter(Boolean)));
+    if (cleanIds.length === 0) return true;
+
+    const activeToken =
+      _token ||
+      useAuthStore.getState().token ||
+      (typeof window !== 'undefined'
+        ? (() => {
+            try {
+              return JSON.parse(localStorage.getItem('smart_absensi_auth_storage') || '{}')?.state?.token;
+            } catch {
+              return null;
+            }
+          })()
+        : null);
+
+    if (!activeToken) {
+      throw new Error('AUTH_REQUIRED: Sesi login aktif diperlukan untuk membatalkan poin.');
+    }
+
+    try {
+      const response = await fetch('/api/teacher-points', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${activeToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          action: 'VOID',
+          point_ids: cleanIds,
+          void_reason: voidReason,
+        }),
+      });
+
+      if (!response.ok) {
+        const errJson = await response.json().catch(() => ({}));
+        throw new Error(errJson.errorMessage || `Gagal membatalkan poin (HTTP ${response.status})`);
+      }
+
+      this.cachedTeacherPointHistory.clear();
+      return true;
+    } catch (err: any) {
+      logger.error('SupabaseProvider', 'voidTeacherPointLogsBatch error:', err);
+      throw err;
+    }
   }
 
   public async voidTeacherPointLog(
@@ -9504,7 +9613,13 @@ export class SupabaseProvider implements IDataProvider {
     _token?: string
   ): Promise<HomeroomClassProgressSummary> {
     const targetClass = !className || className === 'ALL' ? 'ALL' : normalizeClassCode(className || '9A') || '9A';
-    return this.dedupeRequest(`getHomeroomClassProgress_${targetClass}_${academicYear}`, async () => {
+    const progressCacheKey = `${targetClass}_${academicYear}`;
+    const cachedProgress = this.cachedHomeroomClassProgress.get(progressCacheKey);
+    if (cachedProgress && Date.now() - cachedProgress.timestamp < 180000) {
+      return cachedProgress.data;
+    }
+
+    return this.dedupeRequest(`getHomeroomClassProgress_${progressCacheKey}`, async () => {
       const [allStudents, allSessions, allCounseling] = await Promise.all([
         this.getStudents(_token).catch(() => []),
         this.getExamSessions(_token).catch(() => []),
@@ -9591,7 +9706,7 @@ export class SupabaseProvider implements IDataProvider {
           : allCounseling.filter((cRec) => isClassCodeCompatible(cRec.class_name, effectiveClass));
 
       const activeUser = useAuthStore.getState().user;
-      return buildHomeroomClassProgress({
+      const summary = buildHomeroomClassProgress({
         assignedClass: effectiveClass,
         availableClasses: availableClasses.length > 0 ? availableClasses : ['7', '8A', '8B', '9A', '9B', 'SMA'],
         academicYear,
@@ -9604,6 +9719,11 @@ export class SupabaseProvider implements IDataProvider {
         counselingRecords: classCounseling,
         nawasenaConnected,
       });
+      this.cachedHomeroomClassProgress.set(progressCacheKey, {
+        data: summary,
+        timestamp: Date.now(),
+      });
+      return summary;
     });
   }
 

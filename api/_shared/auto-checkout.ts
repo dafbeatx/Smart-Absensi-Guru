@@ -333,6 +333,18 @@ export async function runAutoCheckout(
   let skippedAlreadyCheckedOutCount = 0;
   let skippedLeaveCount = 0;
 
+  interface PendingCheckoutTarget {
+    userId: string;
+    userName: string;
+    attId: string;
+    finalCheckOutTime: string;
+    displayCheckout: string;
+    upsertPayload: Record<string, unknown>;
+    minimalPayload: Record<string, unknown>;
+  }
+
+  const pendingTargets: PendingCheckoutTarget[] = [];
+
   for (const [userId, user] of activeUserById.entries()) {
     if (autoSkipLeaves && leaveExcludedUserIds.has(userId)) {
       skippedLeaveCount++;
@@ -367,77 +379,164 @@ export async function runAutoCheckout(
     const autoNoteTag = `Auto Pulang (${displayCheckout} WIB)`;
     const nextNotes = att.notes ? `${att.notes} • ${autoNoteTag}` : `Presensi pulang otomatis sistem (${autoNoteTag})`;
 
-    const updatePayload: Record<string, unknown> = {
+    const upsertPayload: Record<string, unknown> = {
+      id: att.id,
+      user_id: att.user_id || userId,
+      date: att.date || dateStr,
+      status: att.status,
+      check_in_time: att.check_in_time,
       check_out_time: finalCheckOutTime,
       notes: nextNotes,
     };
 
     if (!preserveCheckInSource) {
-      updatePayload.verification_method = 'SYSTEM_AUTO';
-      updatePayload.attendance_source = 'SYSTEM_AUTO';
+      upsertPayload.verification_method = 'SYSTEM_AUTO';
+      upsertPayload.attendance_source = 'SYSTEM_AUTO';
     }
 
-    let { error: updErr } = await supabaseClient
-      .from('attendance')
-      .update(updatePayload)
-      .eq('id', att.id);
+    pendingTargets.push({
+      userId,
+      userName: user.full_name,
+      attId: att.id,
+      finalCheckOutTime,
+      displayCheckout,
+      upsertPayload,
+      minimalPayload: {
+        id: att.id,
+        user_id: att.user_id || userId,
+        date: att.date || dateStr,
+        status: att.status,
+        check_in_time: att.check_in_time,
+        check_out_time: finalCheckOutTime,
+      },
+    });
+  }
 
-    if (updErr && (String(updErr.message || '').includes('notes') || String(updErr.message || '').includes('column'))) {
-      delete updatePayload.notes;
-      delete updatePayload.verification_method;
-      delete updatePayload.attendance_source;
-      const retry = await supabaseClient
-        .from('attendance')
-        .update({ check_out_time: finalCheckOutTime })
-        .eq('id', att.id);
-      updErr = retry.error;
+  // Batch 1: Update attendance check-out times cleanly (1 DB round-trip for N teachers)
+  if (pendingTargets.length > 0) {
+    const attTable = supabaseClient.from('attendance') as any;
+    if (typeof attTable.upsert === 'function') {
+      let { error: batchErr } = await attTable.upsert(
+        pendingTargets.map((t) => t.upsertPayload),
+        { onConflict: 'id' }
+      );
+
+      if (
+        batchErr &&
+        (String(batchErr.message || '').includes('notes') || String(batchErr.message || '').includes('column'))
+      ) {
+        const retry = await attTable.upsert(
+          pendingTargets.map((t) => t.minimalPayload),
+          { onConflict: 'id' }
+        );
+        batchErr = retry.error;
+      }
+
+      if (batchErr) {
+        errors.push(`Gagal batch update auto checkout: ${batchErr.message}`);
+      } else {
+        for (const t of pendingTargets) {
+          updatedUserIds.push(t.userId);
+        }
+      }
+    } else {
+      // Fallback for legacy test stubs lacking .upsert()
+      for (const t of pendingTargets) {
+        const { check_out_time, notes, verification_method, attendance_source } = t.upsertPayload;
+        const singleUpdate: Record<string, unknown> = {
+          check_out_time,
+          ...(notes !== undefined ? { notes } : {}),
+          ...(verification_method !== undefined ? { verification_method } : {}),
+          ...(attendance_source !== undefined ? { attendance_source } : {}),
+        };
+        let { error: updErr } = await supabaseClient
+          .from('attendance')
+          .update(singleUpdate)
+          .eq('id', t.attId);
+        if (updErr && (String(updErr.message || '').includes('notes') || String(updErr.message || '').includes('column'))) {
+          const retry = await supabaseClient
+            .from('attendance')
+            .update({ check_out_time: t.finalCheckOutTime })
+            .eq('id', t.attId);
+          updErr = retry.error;
+        }
+        if (updErr) {
+          errors.push(`Gagal update auto checkout ${t.userId}: ${updErr.message}`);
+        } else {
+          updatedUserIds.push(t.userId);
+        }
+      }
     }
+  }
 
-    if (updErr) {
-      errors.push(`Gagal update auto checkout ${userId}: ${updErr.message}`);
-      continue;
-    }
-
-    updatedUserIds.push(userId);
-
-    // Idempotent CHECK_OUT points ledger entry based on configured auto_checkout_points
+  // Batch 2 & 3: Idempotent CHECK_OUT point ledger (1 batch SELECT + 1 batch INSERT/UPSERT)
+  const succeededTargetSet = new Set(updatedUserIds);
+  const succeededTargets = pendingTargets.filter((t) => succeededTargetSet.has(t.userId));
+  if (succeededTargets.length > 0) {
     try {
-      const idempotencyKey = `att:${userId}:${dateStr}:CHECK_OUT`;
-      const { data: existingPoint } = await supabaseClient
+      const existingPointUserIds = new Set<string>();
+      const ptQuery: any = supabaseClient
         .from('teacher_point_history')
-        .select('id')
-        .eq('user_id', userId)
+        .select('user_id')
         .eq('date', dateStr)
-        .eq('activity_type', 'CHECK_OUT')
-        .maybeSingle();
+        .eq('activity_type', 'CHECK_OUT');
 
-      if (!existingPoint) {
-        const pointId = typeof crypto.randomUUID === 'function'
-          ? crypto.randomUUID()
-          : `pt_co_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const ptLookupRes =
+        typeof ptQuery.in === 'function'
+          ? await ptQuery.in('user_id', updatedUserIds)
+          : await ptQuery;
 
-        await supabaseClient.from('teacher_point_history').insert({
-          id: pointId,
-          user_id: userId,
-          teacher_name: user.full_name,
+      if (Array.isArray(ptLookupRes?.data)) {
+        for (const row of ptLookupRes.data) {
+          if (row?.user_id) existingPointUserIds.add(String(row.user_id));
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+      const pointRowsToInsert = succeededTargets
+        .filter((t) => !existingPointUserIds.has(t.userId))
+        .map((t) => ({
+          id:
+            typeof crypto.randomUUID === 'function'
+              ? crypto.randomUUID()
+              : `pt_co_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+          user_id: t.userId,
+          teacher_name: t.userName,
           date: dateStr,
           points: autoCheckoutPoints,
           activity_type: 'CHECK_OUT',
-          title: autoCheckoutPoints > 0
-            ? 'Presensi Pulang Tuntas Bertugas'
-            : 'Presensi Pulang Otomatis (0 Poin)',
-          description: `Tercatat presensi pulang otomatis sistem pada pukul ${displayCheckout} WIB`,
-          idempotency_key: idempotencyKey,
+          title: autoCheckoutPoints > 0 ? 'Presensi Pulang Tuntas Bertugas' : 'Presensi Pulang Otomatis (0 Poin)',
+          description: `Tercatat presensi pulang otomatis sistem pada pukul ${t.displayCheckout} WIB`,
+          idempotency_key: `att:${t.userId}:${dateStr}:CHECK_OUT`,
           status: 'VALID',
           source: 'SYSTEM',
           occurred_at: dateStr,
-          created_at: new Date().toISOString(),
-        });
+          created_at: nowIso,
+        }));
+
+      if (pointRowsToInsert.length > 0) {
+        const ptTable = supabaseClient.from('teacher_point_history') as any;
+        if (typeof ptTable.upsert === 'function') {
+          const { error: ptBatchErr } = await ptTable.upsert(pointRowsToInsert, {
+            onConflict: 'idempotency_key',
+            ignoreDuplicates: true,
+          });
+          if (ptBatchErr) {
+            const msg = String(ptBatchErr?.message || '');
+            if (!msg.includes('duplicate') && !msg.includes('23505')) {
+              errors.push(`Warning batch recording checkout points: ${msg}`);
+            }
+          }
+        } else {
+          for (const row of pointRowsToInsert) {
+            await ptTable.insert(row);
+          }
+        }
       }
     } catch (ptErr: any) {
       const msg = String(ptErr?.message || '');
       if (!msg.includes('duplicate') && !msg.includes('23505')) {
-        errors.push(`Warning recording checkout point ${userId}: ${msg}`);
+        errors.push(`Warning batch recording checkout points: ${msg}`);
       }
     }
   }

@@ -51,10 +51,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const displaySubtitle = subtitle || dynamicInstitution;
   const [healthReport, setHealthReport] = useState<SystemHealthReport | null>(null);
 
-  // Subscribe to live cloud & AI health reports
+  // Subscribe passively to cached health reports (zero automatic DB count/storage scan on boot)
   useEffect(() => {
     let isMounted = true;
-    SystemHealthService.getReport().then((rep) => {
+    SystemHealthService.getReport({ passiveOnly: true }).then((rep) => {
       if (isMounted) setHealthReport(rep);
     });
     const unsubscribe = SystemHealthService.subscribe((rep) => {

@@ -1,4 +1,4 @@
-﻿import { ProviderFactory } from '../providers/provider-factory';
+import { ProviderFactory } from '../providers/provider-factory';
 import { SupabaseProvider } from '../providers/supabase-provider.service';
 import { indexedDBService } from './indexed-db.service';
 import { GroqAIService } from './groq-ai.service';
@@ -196,9 +196,82 @@ export class SystemHealthService {
   }
 
   /**
-   * Returns current cached report or initiates scan if none exists
+   * Builds a local-only baseline report without firing any Supabase DB or Storage requests.
+   * Used by passive UI surfaces (e.g. Sidebar) so non-admin/boot renders never trigger DB scans.
    */
-  public static async getReport(forceRefresh = false): Promise<SystemHealthReport> {
+  public static buildPassiveBaselineReport(): SystemHealthReport {
+    const now = new Date();
+    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const daysRemaining = Math.max(1, daysInMonth - now.getDate());
+    const egressConfig = this.getEgressConfig();
+    const egressUsedMb = this.calculateCurrentEgressMb(egressConfig);
+    const egressLimitMb = 5000;
+    const egressPercent = Math.min(100, Math.round((egressUsedMb / egressLimitMb) * 100 * 10) / 10);
+    const projectedMonthlyEgressMb = Math.round(egressUsedMb + daysRemaining * egressConfig.dailyBurnRateMb);
+    const egressStatus: 'SAFE' | 'WARNING' | 'CRITICAL' =
+      projectedMonthlyEgressMb >= egressLimitMb
+        ? 'CRITICAL'
+        : projectedMonthlyEgressMb >= egressLimitMb * 0.85
+        ? 'WARNING'
+        : 'SAFE';
+
+    let serviceWorkerStatus: 'ACTIVE' | 'REGISTERED' | 'NOT_ACTIVE' | 'UNSUPPORTED' = 'UNSUPPORTED';
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      serviceWorkerStatus = navigator.serviceWorker.controller ? 'ACTIVE' : 'REGISTERED';
+    }
+
+    return {
+      overallScore: egressStatus === 'CRITICAL' ? 70 : 94,
+      overallStatus: egressStatus === 'CRITICAL' ? 'WASPADA' : 'PRIMA',
+      headline: 'Pemantauan Pasif Aktif (Zero-Egress). Klik Pindai pada panel System Health untuk diagnosis langsung.',
+      supabase: {
+        latencyMs: 0,
+        status: 'ONLINE',
+        realtimeStatus: 'CONNECTED',
+        egressUsedMb,
+        egressLimitMb,
+        egressPercent,
+        egressStatus,
+        projectedMonthlyEgressMb,
+        daysRemainingInMonth: daysRemaining,
+        dailyBurnRateMb: egressConfig.dailyBurnRateMb,
+        storageBuckets: [],
+        totalStorageBytes: 0,
+        totalUsers: 0,
+        totalMonthlyAttendance: 0,
+        totalPendingLeaves: 0,
+      },
+      vercel: {
+        edgeLatencyMs: 0,
+        status: 'ONLINE',
+        serviceWorkerStatus,
+        indexedDbPendingSyncCount: 0,
+        localStorageUsageKb: this.getLocalStorageUsageKb(),
+        buildVersion: 'v1.0 RC1 (Cloud Vite)',
+        environment: 'Vercel Production Edge',
+      },
+      warnings: [],
+      recommendations: [],
+      lastScannedAt: 'Cache Lokal Pasif',
+    };
+  }
+
+  /**
+   * Returns current cached report, builds a zero-DB passive baseline if `passiveOnly: true`,
+   * or initiates an active DB health scan when explicitly requested.
+   */
+  public static async getReport(
+    forceRefreshOrOptions: boolean | { forceRefresh?: boolean; passiveOnly?: boolean } = false
+  ): Promise<SystemHealthReport> {
+    const forceRefresh =
+      typeof forceRefreshOrOptions === 'boolean'
+        ? forceRefreshOrOptions
+        : Boolean(forceRefreshOrOptions?.forceRefresh);
+    const passiveOnly =
+      typeof forceRefreshOrOptions === 'object' && forceRefreshOrOptions !== null
+        ? Boolean(forceRefreshOrOptions.passiveOnly)
+        : false;
+
     if (!forceRefresh && this.cachedReport) {
       return this.cachedReport;
     }
@@ -213,8 +286,12 @@ export class SystemHealthService {
           return parsed;
         }
       } catch {
-        // Fallback to fresh scan
+        // Fallback to fresh scan or passive baseline
       }
+    }
+
+    if (passiveOnly) {
+      return this.buildPassiveBaselineReport();
     }
 
     return this.runHealthScan();

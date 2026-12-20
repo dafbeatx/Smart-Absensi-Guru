@@ -385,18 +385,33 @@ export function hashSessionToken(rawToken: string): string {
 export interface AuthenticateUserOptions {
   /** Only fetch avatar_url when caller returns full user profile (e.g. /api/auth/login?action=session) */
   includeAvatar?: boolean;
+  /** Evaluate default PIN status internally on server without returning pin_hash */
+  checkDefaultPin?: boolean;
+}
+
+const DEFAULT_PIN_SHA256 = '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92'; // SHA-256('123456')
+
+function isServerDefaultPinHash(pinHash?: string | null): boolean {
+  if (!pinHash || typeof pinHash !== 'string') return false;
+  const trimmed = pinHash.trim();
+  if (!trimmed) return false;
+  return timingSafeSecretEquals(trimmed, DEFAULT_PIN_SHA256) || timingSafeSecretEquals(trimmed, '123456');
 }
 
 export const SESSION_LAST_SEEN_THROTTLE_MS = 4 * 60 * 60 * 1000; // Update last_seen_at max once per 4h to save Log Ingestion
 
 export async function authenticateUser(req: any, options?: AuthenticateUserOptions): Promise<AuthContext> {
   const includeAvatar = options?.includeAvatar === true;
-  const userSelectWithPin = includeAvatar
-    ? 'id, nip, full_name, role, position, account_status, avatar_url, phone_number, must_change_pin'
-    : 'id, nip, full_name, role, position, account_status, phone_number, must_change_pin';
-  const userSelectBase = includeAvatar
-    ? 'id, nip, full_name, role, position, account_status, avatar_url, phone_number'
-    : 'id, nip, full_name, role, position, account_status, phone_number';
+  const checkDefaultPin = options?.checkDefaultPin === true;
+  const pinCol = checkDefaultPin ? ', pin_hash' : '';
+  const userSelectWithPin =
+    (includeAvatar
+      ? 'id, nip, full_name, role, position, account_status, avatar_url, phone_number, must_change_pin'
+      : 'id, nip, full_name, role, position, account_status, phone_number, must_change_pin') + pinCol;
+  const userSelectBase =
+    (includeAvatar
+      ? 'id, nip, full_name, role, position, account_status, avatar_url, phone_number'
+      : 'id, nip, full_name, role, position, account_status, phone_number') + pinCol;
   const rawToken = extractSessionToken(req);
   if (!rawToken) {
     return {
@@ -466,7 +481,8 @@ export async function authenticateUser(req: any, options?: AuthenticateUserOptio
           position: user.position ?? null,
           avatar_url: user.avatar_url ?? null,
           phone_number: user.phone_number ?? null,
-          must_change_pin: Boolean(user.must_change_pin),
+          must_change_pin:
+            Boolean(user.must_change_pin) || (checkDefaultPin && isServerDefaultPinHash((user as any).pin_hash)),
         },
         role: user.role,
         sessionId: `hmac_${hmacRes.jti}`,
@@ -596,7 +612,8 @@ export async function authenticateUser(req: any, options?: AuthenticateUserOptio
         position: user.position ?? null,
         avatar_url: user.avatar_url ?? null,
         phone_number: user.phone_number ?? null,
-        must_change_pin: Boolean(user.must_change_pin),
+        must_change_pin:
+          Boolean(user.must_change_pin) || (checkDefaultPin && isServerDefaultPinHash((user as any).pin_hash)),
       },
       role: user.role,
       sessionId: session.id,

@@ -8,6 +8,14 @@ import { SupabaseProvider } from '../../providers/supabase-provider.service';
 import { MockProvider } from '../../providers/mock-provider.service';
 import { ProviderFactory } from '../../providers/provider-factory';
 import { NotificationService } from '../notification-permission.service';
+import {
+  OfflineSyncService,
+  isPermanentOfflineSyncError,
+  computeOfflineBackoffMs,
+} from '../offline-sync.service';
+import { SystemHealthService } from '../system-health.service';
+import { indexedDBService } from '../indexed-db.service';
+import { dexieDB } from '../../lib/dexie-db.lib';
 import { initSettingsRealtimeSync } from '../../store/useSettingsStore';
 import {
   authenticateUser,
@@ -644,6 +652,61 @@ export async function runSupabaseEgressLogGuardTestSuite(): Promise<TestSuiteRes
       'Session Security Invariant: Revoked session still rejected immediately despite write throttle',
       revokedAuth.ok === false && revokedAuth.errorCode === 'AUTH_SESSION_REVOKED'
     );
+
+    // checkDefaultPin evaluates must_change_pin in the same query without exposing pin_hash
+    const defaultPinSha = '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92';
+    let sessionSelectCount = 0;
+    setServerSupabaseClient({
+      from: (table: string) => {
+        const q: any = {
+          select: () => {
+            sessionSelectCount++;
+            return q;
+          },
+          eq: () => q,
+          update: () => q,
+          maybeSingle: () =>
+            Promise.resolve({
+              data:
+                table === 'user_sessions'
+                  ? {
+                      id: 'sess_pin',
+                      user_id: 'usr_pin',
+                      device_uuid: 'dev_1',
+                      expires_at: new Date(Date.now() + 3600_000).toISOString(),
+                      revoked_at: null,
+                      last_seen_at: new Date().toISOString(),
+                      users: {
+                        id: 'usr_pin',
+                        nip: null,
+                        full_name: 'Guru PIN Default',
+                        role: 'GURU',
+                        position: 'Guru',
+                        account_status: 'ACTIVE',
+                        avatar_url: null,
+                        phone_number: '08123',
+                        must_change_pin: false,
+                        pin_hash: defaultPinSha,
+                      },
+                    }
+                  : null,
+              error: null,
+            }),
+        };
+        return q;
+      },
+    } as any);
+    const pinAuth = await authenticateUser(
+      { headers: { authorization: `Bearer ${validToken}` } },
+      { includeAvatar: true, checkDefaultPin: true }
+    );
+    assert(
+      'Session Single-Query Default PIN Check: Detects default pin_hash inside authenticateUser in 1 select without leaking pin_hash',
+      pinAuth.ok === true &&
+        sessionSelectCount === 1 &&
+        pinAuth.user.must_change_pin === true &&
+        !('pin_hash' in pinAuth.user)
+    );
   } finally {
     resetServerSupabaseClient();
     void validHash;
@@ -681,6 +744,347 @@ export async function runSupabaseEgressLogGuardTestSuite(): Promise<TestSuiteRes
       (autoCheckoutFilteredKeys as string[]).includes('auto_checkout_enabled') &&
       !(autoCheckoutFilteredKeys as string[]).some((k) => k.startsWith('exam_schedule_'))
   );
+
+  // ── 5. Gelombang 2: Batch Auto-Checkout & Idempotency (No N+1 Loop) ───────────
+  const batchUsers = Array.from({ length: 15 }, (_, idx) => ({
+    id: `u_batch_${idx + 1}`,
+    full_name: `Guru Batch ${idx + 1}`,
+    role: 'GURU',
+    account_status: 'ACTIVE',
+  }));
+  const batchAttRows = batchUsers.map((u, idx) => ({
+    id: `att_${u.id}_2026-12-14`,
+    user_id: u.id,
+    date: '2026-12-14',
+    status: 'HADIR',
+    check_in_time: '07:05:00',
+    check_out_time: null as string | null,
+    verification_method: 'QR_GPS',
+    attendance_source: 'QR',
+    notes: idx === 0 ? 'Scan Pintu Gerbang' : null,
+  }));
+  const batchPointRows: any[] = [];
+  let attUpsertCallCount = 0;
+  let ptUpsertCallCount = 0;
+  let ptSelectCallCount = 0;
+
+  const batchCronClient: any = {
+    from: (table: string) => {
+      const filters: Record<string, any> = {};
+      let inVals: any[] | null = null;
+      const execSelect = () => {
+        if (table === 'system_settings') {
+          return {
+            data: [
+              { key: 'auto_attendance_enabled', value: 'true' },
+              { key: 'auto_checkout_enabled', value: 'true' },
+              { key: 'work_checkout_start', value: '12:00' },
+              { key: 'auto_checkout_points', value: '15' },
+            ],
+            error: null,
+          };
+        }
+        if (table === 'users') return { data: batchUsers, error: null };
+        if (table === 'holidays' || table === 'leaves') return { data: [], error: null };
+        if (table === 'attendance') {
+          return { data: batchAttRows.filter((a) => !filters.date || a.date === filters.date), error: null };
+        }
+        if (table === 'teacher_point_history') {
+          return {
+            data: batchPointRows.filter(
+              (p) =>
+                (!filters.date || p.date === filters.date) &&
+                (!filters.activity_type || p.activity_type === filters.activity_type) &&
+                (!inVals || inVals.includes(p.user_id))
+            ),
+            error: null,
+          };
+        }
+        return { data: [], error: null };
+      };
+      const q: any = {
+        select: () => {
+          if (table === 'teacher_point_history') ptSelectCallCount++;
+          return q;
+        },
+        eq: (c: string, v: any) => {
+          filters[c] = v;
+          return q;
+        },
+        in: (_c: string, vals: any[]) => {
+          inVals = vals;
+          return q;
+        },
+        lte: () => q,
+        gte: () => q,
+        upsert: async (rows: any[], opts?: any) => {
+          const arr = Array.isArray(rows) ? rows : [rows];
+          if (table === 'attendance') {
+            attUpsertCallCount++;
+            for (const row of arr) {
+              const idx = batchAttRows.findIndex((a) => a.id === row.id);
+              if (idx >= 0) batchAttRows[idx] = { ...batchAttRows[idx], ...row };
+            }
+          } else if (table === 'teacher_point_history') {
+            ptUpsertCallCount++;
+            for (const row of arr) {
+              const dup = batchPointRows.some((p) => p.idempotency_key === row.idempotency_key);
+              if (!dup || !opts?.ignoreDuplicates) {
+                if (!dup) batchPointRows.push(row);
+              }
+            }
+          }
+          return { data: arr, error: null };
+        },
+        then: (resolve: any) => resolve(execSelect()),
+      };
+      return q;
+    },
+  };
+
+  const batchRun1 = await runAutoCheckout(batchCronClient, { targetDateStr: '2026-12-14', forceRun: true });
+  const attUpsertsFirst = attUpsertCallCount;
+  const ptUpsertsFirst = ptUpsertCallCount;
+  const ptSelectsFirst = ptSelectCallCount;
+  const pointsAfterFirstRun = batchPointRows.length;
+
+  // Run a second time -> strictly idempotent (0 extra upserts & 15 points stay 15)
+  const batchRun2 = await runAutoCheckout(batchCronClient, { targetDateStr: '2026-12-14', forceRun: true });
+  assert(
+    'Gelombang 2 Auto-Checkout Batch & Idempotency: 15 teachers checked out in 1 attendance upsert + 1 point select + 1 point upsert, and re-run is idempotent',
+    batchRun1.processedCount === 15 &&
+      attUpsertsFirst === 1 &&
+      ptSelectsFirst === 1 &&
+      ptUpsertsFirst === 1 &&
+      pointsAfterFirstRun === 15 &&
+      batchRun2.processedCount === 0 &&
+      batchPointRows.length === 15 &&
+      attUpsertCallCount === 1
+  );
+
+  // ── 6. Gelombang 2: Zero Anon PostgREST Fallback on sql/80 Locked Tables ────
+  const rlsLockedTables = new Set([
+    'notification_reads',
+    'push_subscriptions',
+    'notification_preferences',
+    'notifications',
+  ]);
+  let anonRlsTableHits = 0;
+  const prevWinRls = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  try {
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      writable: true,
+      value: {
+        location: { origin: 'https://smart-absensi-guru-eight.vercel.app', protocol: 'https:' },
+        dispatchEvent: () => true,
+        fetch: async () => ({
+          ok: false,
+          status: 503,
+          json: async () => ({ errorMessage: 'Service temporarily unavailable' }),
+        }),
+      },
+    });
+    const rlsProv = new SupabaseProvider();
+    (rlsProv as any).client = {
+      from: (table: string) => {
+        if (rlsLockedTables.has(table)) {
+          anonRlsTableHits++;
+        }
+        return createQueryBuilder(table);
+      },
+      getChannels: () => [],
+      realtime: { isConnected: () => false, connect: () => {}, disconnect: () => Promise.resolve() },
+    };
+
+    const serverTok = 'saga_sess_testrlsblock1234567890';
+    await rlsProv.getNotifications('usr_rls_1', serverTok, 'GURU', true);
+    await rlsProv.getNotificationReads('usr_rls_1', serverTok);
+    await rlsProv.getNotificationPreferences('usr_rls_1', serverTok, true);
+    await rlsProv.markNotificationAsRead({ notification_id: 'n_1', user_id: 'usr_rls_1' }, serverTok);
+    await rlsProv.savePushSubscription(
+      {
+        user_id: 'usr_rls_1',
+        endpoint: 'https://fcm.googleapis.com/fcm/send/rls-check',
+        p256dh: 'p256dh_key',
+        auth: 'auth_key',
+      },
+      serverTok
+    );
+    assert(
+      'Gelombang 2 RLS Error-Storm Guard: Proxy 503/network failure never falls back to anon PostgREST on sql/80 locked tables',
+      anonRlsTableHits === 0
+    );
+  } finally {
+    if (prevWinRls) Object.defineProperty(globalThis, 'window', prevWinRls);
+    else delete (globalThis as any).window;
+  }
+
+  // ── 7. Gelombang 2: OfflineSyncService Error Classification & Capped Retries ─
+  const perm403 = isPermanentOfflineSyncError('Absensi ditolak: HTTP 403 AUTH_FORBIDDEN');
+  const permGeo = isPermanentOfflineSyncError('Di luar radius geofence sekolah (320m)');
+  const transientNet = isPermanentOfflineSyncError('Failed to fetch / HTTP 503 Service Unavailable');
+  const backoff1 = computeOfflineBackoffMs(1);
+  const backoff2 = computeOfflineBackoffMs(2);
+
+  // Simulate Dexie queue loop on permanent 403 rejection vs transient failure
+  const prevProvSync = ProviderFactory.getProvider();
+  const prevWinSync = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const prevNavSync = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const prevIdbSync = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+  const origGetPending = indexedDBService.getPendingQueue;
+  const origUpdateStatus = indexedDBService.updateStatus;
+  const origRemove = indexedDBService.remove;
+  const origDexieUpdate = dexieDB.offline_attendance_queue.update;
+  const memQueue: any[] = [
+    {
+      id: 'off_perm_403',
+      user_id: 'usr_off_1',
+      qr_seed: 'QR_DOOR_1',
+      user_lat: -6.613144,
+      user_lng: 106.798,
+      distance_meters: 15,
+      timestamp: new Date().toISOString(),
+      sync_status: 'PENDING',
+      retry_count: 0,
+      device_uuid: '9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d',
+    },
+    {
+      id: 'off_trans_net',
+      user_id: 'usr_off_2',
+      qr_seed: 'QR_DOOR_1',
+      user_lat: -6.613144,
+      user_lng: 106.798,
+      distance_meters: 15,
+      timestamp: new Date().toISOString(),
+      sync_status: 'PENDING',
+      retry_count: 0,
+      device_uuid: '8a1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6e',
+    },
+  ];
+  let scanAttemptsPerm = 0;
+  let scanAttemptsTrans = 0;
+
+  try {
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      writable: true,
+      value: { dispatchEvent: () => true },
+    });
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      writable: true,
+      value: { onLine: true },
+    });
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      writable: true,
+      value: {},
+    });
+    indexedDBService.getPendingQueue = async () =>
+      memQueue.filter((item) => item.sync_status === 'PENDING');
+    indexedDBService.updateStatus = async (id, status, failureReason) => {
+      const target = memQueue.find((m) => m.id === id);
+      if (target) {
+        target.sync_status = status;
+        if (failureReason !== undefined) target.failure_reason = failureReason;
+      }
+    };
+    indexedDBService.remove = async (id) => {
+      const idx = memQueue.findIndex((m) => m.id === id);
+      if (idx >= 0) memQueue.splice(idx, 1);
+    };
+    (dexieDB.offline_attendance_queue as any).update = async (id: string, changes: Record<string, any>) => {
+      const target = memQueue.find((m) => m.id === id);
+      if (target) Object.assign(target, changes);
+      return 1;
+    };
+    ProviderFactory.setProvider({
+      ...mockProv,
+      scanAttendance: async (dto: any) => {
+        if (dto.user_id === 'usr_off_1') {
+          scanAttemptsPerm++;
+          throw new Error('HTTP 403 AUTH_FORBIDDEN: Sesi dicabut');
+        }
+        scanAttemptsTrans++;
+        throw new Error('Network error: Failed to fetch');
+      },
+    } as any);
+
+    await OfflineSyncService.syncPendingAttendanceQueue();
+    const permItemAfterRun1 = memQueue.find((m) => m.id === 'off_perm_403');
+    const transItemAfterRun1 = memQueue.find((m) => m.id === 'off_trans_net');
+
+    // Second immediate run -> perm is FAILED (0 calls), trans is skipped by next_retry_at backoff!
+    await OfflineSyncService.syncPendingAttendanceQueue();
+
+    // Fast-forward transient retry past 2 more failures -> reaches MAX_TRANSIENT_RETRIES (3) -> FAILED
+    if (transItemAfterRun1) transItemAfterRun1.next_retry_at = new Date(Date.now() - 1000).toISOString();
+    await OfflineSyncService.syncPendingAttendanceQueue();
+    if (transItemAfterRun1) transItemAfterRun1.next_retry_at = new Date(Date.now() - 1000).toISOString();
+    await OfflineSyncService.syncPendingAttendanceQueue();
+
+    assert(
+      'Gelombang 2 OfflineSync Retry Guard: Permanent 4xx fails immediately without retry; transient network backs off & stops at 3 attempts',
+      perm403 &&
+        permGeo &&
+        !transientNet &&
+        backoff1 === 30000 &&
+        backoff2 === 60000 &&
+        permItemAfterRun1?.sync_status === 'FAILED' &&
+        scanAttemptsPerm === 1 &&
+        transItemAfterRun1?.sync_status === 'FAILED' &&
+        transItemAfterRun1?.retry_count === 3 &&
+        scanAttemptsTrans === 3
+    );
+  } finally {
+    ProviderFactory.setProvider(prevProvSync);
+    indexedDBService.getPendingQueue = origGetPending;
+    indexedDBService.updateStatus = origUpdateStatus;
+    indexedDBService.remove = origRemove;
+    (dexieDB.offline_attendance_queue as any).update = origDexieUpdate;
+    if (prevWinSync) Object.defineProperty(globalThis, 'window', prevWinSync);
+    else delete (globalThis as any).window;
+    if (prevNavSync) Object.defineProperty(globalThis, 'navigator', prevNavSync);
+    else delete (globalThis as any).navigator;
+    if (prevIdbSync) Object.defineProperty(globalThis, 'indexedDB', prevIdbSync);
+    else delete (globalThis as any).indexedDB;
+  }
+
+  // ── 8. Gelombang 2: Passive Sidebar Boot Health Check (0 Supabase DB/Storage Queries) ─
+  const prevProvHealth = ProviderFactory.getProvider();
+  const prevCachedReport = (SystemHealthService as any).cachedReport;
+  let passiveHealthDbCalls = 0;
+  let passiveHealthStorageCalls = 0;
+  try {
+    (SystemHealthService as any).cachedReport = null;
+    const healthProbeProv = new SupabaseProvider();
+    (healthProbeProv as any).client = {
+      from: () => {
+        passiveHealthDbCalls++;
+        return createQueryBuilder('users_public_view');
+      },
+      storage: {
+        from: () => {
+          passiveHealthStorageCalls++;
+          return { list: async () => ({ data: [], error: null }) };
+        },
+      },
+      realtime: { isConnected: () => false },
+    };
+    ProviderFactory.setProvider(healthProbeProv);
+    const passiveRep = await SystemHealthService.getReport({ passiveOnly: true });
+    assert(
+      'Gelombang 2 Passive Boot Health Check: Sidebar passiveOnly report executes 0 Supabase DB/Storage queries',
+      passiveHealthDbCalls === 0 &&
+        passiveHealthStorageCalls === 0 &&
+        typeof passiveRep.overallScore === 'number' &&
+        Boolean(passiveRep.overallStatus)
+    );
+  } finally {
+    (SystemHealthService as any).cachedReport = prevCachedReport;
+    ProviderFactory.setProvider(prevProvHealth);
+  }
 
   return {
     suiteName: 'Supabase Egress & Log Ingestion Guard Suite',

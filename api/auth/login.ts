@@ -233,7 +233,7 @@ async function handleSessionAction(req: any, res: any) {
     });
   }
 
-  const auth = await authenticateUser(req, { includeAvatar: true });
+  const auth = await authenticateUser(req, { includeAvatar: true, checkDefaultPin: true });
   if (!auth.ok) {
     if (
       auth.errorCode === 'AUTH_SESSION_REVOKED' ||
@@ -250,29 +250,12 @@ async function handleSessionAction(req: any, res: any) {
     });
   }
 
-  // Re-verify default PIN status against pin_hash on server as belt-and-suspenders guard
-  let serverMustChangePin = Boolean(auth.user.must_change_pin);
-  if (!serverMustChangePin) {
-    try {
-      const { data: pinCheck } = await serverSupabase
-        .from('users')
-        .select('pin_hash')
-        .eq('id', auth.userId)
-        .maybeSingle();
-      if (pinCheck?.pin_hash && (timingSafeMatch(pinCheck.pin_hash, DEFAULT_PIN_HASH) || timingSafeMatch(pinCheck.pin_hash, '123456'))) {
-        serverMustChangePin = true;
-      }
-    } catch {
-      // ignore fallback check
-    }
-  }
-
   return res.status(200).json({
     success: true,
     user: {
       ...auth.user,
       is_active: true,
-      must_change_pin: serverMustChangePin,
+      must_change_pin: Boolean(auth.user.must_change_pin),
     },
   });
 }

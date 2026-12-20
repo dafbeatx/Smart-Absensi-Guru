@@ -230,23 +230,28 @@ export default async function handler(req: any, res: any) {
             errorMessage: 'Hanya Admin, Operator, atau Kepala Sekolah yang berhak membatalkan (void) poin.',
           });
         }
-        const pointId = String(body.point_id || '').trim();
+        const rawBatchIds = Array.isArray(body.point_ids)
+          ? body.point_ids.map((id: unknown) => String(id || '').trim()).filter(Boolean)
+          : [];
+        const singlePointId = String(body.point_id || '').trim();
+        const targetIds = Array.from(new Set(rawBatchIds.length > 0 ? rawBatchIds : singlePointId ? [singlePointId] : []));
         const voidReason = String(body.void_reason || 'Dibatalkan oleh pengelola').trim();
-        if (!pointId) {
+        if (targetIds.length === 0) {
           return res.status(400).json({
             success: false,
             errorCode: 'VALIDATION_ERROR',
-            errorMessage: 'Field point_id wajib disertakan untuk pembatalan poin.',
+            errorMessage: 'Field point_id atau point_ids wajib disertakan untuk pembatalan poin.',
           });
         }
-        const { error: vErr } = await serverSupabase
-          .from('teacher_point_history')
-          .update({
-            status: 'VOIDED',
-            voided_at: new Date().toISOString(),
-            void_reason: voidReason,
-          })
-          .eq('id', pointId);
+        const voidUpdatePayload = {
+          status: 'VOIDED',
+          voided_at: new Date().toISOString(),
+          void_reason: voidReason,
+        };
+        const { error: vErr } =
+          targetIds.length === 1
+            ? await serverSupabase.from('teacher_point_history').update(voidUpdatePayload).eq('id', targetIds[0])
+            : await serverSupabase.from('teacher_point_history').update(voidUpdatePayload).in('id', targetIds);
 
         if (vErr) {
           console.error('[API /api/teacher-points VOID error]:', vErr);
@@ -260,7 +265,8 @@ export default async function handler(req: any, res: any) {
         return res.status(200).json({
           success: true,
           voided: true,
-          point_id: pointId,
+          point_id: targetIds[0],
+          voided_count: targetIds.length,
         });
       }
 
