@@ -8,6 +8,7 @@ import {
   BACK_PRIORITIES,
 } from '../../../hooks/useBackNavigation';
 import { useAuthStore } from '../../../store/useAuthStore';
+import { getOrCreateDeviceUUID } from '../../../utils/device.utils';
 import { useToastStore } from '../../../store/useToastStore';
 import { Badge } from '../../../components/ui/Badge';
 import { Modal } from '../../../components/ui/Modal';
@@ -1292,7 +1293,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       const provider = ProviderFactory.getProvider();
       const bindingRes = await provider.checkDeviceBinding(
         effectiveUser.id,
-        deviceUUID || 'DEV_UUID',
+        deviceUUID || getOrCreateDeviceUUID(),
         token || ''
       );
       setDeviceBindingStatus(bindingRes);
@@ -1655,7 +1656,11 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
 
       // 6. Device Binding Status Check
       try {
-        const bindingRes = await provider.checkDeviceBinding(effectiveUser.id, deviceUUID || 'DEV_UUID', authToken);
+        const bindingRes = await provider.checkDeviceBinding(
+          effectiveUser.id,
+          deviceUUID || getOrCreateDeviceUUID(),
+          authToken
+        );
         setDeviceBindingStatus(bindingRes);
       } catch (err) {
         handleAppError(err, 'GuruDashboard.checkDeviceBinding', 'Gagal memeriksa status perangkat', false);

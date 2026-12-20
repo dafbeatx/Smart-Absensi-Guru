@@ -21,6 +21,7 @@ import { SoundService } from '../../../services/audio.service';
 import { SpeechService } from '../../../services/speech.service';
 import { CONSTANTS } from '../../../config/constants';
 import { getBiometricAllowedRadius, shouldReplaceWithBetterFix } from '../../../utils/geofence.utils';
+import { getOrCreateDeviceUUID } from '../../../utils/device.utils';
 import type { BiometricPointsGateResult } from '../../../utils/biometric-gate.utils';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { logger } from '../../../utils/logger.utils';
@@ -237,7 +238,7 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
 
     try {
       const activeToken = token || `TOKEN_${user.id}_${Date.now()}`;
-      const activeDeviceUUID = deviceUUID || 'web_mobile_device';
+      const activeDeviceUUID = deviceUUID || getOrCreateDeviceUUID();
 
       const todayStr = getTodayDateInJakarta();
       const isAlreadyCheckedIn = (() => {

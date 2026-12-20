@@ -16,6 +16,14 @@ import {
   signHmacSessionToken,
   SESSION_MAX_AGE_SECONDS,
 } from '../_shared/session-auth.js';
+import {
+  evaluateUserDeviceBinding,
+  handleAdminDeviceOverviewAction,
+  handleBindDeviceAction,
+  handleDeviceStatusAction,
+  handleResetDeviceAction,
+  handleVerifyAttendanceDeviceAction,
+} from '../_shared/device-binding.js';
 
 const DEFAULT_PIN_HASH = '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92'; // SHA-256('123456')
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
@@ -524,6 +532,21 @@ export default async function handler(req: any, res: any) {
   if (action === 'reset-global-pin') {
     return handleResetGlobalPinAction(req, res);
   }
+  if (action === 'device-status') {
+    return handleDeviceStatusAction(req, res);
+  }
+  if (action === 'bind-device') {
+    return handleBindDeviceAction(req, res);
+  }
+  if (action === 'reset-device') {
+    return handleResetDeviceAction(req, res);
+  }
+  if (action === 'admin-device-overview') {
+    return handleAdminDeviceOverviewAction(req, res);
+  }
+  if (action === 'verify-attendance-device') {
+    return handleVerifyAttendanceDeviceAction(req, res);
+  }
 
   applyAuthCorsHeaders(req, res, 'POST, OPTIONS');
 
@@ -539,7 +562,7 @@ export default async function handler(req: any, res: any) {
     });
   }
 
-  const { identity, pin, device_uuid, device_model } = req.body || {};
+  const { identity, pin, device_uuid, device_model, device_category, device_platform, device_os } = req.body || {};
 
   // 1. Validasi Kelengkapan & Format Input
   if (!identity || typeof identity !== 'string' || !pin || typeof pin !== 'string') {
@@ -765,10 +788,32 @@ export default async function handler(req: any, res: any) {
     // 9. Terbitkan HttpOnly Session Cookie yang kompatibel dengan PWA, Capacitor Android, dan Electron
     res.setHeader('Set-Cookie', buildSessionCookie(req, rawToken, SESSION_MAX_AGE_SECONDS));
 
+    // 10. Non-blocking Device Binding evaluation (auto-binds clean Mobile HP cleanly, never binds Laptop/Desktop)
+    let deviceBinding: unknown = undefined;
+    try {
+      if (cleanDeviceUuid) {
+        deviceBinding = await evaluateUserDeviceBinding({
+          userId: user.id,
+          userFullName: user.full_name,
+          deviceUuid: cleanDeviceUuid,
+          deviceCategory: device_category,
+          deviceName: cleanDeviceModel,
+          devicePlatform: device_platform,
+          deviceOs: device_os,
+          userAgent: userAgent || '',
+          autoBind: true,
+          forAttendance: false,
+        });
+      }
+    } catch {
+      // Never block authentication on optional device_bindings schema drift
+    }
+
     return res.status(200).json({
       success: true,
       token: rawToken,
       user: userProfile,
+      ...(deviceBinding ? { device_binding: deviceBinding } : {}),
     });
   } catch {
     return res.status(500).json({

@@ -8,6 +8,7 @@ import { indexedDBService } from './indexed-db.service';
 import { ProviderFactory } from '../providers/provider-factory';
 import { useAuthStore } from '../store/useAuthStore';
 import { NotificationService } from './notification-permission.service';
+import { getOrCreateDeviceUUID, isValidDeviceUUID } from '../utils/device.utils';
 import type { UserProfile, TeachingSlot, StudentItem } from '../types/database.types';
 
 export interface OfflineSyncStats {
@@ -263,7 +264,7 @@ export class OfflineSyncService {
             qr_seed: record.qr_seed,
             user_lat: record.user_lat,
             user_lng: record.user_lng,
-            device_uuid: 'offline_pwa_sync',
+            device_uuid: isValidDeviceUUID(record.device_uuid) ? record.device_uuid.trim() : getOrCreateDeviceUUID(),
             distance_meters: record.distance_meters,
             gps_accuracy: record.gps_accuracy,
             verification_method: record.verification_method || 'QR_GPS',

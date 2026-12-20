@@ -2,6 +2,7 @@ import { QRValidationService } from './qr-validation.service';
 import { GPSService } from './gps.service';
 import type { GPSCoordinates } from './gps.service';
 import { getBiometricAllowedRadius } from '../utils/geofence.utils';
+import { getOrCreateDeviceUUID, isValidDeviceUUID } from '../utils/device.utils';
 import { AttendanceRepository } from '../repositories/AttendanceRepository';
 import { indexedDBService } from './indexed-db.service';
 import { getErrorDefinition } from '../config/error-codes';
@@ -139,6 +140,7 @@ export class AttendanceEngine {
             timestamp: nowISO,
             sync_status: 'PENDING',
             retry_count: 0,
+            device_uuid: isValidDeviceUUID(deviceUUID) ? deviceUUID.trim() : getOrCreateDeviceUUID(),
           });
 
           notify('SUCCESS');
@@ -162,6 +164,7 @@ export class AttendanceEngine {
           timestamp: nowISO,
           sync_status: 'PENDING',
           retry_count: 0,
+          device_uuid: isValidDeviceUUID(deviceUUID) ? deviceUUID.trim() : getOrCreateDeviceUUID(),
         });
 
         notify('SUCCESS');
@@ -298,6 +301,7 @@ export class AttendanceEngine {
             timestamp: nowISO,
             sync_status: 'PENDING',
             retry_count: 0,
+            device_uuid: isValidDeviceUUID(deviceUUID) ? deviceUUID.trim() : getOrCreateDeviceUUID(),
           });
 
           notify('SUCCESS');
@@ -321,6 +325,7 @@ export class AttendanceEngine {
           timestamp: nowISO,
           sync_status: 'PENDING',
           retry_count: 0,
+          device_uuid: isValidDeviceUUID(deviceUUID) ? deviceUUID.trim() : getOrCreateDeviceUUID(),
         });
 
         notify('SUCCESS');

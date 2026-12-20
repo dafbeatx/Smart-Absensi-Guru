@@ -4,6 +4,7 @@ import { ProviderFactory } from '../providers/provider-factory';
 import { useSyncQueueStore } from '../store/useSyncQueueStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { useToastStore } from '../store/useToastStore';
+import { getOrCreateDeviceUUID, isValidDeviceUUID } from '../utils/device.utils';
 
 export class SyncEngine {
   private static isSyncing = false;
@@ -137,7 +138,7 @@ export class SyncEngine {
             qr_seed: item.qr_seed,
             user_lat: item.user_lat,
             user_lng: item.user_lng,
-            device_uuid: effectiveUserId,
+            device_uuid: isValidDeviceUUID(item.device_uuid) ? item.device_uuid.trim() : getOrCreateDeviceUUID(),
             user_id: effectiveUserId,
             timestamp: item.timestamp,
             gps_accuracy: item.gps_accuracy,

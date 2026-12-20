@@ -32,6 +32,7 @@ import { GuruCorrectionRequestModal } from '../../guru/components/GuruCorrection
 import { MoodCheckinModal } from '../../guru/components/MoodCheckinModal';
 import { AnonymousComplaintModal } from '../../guru/components/AnonymousComplaintModal';
 import { getEffectiveAllowedRadius, shouldReplaceWithBetterFix } from '../../../utils/geofence.utils';
+import { getOrCreateDeviceUUID } from '../../../utils/device.utils';
 import { CONSTANTS } from '../../../config/constants';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { ProviderFactory } from '../../../providers/provider-factory';
@@ -321,7 +322,7 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
     if (!isExempted && scanUser) {
       try {
         const provider = ProviderFactory.getProvider();
-        const deviceUUID = useAuthStore.getState().deviceUUID || 'DEV_UUID';
+        const deviceUUID = useAuthStore.getState().deviceUUID || getOrCreateDeviceUUID();
         const token = useAuthStore.getState().token || 'TOKEN';
         const bindingCheck = await provider.checkDeviceBinding(scanUser.id, deviceUUID, token);
 
@@ -474,7 +475,7 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
 
     // 3. SAVE ATTENDANCE RECORD (Must succeed BEFORE showing success UI)
     const token = useAuthStore.getState().token || 'MOCK_TOKEN';
-    const deviceUUID = useAuthStore.getState().deviceUUID || 'DEV_UUID';
+    const deviceUUID = useAuthStore.getState().deviceUUID || getOrCreateDeviceUUID();
     let returnedStatus = 'HADIR';
     let returnedAction: 'CHECK_IN' | 'CHECK_OUT' | 'ALREADY_COMPLETED' = 'CHECK_IN';
     let isOfflineRecord = false;

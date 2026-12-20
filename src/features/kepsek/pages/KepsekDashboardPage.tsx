@@ -5,6 +5,7 @@ import {
   useTabBackNavigation,
 } from '../../../hooks/useBackNavigation';
 import { useAuthStore } from '../../../store/useAuthStore';
+import { getOrCreateDeviceUUID } from '../../../utils/device.utils';
 import { hasRecoverableCorrectionDraft } from '../../../utils/correction-draft.utils';
 import { useToastStore } from '../../../store/useToastStore';
 import { Modal } from '../../../components/ui/Modal';
@@ -564,7 +565,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
         provider
           .getMonthlyAttendance(user.id, String(currentMonth), String(currentYear), tkn)
           .catch(() => []),
-        provider.checkDeviceBinding(user.id, deviceUUID || 'DEV_UUID', tkn).catch(() => null),
+        provider.checkDeviceBinding(user.id, deviceUUID || getOrCreateDeviceUUID(), tkn).catch(() => null),
       ]);
       setTodayAttendance(record);
       setMyAttendanceHistory(Array.isArray(history) ? history : []);

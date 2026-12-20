@@ -8,6 +8,7 @@ import { CONSTANTS } from '../config/constants';
 import { TelegramService } from '../services/telegram.service';
 import { WhatsAppNotificationService } from '../services/whatsapp-notification.service';
 import { getTodayDateInJakarta } from '../utils/time.utils';
+import { getOrCreateDeviceUUID, isValidDeviceUUID } from '../utils/device.utils';
 
 export interface ScanAttendanceDTO {
   token: string;
@@ -135,6 +136,7 @@ export class AttendanceRepository {
         timestamp: new Date().toISOString(),
         sync_status: 'PENDING',
         retry_count: 0,
+        device_uuid: isValidDeviceUUID(dto.device_uuid) ? dto.device_uuid.trim() : getOrCreateDeviceUUID(),
         attempt_action: effAction,
         verification_method: dto.verification_method,
         attendance_source: dto.attendance_source,
@@ -307,6 +309,7 @@ export class AttendanceRepository {
           timestamp: new Date().toISOString(),
           sync_status: 'PENDING',
           retry_count: 0,
+          device_uuid: isValidDeviceUUID(dto.device_uuid) ? dto.device_uuid.trim() : getOrCreateDeviceUUID(),
           attempt_action: effAction,
           verification_method: dto.verification_method,
           attendance_source: dto.attendance_source,

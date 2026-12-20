@@ -1,7 +1,11 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { UserProfile } from '../types/database.types';
-import { getOrCreateDeviceUUID, getDeviceModelString } from '../utils/device.utils';
+import {
+  getOrCreateDeviceUUID,
+  getDeviceModelString,
+  reconcilePersistentDeviceUUID,
+} from '../utils/device.utils';
 
 export const AUTH_STORAGE_KEY = 'smart_absensi_auth_storage';
 
@@ -103,6 +107,16 @@ export const useAuthStore = create<AuthState>()(
     }
   )
 );
+
+// Synchronize deviceUUID mirror (localStorage <-> IndexedDB) in background on startup
+if (typeof window !== 'undefined' && typeof indexedDB !== 'undefined') {
+  void reconcilePersistentDeviceUUID((recoveredUuid) => {
+    const currentUuid = useAuthStore.getState().deviceUUID;
+    if (currentUuid !== recoveredUuid) {
+      useAuthStore.setState({ deviceUUID: recoveredUuid });
+    }
+  });
+}
 
 // Cross-tab auth synchronization: if user logs out or switches account in another tab, sync immediately
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {

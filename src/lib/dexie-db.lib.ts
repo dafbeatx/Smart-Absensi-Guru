@@ -17,6 +17,7 @@ export interface OfflineAttendanceRecord {
   timestamp: string;
   sync_status: 'PENDING' | 'SYNCING' | 'FAILED';
   retry_count: number;
+  device_uuid?: string;
   attempt_action?: 'CHECK_IN' | 'CHECK_OUT';
   verification_method?: VerificationMethod;
   attendance_source?: AttendanceSource;

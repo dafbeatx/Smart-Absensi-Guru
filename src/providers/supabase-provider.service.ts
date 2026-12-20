@@ -128,7 +128,7 @@ import {
 } from '../utils/geofence.utils';
 import { evaluateBiometricPointsGate } from '../utils/biometric-gate.utils';
 import { logger } from '../utils/logger.utils';
-import { detectNativeContainer } from '../utils/device.utils';
+import { detectNativeContainer, getClientDeviceMetadata } from '../utils/device.utils';
 import { convertToWebP } from '../utils/image.utils';
 import {
   normalizeDayOfWeek,
@@ -464,6 +464,7 @@ export class SupabaseProvider implements IDataProvider {
     // 1. Jalur Utama: Server-Side Stateful Session Engine (/api/auth/login)
     if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
       const nativeInfo = detectNativeContainer();
+      const deviceMeta = getClientDeviceMetadata(dto.device_uuid);
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
       };
@@ -485,8 +486,11 @@ export class SupabaseProvider implements IDataProvider {
           body: JSON.stringify({
             identity: cleanIdentity,
             pin: dto.pin,
-            device_uuid: dto.device_uuid,
-            device_model: dto.device_model,
+            device_uuid: deviceMeta.deviceUUID,
+            device_model: dto.device_model || deviceMeta.deviceModel,
+            device_category: deviceMeta.category,
+            device_platform: deviceMeta.platform,
+            device_os: deviceMeta.osLabel,
           }),
         });
       } catch (networkErr: any) {
@@ -508,6 +512,12 @@ export class SupabaseProvider implements IDataProvider {
         const json = await resp.json().catch(() => null);
 
         if (resp.ok && json?.success && json?.token) {
+          if (json?.device_binding && json?.user?.id) {
+            this.cachedDeviceBinding.set(`${json.user.id}_${deviceMeta.deviceUUID}`, {
+              data: json.device_binding,
+              timestamp: Date.now(),
+            });
+          }
           logger.info('SupabaseProvider', 'Login berhasil diterbitkan oleh Serverless Session Engine');
           return {
             token: json.token,
