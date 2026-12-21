@@ -150,48 +150,51 @@ export const StudentDevelopmentDetailView: React.FC<StudentDevelopmentDetailView
 
   return (
     <div
-      className="fixed inset-0 z-70 flex items-stretch md:items-center justify-center bg-slate-900/60 p-0 md:p-4"
+      className="fixed inset-0 z-70 flex flex-col bg-[#F8FAFC] w-full h-dvh overflow-hidden overflow-x-hidden"
       role="dialog"
       aria-modal="true"
       aria-labelledby="student-dev-detail-title"
     >
-      <div className="w-full h-dvh md:h-[90dvh] md:max-w-120 bg-[#F8FAFC] md:rounded-2xl shadow-2xl flex flex-col overflow-hidden md:border md:border-slate-200">
+      <div className="w-full h-full bg-[#F8FAFC] flex flex-col overflow-hidden">
         {/* Sticky Header */}
-        <header className="px-4 py-3 bg-white border-b border-slate-200 flex items-center justify-between gap-3 shrink-0 pt-[max(0.75rem,env(safe-area-inset-top))]">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <header className="px-3.5 sm:px-6 py-3 bg-white border-b border-slate-200 shrink-0 pt-[max(0.75rem,env(safe-area-inset-top))]">
+          <div className="w-full max-w-4xl mx-auto flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Kembali"
+                className="w-11 h-11 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+              <div className="min-w-0">
+                <h3
+                  id="student-dev-detail-title"
+                  className="text-base sm:text-lg font-extrabold text-slate-900 truncate"
+                >
+                  {student.fullName}
+                </h3>
+                <p className="text-xs text-slate-600 font-medium truncate">
+                  Kelas {student.className} {student.nisn ? `• NISN ${student.nisn}` : ''}
+                </p>
+              </div>
+            </div>
+
             <button
               type="button"
               onClick={onClose}
-              aria-label="Kembali"
-              className="w-11 h-11 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
+              aria-label="Tutup detail murid"
+              className="w-11 h-11 rounded-xl hidden md:flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer shrink-0"
             >
-              <ArrowLeft className="w-5 h-5" />
+              <X className="w-5 h-5" />
             </button>
-            <div className="min-w-0">
-              <h3
-                id="student-dev-detail-title"
-                className="text-base font-extrabold text-slate-900 truncate"
-              >
-                {student.fullName}
-              </h3>
-              <p className="text-xs text-slate-600 font-medium truncate">
-                Kelas {student.className} {student.nisn ? `• NISN ${student.nisn}` : ''}
-              </p>
-            </div>
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup detail murid"
-            className="w-11 h-11 rounded-xl hidden md:flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
         </header>
 
         {/* Scrollable Content */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 sm:px-6 py-4">
+          <div className="w-full max-w-4xl mx-auto space-y-4">
           {/* Ringkasan Bahasa Orang Tua */}
           <div className="bg-white rounded-2xl p-4 border border-slate-200 space-y-3.5">
             <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -270,11 +273,11 @@ export const StudentDevelopmentDetailView: React.FC<StudentDevelopmentDetailView
               {eraporNoteText}
             </p>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={handleCopyErapor}
-                className="flex-1 min-h-11 px-3.5 rounded-xl bg-[#0D5C46] hover:bg-[#094736] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                className="flex-1 min-w-44 min-h-11 px-3.5 rounded-xl bg-[#0D5C46] hover:bg-[#094736] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
               >
                 {copiedErapor ? (
                   <Check className="w-4 h-4 shrink-0" />
@@ -318,15 +321,15 @@ export const StudentDevelopmentDetailView: React.FC<StudentDevelopmentDetailView
                   return (
                     <div
                       key={sc.sessionId}
-                      className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3"
+                      className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2.5 min-w-0"
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <p className="text-sm font-bold text-slate-900 truncate">{sc.subject}</p>
-                        <p className="text-xs text-slate-600 mt-0.5 tabular-nums">
+                        <p className="text-xs text-slate-600 mt-0.5 tabular-nums truncate">
                           {sc.examType} • Batas Tuntas {sc.kkm}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2.5 shrink-0">
+                      <div className="flex items-center gap-2 shrink-0">
                         <span
                           className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border ${
                             isPassed
@@ -415,40 +418,43 @@ export const StudentDevelopmentDetailView: React.FC<StudentDevelopmentDetailView
               </div>
             )}
           </div>
+          </div>
         </div>
 
         {/* Sticky Bottom Action Bar */}
-        <footer className="px-4 py-3 bg-white border-t border-slate-200 flex items-center gap-2.5 shrink-0 pb-[max(12px,env(safe-area-inset-bottom))]">
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-12 px-5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold cursor-pointer transition-colors"
-          >
-            Tutup
-          </button>
-          {onOpenNawasenaPortal ? (
+        <footer className="px-3.5 sm:px-6 py-3 bg-white border-t border-slate-200 shrink-0 pb-[max(12px,env(safe-area-inset-bottom))]">
+          <div className="w-full max-w-4xl mx-auto flex items-center gap-2.5">
             <button
               type="button"
-              onClick={() => {
-                onClose();
-                onOpenNawasenaPortal();
-              }}
-              className="flex-1 min-h-12 px-4 rounded-xl bg-[#0D5C46] hover:bg-[#094736] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+              onClick={onClose}
+              className="min-h-12 px-5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold cursor-pointer transition-colors"
             >
-              <span>Buka Portal Siswa</span>
-              <ExternalLink className="w-4 h-4 shrink-0" />
+              Tutup
             </button>
-          ) : (
-            <a
-              href={nawasenaUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex-1 min-h-12 px-4 rounded-xl bg-[#0D5C46] hover:bg-[#094736] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors"
-            >
-              <span>Buka Portal Siswa</span>
-              <ExternalLink className="w-4 h-4 shrink-0" />
-            </a>
-          )}
+            {onOpenNawasenaPortal ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenNawasenaPortal();
+                }}
+                className="flex-1 min-h-12 px-4 rounded-xl bg-[#0D5C46] hover:bg-[#094736] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+              >
+                <span>Buka Portal Siswa</span>
+                <ExternalLink className="w-4 h-4 shrink-0" />
+              </button>
+            ) : (
+              <a
+                href={nawasenaUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 min-h-12 px-4 rounded-xl bg-[#0D5C46] hover:bg-[#094736] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <span>Buka Portal Siswa</span>
+                <ExternalLink className="w-4 h-4 shrink-0" />
+              </a>
+            )}
+          </div>
         </footer>
       </div>
     </div>

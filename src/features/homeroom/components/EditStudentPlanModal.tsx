@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { ArrowLeft, X } from 'lucide-react';
 import type {
   ContinuationType,
   PlanStatus,
@@ -206,59 +207,64 @@ export const EditStudentPlanModal: React.FC<EditStudentPlanModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-70 flex items-stretch md:items-center justify-center p-0 md:p-4 bg-slate-900/60"
+      className="fixed inset-0 z-70 flex flex-col bg-[#F8FAFC] w-full h-dvh overflow-hidden overflow-x-hidden"
       role="dialog"
       aria-modal="true"
       aria-labelledby="edit-plan-modal-title"
     >
-      <div className="bg-white w-full h-dvh md:h-[90dvh] md:max-w-120 rounded-none md:rounded-2xl shadow-2xl flex flex-col overflow-hidden border-0 md:border md:border-slate-200">
-        {/* Header */}
-        <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-lg shrink-0">
-              ✏️
-            </div>
-            <div className="min-w-0">
-              <h2 id="edit-plan-modal-title" className="text-sm font-bold text-slate-800 truncate">
-                Edit Rencana Studi Siswa
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5 truncate">
-                {student.fullName} • Kelas {student.className || '9'} • Tahun Ajaran 2026/2027
-              </p>
+      <div className="bg-[#F8FAFC] w-full h-full flex flex-col overflow-hidden">
+        {/* Sticky Header */}
+        <header className="px-3.5 sm:px-6 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] bg-white border-b border-slate-200 shrink-0">
+          <div className="w-full max-w-3xl mx-auto flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-11 h-11 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                aria-label="Tutup form edit rencana studi"
+              >
+                <ArrowLeft className="w-5 h-5 md:hidden" />
+                <X className="w-5 h-5 hidden md:block" />
+              </button>
+              <div className="min-w-0">
+                <h2 id="edit-plan-modal-title" className="text-sm sm:text-base font-extrabold text-slate-900 truncate">
+                  Edit Rencana Studi Siswa
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5 truncate">
+                  {student.fullName} • Kelas {student.className || '9'} • TA 2026/2027
+                </p>
+              </div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-200/50 rounded-xl transition-colors cursor-pointer"
-            aria-label="Tutup form edit rencana studi"
-          >
-            ✕
-          </button>
-        </div>
+        </header>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
+        <form
+          id="edit-student-plan-form"
+          onSubmit={handleSubmit}
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 sm:px-6 py-4"
+        >
+          <div className="w-full max-w-3xl mx-auto space-y-4 text-sm">
           {errorMsg && (
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 font-medium">
+            <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-medium">
               ⚠️ {errorMsg}
             </div>
           )}
 
           {/* Section 1: Tipe Kelanjutan & Status */}
-          <div className="p-4 bg-slate-50 rounded-xl border border-slate-200/80 space-y-3">
-            <h3 className="font-bold text-slate-700 flex items-center gap-1.5">
+          <div className="p-4 bg-white rounded-2xl border border-slate-200 space-y-3">
+            <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
               <span>🎯</span> Jalur & Status Rencana Lanjutan (2026/2027)
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-slate-600 font-semibold mb-1">
+                <label className="block text-xs text-slate-700 font-semibold mb-1">
                   Tipe Lanjutan Utama:
                 </label>
                 <select
                   value={continuationType}
                   onChange={(e) => setContinuationType(e.target.value as ContinuationType)}
-                  className="w-full p-2.5 rounded-lg border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-base sm:text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 >
                   {CONTINUATION_TYPES.map((t) => (
                     <option key={t.value} value={t.value}>
@@ -269,13 +275,13 @@ export const EditStudentPlanModal: React.FC<EditStudentPlanModalProps> = ({
               </div>
 
               <div>
-                <label className="block text-slate-600 font-semibold mb-1">
+                <label className="block text-xs text-slate-700 font-semibold mb-1">
                   Status Rencana:
                 </label>
                 <select
                   value={status}
                   onChange={(e) => setStatus(e.target.value as PlanStatus)}
-                  className="w-full p-2.5 rounded-lg border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-base sm:text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 >
                   {STATUS_OPTIONS.map((st) => (
                     <option key={st.value} value={st.value}>
@@ -288,19 +294,19 @@ export const EditStudentPlanModal: React.FC<EditStudentPlanModalProps> = ({
           </div>
 
           {/* Section 2: Pilihan Sekolah 1 */}
-          <div className="p-4 bg-emerald-50/50 rounded-xl border border-emerald-200/80 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="font-bold text-emerald-800 flex items-center gap-1.5">
+          <div className="p-4 bg-white rounded-2xl border border-emerald-200 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-emerald-900 flex items-center gap-1.5">
                 <span>🏫</span> Pilihan Sekolah 1 (Prioritas Utama)
               </h3>
-              <span className="text-[10px] font-bold px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-md">
-                Wajib / Utama
+              <span className="text-[11px] font-bold px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded-md shrink-0">
+                Utama
               </span>
             </div>
 
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               <div>
-                <label className="block text-slate-600 font-semibold mb-1">
+                <label className="block text-xs text-slate-700 font-semibold mb-1">
                   Nama Sekolah Tujuan:
                 </label>
                 <input
@@ -308,17 +314,17 @@ export const EditStudentPlanModal: React.FC<EditStudentPlanModalProps> = ({
                   value={choice1School}
                   onChange={(e) => setChoice1School(e.target.value)}
                   placeholder="Contoh: SMAN 1 Bogor, SMKN 1 Cibinong"
-                  className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Jenis:</label>
+                  <label className="block text-xs text-slate-700 font-semibold mb-1">Jenis:</label>
                   <select
                     value={choice1Type}
                     onChange={(e) => setChoice1Type(e.target.value)}
-                    className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   >
                     <option value="SMA">SMA</option>
                     <option value="SMK">SMK</option>
@@ -327,23 +333,23 @@ export const EditStudentPlanModal: React.FC<EditStudentPlanModalProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Jurusan / Konsentrasi:</label>
+                  <label className="block text-xs text-slate-700 font-semibold mb-1">Jurusan / Konsentrasi:</label>
                   <input
                     type="text"
                     value={choice1Major}
                     onChange={(e) => setChoice1Major(e.target.value)}
-                    placeholder="MIPA, Rekayasa Perangkat Lunak, dll."
-                    className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    placeholder="MIPA, RPL, dll."
+                    className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Jalur Masuk:</label>
+                  <label className="block text-xs text-slate-700 font-semibold mb-1">Jalur Masuk:</label>
                   <input
                     type="text"
                     value={choice1Track}
                     onChange={(e) => setChoice1Track(e.target.value)}
                     placeholder="Zonasi, Prestasi Rapor, Mandiri"
-                    className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
               </div>
@@ -351,126 +357,130 @@ export const EditStudentPlanModal: React.FC<EditStudentPlanModalProps> = ({
           </div>
 
           {/* Section 3: Pilihan Sekolah 2 (Opsional) */}
-          <div className="p-4 bg-slate-50 rounded-xl border border-slate-200/80 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="font-bold text-slate-700 flex items-center gap-1.5">
+          <div className="p-4 bg-white rounded-2xl border border-slate-200 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
                 <span>🏫</span> Pilihan Sekolah 2 (Cadangan / Alternatif)
               </h3>
-              <span className="text-[10px] font-medium text-slate-400">Opsional</span>
+              <span className="text-xs font-medium text-slate-500 shrink-0">Opsional</span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
-                <label className="block text-slate-600 font-semibold mb-1">Nama Sekolah Cadangan:</label>
+                <label className="block text-xs text-slate-700 font-semibold mb-1">Nama Sekolah Cadangan:</label>
                 <input
                   type="text"
                   value={choice2School}
                   onChange={(e) => setChoice2School(e.target.value)}
                   placeholder="Contoh: SMAN 3 Bogor, SMKN 2 Cibinong"
-                  className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
               <div>
-                <label className="block text-slate-600 font-semibold mb-1">Jurusan:</label>
+                <label className="block text-xs text-slate-700 font-semibold mb-1">Jurusan:</label>
                 <input
                   type="text"
                   value={choice2Major}
                   onChange={(e) => setChoice2Major(e.target.value)}
                   placeholder="MIPA, DKV, dll."
-                  className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
             </div>
           </div>
 
           {/* Section 4: Minat & Cita-Cita Karir */}
-          <div className="p-4 bg-slate-50 rounded-xl border border-slate-200/80 space-y-3">
-            <h3 className="font-bold text-slate-700 flex items-center gap-1.5">
+          <div className="p-4 bg-white rounded-2xl border border-slate-200 space-y-3">
+            <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
               <span>💡</span> Minat, Bakat & Cita-Cita Karir
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-slate-600 font-semibold mb-1">Bidang Minat Siswa:</label>
+                <label className="block text-xs text-slate-700 font-semibold mb-1">Bidang Minat Siswa:</label>
                 <input
                   type="text"
                   value={interestField}
                   onChange={(e) => setInterestField(e.target.value)}
                   placeholder="Teknologi Informasi, Seni Desain, Kedokteran"
-                  className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
               <div>
-                <label className="block text-slate-600 font-semibold mb-1">Cita-Cita Profesi:</label>
+                <label className="block text-xs text-slate-700 font-semibold mb-1">Cita-Cita Profesi:</label>
                 <input
                   type="text"
                   value={careerGoal}
                   onChange={(e) => setCareerGoal(e.target.value)}
                   placeholder="Software Engineer, Arsitek, Dokter"
-                  className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
             </div>
             <div>
-              <label className="block text-slate-600 font-semibold mb-1">Alasan / Catatan Pemilihan:</label>
+              <label className="block text-xs text-slate-700 font-semibold mb-1">Alasan / Catatan Pemilihan:</label>
               <textarea
                 rows={2}
                 value={interestReason}
                 onChange={(e) => setInterestReason(e.target.value)}
                 placeholder="Alasan siswa memilih jurusan atau sekolah tersebut..."
-                className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+                className="w-full p-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
               />
             </div>
           </div>
 
           {/* Section 5: Restu Orang Tua & Catatan Wali Kelas */}
-          <div className="p-4 bg-slate-50 rounded-xl border border-slate-200/80 space-y-3">
-            <h3 className="font-bold text-slate-700 flex items-center gap-1.5">
+          <div className="p-4 bg-white rounded-2xl border border-slate-200 space-y-3">
+            <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
               <span>👨‍👩‍👧</span> Persetujuan Orang Tua & Verifikasi Wali Kelas
             </h3>
-            <label className="flex items-center gap-2.5 cursor-pointer select-none">
+            <label className="flex items-center gap-3 min-h-11 cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={parentAgreement}
                 onChange={(e) => setParentAgreement(e.target.checked)}
-                className="w-4 h-4 text-emerald-600 rounded-sm border-slate-300 focus:ring-emerald-500"
+                className="w-5 h-5 text-emerald-600 rounded-sm border-slate-300 focus:ring-emerald-500 shrink-0"
               />
-              <span className="text-slate-700 font-semibold">
+              <span className="text-xs sm:text-sm text-slate-700 font-semibold">
                 Orang tua / wali telah menyetujui rencana studi lanjutan siswa ini
               </span>
             </label>
 
             <div>
-              <label className="block text-slate-600 font-semibold mb-1">Catatan Tambahan Wali Kelas:</label>
+              <label className="block text-xs text-slate-700 font-semibold mb-1">Catatan Tambahan Wali Kelas:</label>
               <textarea
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Catatan hasil konsultasi atau pengarahan rencana studi..."
-                className="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+                className="w-full p-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
               />
             </div>
           </div>
+          </div>
+        </form>
 
-          {/* Modal Action Buttons */}
-          <div className="flex gap-2.5 pt-2">
+        {/* Sticky Bottom Action Bar */}
+        <footer className="px-3.5 sm:px-6 py-3 pb-[max(12px,env(safe-area-inset-bottom))] bg-white border-t border-slate-200 shrink-0">
+          <div className="w-full max-w-3xl mx-auto flex gap-2.5">
             <Button
               type="button"
               variant="secondary"
               onClick={onClose}
               disabled={saving}
-              className="flex-1 text-xs h-11 rounded-xl font-semibold"
+              className="flex-1 text-xs sm:text-sm min-h-12 rounded-xl font-semibold"
             >
               Batal
             </Button>
             <Button
               type="submit"
+              form="edit-student-plan-form"
               disabled={saving}
-              className="flex-1 text-xs h-11 rounded-xl text-white bg-emerald-600 hover:bg-emerald-700 font-bold shadow-xs shadow-emerald-600/30"
+              className="flex-1 text-xs sm:text-sm min-h-12 rounded-xl text-white bg-[#0D5C46] hover:bg-[#094736] font-bold"
             >
-              {saving ? 'Menyimpan...' : '💾 Simpan Rencana Studi'}
+              {saving ? 'Menyimpan...' : 'Simpan Rencana Studi'}
             </Button>
           </div>
-        </form>
+        </footer>
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { ArrowLeft, X } from 'lucide-react';
 import type {
   StudentPlanDetail,
   VerifyPlanDTO,
@@ -126,45 +127,42 @@ export const StudentPlanDetailDrawer: React.FC<StudentPlanDetailDrawerProps> = (
 
   return (
     <div
-      className="fixed inset-0 z-70 flex items-stretch md:items-center justify-center bg-slate-900/60 p-0 md:p-4"
+      className="fixed inset-0 z-70 flex flex-col bg-[#F8FAFC] w-full h-dvh overflow-hidden overflow-x-hidden"
       role="dialog"
       aria-modal="true"
     >
-      <div className="bg-white w-full h-dvh md:h-[90dvh] md:max-w-120 md:rounded-2xl flex flex-col shadow-2xl border-0 md:border md:border-slate-200 overflow-hidden">
+      <div className="bg-[#F8FAFC] w-full h-full flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              onClick={onClose}
-              className="p-1.5 -ml-1 text-slate-400 hover:text-slate-700 hover:bg-slate-200/50 rounded-lg transition-colors cursor-pointer"
-              aria-label="Tutup detail siswa"
-            >
-              ✕
-            </button>
-            <div className="min-w-0">
-              <h2 className="text-sm font-bold text-slate-800 line-clamp-1">
-                {student?.fullName || 'Memuat Detail Siswa...'}
-              </h2>
-              <p className="text-[11px] text-slate-600 mt-0.5 truncate">
-                NISN: {student?.nisn || '-'} • Rombel: {student?.className || '-'} • TA 2026/2027
-              </p>
+        <header className="px-3.5 sm:px-6 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] border-b border-slate-200 bg-white shrink-0">
+          <div className="w-full max-w-4xl mx-auto flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-11 h-11 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                aria-label="Tutup detail siswa"
+              >
+                <ArrowLeft className="w-5 h-5 md:hidden" />
+                <X className="w-5 h-5 hidden md:block" />
+              </button>
+              <div className="min-w-0">
+                <h2 className="text-sm sm:text-base font-extrabold text-slate-900 truncate">
+                  {student?.fullName || 'Memuat Detail Siswa...'}
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5 truncate">
+                  NISN: {student?.nisn || '-'} • Rombel: {student?.className || '-'} • TA 2026/2027
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {getStatusBadge(plan?.status)}
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {getStatusBadge(plan?.status)}
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setIsEditModalOpen(true)}
-              className="text-xs h-8 px-2.5 rounded-lg border-slate-200 text-emerald-700 hover:bg-emerald-50 font-bold"
-            >
-              ✏️ Edit
-            </Button>
-          </div>
-        </div>
+        </header>
 
         {/* Content Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 sm:px-6 py-4">
+          <div className="w-full max-w-4xl mx-auto space-y-4">
           {loading && (
             <div className="flex flex-col items-center justify-center py-16 text-slate-400 gap-2">
               <div className="w-6 h-6 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
@@ -190,15 +188,15 @@ export const StudentPlanDetailDrawer: React.FC<StudentPlanDetailDrawerProps> = (
                 </div>
               )}
 
-              {/* Tab Navigation */}
-              <div className="flex border-b border-slate-200 gap-1 text-xs">
+              {/* Tab Navigation (Horizontal Scroll Safe on Mobile) */}
+              <div className="flex overflow-x-auto no-scrollbar border-b border-slate-200 gap-1 text-xs bg-white rounded-t-xl px-2 pt-1">
                 <button
                   type="button"
                   onClick={() => setActiveTab('CHOICES')}
-                  className={`pb-2.5 px-3 font-semibold transition-colors relative ${
+                  className={`min-h-11 px-3 font-semibold transition-colors relative whitespace-nowrap shrink-0 cursor-pointer ${
                     activeTab === 'CHOICES'
-                      ? 'text-emerald-600 after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-emerald-600'
-                      : 'text-slate-500 hover:text-slate-800'
+                      ? 'text-[#0D5C46] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-[#0D5C46]'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   Pilihan ({detail.choices.length})
@@ -206,10 +204,10 @@ export const StudentPlanDetailDrawer: React.FC<StudentPlanDetailDrawerProps> = (
                 <button
                   type="button"
                   onClick={() => setActiveTab('INTERESTS')}
-                  className={`pb-2.5 px-3 font-semibold transition-colors relative ${
+                  className={`min-h-11 px-3 font-semibold transition-colors relative whitespace-nowrap shrink-0 cursor-pointer ${
                     activeTab === 'INTERESTS'
-                      ? 'text-emerald-600 after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-emerald-600'
-                      : 'text-slate-500 hover:text-slate-800'
+                      ? 'text-[#0D5C46] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-[#0D5C46]'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   Minat
@@ -217,10 +215,10 @@ export const StudentPlanDetailDrawer: React.FC<StudentPlanDetailDrawerProps> = (
                 <button
                   type="button"
                   onClick={() => setActiveTab('ACHIEVEMENTS')}
-                  className={`pb-2.5 px-3 font-semibold transition-colors relative ${
+                  className={`min-h-11 px-3 font-semibold transition-colors relative whitespace-nowrap shrink-0 cursor-pointer ${
                     activeTab === 'ACHIEVEMENTS'
-                      ? 'text-emerald-600 after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-emerald-600'
-                      : 'text-slate-500 hover:text-slate-800'
+                      ? 'text-[#0D5C46] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-[#0D5C46]'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   Prestasi ({detail.achievements.length})
@@ -228,10 +226,10 @@ export const StudentPlanDetailDrawer: React.FC<StudentPlanDetailDrawerProps> = (
                 <button
                   type="button"
                   onClick={() => setActiveTab('DOCUMENTS')}
-                  className={`pb-2.5 px-3 font-semibold transition-colors relative ${
+                  className={`min-h-11 px-3 font-semibold transition-colors relative whitespace-nowrap shrink-0 cursor-pointer ${
                     activeTab === 'DOCUMENTS'
-                      ? 'text-emerald-600 after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-emerald-600'
-                      : 'text-slate-500 hover:text-slate-800'
+                      ? 'text-[#0D5C46] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-[#0D5C46]'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   Berkas ({detail.documents.length})
@@ -239,10 +237,10 @@ export const StudentPlanDetailDrawer: React.FC<StudentPlanDetailDrawerProps> = (
                 <button
                   type="button"
                   onClick={() => setActiveTab('AUDIT')}
-                  className={`pb-2.5 px-3 font-semibold transition-colors relative ${
+                  className={`min-h-11 px-3 font-semibold transition-colors relative whitespace-nowrap shrink-0 cursor-pointer ${
                     activeTab === 'AUDIT'
-                      ? 'text-emerald-600 after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-emerald-600'
-                      : 'text-slate-500 hover:text-slate-800'
+                      ? 'text-[#0D5C46] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-[#0D5C46]'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   Riwayat
@@ -442,44 +440,47 @@ export const StudentPlanDetailDrawer: React.FC<StudentPlanDetailDrawerProps> = (
               )}
             </>
           )}
+          </div>
         </div>
 
         {/* Action Footer (Always active & displays Edit button) */}
         {detail && (
-          <div className="p-4 border-t border-slate-200 bg-white flex flex-wrap gap-2.5 shrink-0">
-            <Button
-              type="button"
-              variant={!plan?.id ? 'primary' : 'secondary'}
-              onClick={() => setIsEditModalOpen(true)}
-              className={`text-xs h-11 rounded-xl font-bold border-slate-200 hover:bg-slate-100 ${
-                !plan?.id
-                  ? 'w-full bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs'
-                  : 'flex-1 text-slate-700'
-              }`}
-            >
-              ✏️ {plan?.id ? 'Edit Rencana' : 'Isi / Edit Rencana Studi'}
-            </Button>
+          <footer className="px-3.5 sm:px-6 py-3 pb-[max(12px,env(safe-area-inset-bottom))] border-t border-slate-200 bg-white shrink-0">
+            <div className="w-full max-w-4xl mx-auto flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant={!plan?.id ? 'primary' : 'secondary'}
+                onClick={() => setIsEditModalOpen(true)}
+                className={`text-xs min-h-11 rounded-xl font-bold border-slate-200 hover:bg-slate-100 ${
+                  !plan?.id
+                    ? 'w-full bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs'
+                    : 'flex-1 min-w-28 text-slate-700'
+                }`}
+              >
+                ✏️ {plan?.id ? 'Edit Rencana' : 'Isi / Edit Rencana Studi'}
+              </Button>
 
-            {plan?.id && (
-              <>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => handleOpenVerifyModal('needs_revision')}
-                  className="flex-1 text-xs h-11 rounded-xl text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 font-semibold"
-                >
-                  ⚠️ Minta Revisi
-                </Button>
-                <Button
-                  type="button"
-                  onClick={() => handleOpenVerifyModal('verified')}
-                  className="flex-1 text-xs h-11 rounded-xl text-white bg-emerald-600 hover:bg-emerald-700 font-semibold shadow-xs shadow-emerald-600/30"
-                >
-                  ✅ Setujui
-                </Button>
-              </>
-            )}
-          </div>
+              {plan?.id && (
+                <>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => handleOpenVerifyModal('needs_revision')}
+                    className="flex-1 min-w-28 text-xs min-h-11 rounded-xl text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 font-semibold"
+                  >
+                    ⚠️ Minta Revisi
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => handleOpenVerifyModal('verified')}
+                    className="flex-1 min-w-28 text-xs min-h-11 rounded-xl text-white bg-emerald-600 hover:bg-emerald-700 font-semibold shadow-xs shadow-emerald-600/30"
+                  >
+                    ✅ Setujui
+                  </Button>
+                </>
+              )}
+            </div>
+          </footer>
         )}
       </div>
 

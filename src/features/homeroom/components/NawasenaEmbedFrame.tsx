@@ -84,46 +84,46 @@ export const NawasenaEmbedFrame: React.FC<NawasenaEmbedFrameProps> = ({
           </span>
         </div>
 
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={() => {
               setIsLoaded(false);
               setReloadTick((v) => v + 1);
             }}
-            className="min-h-11 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className="min-h-11 px-1.5 sm:px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer transition-colors"
           >
             <RefreshCw className="w-3.5 h-3.5 shrink-0" />
-            <span>Muat Ulang</span>
+            <span className="truncate">Muat Ulang</span>
           </button>
 
           <button
             type="button"
             onClick={handleCopyUrl}
-            className="min-h-11 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className="min-h-11 px-1.5 sm:px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer transition-colors"
           >
             {copied ? (
               <Check className="w-3.5 h-3.5 text-[#0D5C46] shrink-0" />
             ) : (
               <Copy className="w-3.5 h-3.5 shrink-0" />
             )}
-            <span>{copied ? 'Tersalin' : 'Salin Link'}</span>
+            <span className="truncate">{copied ? 'Tersalin' : 'Salin Link'}</span>
           </button>
 
           <a
             href={activeUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="min-h-11 px-2.5 rounded-xl bg-[#0D5C46] hover:bg-[#094736] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+            className="min-h-11 px-1.5 sm:px-2.5 rounded-xl bg-[#0D5C46] hover:bg-[#094736] text-white text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1 sm:gap-1.5 transition-colors"
           >
-            <span>Buka Penuh</span>
+            <span className="truncate">Buka Penuh</span>
             <ExternalLink className="w-3.5 h-3.5 shrink-0" />
           </a>
         </div>
       </div>
 
       {/* Layar Portal Siswa */}
-      <div className="relative flex-1 min-h-[60dvh] rounded-2xl overflow-hidden border border-slate-200 bg-white">
+      <div className="relative flex-1 min-h-0 rounded-2xl overflow-hidden border border-slate-200 bg-white">
         {!isLoaded && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-50 z-10 p-5 text-center">
             <div className="w-8 h-8 border-3 border-[#0D5C46] border-t-transparent rounded-full animate-spin" />
@@ -140,7 +140,7 @@ export const NawasenaEmbedFrame: React.FC<NawasenaEmbedFrameProps> = ({
           src={activeUrl}
           title="Portal Siswa Nawasena"
           onLoad={() => setIsLoaded(true)}
-          className="w-full h-full min-h-[60dvh] border-0"
+          className="w-full h-full border-0"
           allow="clipboard-read; clipboard-write; fullscreen"
         />
       </div>
