@@ -410,7 +410,7 @@ export const HomeroomEraporNotesTab: React.FC<HomeroomEraporNotesTabProps> = ({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={`Cari nama murid kelas ${className}...`}
-            className="w-full min-h-12 pl-10 pr-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#0D5C46] focus:outline-none text-base text-slate-900"
+            className="w-full min-h-12 pl-10 pr-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#0D5C46]/30 text-base text-slate-900"
           />
         </div>
 
@@ -467,7 +467,7 @@ export const HomeroomEraporNotesTab: React.FC<HomeroomEraporNotesTabProps> = ({
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <h4 className="text-base font-extrabold text-slate-900 leading-snug break-words">
+                      <h4 className="text-base font-extrabold text-slate-900 leading-snug wrap-break-word">
                         {student.fullName}
                       </h4>
                       <p className="text-xs text-slate-600 mt-0.5 tabular-nums">
@@ -505,7 +505,7 @@ export const HomeroomEraporNotesTab: React.FC<HomeroomEraporNotesTabProps> = ({
                       value={note}
                       onChange={(e) => onUpdateOverride(student.studentId, e.target.value)}
                       aria-label={`Catatan e-Rapor untuk ${student.fullName}`}
-                      className="w-full p-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#0D5C46] focus:outline-none text-base sm:text-sm text-slate-900 leading-relaxed resize-y"
+                      className="w-full p-3 rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#0D5C46]/30 text-base sm:text-sm text-slate-900 leading-relaxed resize-y"
                     />
 
                     <div className="flex items-center justify-between text-xs">

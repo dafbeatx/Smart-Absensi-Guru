@@ -490,7 +490,7 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={`Ketik nama murid kelas ${selectedClass}...`}
-                    className="w-full min-h-12 pl-10 pr-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#0D5C46] focus:outline-none text-base text-slate-900"
+                    className="w-full min-h-12 pl-10 pr-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#0D5C46]/30 text-base text-slate-900"
                   />
                 </div>
 
@@ -610,7 +610,7 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
                                 </div>
                               )}
                               <div className="min-w-0">
-                                <h3 className="text-base font-extrabold text-slate-900 leading-snug break-words">
+                                <h3 className="text-base font-extrabold text-slate-900 leading-snug wrap-break-word">
                                   {student.fullName}
                                 </h3>
                                 <p className="text-xs text-slate-600 mt-0.5 tabular-nums truncate">
@@ -659,7 +659,7 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
                           {student.attentionReasons.length > 0 && (
                             <div className="flex items-start gap-2 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 font-medium">
                               <HeartHandshake className="w-4 h-4 shrink-0 text-amber-700 mt-0.5" />
-                              <span className="min-w-0 break-words">{student.attentionReasons[0]}</span>
+                              <span className="min-w-0 wrap-break-word">{student.attentionReasons[0]}</span>
                             </div>
                           )}
                         </div>
@@ -790,7 +790,7 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
                     value={planSearch}
                     onChange={(e) => setPlanSearch(e.target.value)}
                     placeholder="Ketik nama atau NISN anak..."
-                    className="w-full min-h-12 pl-10 pr-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-base focus:bg-white focus:border-[#0D5C46] focus:outline-none"
+                    className="w-full min-h-12 pl-10 pr-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-base focus:outline-none focus:ring-2 focus:ring-[#0D5C46]/30"
                   />
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -850,7 +850,7 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
                         <div className="space-y-3">
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <p className="text-base font-extrabold text-slate-900 break-words">{s.fullName}</p>
+                              <p className="text-base font-extrabold text-slate-900 wrap-break-word">{s.fullName}</p>
                               <p className="text-xs text-slate-600 mt-0.5 tabular-nums truncate">
                                 NISN: {s.nisn || '-'}
                               </p>
@@ -869,7 +869,7 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
                             )}
                           </div>
 
-                          <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3 py-2.5 text-xs text-slate-700 break-words">
+                          <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3 py-2.5 text-xs text-slate-700 wrap-break-word">
                             Sekolah Tujuan:{' '}
                             <strong className="text-slate-900">
                               {s.plan?.firstChoice?.schoolName || 'Belum diisi'}

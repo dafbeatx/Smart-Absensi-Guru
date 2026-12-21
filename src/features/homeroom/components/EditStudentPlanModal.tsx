@@ -264,7 +264,7 @@ export const EditStudentPlanModal: React.FC<EditStudentPlanModalProps> = ({
                 <select
                   value={continuationType}
                   onChange={(e) => setContinuationType(e.target.value as ContinuationType)}
-                  className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-base sm:text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-base sm:text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 >
                   {CONTINUATION_TYPES.map((t) => (
                     <option key={t.value} value={t.value}>
@@ -281,7 +281,7 @@ export const EditStudentPlanModal: React.FC<EditStudentPlanModalProps> = ({
                 <select
                   value={status}
                   onChange={(e) => setStatus(e.target.value as PlanStatus)}
-                  className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-base sm:text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-base sm:text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 >
                   {STATUS_OPTIONS.map((st) => (
                     <option key={st.value} value={st.value}>
@@ -314,7 +314,7 @@ export const EditStudentPlanModal: React.FC<EditStudentPlanModalProps> = ({
                   value={choice1School}
                   onChange={(e) => setChoice1School(e.target.value)}
                   placeholder="Contoh: SMAN 1 Bogor, SMKN 1 Cibinong"
-                  className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
 
@@ -324,7 +324,7 @@ export const EditStudentPlanModal: React.FC<EditStudentPlanModalProps> = ({
                   <select
                     value={choice1Type}
                     onChange={(e) => setChoice1Type(e.target.value)}
-                    className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   >
                     <option value="SMA">SMA</option>
                     <option value="SMK">SMK</option>
@@ -339,7 +339,7 @@ export const EditStudentPlanModal: React.FC<EditStudentPlanModalProps> = ({
                     value={choice1Major}
                     onChange={(e) => setChoice1Major(e.target.value)}
                     placeholder="MIPA, RPL, dll."
-                    className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
                 <div>
@@ -349,7 +349,7 @@ export const EditStudentPlanModal: React.FC<EditStudentPlanModalProps> = ({
                     value={choice1Track}
                     onChange={(e) => setChoice1Track(e.target.value)}
                     placeholder="Zonasi, Prestasi Rapor, Mandiri"
-                    className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
               </div>
@@ -373,7 +373,7 @@ export const EditStudentPlanModal: React.FC<EditStudentPlanModalProps> = ({
                   value={choice2School}
                   onChange={(e) => setChoice2School(e.target.value)}
                   placeholder="Contoh: SMAN 3 Bogor, SMKN 2 Cibinong"
-                  className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
               <div>
@@ -383,7 +383,7 @@ export const EditStudentPlanModal: React.FC<EditStudentPlanModalProps> = ({
                   value={choice2Major}
                   onChange={(e) => setChoice2Major(e.target.value)}
                   placeholder="MIPA, DKV, dll."
-                  className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
             </div>
@@ -402,7 +402,7 @@ export const EditStudentPlanModal: React.FC<EditStudentPlanModalProps> = ({
                   value={interestField}
                   onChange={(e) => setInterestField(e.target.value)}
                   placeholder="Teknologi Informasi, Seni Desain, Kedokteran"
-                  className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
               <div>
@@ -412,7 +412,7 @@ export const EditStudentPlanModal: React.FC<EditStudentPlanModalProps> = ({
                   value={careerGoal}
                   onChange={(e) => setCareerGoal(e.target.value)}
                   placeholder="Software Engineer, Arsitek, Dokter"
-                  className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full min-h-11 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
             </div>
@@ -423,7 +423,7 @@ export const EditStudentPlanModal: React.FC<EditStudentPlanModalProps> = ({
                 value={interestReason}
                 onChange={(e) => setInterestReason(e.target.value)}
                 placeholder="Alasan siswa memilih jurusan atau sekolah tersebut..."
-                className="w-full p-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+                className="w-full p-3 rounded-xl border border-slate-200 bg-slate-50 text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
               />
             </div>
           </div>
@@ -452,7 +452,7 @@ export const EditStudentPlanModal: React.FC<EditStudentPlanModalProps> = ({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Catatan hasil konsultasi atau pengarahan rencana studi..."
-                className="w-full p-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+                className="w-full p-3 rounded-xl border border-slate-200 bg-slate-50 text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
               />
             </div>
           </div>
