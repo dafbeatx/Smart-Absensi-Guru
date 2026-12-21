@@ -1,4 +1,4 @@
-﻿/**
+/**
  * SMART ABSENSI GURU - MASTER TEST RUNNER SERVICE
  * Centralized test executor aggregating all 5 system test suites.
  */
@@ -72,6 +72,7 @@ import { runWave2CSecurityTestSuite } from './__tests__/wave-2c-security.test';
 import { runBroadcastWaves2To4TestSuite } from './__tests__/broadcast-waves-2to4.test';
 import { runWeatherFeatureTestSuite } from './__tests__/weather-feature.test';
 import { runSupabaseEgressLogGuardTestSuite } from './__tests__/supabase-egress-log-guard.test';
+import { runHomeroomEraporNotesTestSuite } from './__tests__/homeroom-erapor-notes.test';
 export interface TestResultItem {
   testName: string;
   status: 'PASS' | 'FAIL';
@@ -187,6 +188,7 @@ export class MasterTestRunner {
       { name: 'Broadcast & Notification Waves 2–4 Feature & Sync Suite', fn: runBroadcastWaves2To4TestSuite },
       { name: 'School Weather Service & Zero-Egress Cache Suite', fn: runWeatherFeatureTestSuite },
       { name: 'Supabase Egress & Log Ingestion Guard Suite', fn: runSupabaseEgressLogGuardTestSuite },
+      { name: 'Catatan Wali Kelas Otomatis E-Rapor Suite', fn: runHomeroomEraporNotesTestSuite },
     ];
 
     let totalPassed = 0;

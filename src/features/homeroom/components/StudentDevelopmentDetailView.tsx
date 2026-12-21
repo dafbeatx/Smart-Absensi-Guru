@@ -8,17 +8,28 @@ import {
   CheckCircle2,
   Copy,
   ExternalLink,
+  FileText,
   HeartHandshake,
   X,
 } from 'lucide-react';
 import type { HomeroomStudentDevelopmentItem } from '../../../types/homeroom.types';
 import { DEFAULT_GAME_PID_URL } from '../../../config/game-pid.config';
+import {
+  generateAutomaticEraporNote,
+  type EraporNoteTone,
+  type EraporSemester,
+} from '../../../utils/homeroom-erapor-notes.utils';
 
 export interface StudentDevelopmentDetailViewProps {
   student: HomeroomStudentDevelopmentItem | null;
   nawasenaUrl?: string;
   onClose: () => void;
   onOpenNawasenaPortal?: () => void;
+  eraporNoteOverride?: string;
+  eraporSemester?: EraporSemester;
+  eraporTone?: EraporNoteTone;
+  onCopyEraporNote?: (studentId: string) => void;
+  onOpenEraporTab?: () => void;
 }
 
 export const StudentDevelopmentDetailView: React.FC<StudentDevelopmentDetailViewProps> = ({
@@ -26,8 +37,14 @@ export const StudentDevelopmentDetailView: React.FC<StudentDevelopmentDetailView
   nawasenaUrl = DEFAULT_GAME_PID_URL,
   onClose,
   onOpenNawasenaPortal,
+  eraporNoteOverride,
+  eraporSemester = 'GANJIL',
+  eraporTone = 'FORMAL',
+  onCopyEraporNote,
+  onOpenEraporTab,
 }) => {
   const [copiedReport, setCopiedReport] = useState(false);
+  const [copiedErapor, setCopiedErapor] = useState(false);
 
   if (!student) return null;
 
@@ -95,6 +112,37 @@ export const StudentDevelopmentDetailView: React.FC<StudentDevelopmentDetailView
       }
       setCopiedReport(true);
       window.setTimeout(() => setCopiedReport(false), 2200);
+    } catch {
+      // Abaikan kegagalan clipboard
+    }
+  };
+
+  const eraporNoteText =
+    typeof eraporNoteOverride === 'string'
+      ? eraporNoteOverride
+      : generateAutomaticEraporNote(student, {
+          semester: eraporSemester,
+          tone: eraporTone,
+          className: student.className,
+        });
+
+  const handleCopyErapor = () => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        void navigator.clipboard.writeText(eraporNoteText);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = eraporNoteText;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      onCopyEraporNote?.(student.studentId);
+      setCopiedErapor(true);
+      window.setTimeout(() => setCopiedErapor(false), 2200);
     } catch {
       // Abaikan kegagalan clipboard
     }
@@ -204,6 +252,47 @@ export const StudentDevelopmentDetailView: React.FC<StudentDevelopmentDetailView
                   : 'Salin Laporan untuk Orang Tua'}
               </span>
             </button>
+          </div>
+
+          {/* Catatan Wali Kelas Otomatis untuk E-Rapor */}
+          <div className="bg-white rounded-2xl p-4 border border-slate-200 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <FileText className="w-4 h-4 text-[#0D5C46]" />
+                <span>Catatan Wali Kelas (E-Rapor)</span>
+              </h4>
+              <span className="text-xs font-semibold text-slate-500 tabular-nums">
+                {eraporNoteText.length} karakter
+              </span>
+            </div>
+
+            <p className="text-sm text-slate-800 leading-relaxed bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+              {eraporNoteText}
+            </p>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCopyErapor}
+                className="flex-1 min-h-11 px-3.5 rounded-xl bg-[#0D5C46] hover:bg-[#094736] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+              >
+                {copiedErapor ? (
+                  <Check className="w-4 h-4 shrink-0" />
+                ) : (
+                  <Copy className="w-4 h-4 shrink-0" />
+                )}
+                <span>{copiedErapor ? 'Catatan Tersalin!' : 'Salin untuk E-Rapor'}</span>
+              </button>
+              {onOpenEraporTab && (
+                <button
+                  type="button"
+                  onClick={onOpenEraporTab}
+                  className="min-h-11 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-800 cursor-pointer shrink-0"
+                >
+                  Ubah / Semua Siswa
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Rincian Nilai Mata Pelajaran */}

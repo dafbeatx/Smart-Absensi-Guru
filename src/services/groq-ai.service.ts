@@ -2,6 +2,12 @@ import { APP_CONFIG } from '../config/app.config';
 import { isFeatureEnabled } from '../config/feature-flags.config';
 import { logger } from '../utils/logger.utils';
 import { buildAuthenticatedFetchOptions } from '../utils/api-auth.utils';
+import type { HomeroomStudentDevelopmentItem } from '../types/homeroom.types';
+import {
+  generateAutomaticEraporNote,
+  type EraporNoteTone,
+  type EraporSemester,
+} from '../utils/homeroom-erapor-notes.utils';
 
 export interface LeaveAnalysisResult {
   polishedReason: string;
@@ -575,5 +581,90 @@ Berikan analisis kesehatan dan rekomendasi pencegahan pembengkakan kuota dalam f
       }
     }
     return null;
+  }
+
+  /**
+   * Generates a polished Indonesian e-Rapor homeroom teacher note via /api/ai proxy,
+   * with automatic deterministic fallback when offline or API key is unavailable.
+   */
+  public static async generateHomeroomEraporNote(params: {
+    student: HomeroomStudentDevelopmentItem;
+    semester: EraporSemester;
+    tone: EraporNoteTone;
+    className?: string;
+    academicYear?: string;
+    currentDraft?: string;
+  }): Promise<{ note: string; source: 'AI' | 'AUTO' }> {
+    const { student, semester, tone, className, academicYear, currentDraft } = params;
+    const fallbackNote = generateAutomaticEraporNote(student, {
+      semester,
+      tone,
+      className,
+      academicYear,
+    });
+
+    const topSubjects = [...student.subjectScores]
+      .filter((s) => s.finalScore >= s.kkm)
+      .sort((a, b) => b.finalScore - a.finalScore)
+      .slice(0, 2)
+      .map((s) => `${s.subject} (${s.finalScore})`)
+      .join(', ');
+
+    const remedialSubjects = [...student.subjectScores]
+      .filter((s) => s.finalScore < s.kkm)
+      .sort((a, b) => a.finalScore - b.finalScore)
+      .slice(0, 3)
+      .map((s) => `${s.subject} (${s.finalScore}/KKM ${s.kkm})`)
+      .join(', ');
+
+    const toneInstruction =
+      tone === 'RINGKAS'
+        ? '1-2 kalimat sangat padat dan ringkas (maksimal 220 karakter).'
+        : tone === 'MOTIVASI'
+        ? '2-3 kalimat hangat, apresiatif, dan memotivasi (maksimal 340 karakter).'
+        : '2-3 kalimat bahasa Indonesia baku, santun, dan standar e-Rapor Kemendikbud (maksimal 340 karakter).';
+
+    const prompt = `Anda adalah Wali Kelas di SMP Terpadu Al-Ittihadiyah / SMA Terpadu As Salaam.
+Tuliskan Catatan Wali Kelas untuk kolom e-Rapor resmi.
+
+Data Siswa (Ringkasan Akademik & Sikap):
+- Nama: ${student.fullName}
+- Kelas: ${className || student.className}
+- Semester: ${semester === 'GENAP' ? 'Genap' : 'Ganjil'} (${academicYear || '2026/2027'})
+- Rata-rata nilai: ${student.averageScore !== null ? student.averageScore : 'Belum tersedia'}
+- Mapel tuntas: ${student.passedSubjectsCount} dari ${student.gradedSubjectsCount} mapel
+- Mapel unggul: ${topSubjects || '-'}
+- Mapel perlu pendampingan: ${remedialSubjects || 'Tidak ada'}
+- Poin perilaku positif/sikap: ${student.nawasenaPoints} poin
+- Indikator pembinaan BK: ${student.counselingCount > 0 ? 'Perlu sinergi komunikasi dengan orang tua' : 'Aman'}
+${currentDraft ? `- Draf saat ini (perhalus agar bervariasi): "${currentDraft.slice(0, 400)}"` : ''}
+
+Aturan WAJIB:
+1. Gaya tulisan: ${toneInstruction}
+2. Sebut siswa dengan sapaan "Ananda ...".
+3. Bersifat mendidik, objektif, dan tidak menyalahkan atau membocorkan masalah pribadi.
+4. Balas HANYA teks catatan siap tempel ke e-Rapor tanpa tanda kutip, tanpa judul, dan tanpa markdown.`;
+
+    const apiOutput = await this.callGroqAPI([
+      {
+        role: 'system',
+        content:
+          'Anda adalah Wali Kelas profesional yang menulis catatan e-Rapor resmi dalam Bahasa Indonesia yang santun, ringkas, dan siap tempel.',
+      },
+      { role: 'user', content: prompt },
+    ]);
+
+    if (apiOutput) {
+      const cleaned = apiOutput
+        .replace(/^["'`]+|["'`]+$/g, '')
+        .replace(/[*_#`]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (cleaned.length >= 30) {
+        return { note: cleaned, source: 'AI' };
+      }
+    }
+
+    return { note: fallbackNote, source: 'AUTO' };
   }
 }

@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   Edit3,
   Eye,
+  FileText,
   Globe,
   HeartHandshake,
   RefreshCw,
@@ -28,10 +29,23 @@ import { HomeroomRepository } from '../../../repositories/HomeroomRepository';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useBackHandler, BACK_PRIORITIES } from '../../../hooks/useBackNavigation';
 import { extractHomeroomClassFromPosition } from '../../../utils/homeroom-progress.utils';
+import {
+  buildEraporStorageKey,
+  clearAllEraporNoteOverrides,
+  loadCopiedEraporStudentIds,
+  loadSavedEraporNoteOverrides,
+  removeEraporNoteOverride,
+  saveCopiedEraporStudentIds,
+  saveEraporNoteOverride,
+  scopeStudentScoresByExam,
+  type EraporNoteTone,
+  type EraporSemester,
+} from '../../../utils/homeroom-erapor-notes.utils';
 import { StudentPlanDetailDrawer } from './StudentPlanDetailDrawer';
 import { EditStudentPlanModal } from './EditStudentPlanModal';
 import { StudentDevelopmentDetailView } from './StudentDevelopmentDetailView';
 import { NawasenaEmbedFrame } from './NawasenaEmbedFrame';
+import { HomeroomEraporNotesTab } from './HomeroomEraporNotesTab';
 
 interface HomeroomModalProps {
   isOpen: boolean;
@@ -42,7 +56,7 @@ interface HomeroomModalProps {
   onOpenStudentRoom?: () => void;
 }
 
-type HomeroomSectionTab = 'PROGRESS' | 'NAWASENA' | 'LEGACY_PLAN';
+type HomeroomSectionTab = 'PROGRESS' | 'ERAPOR' | 'NAWASENA' | 'LEGACY_PLAN';
 type ExamFilter = 'ALL' | 'ASAS' | 'ASTS';
 type ProgressStatusFilter = 'ALL' | StudentDevelopmentStatus;
 type PlanFilterStatus = 'all' | 'draft' | 'pending' | 'verified' | 'needs_revision' | 'unfilled';
@@ -117,6 +131,33 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
   const [detailStudentId, setDetailStudentId] = useState<string | null>(null);
   const [editingPlanStudent, setEditingPlanStudent] = useState<HomeroomStudentItem | null>(null);
 
+  const [eraporSemester, setEraporSemester] = useState<EraporSemester>('GANJIL');
+  const [eraporTone, setEraporTone] = useState<EraporNoteTone>('FORMAL');
+  const eraporScopeKey = useMemo(
+    () => buildEraporStorageKey(progressSummary?.academicYear || '2026/2027', eraporSemester, selectedClass),
+    [progressSummary?.academicYear, eraporSemester, selectedClass],
+  );
+  const [eraporOverrides, setEraporOverrides] = useState<Record<string, string>>(() =>
+    loadSavedEraporNoteOverrides(eraporScopeKey),
+  );
+  const [eraporCopiedIds, setEraporCopiedIds] = useState<string[]>(() =>
+    loadCopiedEraporStudentIds(eraporScopeKey),
+  );
+
+  useEffect(() => {
+    setEraporOverrides(loadSavedEraporNoteOverrides(eraporScopeKey));
+    setEraporCopiedIds(loadCopiedEraporStudentIds(eraporScopeKey));
+  }, [eraporScopeKey]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isOpen]);
+
   useBackHandler({
     id: 'homeroom-modal-root',
     isOpen,
@@ -187,7 +228,7 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
   }, [isOpen, selectedClass, effectiveToken]);
 
   useEffect(() => {
-    if (isOpen && activeTab === 'PROGRESS') {
+    if (isOpen && (activeTab === 'PROGRESS' || activeTab === 'ERAPOR')) {
       void loadProgress();
     }
   }, [isOpen, activeTab, loadProgress]);
@@ -218,32 +259,7 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
 
   const computedStudents = useMemo(() => {
     const list = progressSummary?.students || [];
-    return list.map((student) => {
-      if (examFilter === 'ALL') return student;
-      const scopedScores = student.subjectScores.filter(
-        (sc) => sc.examType.toUpperCase() === examFilter,
-      );
-      if (scopedScores.length === 0) {
-        return {
-          ...student,
-          subjectScores: [],
-          averageScore: null,
-          gradedSubjectsCount: 0,
-          passedSubjectsCount: 0,
-          remedialSubjectsCount: 0,
-        };
-      }
-      const total = scopedScores.reduce((acc, sc) => acc + sc.finalScore, 0);
-      const passed = scopedScores.filter((sc) => sc.finalScore >= sc.kkm).length;
-      return {
-        ...student,
-        subjectScores: scopedScores,
-        averageScore: Number((total / scopedScores.length).toFixed(1)),
-        gradedSubjectsCount: scopedScores.length,
-        passedSubjectsCount: passed,
-        remedialSubjectsCount: scopedScores.length - passed,
-      };
-    });
+    return list.map((student) => scopeStudentScoresByExam(student, examFilter));
   }, [progressSummary?.students, examFilter]);
 
   const filteredProgressStudents = useMemo(() => {
@@ -319,7 +335,7 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
 
         {/* Tabs + Pilihan Kelas */}
         <div className="bg-white border-b border-slate-200 px-4 py-2.5 shrink-0 space-y-2.5">
-          <div className="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl">
+          <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl">
             <button
               type="button"
               onClick={() => setActiveTab('PROGRESS')}
@@ -331,6 +347,18 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
             >
               <Users className="w-3.5 h-3.5 shrink-0" />
               <span>Anak Didik</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('ERAPOR')}
+              className={`min-h-10 px-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
+                activeTab === 'ERAPOR'
+                  ? 'bg-[#0D5C46] text-white'
+                  : 'text-slate-700 hover:bg-white'
+              }`}
+            >
+              <FileText className="w-3.5 h-3.5 shrink-0" />
+              <span>Catatan E-Rapor</span>
             </button>
             <button
               type="button"
@@ -629,6 +657,52 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
             </>
           )}
 
+          {activeTab === 'ERAPOR' && (
+            <HomeroomEraporNotesTab
+              className={selectedClass}
+              academicYear={progressSummary?.academicYear || '2026/2027'}
+              teacherName={progressSummary?.teacherName || user?.full_name || 'Wali Kelas'}
+              students={computedStudents}
+              loading={progressLoading}
+              error={progressError}
+              onRetry={() => void loadProgress()}
+              examScope={examFilter}
+              onExamScopeChange={setExamFilter}
+              semester={eraporSemester}
+              onSemesterChange={setEraporSemester}
+              tone={eraporTone}
+              onToneChange={setEraporTone}
+              noteOverrides={eraporOverrides}
+              onUpdateOverride={(studentId, note) => {
+                setEraporOverrides(saveEraporNoteOverride(eraporScopeKey, studentId, note));
+              }}
+              onResetOverride={(studentId) => {
+                setEraporOverrides(removeEraporNoteOverride(eraporScopeKey, studentId));
+              }}
+              onResetAllOverrides={() => {
+                setEraporOverrides(clearAllEraporNoteOverrides(eraporScopeKey));
+              }}
+              copiedIds={eraporCopiedIds}
+              onMarkCopied={(studentId) => {
+                setEraporCopiedIds((prev) => {
+                  if (prev.includes(studentId)) return prev;
+                  const next = [...prev, studentId];
+                  saveCopiedEraporStudentIds(eraporScopeKey, next);
+                  return next;
+                });
+              }}
+              onToggleCopied={(studentId) => {
+                setEraporCopiedIds((prev) => {
+                  const next = prev.includes(studentId)
+                    ? prev.filter((id) => id !== studentId)
+                    : [...prev, studentId];
+                  saveCopiedEraporStudentIds(eraporScopeKey, next);
+                  return next;
+                });
+              }}
+            />
+          )}
+
           {activeTab === 'NAWASENA' && (
             <div className="flex flex-col h-full min-h-[65dvh] space-y-3">
               <div className="bg-white rounded-2xl border border-slate-200 p-3.5">
@@ -815,7 +889,7 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
           <button
             type="button"
             onClick={() => {
-              if (activeTab === 'PROGRESS') void loadProgress();
+              if (activeTab === 'PROGRESS' || activeTab === 'ERAPOR') void loadProgress();
               else if (activeTab === 'LEGACY_PLAN') void loadLegacyPlans();
             }}
             disabled={progressLoading || planLoading || activeTab === 'NAWASENA'}
@@ -855,6 +929,23 @@ export const HomeroomModal: React.FC<HomeroomModalProps> = ({
         onOpenNawasenaPortal={() => {
           setSelectedDevStudent(null);
           setActiveTab('NAWASENA');
+        }}
+        eraporNoteOverride={
+          selectedDevStudent ? eraporOverrides[selectedDevStudent.studentId] : undefined
+        }
+        eraporSemester={eraporSemester}
+        eraporTone={eraporTone}
+        onCopyEraporNote={(studentId) => {
+          setEraporCopiedIds((prev) => {
+            if (prev.includes(studentId)) return prev;
+            const next = [...prev, studentId];
+            saveCopiedEraporStudentIds(eraporScopeKey, next);
+            return next;
+          });
+        }}
+        onOpenEraporTab={() => {
+          setSelectedDevStudent(null);
+          setActiveTab('ERAPOR');
         }}
       />
 
