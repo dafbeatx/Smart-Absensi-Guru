@@ -101,13 +101,14 @@ import type {
 } from '../types/exam-schedule.types';
 import type { OralExamAssignment, OralExamSession } from '../types/oral-exam.types';
 import type { MeetingMinute, MeetingMinuteSummary } from '../types/meeting-minutes.types';
-import type {
-  SaveSwotCampaignDTO,
-  SubmitSwotResponseDTO,
-  SwotAiMatrix,
-  SwotCampaignDetailPayload,
-  SwotCampaignSummary,
-  SwotResponseItem,
+import {
+  isSwotCampaignManagerRole,
+  type SaveSwotCampaignDTO,
+  type SubmitSwotResponseDTO,
+  type SwotAiMatrix,
+  type SwotCampaignDetailPayload,
+  type SwotCampaignSummary,
+  type SwotResponseItem,
 } from '../types/teacher-swot.types';
 import {
   canCreateMeetingMinute,
@@ -5599,13 +5600,13 @@ export class MockProvider implements IDataProvider {
 
   public async getSwotCampaigns(_token?: string): Promise<SwotCampaignSummary[]> {
     const activeUser = useAuthStore.getState().user;
-    const isLead = isLeadershipRole(activeUser?.role);
+    const canManageSwot = isSwotCampaignManagerRole(activeUser?.role);
     const state = this.loadMockSwotState();
     const allUsers = await this.getAllUsers(_token || 'MOCK_TOKEN').catch(() => []);
     const targetCount = Math.max(allUsers.length, 20);
 
     return state.campaigns
-      .filter((c) => !c.deletedAt && (isLead || c.status !== 'DRAFT'))
+      .filter((c) => !c.deletedAt && (canManageSwot || c.status !== 'DRAFT'))
       .map((c) => {
         const parts = state.participations.filter((p) => p.campaignId === c.id);
         return {
@@ -5623,12 +5624,12 @@ export class MockProvider implements IDataProvider {
     _token?: string
   ): Promise<SwotCampaignDetailPayload | null> {
     const activeUser = useAuthStore.getState().user;
-    const isLead = isLeadershipRole(activeUser?.role);
+    const canManageSwot = isSwotCampaignManagerRole(activeUser?.role);
     const state = this.loadMockSwotState();
     const cmp = state.campaigns.find((c) => c.id === campaignId && !c.deletedAt);
     if (!cmp) return null;
-    if (cmp.status === 'DRAFT' && !isLead) {
-      throw new Error('Survei berstatus draf hanya dapat diakses pimpinan.');
+    if (cmp.status === 'DRAFT' && !canManageSwot) {
+      throw new Error('Survei berstatus draf hanya dapat diakses oleh Admin.');
     }
 
     const responses = state.responses
@@ -5714,8 +5715,8 @@ export class MockProvider implements IDataProvider {
     _token?: string
   ): Promise<SwotCampaignSummary | boolean> {
     const activeUser = useAuthStore.getState().user;
-    if (activeUser && !isLeadershipRole(activeUser.role)) {
-      throw new Error('Hanya Admin atau Kepala Sekolah yang dapat mengelola siklus survei SWOT.');
+    if (activeUser && !isSwotCampaignManagerRole(activeUser.role)) {
+      throw new Error('Hanya Admin yang dapat membuat, mengubah, atau menghapus siklus survei SWOT.');
     }
 
     const state = this.loadMockSwotState();
@@ -5793,7 +5794,7 @@ export class MockProvider implements IDataProvider {
     if (
       !isAnon &&
       activeUser &&
-      !isLeadershipRole(activeUser.role) &&
+      !isSwotCampaignManagerRole(activeUser.role) &&
       dto.selectedUserId &&
       dto.selectedUserId !== activeUser.id
     ) {

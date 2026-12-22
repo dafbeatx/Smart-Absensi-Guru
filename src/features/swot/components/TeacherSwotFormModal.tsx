@@ -18,8 +18,11 @@ import type {
   SwotRatings,
   SwotRespondentUnit,
 } from '../../../types/teacher-swot.types';
-import { SWOT_RATING_DIMENSIONS, SWOT_TOPIC_TAGS } from '../../../types/teacher-swot.types';
-import { isLeadershipRole } from '../../../utils/meeting-minutes-rbac.utils';
+import {
+  isSwotCampaignManagerRole,
+  SWOT_RATING_DIMENSIONS,
+  SWOT_TOPIC_TAGS,
+} from '../../../types/teacher-swot.types';
 import { formatMeetingDateTimeWib } from '../../../utils/meeting-minutes-draft.utils';
 import {
   clearSwotLocalDraft,
@@ -54,7 +57,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
   onClose,
 }) => {
   const userId = currentUser?.id || 'anon';
-  const isLeadership = isLeadershipRole(currentUser?.role);
+  const canSelectAnyUser = isSwotCampaignManagerRole(currentUser?.role);
 
   const forcedPolicy = campaign.identityPolicy;
   const defaultIdentity: SwotIdentityChoice =
@@ -217,7 +220,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
         identityChoice,
         selectedUserId:
           identityChoice === 'NAMED'
-            ? isLeadership
+            ? canSelectAnyUser
               ? selectedUserId || currentUser?.id
               : currentUser?.id
             : undefined,
@@ -391,7 +394,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                   </label>
                   <select
                     value={selectedUserId || currentUser?.id || ''}
-                    disabled={!isLeadership && Boolean(currentUser?.id)}
+                    disabled={!canSelectAnyUser && Boolean(currentUser?.id)}
                     onChange={(e) => setSelectedUserId(e.target.value)}
                     className="w-full min-h-11 px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-base sm:text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D5C46] disabled:opacity-90"
                   >
@@ -401,7 +404,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                       </option>
                     ))}
                   </select>
-                  {!isLeadership && (
+                  {!canSelectAnyUser && (
                     <span className="text-[11px] text-slate-500 mt-1 block">
                       Otomatis terkunci pada akun Anda untuk mencegah salah pilih nama rekan.
                     </span>

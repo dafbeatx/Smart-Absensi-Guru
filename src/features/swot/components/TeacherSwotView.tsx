@@ -19,6 +19,7 @@ import type {
   SwotCampaignSummary,
 } from '../../../types/teacher-swot.types';
 import {
+  isSwotCampaignManagerRole,
   SWOT_AUDIENCE_LABELS,
   SWOT_IDENTITY_POLICY_LABELS,
 } from '../../../types/teacher-swot.types';
@@ -31,7 +32,6 @@ import { ProviderFactory } from '../../../providers/provider-factory';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useToastStore } from '../../../store/useToastStore';
 import { BACK_PRIORITIES, useBackHandler } from '../../../hooks/useBackNavigation';
-import { isLeadershipRole } from '../../../utils/meeting-minutes-rbac.utils';
 import { formatMeetingDateWib } from '../../../utils/meeting-minutes-draft.utils';
 import { openTeacherSwotPrintWindow } from '../../../utils/teacher-swot-print.utils';
 import { TeacherSwotFormModal } from './TeacherSwotFormModal';
@@ -49,7 +49,7 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
 }) => {
   const { showToast } = useToastStore();
   const authToken = useAuthStore((s) => s.token) || undefined;
-  const isLeadership = isLeadershipRole(currentUser?.role);
+  const canManageCampaigns = isSwotCampaignManagerRole(currentUser?.role);
 
   const [campaigns, setCampaigns] = useState<SwotCampaignSummary[]>([]);
   const [teachers, setTeachers] = useState<UserProfile[]>([]);
@@ -292,7 +292,7 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
                   <span>Muat Ulang</span>
                 </button>
 
-                {isLeadership && (
+                {canManageCampaigns && (
                   <button
                     type="button"
                     onClick={() => {
@@ -302,7 +302,7 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
                     className="min-h-11 px-4 rounded-xl bg-[#0D5C46] hover:bg-[#094333] text-white text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
-                    <span>Buat Siklus SWOT</span>
+                    <span>Buat Survei SWOT Guru</span>
                   </button>
                 )}
               </div>
@@ -321,9 +321,9 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
                 Belum Ada Siklus Survei SWOT
               </h2>
               <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
-                {isLeadership
-                  ? 'Tekan tombol Buat Siklus SWOT untuk membuka pengisian survei Analisis SWOT kepada seluruh guru.'
-                  : 'Admin atau Kepala Sekolah belum membuka siklus survei Analisis SWOT untuk periode ini.'}
+                {canManageCampaigns
+                  ? 'Tekan tombol Buat Survei SWOT Guru untuk membuka pengisian survei Analisis SWOT kepada seluruh guru.'
+                  : 'Admin belum membuka siklus survei Analisis SWOT untuk periode ini.'}
               </p>
             </div>
           ) : (
@@ -414,7 +414,7 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
                           <span>Lihat Hasil &amp; Matriks</span>
                         </button>
 
-                        {isLeadership && (
+                        {canManageCampaigns && (
                           <>
                             <button
                               type="button"

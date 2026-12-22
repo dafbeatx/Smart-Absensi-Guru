@@ -63,6 +63,7 @@ function createMockReqRes(options: {
 
 function makeFakeSwotSupabase() {
   const tokenAdmin = 'saga_sess_swot_admin_001';
+  const tokenKepsek = 'saga_sess_swot_kepsek_001';
   const tokenGuru1 = 'saga_sess_swot_guru_001';
   const tokenGuru2 = 'saga_sess_swot_guru_002';
 
@@ -72,11 +73,24 @@ function makeFakeSwotSupabase() {
       {
         id: 'usr_swot_admin',
         nip: '198001',
+        full_name: 'Administrator SWOT',
+        role: 'ADMIN',
+        position: 'Administrator',
+        account_status: 'ACTIVE',
+        phone_number: '081234',
+        must_change_pin: false,
+      },
+    ],
+    [
+      'usr_swot_kepsek',
+      {
+        id: 'usr_swot_kepsek',
+        nip: '197901',
         full_name: 'Kepala Sekolah SWOT',
         role: 'KEPSEK',
         position: 'Kepala Sekolah',
         account_status: 'ACTIVE',
-        phone_number: '081234',
+        phone_number: '081239',
         must_change_pin: false,
       },
     ],
@@ -117,6 +131,17 @@ function makeFakeSwotSupabase() {
         id: 'sess_swot_admin',
         user_id: 'usr_swot_admin',
         device_uuid: 'dev_swot_admin',
+        revoked_at: null,
+        last_seen_at: nowIso,
+        expires_at: expIso,
+      },
+    ],
+    [
+      hashSessionToken(tokenKepsek),
+      {
+        id: 'sess_swot_kepsek',
+        user_id: 'usr_swot_kepsek',
+        device_uuid: 'dev_swot_kepsek',
         revoked_at: null,
         last_seen_at: nowIso,
         expires_at: expIso,
@@ -271,6 +296,7 @@ function makeFakeSwotSupabase() {
   return {
     client,
     tokenAdmin,
+    tokenKepsek,
     tokenGuru1,
     tokenGuru2,
     getRawResponses: () => responses,
@@ -316,9 +342,16 @@ export async function runTeacherSwotTestSuite(): Promise<TestSuiteResult> {
       body: { title: 'Survei Ilegal Guru', startDate: '2026-12-23' },
     });
     await teachingSchedulesHandler(guruCreateCamp.req, guruCreateCamp.res);
+    const kepsekCreateCamp = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${fakeDb.tokenKepsek}` },
+      query: { action: 'swot_save_campaign' },
+      body: { title: 'Survei Kepsek', startDate: '2026-12-23' },
+    });
+    await teachingSchedulesHandler(kepsekCreateCamp.req, kepsekCreateCamp.res);
     assert(
-      guruCreateCamp.res.getStatus() === 403,
-      'SWOT 02. RBAC Campaign: Non-leadership GURU blocked from creating SWOT cycle (403)'
+      guruCreateCamp.res.getStatus() === 403 && kepsekCreateCamp.res.getStatus() === 403,
+      'SWOT 02. RBAC Campaign: Only ADMIN allowed; GURU and KEPSEK blocked from creating SWOT cycle (403)'
     );
 
     const adminCreateCamp = createMockReqRes({
@@ -337,7 +370,7 @@ export async function runTeacherSwotTestSuite(): Promise<TestSuiteResult> {
     const createdCampaignId = adminCreateCamp.res.getData()?.data?.id;
     assert(
       adminCreateCamp.res.getStatus() === 201 && Boolean(createdCampaignId),
-      'SWOT 03. Admin/Kepsek creates ACTIVE SWOT survey cycle with CHOICE identity policy'
+      'SWOT 03. ADMIN creates ACTIVE SWOT survey cycle with CHOICE identity policy'
     );
 
     // Guru 1 submits ANONYMOUS response

@@ -5,15 +5,15 @@
 
 import { serverSupabase, type AuthSuccessContext } from './session-auth.js';
 
-const LEADERSHIP_ROLES = new Set(['ADMIN', 'KEPSEK', 'SUPERADMIN']);
+const SWOT_ADMIN_ROLES = new Set(['ADMIN', 'SUPERADMIN']);
 const STAFF_ROLES = new Set(['ADMIN', 'KEPSEK', 'SUPERADMIN', 'GURU', 'OPERATOR']);
 
 function normalizeRole(role?: string | null): string {
   return String(role || '').trim().toUpperCase();
 }
 
-function isLeadership(auth: AuthSuccessContext): boolean {
-  return LEADERSHIP_ROLES.has(normalizeRole(auth.user?.role || auth.role));
+function isSwotAdmin(auth: AuthSuccessContext): boolean {
+  return SWOT_ADMIN_ROLES.has(normalizeRole(auth.user?.role || auth.role));
 }
 
 function isStaff(auth: AuthSuccessContext): boolean {
@@ -170,7 +170,7 @@ export async function handleListSwotCampaigns(_req: any, auth: AuthSuccessContex
     };
   }
 
-  const leadership = isLeadership(auth);
+  const canManageSwot = isSwotAdmin(auth);
   try {
     let query = serverSupabase
       .from('swot_campaigns')
@@ -181,7 +181,7 @@ export async function handleListSwotCampaigns(_req: any, auth: AuthSuccessContex
       .order('created_at', { ascending: false })
       .limit(50);
 
-    if (!leadership) {
+    if (!canManageSwot) {
       query = query.in('status', ['ACTIVE', 'CLOSED']);
     }
 
@@ -266,8 +266,8 @@ export async function handleGetSwotCampaignDetail(req: any, auth: AuthSuccessCon
   if (!campaign || campaign.deleted_at) {
     return { status: 404, body: { success: false, errorCode: 'NOT_FOUND', errorMessage: 'Survei SWOT tidak ditemukan.' } };
   }
-  if (campaign.status === 'DRAFT' && !isLeadership(auth)) {
-    return { status: 403, body: { success: false, errorCode: 'AUTH_FORBIDDEN', errorMessage: 'Survei berstatus draf hanya dapat diakses pimpinan.' } };
+  if (campaign.status === 'DRAFT' && !isSwotAdmin(auth)) {
+    return { status: 403, body: { success: false, errorCode: 'AUTH_FORBIDDEN', errorMessage: 'Survei berstatus draf hanya dapat diakses oleh Admin.' } };
   }
 
   const { data: parts } = await serverSupabase
@@ -310,13 +310,13 @@ export async function handleGetSwotCampaignDetail(req: any, auth: AuthSuccessCon
 }
 
 export async function handleSaveSwotCampaign(req: any, auth: AuthSuccessContext) {
-  if (!isLeadership(auth)) {
+  if (!isSwotAdmin(auth)) {
     return {
       status: 403,
       body: {
         success: false,
         errorCode: 'AUTH_FORBIDDEN',
-        errorMessage: 'Hanya Admin atau Kepala Sekolah yang dapat membuat atau mengubah siklus survei SWOT.',
+        errorMessage: 'Hanya Admin yang berwenang membuat, mengubah, atau menghapus siklus survei SWOT.',
       },
     };
   }
@@ -514,7 +514,7 @@ export async function handleSubmitSwotResponse(req: any, auth: AuthSuccessContex
 
   if (!isAnonymous) {
     const selectedUserId = String(body.selectedUserId || auth.userId).trim();
-    if (!isLeadership(auth) && selectedUserId !== auth.userId) {
+    if (!isSwotAdmin(auth) && selectedUserId !== auth.userId) {
       return {
         status: 403,
         body: {

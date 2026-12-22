@@ -172,3 +172,11 @@ export const SWOT_IDENTITY_POLICY_LABELS: Record<SwotIdentityPolicy, string> = {
   ANONYMOUS_ONLY: 'Wajib Anonim',
   NAMED_ONLY: 'Wajib Dropdown Nama',
 };
+
+/**
+ * Only ADMIN (or SUPERADMIN) is authorized to create, edit, close, or delete SWOT survey cycles.
+ */
+export function isSwotCampaignManagerRole(role?: string | null): boolean {
+  const normalized = String(role || '').trim().toUpperCase();
+  return normalized === 'ADMIN' || normalized === 'SUPERADMIN';
+}
