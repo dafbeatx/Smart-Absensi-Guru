@@ -1,8 +1,10 @@
 import type {
   MeetingMinute,
+  MeetingMinuteSummary,
   CreateMeetingMinuteDTO,
 } from '../types/meeting-minutes.types';
 import { ProviderFactory } from '../providers/provider-factory';
+import { isLeadershipRole } from '../utils/meeting-minutes-rbac.utils';
 
 export const MEETING_MINUTES_STORAGE_KEY = 'smart_absensi_meeting_minutes';
 export const MEETING_MINUTES_UPDATED_EVENT = 'smart_absensi_meeting_minutes_updated';
@@ -70,6 +72,8 @@ const SEED_MINUTES: MeetingMinute[] = [
         'Seluruh bapak/ibu guru dimohon mencermati jadwal mengawas masing-masing pada fitur Jadwal Mengawas di aplikasi.',
     },
     status: 'PUBLISHED',
+    sensitivity: 'PUBLIC_STAFF',
+    version: 1,
     readBy: ['usr_guru_sample'],
     createdByUserId: 'usr_admin_master',
     createdByName: 'Administrator Sekolah',
@@ -126,6 +130,8 @@ const SEED_MINUTES: MeetingMinute[] = [
         'Sinergi komunikasi dengan wali murid diharapkan mengutamakan pendekatan persuasif dan edukatif.',
     },
     status: 'PUBLISHED',
+    sensitivity: 'PUBLIC_STAFF',
+    version: 1,
     readBy: ['usr_guru_sample'],
     createdByUserId: 'usr_admin_master',
     createdByName: 'Wakasek Kesiswaan',
@@ -134,41 +140,93 @@ const SEED_MINUTES: MeetingMinute[] = [
   },
 ];
 
+function summaryToMinuteStub(summary: MeetingMinuteSummary, existingLocal?: MeetingMinute): MeetingMinute {
+  const sameRevision =
+    existingLocal &&
+    !existingLocal.isSummaryOnly &&
+    (existingLocal.version || 1) === (summary.version || 1) &&
+    existingLocal.updatedAt === summary.updatedAt;
+
+  if (sameRevision && existingLocal) {
+    return {
+      ...existingLocal,
+      readBy: Array.isArray(summary.readBy) ? summary.readBy : existingLocal.readBy,
+      status: summary.status,
+      sensitivity: summary.sensitivity,
+      lockedAt: summary.lockedAt ?? null,
+      docNo: summary.docNo ?? null,
+      isSummaryOnly: false,
+    };
+  }
+
+  return {
+    id: summary.id,
+    title: summary.title,
+    meetingType: summary.meetingType,
+    date: summary.date,
+    startTime: summary.startTime,
+    endTime: summary.endTime,
+    location: summary.location,
+    leaderName: summary.leaderName,
+    secretaryName: summary.secretaryName,
+    attendeesSummary: summary.attendeesSummary,
+    roughNotes: '',
+    formattedContent: {
+      executiveSummary: summary.executiveSummary,
+      agendaPoints: [],
+      keyDecisions: [],
+      actionItems: [],
+    },
+    status: summary.status,
+    sensitivity: summary.sensitivity,
+    version: summary.version,
+    lockedAt: summary.lockedAt ?? null,
+    docNo: summary.docNo ?? null,
+    readBy: Array.isArray(summary.readBy) ? summary.readBy : [],
+    createdByUserId: summary.createdByUserId,
+    createdByName: summary.createdByName,
+    createdAt: summary.createdAt,
+    updatedAt: summary.updatedAt,
+    isSummaryOnly: true,
+  };
+}
+
 export class MeetingMinutesRepository {
   private static isSyncing = false;
-  private static realtimeUnsubscribe: (() => void) | null = null;
+
+  private static sortMinutes(list: MeetingMinute[]): MeetingMinute[] {
+    return [...list].sort((a, b) => {
+      const dateCmp = String(b.date || '').localeCompare(String(a.date || ''));
+      if (dateCmp !== 0) return dateCmp;
+      return String(b.startTime || '').localeCompare(String(a.startTime || ''));
+    });
+  }
 
   /**
-   * Retrieves all meeting minutes from persistent local storage with fallback seeds (instant UI)
+   * Retrieves cached meeting minutes from localStorage (seed demo only if completely uninitialized).
    */
   public static getAllMinutes(): MeetingMinute[] {
-    if (typeof window === 'undefined') return SEED_MINUTES;
+    if (typeof window === 'undefined') return SEED_MINUTES.filter((m) => !m.deletedAt);
 
     try {
       const stored = localStorage.getItem(MEETING_MINUTES_STORAGE_KEY);
       if (stored !== null) {
         const parsed: MeetingMinute[] = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.sort((a, b) => {
-            const dateCmp = b.date.localeCompare(a.date);
-            if (dateCmp !== 0) return dateCmp;
-            return b.startTime.localeCompare(a.startTime);
-          });
+        if (Array.isArray(parsed)) {
+          return this.sortMinutes(parsed.filter((m) => !m.deletedAt));
         }
       }
     } catch (err) {
       console.warn('Failed to parse meeting minutes from storage:', err);
     }
 
-    // Seed initial demo data only on first ever initialization when key is null
     this.saveToStorage(SEED_MINUTES);
     return SEED_MINUTES;
   }
 
   /**
-   * Fetches latest minutes from Supabase cloud database, performs auto-recovery
-   * for minutes created locally on mobile HP that haven't been uploaded yet,
-   * merges data, updates local cache, and dispatches UI update event.
+   * Fetches slim meeting minute summaries from authenticated server proxy/provider.
+   * Does NOT blindly re-upload local deleted records (prevents zombie resurrection).
    */
   public static async fetchAndSyncMinutes(): Promise<MeetingMinute[]> {
     if (this.isSyncing) return this.getAllMinutes();
@@ -176,69 +234,21 @@ export class MeetingMinutesRepository {
 
     try {
       const provider = ProviderFactory.getProvider();
-      const cloudMinutes = await provider.getMeetingMinutes();
-      const localMinutes = this.getAllMinutes();
+      const localMap = new Map(this.getAllMinutes().map((m) => [m.id, m]));
 
-      // Step 1: Detect local minutes created on this device (e.g. mobile HP)
-      // that are NOT yet in the cloud database, and push them to cloud!
-      const cloudIdMap = new Map(cloudMinutes.map((m) => [m.id, m]));
-      const newlyPushedMinutes: MeetingMinute[] = [];
-
-      for (const localMin of localMinutes) {
-        const isSeed = localMin.id.startsWith('min_seed_');
-        if (!cloudIdMap.has(localMin.id) && !isSeed) {
-          try {
-            const uploaded = await provider.saveMeetingMinute(localMin);
-            newlyPushedMinutes.push(uploaded || localMin);
-          } catch (e) {
-            console.warn('Failed to push offline local minute to cloud:', e);
-          }
-        }
+      let reconciled: MeetingMinute[] = [];
+      if (typeof provider.getMeetingMinutesSummaries === 'function') {
+        const summaries = await provider.getMeetingMinutesSummaries();
+        reconciled = summaries.map((s) => summaryToMinuteStub(s, localMap.get(s.id)));
+      } else {
+        const cloudMinutes = await provider.getMeetingMinutes();
+        reconciled = cloudMinutes.filter((m) => !m.deletedAt);
       }
 
-      // Step 2: Combine cloud minutes + any newly pushed or local minutes
-      const combinedMap = new Map<string, MeetingMinute>();
-
-      for (const cm of cloudMinutes) {
-        combinedMap.set(cm.id, cm);
-      }
-      for (const npm of newlyPushedMinutes) {
-        combinedMap.set(npm.id, npm);
-      }
-
-      // If cloud is completely empty and no user minutes exist, preserve demo seeds
-      if (combinedMap.size === 0) {
-        for (const sm of SEED_MINUTES) {
-          combinedMap.set(sm.id, sm);
-        }
-      }
-
-      // Step 3: For local minutes already in combinedMap, merge readBy & resolve fresher updatedAt
-      for (const lm of localMinutes) {
-        const existing = combinedMap.get(lm.id);
-        if (existing) {
-          const mergedReadBy = Array.from(new Set([...(existing.readBy || []), ...(lm.readBy || [])]));
-          const localTime = new Date(lm.updatedAt || 0).getTime();
-          const cloudTime = new Date(existing.updatedAt || 0).getTime();
-          if (localTime > cloudTime) {
-            const updated = { ...lm, readBy: mergedReadBy };
-            combinedMap.set(lm.id, updated);
-            provider.saveMeetingMinute(updated).catch(() => {});
-          } else {
-            combinedMap.set(lm.id, { ...existing, readBy: mergedReadBy });
-          }
-        }
-      }
-
-      const mergedList = Array.from(combinedMap.values()).sort((a, b) => {
-        const dateCmp = b.date.localeCompare(a.date);
-        if (dateCmp !== 0) return dateCmp;
-        return b.startTime.localeCompare(a.startTime);
-      });
-
-      this.saveToStorage(mergedList);
+      const sorted = this.sortMinutes(reconciled);
+      this.saveToStorage(sorted);
       this.dispatchUpdateEvent();
-      return mergedList;
+      return sorted;
     } catch (err) {
       console.warn('Error during fetchAndSyncMinutes:', err);
       return this.getAllMinutes();
@@ -248,76 +258,95 @@ export class MeetingMinutesRepository {
   }
 
   /**
-   * Initializes real-time listener for meeting minutes updates across all connected devices
+   * Fetches full detail of a single meeting minute (with L1 cache & dedupe on provider).
    */
-  public static initRealtimeSubscription(): () => void {
-    if (typeof window === 'undefined') return () => {};
-    if (this.realtimeUnsubscribe) return this.realtimeUnsubscribe;
+  public static async fetchMinuteDetail(minuteId: string): Promise<MeetingMinute | null> {
+    if (!minuteId) return null;
+    const provider = ProviderFactory.getProvider();
 
-    try {
-      const provider = ProviderFactory.getProvider();
-      if (provider.subscribeToMeetingMinutesUpdates) {
-        this.realtimeUnsubscribe = provider.subscribeToMeetingMinutesUpdates(() => {
-          this.fetchAndSyncMinutes().catch(() => {});
-        });
-      }
-    } catch (e) {
-      console.warn('Failed to init meeting minutes realtime subscription:', e);
+    let detail: MeetingMinute | null = null;
+    if (typeof provider.getMeetingMinuteDetail === 'function') {
+      detail = await provider.getMeetingMinuteDetail(minuteId);
+    } else {
+      const all = await provider.getMeetingMinutes();
+      detail = all.find((m) => m.id === minuteId && !m.deletedAt) || null;
     }
 
-    return () => {
-      if (this.realtimeUnsubscribe) {
-        this.realtimeUnsubscribe();
-        this.realtimeUnsubscribe = null;
+    if (!detail) {
+      // Remove stale deleted record from local storage if it was deleted remotely
+      const current = this.getAllMinutes();
+      const filtered = current.filter((m) => m.id !== minuteId);
+      if (filtered.length !== current.length) {
+        this.saveToStorage(filtered);
+        this.dispatchUpdateEvent();
       }
-    };
+      return null;
+    }
+
+    const hydrated: MeetingMinute = { ...detail, isSummaryOnly: false };
+    const current = this.getAllMinutes();
+    const idx = current.findIndex((m) => m.id === hydrated.id);
+    if (idx >= 0) {
+      current[idx] = hydrated;
+    } else {
+      current.unshift(hydrated);
+    }
+    this.saveToStorage(this.sortMinutes(current));
+    this.dispatchUpdateEvent();
+    return hydrated;
   }
 
   /**
-   * Get single meeting minute by ID
+   * Realtime postgres_changes subscription is disabled in Wave 1 (Zero-Anon & Log Ingestion protection).
+   */
+  public static initRealtimeSubscription(): () => void {
+    return () => {};
+  }
+
+  /**
+   * Get single meeting minute by ID from local cache.
    */
   public static getMinuteById(id: string): MeetingMinute | null {
     const all = this.getAllMinutes();
-    return all.find((m) => m.id === id) || null;
+    return all.find((m) => m.id === id && !m.deletedAt) || null;
   }
 
   /**
-   * Save (create or update) a meeting minute
+   * Save (create or update) a meeting minute by awaiting authoritative server/provider persistence.
    */
   public static async saveMinute(minute: MeetingMinute): Promise<MeetingMinute> {
-    const all = this.getAllMinutes();
-    const existingIndex = all.findIndex((m) => m.id === minute.id);
+    const provider = ProviderFactory.getProvider();
+    const saved = await provider.saveMeetingMinute(minute);
 
-    const updatedMinute: MeetingMinute = {
-      ...minute,
-      updatedAt: new Date().toISOString(),
-    };
+    const normalized: MeetingMinute = { ...saved, isSummaryOnly: false };
+    const all = this.getAllMinutes();
+    const existingIndex = all.findIndex((m) => m.id === normalized.id);
 
     if (existingIndex >= 0) {
-      all[existingIndex] = updatedMinute;
+      all[existingIndex] = normalized;
     } else {
-      all.unshift(updatedMinute);
+      all.unshift(normalized);
     }
 
-    this.saveToStorage(all);
+    this.saveToStorage(this.sortMinutes(all));
     this.dispatchUpdateEvent();
-
-    // Direct cloud sync
-    this.syncCloudMinute(updatedMinute).catch((err) => {
-      console.warn('Async cloud sync error for meeting minute:', err);
-    });
-
-    return updatedMinute;
+    return normalized;
   }
 
   /**
-   * Create a new minute from DTO
+   * Create a new minute from DTO enforcing default DRAFT status for non-leadership creators.
    */
   public static async createMinute(
     dto: CreateMeetingMinuteDTO,
-    authorUser: { id: string; full_name?: string }
+    authorUser: { id: string; full_name?: string; role?: string }
   ): Promise<MeetingMinute> {
     const nowIso = new Date().toISOString();
+    const canFinalize = isLeadershipRole(authorUser.role);
+    const resolvedStatus = canFinalize ? dto.status || 'FINAL' : 'DRAFT';
+    const resolvedSensitivity = canFinalize
+      ? dto.sensitivity || 'PUBLIC_STAFF'
+      : 'PUBLIC_STAFF';
+
     const newMinute: MeetingMinute = {
       id: `min_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       title: dto.title.trim(),
@@ -329,6 +358,7 @@ export class MeetingMinutesRepository {
       leaderName: dto.leaderName.trim() || 'Pimpinan Rapat',
       secretaryName: dto.secretaryName.trim() || authorUser.full_name || 'Notulis',
       attendeesSummary: dto.attendeesSummary?.trim(),
+      attendeesList: dto.attendeesList,
       roughNotes: dto.roughNotes.trim(),
       formattedContent: {
         executiveSummary: dto.formattedContent?.executiveSummary || '',
@@ -337,8 +367,11 @@ export class MeetingMinutesRepository {
         actionItems: dto.formattedContent?.actionItems || [],
         additionalNotes: dto.formattedContent?.additionalNotes || '',
       },
-      status: dto.status || 'PUBLISHED',
-      readBy: [authorUser.id], // Creator has read it
+      status: resolvedStatus,
+      sensitivity: resolvedSensitivity,
+      version: 1,
+      lockedAt: resolvedStatus === 'FINAL' || resolvedStatus === 'PUBLISHED' ? nowIso : null,
+      readBy: [authorUser.id],
       createdByUserId: authorUser.id,
       createdByName: authorUser.full_name || 'Pencatat',
       createdAt: nowIso,
@@ -349,107 +382,140 @@ export class MeetingMinutesRepository {
   }
 
   /**
-   * Mark a minute as read by a teacher/user
+   * Mark a minute as read by a teacher/user via dedicated atomic endpoint.
    */
-  public static markAsRead(minuteId: string, userId: string): void {
-    if (!userId) return;
-    const all = this.getAllMinutes();
-    const minute = all.find((m) => m.id === minuteId);
-    if (!minute) return;
+  public static async markAsRead(minuteId: string, userId: string): Promise<void> {
+    if (!userId || !minuteId) return;
+    const provider = ProviderFactory.getProvider();
 
-    if (!minute.readBy) minute.readBy = [];
-    if (!minute.readBy.includes(userId)) {
-      minute.readBy.push(userId);
-      minute.updatedAt = new Date().toISOString();
-      this.saveToStorage(all);
-      this.dispatchUpdateEvent();
-      this.syncCloudMinute(minute).catch(() => {});
+    let nextReadBy: string[] | null = null;
+    if (typeof provider.markMeetingMinuteRead === 'function') {
+      nextReadBy = await provider.markMeetingMinuteRead(minuteId);
     }
-  }
 
-  /**
-   * Toggle action item status (PENDING -> COMPLETED)
-   */
-  public static toggleActionItem(minuteId: string, actionItemId: string): void {
     const all = this.getAllMinutes();
-    const minute = all.find((m) => m.id === minuteId);
-    if (!minute || !minute.formattedContent.actionItems) return;
+    const idx = all.findIndex((m) => m.id === minuteId);
+    if (idx < 0) return;
 
-    const item = minute.formattedContent.actionItems.find((a) => a.id === actionItemId);
-    if (!item) return;
-
-    item.status = item.status === 'COMPLETED' ? 'PENDING' : 'COMPLETED';
-    minute.updatedAt = new Date().toISOString();
-
+    const current = all[idx];
+    const resolvedReads = nextReadBy ?? Array.from(new Set([...(current.readBy || []), userId]));
+    all[idx] = { ...current, readBy: resolvedReads };
     this.saveToStorage(all);
     this.dispatchUpdateEvent();
-    this.syncCloudMinute(minute).catch(() => {});
   }
 
   /**
-   * Delete a meeting minute by ID
+   * Toggle action item status via dedicated atomic endpoint.
    */
-  public static deleteMinute(minuteId: string): boolean {
-    const all = this.getAllMinutes();
-    const filtered = all.filter((m) => m.id !== minuteId);
-    if (filtered.length === all.length) return false;
+  public static async toggleActionItem(minuteId: string, actionItemId: string): Promise<void> {
+    const provider = ProviderFactory.getProvider();
+    let result: { status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED'; updatedAt?: string; version?: number } | null = null;
 
-    this.saveToStorage(filtered);
-    this.dispatchUpdateEvent();
-
-    try {
-      const provider = ProviderFactory.getProvider();
-      provider.deleteMeetingMinute(minuteId).catch((err) => {
-        console.warn('Async cloud delete error for meeting minute:', err);
-      });
-    } catch {
-      // Fallback silently
+    if (typeof provider.toggleMeetingActionItem === 'function') {
+      result = await provider.toggleMeetingActionItem(minuteId, actionItemId);
     }
 
+    const all = this.getAllMinutes();
+    const idx = all.findIndex((m) => m.id === minuteId);
+    if (idx < 0) return;
+
+    const minute = all[idx];
+    const actionItems = [...(minute.formattedContent?.actionItems || [])];
+    const itemIdx = actionItems.findIndex((a) => a.id === actionItemId);
+    if (itemIdx >= 0) {
+      const nextStatus =
+        result?.status ?? (actionItems[itemIdx].status === 'COMPLETED' ? 'PENDING' : 'COMPLETED');
+      actionItems[itemIdx] = { ...actionItems[itemIdx], status: nextStatus };
+      all[idx] = {
+        ...minute,
+        formattedContent: { ...minute.formattedContent, actionItems },
+        updatedAt: result?.updatedAt || minute.updatedAt,
+        version: result?.version ?? minute.version,
+      };
+      this.saveToStorage(all);
+      this.dispatchUpdateEvent();
+    }
+  }
+
+  /**
+   * Lock or unlock a meeting minute (ADMIN / KEPSEK only).
+   */
+  public static async lockMinute(minuteId: string, mode: 'LOCK' | 'UNLOCK'): Promise<MeetingMinute> {
+    const provider = ProviderFactory.getProvider();
+    if (typeof provider.lockMeetingMinute !== 'function') {
+      throw new Error('Provider tidak mendukung penguncian risalah.');
+    }
+    const updated = await provider.lockMeetingMinute(minuteId, mode);
+    const hydrated: MeetingMinute = { ...updated, isSummaryOnly: false };
+    const all = this.getAllMinutes();
+    const idx = all.findIndex((m) => m.id === hydrated.id);
+    if (idx >= 0) {
+      all[idx] = hydrated;
+    } else {
+      all.unshift(hydrated);
+    }
+    this.saveToStorage(this.sortMinutes(all));
+    this.dispatchUpdateEvent();
+    return hydrated;
+  }
+
+  /**
+   * Delete a meeting minute by ID (awaits authoritative server/provider confirmation).
+   */
+  public static async deleteMinute(minuteId: string): Promise<boolean> {
+    const provider = ProviderFactory.getProvider();
+    const deleted = await provider.deleteMeetingMinute(minuteId);
+    if (!deleted) return false;
+
+    const all = this.getAllMinutes();
+    const filtered = all.filter((m) => m.id !== minuteId);
+    this.saveToStorage(filtered);
+    this.dispatchUpdateEvent();
     return true;
   }
 
   /**
-   * Export formatted meeting minute as clean text for sharing (WhatsApp / Print)
+   * Export formatted meeting minute as clean text for sharing (WhatsApp / Print).
    */
   public static exportAsText(minute: MeetingMinute): string {
     const f = minute.formattedContent;
     const agendaLines = (f.agendaPoints || []).map((p, i) => `${i + 1}. ${p}`).join('\n');
-    const decisionLines = (f.keyDecisions || []).map((k) => `✓ ${k}`).join('\n');
+    const decisionLines = (f.keyDecisions || []).map((k) => `- ${k}`).join('\n');
     const actionLines = (f.actionItems || [])
       .map(
         (a) =>
-          `[${a.status === 'COMPLETED' ? 'SELESAI' : 'TUGAS'}] ${a.task}\n   • PIC: ${a.pic}${a.deadline ? ` | Target: ${a.deadline}` : ''}`
+          `[${a.status === 'COMPLETED' ? 'SELESAI' : 'TUGAS'}] ${a.task}\n   * PIC: ${a.pic}${
+            a.deadline ? ` | Target: ${a.deadline}` : ''
+          }`
       )
       .join('\n\n');
 
     return `*RISALAH RESMI RAPAT SEKOLAH*
 *${minute.title.toUpperCase()}*
 
-📅 *Hari / Tanggal:* ${minute.date}
-⏰ *Waktu:* ${minute.startTime} - ${minute.endTime} WIB
-📍 *Tempat:* ${minute.location}
-👤 *Pimpinan Rapat:* ${minute.leaderName}
-✍️ *Notulis:* ${minute.secretaryName}
-${minute.attendeesSummary ? `👥 *Kehadiran:* ${minute.attendeesSummary}\n` : ''}
-━━━━━━━━━━━━━━━━━━━━
-📌 *RINGKASAN EKSEKUTIF*
+*Hari / Tanggal:* ${minute.date}
+*Waktu:* ${minute.startTime} - ${minute.endTime} WIB
+*Tempat:* ${minute.location}
+*Pimpinan Rapat:* ${minute.leaderName}
+*Notulis:* ${minute.secretaryName}
+${minute.attendeesSummary ? `*Kehadiran:* ${minute.attendeesSummary}\n` : ''}
+--------------------
+*RINGKASAN EKSEKUTIF*
 ${f.executiveSummary}
 
-📋 *POIN PEMBAHASAN*
+*POIN PEMBAHASAN*
 ${agendaLines || '-'}
 
-⚖️ *KEPUTUSAN RESMI RAPAT*
+*KEPUTUSAN RESMI RAPAT*
 ${decisionLines || '-'}
 
-✅ *TINDAK LANJUT & PENANGGUNG JAWAB (PIC)*
+*TINDAK LANJUT & PENANGGUNG JAWAB (PIC)*
 ${actionLines || '- Tidak ada tindak lanjut khusus -'}
 
-${f.additionalNotes ? `📝 *CATATAN TAMBAHAN*\n${f.additionalNotes}\n` : ''}━━━━━━━━━━━━━━━━━━━━
+${f.additionalNotes ? `*CATATAN TAMBAHAN*\n${f.additionalNotes}\n` : ''}--------------------
 _Dicatat resmi melalui Smart Absensi Notulen AI_`;
   }
 
-  // Storage and Event dispatch helpers
   private static saveToStorage(data: MeetingMinute[]): void {
     if (typeof window === 'undefined') return;
     try {
@@ -463,7 +529,6 @@ _Dicatat resmi melalui Smart Absensi Notulen AI_`;
     if (typeof window === 'undefined') return;
     try {
       window.dispatchEvent(new CustomEvent(MEETING_MINUTES_UPDATED_EVENT));
-      // Dispatch storage event to notify other browser tabs
       window.dispatchEvent(
         new StorageEvent('storage', {
           key: MEETING_MINUTES_STORAGE_KEY,
@@ -471,15 +536,6 @@ _Dicatat resmi melalui Smart Absensi Notulen AI_`;
       );
     } catch {
       // ignore
-    }
-  }
-
-  private static async syncCloudMinute(minute: MeetingMinute): Promise<void> {
-    try {
-      const provider = ProviderFactory.getProvider();
-      await provider.saveMeetingMinute(minute);
-    } catch (err) {
-      console.warn('Async cloud sync error for meeting minute:', err);
     }
   }
 }

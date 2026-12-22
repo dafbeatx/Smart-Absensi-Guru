@@ -19,6 +19,7 @@ import { ExamSchedulerService } from './exam-scheduler.service';
 import { ExamScheduleRepository } from '../repositories/ExamScheduleRepository';
 import { resolveSchoolLevel } from '../utils/class.utils';
 import { logger } from '../utils/logger.utils';
+import { buildAuthenticatedFetchOptions } from '../utils/api-auth.utils';
 
 export interface AIPromptPreset {
   id: string;
@@ -573,17 +574,16 @@ Aturan:
 }
 Catatan Penting: Jika userPrompt TIDAK menyebutkan guru, pengawas, mengawas, piket, atau nama guru, maka "skipProctorAssignment" WAJIB diset true.`;
 
-    const res = await fetch('/api/ai', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    const res = await fetch(
+      '/api/ai',
+      buildAuthenticatedFetchOptions('POST', {
         messages: [
           { role: 'system', content: systemInstruction },
           { role: 'user', content: userPrompt },
         ],
         temperature: 0.2,
-      }),
-    });
+      })
+    );
 
     if (!res.ok) return null;
     const data = await res.json().catch(() => ({}));

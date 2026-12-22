@@ -118,7 +118,7 @@ import type {
   ExamPeriodSettings,
 } from '../types/exam-schedule.types';
 import type { OralExamAssignment, OralExamSession } from '../types/oral-exam.types';
-import type { MeetingMinute } from '../types/meeting-minutes.types';
+import type { MeetingMinute, MeetingMinuteSummary } from '../types/meeting-minutes.types';
 import { CONSTANTS } from '../config/constants';
 import {
   calculateDistanceMeters,
@@ -197,8 +197,9 @@ export class SupabaseProvider implements IDataProvider {
   private cachedAllComplaints: TeacherComplaint[] | null = null;
   private cachedAllComplaintsTimestamp: number = 0;
 
-  private cachedMeetingMinutes: MeetingMinute[] | null = null;
-  private cachedMeetingMinutesTimestamp: number = 0;
+  private cachedMeetingMinuteSummaries: MeetingMinuteSummary[] | null = null;
+  private cachedMeetingMinuteSummariesTimestamp: number = 0;
+  private cachedMeetingMinuteDetails: Map<string, { data: MeetingMinute; timestamp: number }> = new Map();
 
   // In-flight request deduplication map to prevent parallel duplicate queries
   private inFlightRequests: Map<string, Promise<any>> = new Map();
@@ -219,8 +220,6 @@ export class SupabaseProvider implements IDataProvider {
   private attendanceListeners: Set<(event: { table: string; eventType: string }) => void> = new Set();
   private activeSettingsChannel: any = null;
   private settingsListeners: Set<(event: { key?: string; eventType: string }) => void> = new Set();
-  private activeMeetingMinutesChannel: any = null;
-  private meetingMinutesListeners: Set<(event: { eventType: string; payload?: any }) => void> = new Set();
   private realtimeIdleTimer: ReturnType<typeof setTimeout> | null = null;
   private realtimeConsecutiveErrors: number = 0;
   private realtimeCircuitOpenUntil: number = 0;
@@ -346,8 +345,9 @@ export class SupabaseProvider implements IDataProvider {
     this.cachedPendingLeavesTimestamp = 0;
     this.cachedAllComplaints = null;
     this.cachedAllComplaintsTimestamp = 0;
-    this.cachedMeetingMinutes = null;
-    this.cachedMeetingMinutesTimestamp = 0;
+    this.cachedMeetingMinuteSummaries = null;
+    this.cachedMeetingMinuteSummariesTimestamp = 0;
+    this.cachedMeetingMinuteDetails.clear();
     this.cachedDutySchedules = null;
     this.cachedDutySchedulesTimestamp = 0;
     this.cachedInventorySarpras = null;
@@ -10474,181 +10474,205 @@ export class SupabaseProvider implements IDataProvider {
     return true;
   }
 
-  // â”€â”€ Meeting Minutes & Notulen AI Persistence API (Cloud Multi-Device Sync) â”€â”€
-  private mapDbRowToMeetingMinute(row: any): MeetingMinute {
-    return {
-      id: row.id,
-      title: row.title || '',
-      meetingType: row.meeting_type || 'DEWAN_GURU',
-      date: typeof row.date === 'string' ? row.date.slice(0, 10) : String(row.date),
-      startTime: row.start_time || '00:00',
-      endTime: row.end_time || '00:00',
-      location: row.location || '',
-      leaderName: row.leader_name || '',
-      secretaryName: row.secretary_name || '',
-      attendeesSummary: row.attendees_summary || undefined,
-      roughNotes: row.rough_notes || '',
-      formattedContent: row.formatted_content || {
-        executiveSummary: '',
+  // ── Meeting Minutes & Notulen AI Persistence API (Authenticated Server Proxy) ──
+  private invalidateMeetingMinutesCache(minuteId?: string): void {
+    this.cachedMeetingMinuteSummaries = null;
+    this.cachedMeetingMinuteSummariesTimestamp = 0;
+    if (minuteId) {
+      this.cachedMeetingMinuteDetails.delete(minuteId);
+    } else {
+      this.cachedMeetingMinuteDetails.clear();
+    }
+  }
+
+  public async getMeetingMinutesSummaries(token?: string): Promise<MeetingMinuteSummary[]> {
+    const now = Date.now();
+    if (
+      this.cachedMeetingMinuteSummaries &&
+      now - this.cachedMeetingMinuteSummariesTimestamp < 300000
+    ) {
+      return this.cachedMeetingMinuteSummaries;
+    }
+
+    return this.dedupeRequest('getMeetingMinutesSummaries', async () => {
+      const resp = await fetch(
+        '/api/admin/teaching-schedules?action=meeting_minutes_list',
+        buildAuthenticatedFetchOptions('GET', undefined, token)
+      );
+      const json = await resp.json().catch(() => null);
+      if (!resp.ok || !json?.success || !Array.isArray(json.data)) {
+        const msg = json?.errorMessage || `HTTP ${resp.status}: Gagal memuat daftar notulen rapat.`;
+        logger.warn('SupabaseProvider', 'getMeetingMinutesSummaries failed:', msg);
+        throw new Error(msg);
+      }
+
+      const summaries = json.data as MeetingMinuteSummary[];
+      this.cachedMeetingMinuteSummaries = summaries;
+      this.cachedMeetingMinuteSummariesTimestamp = Date.now();
+      return summaries;
+    });
+  }
+
+  public async getMeetingMinuteDetail(minuteId: string, token?: string): Promise<MeetingMinute | null> {
+    if (!minuteId) return null;
+    const now = Date.now();
+    const cached = this.cachedMeetingMinuteDetails.get(minuteId);
+    if (cached && now - cached.timestamp < 300000) {
+      return cached.data;
+    }
+
+    return this.dedupeRequest(`getMeetingMinuteDetail_${minuteId}`, async () => {
+      const resp = await fetch(
+        `/api/admin/teaching-schedules?action=meeting_minutes_detail&id=${encodeURIComponent(minuteId)}`,
+        buildAuthenticatedFetchOptions('GET', undefined, token)
+      );
+      if (resp.status === 404) {
+        return null;
+      }
+      const json = await resp.json().catch(() => null);
+      if (!resp.ok || !json?.success || !json.data) {
+        throw new Error(json?.errorMessage || `HTTP ${resp.status}: Gagal memuat detail notulen rapat.`);
+      }
+
+      const detail = json.data as MeetingMinute;
+      this.cachedMeetingMinuteDetails.set(minuteId, { data: detail, timestamp: Date.now() });
+      return detail;
+    });
+  }
+
+  public async getMeetingMinutes(token?: string): Promise<MeetingMinute[]> {
+    const summaries = await this.getMeetingMinutesSummaries(token);
+    return summaries.map((s) => ({
+      id: s.id,
+      title: s.title,
+      meetingType: s.meetingType,
+      date: s.date,
+      startTime: s.startTime,
+      endTime: s.endTime,
+      location: s.location,
+      leaderName: s.leaderName,
+      secretaryName: s.secretaryName,
+      attendeesSummary: s.attendeesSummary,
+      roughNotes: '',
+      formattedContent: {
+        executiveSummary: s.executiveSummary,
         agendaPoints: [],
         keyDecisions: [],
         actionItems: [],
       },
-      status: row.status || 'PUBLISHED',
-      readBy: Array.isArray(row.read_by) ? row.read_by : [],
-      createdByUserId: row.created_by_user_id || '',
-      createdByName: row.created_by_name || '',
-      createdAt: row.created_at || new Date().toISOString(),
-      updatedAt: row.updated_at || new Date().toISOString(),
+      status: s.status,
+      sensitivity: s.sensitivity,
+      version: s.version,
+      lockedAt: s.lockedAt ?? null,
+      docNo: s.docNo ?? null,
+      readBy: Array.isArray(s.readBy) ? s.readBy : [],
+      createdByUserId: s.createdByUserId,
+      createdByName: s.createdByName,
+      createdAt: s.createdAt,
+      updatedAt: s.updatedAt,
+      isSummaryOnly: true,
+    }));
+  }
+
+  public async saveMeetingMinute(minute: MeetingMinute, token?: string): Promise<MeetingMinute> {
+    this.invalidateMeetingMinutesCache(minute.id);
+    const resp = await fetch(
+      '/api/admin/teaching-schedules?action=save_meeting_minute',
+      buildAuthenticatedFetchOptions(
+        'POST',
+        {
+          minute,
+          expectedVersion: minute.version,
+          expectedUpdatedAt: minute.updatedAt,
+        },
+        token
+      )
+    );
+    const json = await resp.json().catch(() => null);
+    if (!resp.ok || !json?.success || !json.data) {
+      const err = new Error(json?.errorMessage || `HTTP ${resp.status}: Gagal menyimpan notulen rapat.`);
+      (err as any).status = resp.status;
+      (err as any).errorCode = json?.errorCode;
+      throw err;
+    }
+
+    const saved = json.data as MeetingMinute;
+    this.cachedMeetingMinuteDetails.set(saved.id, { data: saved, timestamp: Date.now() });
+    return saved;
+  }
+
+  public async deleteMeetingMinute(minuteId: string, token?: string): Promise<boolean> {
+    this.invalidateMeetingMinutesCache(minuteId);
+    const resp = await fetch(
+      '/api/admin/teaching-schedules?action=delete_meeting_minute',
+      buildAuthenticatedFetchOptions('POST', { id: minuteId }, token)
+    );
+    const json = await resp.json().catch(() => null);
+    if (!resp.ok || !json?.success) {
+      throw new Error(json?.errorMessage || `HTTP ${resp.status}: Gagal menghapus notulen rapat.`);
+    }
+    return true;
+  }
+
+  public async markMeetingMinuteRead(minuteId: string, token?: string): Promise<string[]> {
+    this.invalidateMeetingMinutesCache(minuteId);
+    const resp = await fetch(
+      '/api/admin/teaching-schedules?action=mark_meeting_minute_read',
+      buildAuthenticatedFetchOptions('POST', { id: minuteId }, token)
+    );
+    const json = await resp.json().catch(() => null);
+    if (!resp.ok || !json?.success) {
+      throw new Error(json?.errorMessage || `HTTP ${resp.status}: Gagal menandai status baca notulen.`);
+    }
+    return Array.isArray(json.readBy) ? json.readBy : [];
+  }
+
+  public async toggleMeetingActionItem(
+    minuteId: string,
+    actionItemId: string,
+    token?: string
+  ): Promise<{ status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED'; updatedAt?: string; version?: number }> {
+    this.invalidateMeetingMinutesCache(minuteId);
+    const resp = await fetch(
+      '/api/admin/teaching-schedules?action=toggle_meeting_action_item',
+      buildAuthenticatedFetchOptions('POST', { id: minuteId, actionItemId }, token)
+    );
+    const json = await resp.json().catch(() => null);
+    if (!resp.ok || !json?.success) {
+      throw new Error(json?.errorMessage || `HTTP ${resp.status}: Gagal memperbarui status tindak lanjut.`);
+    }
+    return {
+      status: json.status || 'PENDING',
+      updatedAt: json.updatedAt,
+      version: json.version,
     };
   }
 
-  private static readonly MEETING_MINUTE_COLS =
-    'id, title, meeting_type, date, start_time, end_time, location, leader_name, secretary_name, attendees_summary, rough_notes, formatted_content, status, read_by, created_by_user_id, created_by_name, created_at, updated_at';
-
-  public async getMeetingMinutes(_token?: string): Promise<MeetingMinute[]> {
-    const now = Date.now();
-    if (this.cachedMeetingMinutes && now - this.cachedMeetingMinutesTimestamp < 300000) {
-      return this.cachedMeetingMinutes;
+  public async lockMeetingMinute(
+    minuteId: string,
+    mode: 'LOCK' | 'UNLOCK',
+    token?: string
+  ): Promise<MeetingMinute> {
+    this.invalidateMeetingMinutesCache(minuteId);
+    const resp = await fetch(
+      '/api/admin/teaching-schedules?action=lock_meeting_minute',
+      buildAuthenticatedFetchOptions('POST', { id: minuteId, mode }, token)
+    );
+    const json = await resp.json().catch(() => null);
+    if (!resp.ok || !json?.success || !json.data) {
+      throw new Error(json?.errorMessage || `HTTP ${resp.status}: Gagal mengubah status penguncian risalah.`);
     }
-
-    return this.dedupeRequest('getMeetingMinutes', async () => {
-      try {
-        const { data, error } = await this.client
-          .from('meeting_minutes')
-          .select(SupabaseProvider.MEETING_MINUTE_COLS)
-          .order('date', { ascending: false })
-          .order('start_time', { ascending: false })
-          .limit(100);
-
-        if (error) {
-          logger.warn('SupabaseProvider', 'Query meeting_minutes failed:', error);
-          throw error;
-        }
-
-        if (Array.isArray(data)) {
-          const mapped = data.map((row) => this.mapDbRowToMeetingMinute(row));
-          this.cachedMeetingMinutes = mapped;
-          this.cachedMeetingMinutesTimestamp = Date.now();
-          return mapped;
-        }
-      } catch (err) {
-        logger.warn('SupabaseProvider', 'getMeetingMinutes error, falling back to local storage cache:', err);
-      }
-      return [];
-    });
-  }
-
-  public async saveMeetingMinute(minute: MeetingMinute, _token?: string): Promise<MeetingMinute> {
-    this.cachedMeetingMinutes = null;
-    this.cachedMeetingMinutesTimestamp = 0;
-    const payload = {
-      id: minute.id,
-      title: minute.title,
-      meeting_type: minute.meetingType,
-      date: minute.date,
-      start_time: minute.startTime,
-      end_time: minute.endTime,
-      location: minute.location,
-      leader_name: minute.leaderName,
-      secretary_name: minute.secretaryName,
-      attendees_summary: minute.attendeesSummary || null,
-      rough_notes: minute.roughNotes,
-      formatted_content: minute.formattedContent || {},
-      status: minute.status || 'PUBLISHED',
-      read_by: Array.isArray(minute.readBy) ? minute.readBy : [],
-      created_by_user_id: minute.createdByUserId,
-      created_by_name: minute.createdByName,
-      created_at: minute.createdAt || new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    };
-
-    try {
-      const { data, error } = await this.client
-        .from('meeting_minutes')
-        .upsert(payload, { onConflict: 'id' })
-        .select(SupabaseProvider.MEETING_MINUTE_COLS)
-        .single();
-
-      if (error) {
-        logger.warn('SupabaseProvider', 'Upsert to meeting_minutes table failed:', error);
-        throw error;
-      }
-
-      const saved = data ? this.mapDbRowToMeetingMinute(data) : minute;
-      return saved;
-    } catch (err) {
-      logger.warn('SupabaseProvider', 'saveMeetingMinute error, keeping local copy:', err);
-      return minute;
-    }
-  }
-
-  public async deleteMeetingMinute(minuteId: string, _token?: string): Promise<boolean> {
-    this.cachedMeetingMinutes = null;
-    this.cachedMeetingMinutesTimestamp = 0;
-    try {
-      const { error } = await this.client
-        .from('meeting_minutes')
-        .delete()
-        .eq('id', minuteId);
-
-      if (error) {
-        logger.warn('SupabaseProvider', 'Delete meeting_minute failed:', error);
-        return false;
-      }
-      return true;
-    } catch (err) {
-      logger.warn('SupabaseProvider', 'deleteMeetingMinute error:', err);
-      return false;
-    }
+    const updated = json.data as MeetingMinute;
+    this.cachedMeetingMinuteDetails.set(updated.id, { data: updated, timestamp: Date.now() });
+    return updated;
   }
 
   public subscribeToMeetingMinutesUpdates(
-    callback: (event: { eventType: string; payload?: any }) => void
+    _callback: (event: { eventType: string; payload?: any }) => void
   ): () => void {
-    this.meetingMinutesListeners.add(callback);
-
-    if (!this.activeMeetingMinutesChannel) {
-      const channelId = `realtime_meeting_minutes_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-      const channel = this.client
-        .channel(channelId)
-        .on(
-          'postgres_changes',
-          { event: '*', schema: 'public', table: 'meeting_minutes' },
-          (payload) => {
-            logger.info('SupabaseProvider', 'Realtime change detected in meeting_minutes:', payload.eventType);
-            this.cachedMeetingMinutes = null;
-            this.cachedMeetingMinutesTimestamp = 0;
-            if (typeof window !== 'undefined') {
-              window.dispatchEvent(new CustomEvent('smart_absensi_meeting_minutes_updated'));
-            }
-            for (const listener of this.meetingMinutesListeners) {
-              try {
-                listener({ eventType: payload.eventType, payload });
-              } catch {}
-            }
-          }
-        )
-        .subscribe((status) => {
-          this.handleRealtimeChannelStatus(`meeting_minutes channel [${channelId}]`, status);
-        });
-
-      this.pauseRealtimeIfOffline();
-      this.activeMeetingMinutesChannel = channel;
-    }
-
-    return () => {
-      this.meetingMinutesListeners.delete(callback);
-      if (this.meetingMinutesListeners.size === 0 && this.activeMeetingMinutesChannel) {
-        const channelToRemove = this.activeMeetingMinutesChannel;
-        this.activeMeetingMinutesChannel = null;
-        try {
-          this.client.removeChannel(channelToRemove);
-        } catch (e) {
-          logger.warn('SupabaseProvider', 'Error removing meeting_minutes realtime channel:', e);
-        }
-      }
-    };
+    // Dinonaktifkan pada Gelombang 1 (Zero-Anon & hemat Supabase Log Ingestion):
+    // Tidak membuat langganan postgres_changes ke public.meeting_minutes.
+    return () => {};
   }
 
   // â”€â”€ Weekly Research Survey & TAM Evaluation API (100% Anonymous Quantitative Research) â”€â”€

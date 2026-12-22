@@ -1,11 +1,16 @@
 // api/ai.ts
-// Vercel Serverless Function: Secure Server-Side Proxy for Groq AI Engine
+// Vercel Serverless Function: Authenticated Server-Side Proxy for Groq AI Engine
 // Protects GROQ_API_KEY from ever being exposed to client-side browser bundles (Zero-Trust)
 
+import {
+  applyAuthCorsHeaders,
+  authenticateUser,
+  isAllowedAuthOrigin,
+  isAuthFailure,
+} from './_shared/session-auth.js';
+
 const safeEnv: Record<string, string | undefined> =
-  typeof process !== 'undefined' && process?.env
-    ? process.env
-    : ((typeof import.meta !== 'undefined' && (import.meta as any)?.env) || {});
+  typeof process !== 'undefined' && process?.env ? process.env : {};
 
 const DEFAULT_GROQ_MODELS = [
   'qwen/qwen3.8-27b',
@@ -13,6 +18,8 @@ const DEFAULT_GROQ_MODELS = [
   'openai/gpt-oss-120b',
   'openai/gpt-oss-20b',
 ];
+
+const ALLOWED_AI_ROLES = new Set(['ADMIN', 'OPERATOR', 'GURU', 'KEPSEK', 'SUPERADMIN']);
 
 interface GroqMessage {
   role: 'system' | 'user' | 'assistant';
@@ -27,19 +34,21 @@ interface GroqProxyRequestBody {
 }
 
 export default async function handler(req: any, res: any) {
-  // CORS / Preflight handling
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  // Multi-platform Allowlist CORS Configuration (zero wildcard *)
+  applyAuthCorsHeaders(req, res, 'GET, POST, OPTIONS');
 
   if (req.method === 'OPTIONS') {
+    const origin = typeof req?.headers?.origin === 'string' ? req.headers.origin.trim() : '';
+    if (origin && !isAllowedAuthOrigin(origin, req)) {
+      return res.status(403).end();
+    }
     return res.status(200).end();
   }
 
   if (req.method === 'GET') {
     return res.status(200).json({
       status: 'ok',
-      service: 'Smart Absensi Guru - Secure Groq AI Serverless Proxy',
+      service: 'Smart Absensi Guru - Authenticated Groq AI Serverless Proxy',
       timestamp: new Date().toISOString(),
       modelsAvailable: DEFAULT_GROQ_MODELS,
     });
@@ -49,8 +58,27 @@ export default async function handler(req: any, res: any) {
     return res.status(405).json({ error: 'Method not allowed. Use POST.' });
   }
 
-  // 1. Read secret key strictly from server environment (Never leaked to client bundle)
-  const apiKey = (safeEnv.GROQ_API_KEY || safeEnv.VITE_GROQ_API_KEY || '').trim();
+  // Enforce verified stateful/HMAC session for all AI inference calls
+  const auth = await authenticateUser(req);
+  if (isAuthFailure(auth)) {
+    return res.status(auth.status).json({
+      success: false,
+      errorCode: auth.errorCode,
+      error: auth.errorMessage,
+    });
+  }
+
+  const callerRole = String(auth.user?.role || auth.role || '').trim().toUpperCase();
+  if (!ALLOWED_AI_ROLES.has(callerRole)) {
+    return res.status(403).json({
+      success: false,
+      errorCode: 'AUTH_FORBIDDEN',
+      error: 'Peran akun Anda tidak diizinkan mengakses layanan AI.',
+    });
+  }
+
+  // Read secret key strictly from server-only environment variable (Zero VITE_ prefix)
+  const apiKey = (safeEnv.GROQ_API_KEY || '').trim();
 
   if (!apiKey || apiKey.includes('YOUR_') || apiKey === '') {
     return res.status(503).json({
@@ -94,7 +122,7 @@ export default async function handler(req: any, res: any) {
   }
 
   // Model fallback cascade
-  const configuredModel = model || safeEnv.VITE_GROQ_MODEL || DEFAULT_GROQ_MODELS[0];
+  const configuredModel = model || safeEnv.GROQ_MODEL || DEFAULT_GROQ_MODELS[0];
   const candidateModels = Array.from(new Set([configuredModel, ...DEFAULT_GROQ_MODELS]));
 
   let lastErrorDetails: any = null;

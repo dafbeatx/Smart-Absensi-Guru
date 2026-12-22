@@ -100,7 +100,17 @@ import type {
   ExamPeriodSettings,
 } from '../types/exam-schedule.types';
 import type { OralExamAssignment, OralExamSession } from '../types/oral-exam.types';
-import type { MeetingMinute } from '../types/meeting-minutes.types';
+import type { MeetingMinute, MeetingMinuteSummary } from '../types/meeting-minutes.types';
+import {
+  canCreateMeetingMinute,
+  canDeleteMeetingMinute,
+  canEditMeetingMinuteContent,
+  canLockOrUnlockMeetingMinute,
+  canReadMeetingMinute,
+  canToggleMeetingActionItem,
+  isLeadershipRole,
+  isMinuteFinalStatus,
+} from '../utils/meeting-minutes-rbac.utils';
 import { CONSTANTS } from '../config/constants';
 import { useAuthStore } from '../store/useAuthStore';
 import { NotificationService } from '../services/notification-permission.service';
@@ -5188,35 +5198,247 @@ export class MockProvider implements IDataProvider {
     return this.mockOralExamSessions.delete(sessionId);
   }
 
-  // ── Meeting Minutes & Notulen AI Persistence API (Mock) ───────────────────
+  // ── Meeting Minutes & Notulen AI Persistence API (Mock + RBAC + Concurrency) ──
   private mockMeetingMinutes: MeetingMinute[] = [];
 
-  public async getMeetingMinutes(_token?: string): Promise<MeetingMinute[]> {
+  private loadMockMeetingMinutesStore(): MeetingMinute[] {
     const raw = safeGetStorage('smart_absensi_meeting_minutes');
     if (raw) {
       try {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
-      } catch {}
+        if (Array.isArray(parsed)) {
+          this.mockMeetingMinutes = parsed;
+        }
+      } catch {
+        // ignore parse error
+      }
     }
     return this.mockMeetingMinutes;
   }
 
-  public async saveMeetingMinute(minute: MeetingMinute, _token?: string): Promise<MeetingMinute> {
-    const idx = this.mockMeetingMinutes.findIndex((m) => m.id === minute.id);
-    if (idx >= 0) {
-      this.mockMeetingMinutes[idx] = minute;
-    } else {
-      this.mockMeetingMinutes.unshift(minute);
+  private persistMockMeetingMinutesStore(items: MeetingMinute[]): void {
+    this.mockMeetingMinutes = items;
+    safeSetStorage('smart_absensi_meeting_minutes', JSON.stringify(items));
+  }
+
+  private toSummary(m: MeetingMinute): MeetingMinuteSummary {
+    const actionItems = Array.isArray(m.formattedContent?.actionItems) ? m.formattedContent.actionItems : [];
+    const pendingActionItemsCount = actionItems.filter((a) => a.status === 'PENDING').length;
+    return {
+      id: m.id,
+      title: m.title,
+      meetingType: m.meetingType,
+      date: m.date,
+      startTime: m.startTime,
+      endTime: m.endTime,
+      location: m.location,
+      leaderName: m.leaderName,
+      secretaryName: m.secretaryName,
+      attendeesSummary: m.attendeesSummary,
+      executiveSummary: m.formattedContent?.executiveSummary || '',
+      actionItemsCount: actionItems.length,
+      pendingActionItemsCount,
+      status: m.status,
+      sensitivity: m.sensitivity || 'PUBLIC_STAFF',
+      version: Number(m.version) || 1,
+      lockedAt: m.lockedAt ?? null,
+      readBy: Array.isArray(m.readBy) ? m.readBy : [],
+      createdByUserId: m.createdByUserId,
+      createdByName: m.createdByName,
+      createdAt: m.createdAt,
+      updatedAt: m.updatedAt,
+      docNo: m.docNo ?? null,
+    };
+  }
+
+  public async getMeetingMinutesSummaries(_token?: string): Promise<MeetingMinuteSummary[]> {
+    const activeUser = useAuthStore.getState().user;
+    const all = this.loadMockMeetingMinutesStore();
+    return all
+      .filter((m) => !m.deletedAt)
+      .filter((m) => (activeUser ? canReadMeetingMinute(m, activeUser) : (m.sensitivity || 'PUBLIC_STAFF') !== 'LEADERSHIP_ONLY'))
+      .map((m) => this.toSummary(m));
+  }
+
+  public async getMeetingMinuteDetail(minuteId: string, _token?: string): Promise<MeetingMinute | null> {
+    const activeUser = useAuthStore.getState().user;
+    const all = this.loadMockMeetingMinutesStore();
+    const found = all.find((m) => m.id === minuteId && !m.deletedAt);
+    if (!found) return null;
+    if ((found.sensitivity || 'PUBLIC_STAFF') === 'LEADERSHIP_ONLY' && !isLeadershipRole(activeUser?.role)) {
+      throw new Error('Risalah rapat khusus pimpinan hanya dapat diakses oleh Admin dan Kepala Sekolah.');
     }
-    safeSetStorage('smart_absensi_meeting_minutes', JSON.stringify(this.mockMeetingMinutes));
-    return minute;
+    return found;
+  }
+
+  public async getMeetingMinutes(_token?: string): Promise<MeetingMinute[]> {
+    const activeUser = useAuthStore.getState().user;
+    const all = this.loadMockMeetingMinutesStore();
+    return all
+      .filter((m) => !m.deletedAt)
+      .filter((m) => (activeUser ? canReadMeetingMinute(m, activeUser) : (m.sensitivity || 'PUBLIC_STAFF') !== 'LEADERSHIP_ONLY'));
+  }
+
+  public async saveMeetingMinute(minute: MeetingMinute, _token?: string): Promise<MeetingMinute> {
+    const activeUser = useAuthStore.getState().user;
+    const all = [...this.loadMockMeetingMinutesStore()];
+    const idx = all.findIndex((m) => m.id === minute.id);
+    const nowIso = new Date().toISOString();
+
+    if (idx >= 0) {
+      const existing = all[idx];
+      if (existing.deletedAt) {
+        throw new Error('Notulen telah dihapus dan tidak dapat disunting.');
+      }
+      if (activeUser && !canEditMeetingMinuteContent(existing, activeUser)) {
+        throw new Error(
+          isMinuteFinalStatus(existing.status)
+            ? 'Risalah berstatus FINAL terkunci dan tidak dapat diubah.'
+            : 'Anda tidak memiliki hak akses menyunting notulen ini.'
+        );
+      }
+      if (
+        minute.version !== undefined &&
+        existing.version !== undefined &&
+        Number(existing.version) !== Number(minute.version)
+      ) {
+        const err = new Error('Konflik sunting: notulen telah diperbarui oleh pengguna lain.');
+        (err as any).status = 409;
+        (err as any).errorCode = 'CONCURRENCY_CONFLICT';
+        throw err;
+      }
+      if (
+        activeUser &&
+        !isLeadershipRole(activeUser.role) &&
+        ((minute.sensitivity || 'PUBLIC_STAFF') === 'LEADERSHIP_ONLY' || isMinuteFinalStatus(minute.status))
+      ) {
+        throw new Error('Hanya Admin atau Kepala Sekolah yang dapat menetapkan kategori pimpinan atau status FINAL.');
+      }
+      const next: MeetingMinute = {
+        ...existing,
+        ...minute,
+        version: (Number(existing.version) || 1) + 1,
+        updatedAt: nowIso,
+      };
+      all[idx] = next;
+      this.persistMockMeetingMinutesStore(all);
+      return next;
+    }
+
+    if (
+      activeUser &&
+      !canCreateMeetingMinute(
+        activeUser,
+        minute.sensitivity || 'PUBLIC_STAFF',
+        minute.status || 'DRAFT'
+      )
+    ) {
+      throw new Error('Peran Anda tidak berwenang membuat notulen dengan kategori atau status tersebut.');
+    }
+
+    const created: MeetingMinute = {
+      ...minute,
+      sensitivity: minute.sensitivity || 'PUBLIC_STAFF',
+      status: minute.status || 'DRAFT',
+      version: 1,
+      lockedAt: isMinuteFinalStatus(minute.status) ? minute.lockedAt || nowIso : null,
+      deletedAt: null,
+      updatedAt: minute.updatedAt || nowIso,
+    };
+    all.unshift(created);
+    this.persistMockMeetingMinutesStore(all);
+    return created;
   }
 
   public async deleteMeetingMinute(minuteId: string, _token?: string): Promise<boolean> {
-    this.mockMeetingMinutes = this.mockMeetingMinutes.filter((m) => m.id !== minuteId);
-    safeSetStorage('smart_absensi_meeting_minutes', JSON.stringify(this.mockMeetingMinutes));
+    const activeUser = useAuthStore.getState().user;
+    const all = [...this.loadMockMeetingMinutesStore()];
+    const idx = all.findIndex((m) => m.id === minuteId && !m.deletedAt);
+    if (idx < 0) return false;
+    if (activeUser && !canDeleteMeetingMinute(all[idx], activeUser)) {
+      throw new Error('Anda tidak memiliki wewenang menghapus notulen rapat ini.');
+    }
+    all[idx] = {
+      ...all[idx],
+      deletedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      version: (Number(all[idx].version) || 1) + 1,
+    };
+    this.persistMockMeetingMinutesStore(all);
     return true;
+  }
+
+  public async markMeetingMinuteRead(minuteId: string, _token?: string): Promise<string[]> {
+    const activeUser = useAuthStore.getState().user;
+    const actorId = activeUser?.id || 'usr_mock_reader';
+    const all = [...this.loadMockMeetingMinutesStore()];
+    const idx = all.findIndex((m) => m.id === minuteId && !m.deletedAt);
+    if (idx < 0) return [];
+    if (activeUser && !canReadMeetingMinute(all[idx], activeUser)) {
+      throw new Error('Akses ditolak.');
+    }
+    const reads = Array.isArray(all[idx].readBy) ? [...all[idx].readBy] : [];
+    if (!reads.includes(actorId)) {
+      reads.push(actorId);
+      all[idx] = { ...all[idx], readBy: reads };
+      this.persistMockMeetingMinutesStore(all);
+    }
+    return reads;
+  }
+
+  public async toggleMeetingActionItem(
+    minuteId: string,
+    actionItemId: string,
+    _token?: string
+  ): Promise<{ status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED'; updatedAt?: string; version?: number }> {
+    const activeUser = useAuthStore.getState().user;
+    const all = [...this.loadMockMeetingMinutesStore()];
+    const idx = all.findIndex((m) => m.id === minuteId && !m.deletedAt);
+    if (idx < 0) throw new Error('Notulen tidak ditemukan.');
+    const minute = all[idx];
+    const items = [...(minute.formattedContent?.actionItems || [])];
+    const itemIdx = items.findIndex((a) => a.id === actionItemId);
+    if (itemIdx < 0) throw new Error('Item tindak lanjut tidak ditemukan.');
+    if (activeUser && !canToggleMeetingActionItem(minute, items[itemIdx], activeUser)) {
+      throw new Error('Anda tidak berwenang mengubah status tugas tindak lanjut ini.');
+    }
+    const nextStatus = items[itemIdx].status === 'COMPLETED' ? 'PENDING' : 'COMPLETED';
+    items[itemIdx] = { ...items[itemIdx], status: nextStatus };
+    const nowIso = new Date().toISOString();
+    const nextVersion = (Number(minute.version) || 1) + 1;
+    all[idx] = {
+      ...minute,
+      formattedContent: { ...minute.formattedContent, actionItems: items },
+      updatedAt: nowIso,
+      version: nextVersion,
+    };
+    this.persistMockMeetingMinutesStore(all);
+    return { status: nextStatus, updatedAt: nowIso, version: nextVersion };
+  }
+
+  public async lockMeetingMinute(
+    minuteId: string,
+    mode: 'LOCK' | 'UNLOCK',
+    _token?: string
+  ): Promise<MeetingMinute> {
+    const activeUser = useAuthStore.getState().user;
+    if (activeUser && !canLockOrUnlockMeetingMinute(activeUser)) {
+      throw new Error('Hanya Admin atau Kepala Sekolah yang dapat mengunci atau membuka revisi risalah.');
+    }
+    const all = [...this.loadMockMeetingMinutesStore()];
+    const idx = all.findIndex((m) => m.id === minuteId && !m.deletedAt);
+    if (idx < 0) throw new Error('Notulen tidak ditemukan.');
+    const nowIso = new Date().toISOString();
+    const updated: MeetingMinute = {
+      ...all[idx],
+      status: mode === 'LOCK' ? 'FINAL' : 'DRAFT',
+      lockedAt: mode === 'LOCK' ? nowIso : null,
+      version: (Number(all[idx].version) || 1) + 1,
+      updatedAt: nowIso,
+    };
+    all[idx] = updated;
+    this.persistMockMeetingMinutesStore(all);
+    return updated;
   }
 
   public subscribeToMeetingMinutesUpdates?(

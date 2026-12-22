@@ -23,6 +23,7 @@ import {
 } from 'pdf-lib';
 import { ALL_EXAM_SUBJECTS, normalizeSubjectName } from '../config/school-subjects.config';
 import { normalizeAnswerKeySpec } from '../utils/scoring.utils';
+import { buildAuthenticatedFetchOptions } from '../utils/api-auth.utils';
 import {
   DEFAULT_ESSAY_COUNT,
   type EssayRubricItem,
@@ -1676,10 +1677,9 @@ export async function solveMcqKeysWithAi(
     });
 
     try {
-      const res = await fetch('/api/ai', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const res = await fetch(
+        '/api/ai',
+        buildAuthenticatedFetchOptions('POST', {
           temperature: 0.1,
           max_tokens: 800,
           messages: [
@@ -1693,8 +1693,8 @@ export async function solveMcqKeysWithAi(
               content: `Mata Pelajaran: ${subject || 'Umum'}\nTentukan kunci jawaban paling tepat untuk soal Pilihan Ganda berikut:\n\n${promptLines.join('\n\n')}`,
             },
           ],
-        }),
-      });
+        })
+      );
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.success || !data?.content) {

@@ -72,7 +72,7 @@ import type {
   ExamPeriodSettings,
 } from '../types/exam-schedule.types';
 import type { OralExamAssignment, OralExamSession } from '../types/oral-exam.types';
-import type { MeetingMinute } from '../types/meeting-minutes.types';
+import type { MeetingMinute, MeetingMinuteSummary } from '../types/meeting-minutes.types';
 import type {
   BimtekRecord,
   CreateBimtekDTO,
@@ -316,10 +316,19 @@ export interface IDataProvider {
   saveExamPeriodSettings(settings: ExamPeriodSettings, token?: string): Promise<boolean>;
 
 
-  // Meeting Minutes & Notulen AI Persistence API (Cloud Multi-Device Sync)
+  // Meeting Minutes & Notulen AI Persistence API (Authenticated Server Proxy)
   getMeetingMinutes(token?: string): Promise<MeetingMinute[]>;
+  getMeetingMinutesSummaries?(token?: string): Promise<MeetingMinuteSummary[]>;
+  getMeetingMinuteDetail?(minuteId: string, token?: string): Promise<MeetingMinute | null>;
   saveMeetingMinute(minute: MeetingMinute, token?: string): Promise<MeetingMinute>;
   deleteMeetingMinute(minuteId: string, token?: string): Promise<boolean>;
+  markMeetingMinuteRead?(minuteId: string, token?: string): Promise<string[]>;
+  toggleMeetingActionItem?(
+    minuteId: string,
+    actionItemId: string,
+    token?: string
+  ): Promise<{ status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED'; updatedAt?: string; version?: number }>;
+  lockMeetingMinute?(minuteId: string, mode: 'LOCK' | 'UNLOCK', token?: string): Promise<MeetingMinute>;
   subscribeToMeetingMinutesUpdates?(callback: (event: { eventType: string; payload?: any }) => void): () => void;
 
   // Weekly Research Survey & TAM Evaluation API (100% Anonymous Quantitative Research)

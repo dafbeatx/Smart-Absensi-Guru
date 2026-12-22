@@ -21,6 +21,12 @@ import {
   Layers,
   CheckCheck,
   RefreshCw,
+  Users,
+  BookOpen,
+  Target,
+  Building2,
+  BarChart3,
+  Scale,
 } from 'lucide-react';
 import type { UserProfile } from '../../../types/database.types';
 import type {
@@ -34,8 +40,28 @@ import {
   MEETING_MINUTES_UPDATED_EVENT,
 } from '../../../repositories/MeetingMinutesRepository';
 import { MeetingMinutesAIService } from '../../../services/meeting-minutes-ai.service';
+import { canDeleteMeetingMinute, isLeadershipRole } from '../../../utils/meeting-minutes-rbac.utils';
 import { useToastStore } from '../../../store/useToastStore';
 import { getTodayDateInJakarta } from '../../../utils/time.utils';
+
+const renderMeetingTypeIcon = (type: MeetingType) => {
+  switch (type) {
+    case 'DEWAN_GURU':
+      return <Users className="w-3.5 h-3.5 shrink-0" />;
+    case 'KURIKULUM':
+      return <BookOpen className="w-3.5 h-3.5 shrink-0" />;
+    case 'KESISWAAN':
+      return <Target className="w-3.5 h-3.5 shrink-0" />;
+    case 'KOMITE':
+      return <Building2 className="w-3.5 h-3.5 shrink-0" />;
+    case 'EVALUASI':
+      return <BarChart3 className="w-3.5 h-3.5 shrink-0" />;
+    case 'KEDISIPLINAN':
+      return <Scale className="w-3.5 h-3.5 shrink-0" />;
+    default:
+      return <FileText className="w-3.5 h-3.5 shrink-0" />;
+  }
+};
 
 export interface MeetingMinutesViewProps {
   currentUser?: UserProfile | null;
@@ -167,11 +193,20 @@ export const MeetingMinutesView: React.FC<MeetingMinutesViewProps> = ({
     }
   };
 
-  // Mark as read when opening a specific minute
+  // Load full detail + mark as read when opening a specific minute
   useEffect(() => {
-    if (selectedMinuteId && currentUser?.id) {
-      MeetingMinutesRepository.markAsRead(selectedMinuteId, currentUser.id);
-    }
+    if (!selectedMinuteId) return;
+    let active = true;
+    void MeetingMinutesRepository.fetchMinuteDetail(selectedMinuteId)
+      .then(() => {
+        if (active && currentUser?.id) {
+          void MeetingMinutesRepository.markAsRead(selectedMinuteId, currentUser.id).catch(() => {});
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [selectedMinuteId, currentUser?.id]);
 
   // Filtered minutes list
@@ -226,6 +261,7 @@ export const MeetingMinutesView: React.FC<MeetingMinutesViewProps> = ({
       const result = await MeetingMinutesAIService.restructureNotes({
         title: formTitle.trim() || 'Rapat Koordinasi Sekolah',
         meetingType: formMeetingType,
+        date: formDate,
         roughNotes: formRoughNotes,
         leaderName: formLeaderName,
         secretaryName: formSecretaryName,
@@ -234,13 +270,19 @@ export const MeetingMinutesView: React.FC<MeetingMinutesViewProps> = ({
 
       setPreviewFormatted(result.formattedContent);
       setAiSource(result.source);
-      showToast(
-        'success',
-        '✨ Risalah Berhasil Dirapikan!',
-        result.source === 'AI_GROQ'
-          ? 'Groq AI sukses merestrukturisasi catatan rapat menjadi risalah resmi.'
-          : 'Catatan berhasil distrukturkan oleh sistem analisis risalah.'
-      );
+      if (result.fallbackReason) {
+        showToast(
+          'info',
+          'Dirapikan Secara Lokal',
+          'Layanan AI sedang tidak tersedia atau melewati batas waktu; catatan asli Anda tetap aman dan dirapikan dengan penyusun lokal.'
+        );
+      } else {
+        showToast(
+          'success',
+          'Risalah Berhasil Dirapikan',
+          'Groq AI sukses merestrukturisasi catatan rapat menjadi risalah resmi.'
+        );
+      }
     } catch (err) {
       console.warn('AI error:', err);
       showToast('error', 'Gagal Memproses AI', 'Terjadi kendala saat merapikan risalah. Coba lagi.');
@@ -288,6 +330,7 @@ export const MeetingMinutesView: React.FC<MeetingMinutesViewProps> = ({
         finalContent = res.formattedContent;
       }
 
+      const canFinalize = isLeadershipRole(currentUser?.role);
       const created = await MeetingMinutesRepository.createMinute(
         {
           title: formTitle,
@@ -301,15 +344,22 @@ export const MeetingMinutesView: React.FC<MeetingMinutesViewProps> = ({
           attendeesSummary: formAttendeesSummary,
           roughNotes: formRoughNotes,
           formattedContent: finalContent,
-          status: 'PUBLISHED',
+          status: canFinalize ? 'FINAL' : 'DRAFT',
         },
         {
           id: currentUser?.id || 'usr_guru_sample',
           full_name: currentUser?.full_name || 'Guru Notulis',
+          role: currentUser?.role,
         }
       );
 
-      showToast('success', 'Notulen Diterbitkan!', 'Risalah rapat berhasil dipublikasikan untuk seluruh guru.');
+      showToast(
+        'success',
+        canFinalize ? 'Notulen Disahkan!' : 'Draf Notulen Disimpan!',
+        canFinalize
+          ? 'Risalah rapat resmi telah disahkan dan tersedia untuk seluruh guru.'
+          : 'Draf notulen berhasil disimpan untuk ditinjau Admin atau Kepala Sekolah.'
+      );
       // Reset form
       setFormTitle('');
       setFormRoughNotes('');
@@ -318,9 +368,9 @@ export const MeetingMinutesView: React.FC<MeetingMinutesViewProps> = ({
       // Navigate to archive & select newly created minute
       setActiveTab('ARCHIVE');
       setSelectedMinuteId(created.id);
-    } catch (err) {
+    } catch (err: any) {
       console.warn('Failed to save minute:', err);
-      showToast('error', 'Gagal Menyimpan', 'Terjadi kesalahan saat menyimpan notulen rapat.');
+      showToast('error', 'Gagal Menyimpan', err?.message || 'Terjadi kesalahan saat menyimpan notulen rapat.');
     } finally {
       setIsSaving(false);
     }
@@ -344,23 +394,31 @@ export const MeetingMinutesView: React.FC<MeetingMinutesViewProps> = ({
   };
 
   // Toggle action item completion
-  const handleToggleAction = (minuteId: string, actionId: string) => {
-    MeetingMinutesRepository.toggleActionItem(minuteId, actionId);
-    showToast('info', 'Status Tugas Diperbarui', 'Status tindak lanjut berhasil disesuaikan.');
+  const handleToggleAction = async (minuteId: string, actionId: string) => {
+    try {
+      await MeetingMinutesRepository.toggleActionItem(minuteId, actionId);
+      showToast('info', 'Status Tugas Diperbarui', 'Status tindak lanjut berhasil disesuaikan.');
+    } catch (err: any) {
+      showToast('error', 'Akses Ditolak', err?.message || 'Tidak dapat memperbarui status tugas tindak lanjut.');
+    }
   };
 
   // Delete minute
-  const handleDeleteMinute = (minuteId: string, title?: string) => {
+  const handleDeleteMinute = async (minuteId: string, title?: string) => {
     const confirmMsg = title
       ? `Hapus notulen rapat "${title}" dari arsip?\n\nData yang dihapus tidak dapat dikembalikan.`
       : 'Apakah Anda yakin ingin menghapus notulen rapat ini?';
     if (window.confirm(confirmMsg)) {
-      MeetingMinutesRepository.deleteMinute(minuteId);
-      if (selectedMinuteId === minuteId) {
-        setSelectedMinuteId(null);
+      try {
+        await MeetingMinutesRepository.deleteMinute(minuteId);
+        if (selectedMinuteId === minuteId) {
+          setSelectedMinuteId(null);
+        }
+        setMinutes(MeetingMinutesRepository.getAllMinutes());
+        showToast('info', 'Notulen Dihapus', 'Notulen rapat telah berhasil dihapus dari arsip.');
+      } catch (err: any) {
+        showToast('error', 'Gagal Menghapus', err?.message || 'Anda tidak berwenang menghapus notulen ini.');
       }
-      setMinutes(MeetingMinutesRepository.getAllMinutes());
-      showToast('info', 'Notulen Dihapus', 'Notulen rapat telah berhasil dihapus dari arsip.');
     }
   };
 
@@ -511,13 +569,13 @@ export const MeetingMinutesView: React.FC<MeetingMinutesViewProps> = ({
                   <span>Daftar Notulen</span>
                 </button>
                 <span
-                  className={`px-3 py-1 rounded-xl text-xs font-extrabold border ${
+                  className={`px-3 py-1 rounded-xl text-xs font-extrabold border inline-flex items-center gap-1.5 ${
                     MEETING_TYPE_LABELS[activeMinute.meetingType]?.badgeClass ||
                     'bg-slate-100 text-slate-800 border-slate-200'
                   }`}
                 >
-                  {MEETING_TYPE_LABELS[activeMinute.meetingType]?.icon}{' '}
-                  {MEETING_TYPE_LABELS[activeMinute.meetingType]?.label}
+                  {renderMeetingTypeIcon(activeMinute.meetingType)}
+                  <span>{MEETING_TYPE_LABELS[activeMinute.meetingType]?.label}</span>
                 </span>
                 <span className="text-xs text-slate-400 font-medium hidden md:inline">
                   ID: <code className="font-mono text-slate-600">{activeMinute.id}</code>
@@ -553,9 +611,7 @@ export const MeetingMinutesView: React.FC<MeetingMinutesViewProps> = ({
                   <span>Cetak / Simpan PDF</span>
                 </button>
 
-                {(currentUser?.role === 'ADMIN' ||
-                  currentUser?.role === 'KEPSEK' ||
-                  activeMinute.createdByUserId === currentUser?.id) && (
+                {canDeleteMeetingMinute(activeMinute, currentUser) && (
                   <button
                     type="button"
                     onClick={() => handleDeleteMinute(activeMinute.id, activeMinute.title)}
@@ -843,7 +899,7 @@ export const MeetingMinutesView: React.FC<MeetingMinutesViewProps> = ({
                               : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                           }`}
                         >
-                          <span>{MEETING_TYPE_LABELS[typeKey].icon}</span>
+                          <span>{renderMeetingTypeIcon(typeKey)}</span>
                           <span>{MEETING_TYPE_LABELS[typeKey].label.replace('Rapat ', '')}</span>
                           <span className="text-[10px] opacity-75">({count})</span>
                         </button>
@@ -886,7 +942,7 @@ export const MeetingMinutesView: React.FC<MeetingMinutesViewProps> = ({
                               <span
                                 className={`px-2.5 py-1 rounded-lg text-[10px] font-black border flex items-center gap-1.5 ${typeMeta.badgeClass}`}
                               >
-                                <span>{typeMeta.icon}</span>
+                                {renderMeetingTypeIcon(minute.meetingType)}
                                 <span>{typeMeta.label}</span>
                               </span>
 
@@ -941,17 +997,19 @@ export const MeetingMinutesView: React.FC<MeetingMinutesViewProps> = ({
                               )}
 
                               <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleDeleteMinute(minute.id, minute.title);
-                                  }}
-                                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 active:scale-90 transition-all cursor-pointer"
-                                  title="Hapus Notulen Ini"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
+                                {canDeleteMeetingMinute(minute, currentUser) && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleDeleteMinute(minute.id, minute.title);
+                                    }}
+                                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 active:scale-90 transition-all cursor-pointer"
+                                    title="Hapus Notulen Ini"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                )}
                                 <span className="text-xs font-bold text-teal-800 group-hover:translate-x-0.5 transition-transform flex items-center gap-1">
                                   <span>Buka Risalah</span>
                                   <span>→</span>
@@ -1348,13 +1406,13 @@ export const MeetingMinutesView: React.FC<MeetingMinutesViewProps> = ({
           {/* Action Bar Detail */}
           <div className="bg-white rounded-2xl p-3 border border-slate-200/90 shadow-2xs flex items-center justify-between gap-2 flex-wrap">
             <span
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border ${
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border inline-flex items-center gap-1.5 ${
                 MEETING_TYPE_LABELS[activeMinute.meetingType]?.badgeClass ||
                 'bg-slate-100 text-slate-800 border-slate-200'
               }`}
             >
-              {MEETING_TYPE_LABELS[activeMinute.meetingType]?.icon}{' '}
-              {MEETING_TYPE_LABELS[activeMinute.meetingType]?.label}
+              {renderMeetingTypeIcon(activeMinute.meetingType)}
+              <span>{MEETING_TYPE_LABELS[activeMinute.meetingType]?.label}</span>
             </span>
 
             <div className="flex items-center gap-1.5 ml-auto">
@@ -1387,9 +1445,7 @@ export const MeetingMinutesView: React.FC<MeetingMinutesViewProps> = ({
                 <span className="hidden sm:inline">Cetak</span>
               </button>
 
-              {(currentUser?.role === 'ADMIN' ||
-                currentUser?.role === 'KEPSEK' ||
-                activeMinute.createdByUserId === currentUser?.id) && (
+              {canDeleteMeetingMinute(activeMinute, currentUser) && (
                 <button
                   type="button"
                   onClick={() => handleDeleteMinute(activeMinute.id)}
@@ -1684,7 +1740,7 @@ export const MeetingMinutesView: React.FC<MeetingMinutesViewProps> = ({
                             : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                         }`}
                       >
-                        <span>{MEETING_TYPE_LABELS[typeKey].icon}</span>
+                        {renderMeetingTypeIcon(typeKey)}
                         <span>{MEETING_TYPE_LABELS[typeKey].label.replace('Rapat ', '')}</span>
                         <span className="text-[9px] opacity-80">({count})</span>
                       </button>
@@ -1726,7 +1782,7 @@ export const MeetingMinutesView: React.FC<MeetingMinutesViewProps> = ({
                           <span
                             className={`px-2 py-0.5 rounded-md text-[10px] font-black border flex items-center gap-1 ${typeMeta.badgeClass}`}
                           >
-                            <span>{typeMeta.icon}</span>
+                            {renderMeetingTypeIcon(minute.meetingType)}
                             <span>{typeMeta.label}</span>
                           </span>
 
@@ -1771,17 +1827,19 @@ export const MeetingMinutesView: React.FC<MeetingMinutesViewProps> = ({
                                 {pendingTasks > 0 ? `${pendingTasks} Tindak Lanjut` : '✓ Selesai'}
                               </span>
                             )}
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleDeleteMinute(minute.id, minute.title);
-                              }}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 active:scale-90 transition-all cursor-pointer"
-                              title="Hapus Notulen Ini"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {canDeleteMeetingMinute(minute, currentUser) && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDeleteMinute(minute.id, minute.title);
+                                }}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 active:scale-90 transition-all cursor-pointer"
+                                title="Hapus Notulen Ini"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                             <span className="text-[11px] font-bold text-teal-800 group-hover:translate-x-0.5 transition-transform">
                               Buka →
                             </span>

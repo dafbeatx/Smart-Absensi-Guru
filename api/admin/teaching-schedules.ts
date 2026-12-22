@@ -21,6 +21,16 @@ import {
   issueOfficialDocumentToken,
   verifyOfficialDocumentRequest,
 } from '../_shared/doc-verification.js';
+import {
+  handleListMeetingMinuteSummaries,
+  handleGetMeetingMinuteDetail,
+  handleSaveMeetingMinute,
+  handleDeleteMeetingMinute,
+  handleMarkMeetingMinuteRead,
+  handleToggleMeetingActionItem,
+  handleLockMeetingMinute,
+  handleIssueMeetingDocToken,
+} from '../_shared/meeting-minutes-cloud.js';
 
 function normalizeDayOfWeek(day: any): number {
   if (typeof day === 'number' && day >= 1 && day <= 6) return day;
@@ -51,9 +61,11 @@ export default async function handler(req: any, res: any) {
   }
 
   const action = String(req.query?.action || req.body?.action || '').trim();
+  const isAuthenticatedGetAction =
+    action === 'meeting_minutes_list' || action === 'meeting_minutes_detail';
 
   // ── GET: Public Read Teaching Schedules OR Fail-Closed Document Verification ─
-  if (req.method === 'GET') {
+  if (req.method === 'GET' && !isAuthenticatedGetAction) {
     if (action === 'verify_document') {
       const verifyResult = await verifyOfficialDocumentRequest(req.query || {});
       return res.status(verifyResult.status).json(verifyResult.body);
@@ -92,6 +104,47 @@ export default async function handler(req: any, res: any) {
       errorCode: auth.errorCode,
       errorMessage: auth.errorMessage,
     });
+  }
+
+  // Authenticated Meeting Minutes & Notulen Proxy Actions (Zero-Anon RLS)
+  if (action === 'meeting_minutes_list' && req.method === 'GET') {
+    const result = await handleListMeetingMinuteSummaries(req, auth);
+    return res.status(result.status).json(result.body);
+  }
+
+  if (action === 'meeting_minutes_detail' && req.method === 'GET') {
+    const result = await handleGetMeetingMinuteDetail(req, auth);
+    return res.status(result.status).json(result.body);
+  }
+
+  if (action === 'save_meeting_minute' && ['POST', 'PUT'].includes(req.method)) {
+    const result = await handleSaveMeetingMinute(req, auth);
+    return res.status(result.status).json(result.body);
+  }
+
+  if (action === 'delete_meeting_minute' && ['POST', 'DELETE'].includes(req.method)) {
+    const result = await handleDeleteMeetingMinute(req, auth);
+    return res.status(result.status).json(result.body);
+  }
+
+  if (action === 'mark_meeting_minute_read' && req.method === 'POST') {
+    const result = await handleMarkMeetingMinuteRead(req, auth);
+    return res.status(result.status).json(result.body);
+  }
+
+  if (action === 'toggle_meeting_action_item' && req.method === 'POST') {
+    const result = await handleToggleMeetingActionItem(req, auth);
+    return res.status(result.status).json(result.body);
+  }
+
+  if (action === 'lock_meeting_minute' && req.method === 'POST') {
+    const result = await handleLockMeetingMinute(req, auth);
+    return res.status(result.status).json(result.body);
+  }
+
+  if (action === 'issue_meeting_doc_token' && req.method === 'POST') {
+    const result = await handleIssueMeetingDocToken(req, auth);
+    return res.status(result.status).json(result.body);
   }
 
   // Action-based administrative endpoints (consolidated under Vercel 12-function limit)
