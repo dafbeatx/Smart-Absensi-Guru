@@ -1,5 +1,7 @@
 // src/services/__tests__/teacher-swot.test.ts
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import type { TestResultItem, TestSuiteResult } from '../test-runner.service';
 import teachingSchedulesHandler from '../../../api/admin/teaching-schedules';
 import {
@@ -11,6 +13,10 @@ import {
   TeacherSwotAIService,
   buildDeterministicSwotMatrix,
 } from '../teacher-swot-ai.service';
+import {
+  computeSwotFromFactorSeeds,
+  computeSwotIfasEfasMetrics,
+} from '../../utils/swot-analytics.utils';
 import {
   TeacherSwotRepository,
   clearSwotLocalDraft,
@@ -174,6 +180,8 @@ function makeFakeSwotSupabase() {
   const campaigns = new Map<string, any>();
   const participations: any[] = [];
   const responses: any[] = [];
+  const selectLogs: Array<{ table: string; cols: string }> = [];
+  let forceNextResponseInsertError = false;
 
   const applyFilters = (rows: any[], filters: Array<{ op: string; col: string; val: any }>) =>
     rows.filter((r) =>
@@ -181,6 +189,10 @@ function makeFakeSwotSupabase() {
         if (f.op === 'eq') return r[f.col] === f.val;
         if (f.op === 'is') return f.val === null ? (r[f.col] ?? null) === null : r[f.col] === f.val;
         if (f.op === 'in') return Array.isArray(f.val) && f.val.includes(r[f.col]);
+        if (f.op === 'ilike') {
+          const pattern = String(f.val || '').replace(/%/g, '').toLowerCase();
+          return String(r[f.col] || '').toLowerCase().includes(pattern);
+        }
         return true;
       })
     );
@@ -190,6 +202,7 @@ function makeFakeSwotSupabase() {
       const filters: Array<{ op: string; col: string; val: any }> = [];
       let pendingInsert: any[] | null = null;
       let pendingUpdate: Record<string, any> | null = null;
+      let pendingDelete = false;
 
       const execSelect = () => {
         if (table === 'user_sessions') {
@@ -216,8 +229,55 @@ function makeFakeSwotSupabase() {
         return [];
       };
 
+      const execMutationIfPending = (): { data: any; error: any } | null => {
+        if (pendingInsert) {
+          if (table === 'swot_participations') {
+            for (const row of pendingInsert) {
+              const dup = participations.some(
+                (p) => p.campaign_id === row.campaign_id && p.user_id === row.user_id
+              );
+              if (dup) {
+                return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint' } };
+              }
+              participations.push({ ...row });
+            }
+            return { data: pendingInsert, error: null };
+          }
+          if (table === 'swot_responses' && forceNextResponseInsertError) {
+            forceNextResponseInsertError = false;
+            return { data: null, error: { code: '23502', message: 'Simulated response insert failure' } };
+          }
+          const first = { ...pendingInsert[0] };
+          if (table === 'swot_campaigns') {
+            campaigns.set(first.id, first);
+          } else if (table === 'swot_responses') {
+            responses.push(first);
+          }
+          return { data: first, error: null };
+        }
+        if (pendingUpdate && table === 'swot_campaigns') {
+          const rows = execSelect();
+          if (!rows[0]) return { data: null, error: null };
+          const updated = { ...rows[0], ...pendingUpdate };
+          campaigns.set(updated.id, updated);
+          return { data: updated, error: null };
+        }
+        if (pendingDelete && table === 'swot_participations') {
+          for (let i = participations.length - 1; i >= 0; i -= 1) {
+            if (applyFilters([participations[i]], filters).length > 0) {
+              participations.splice(i, 1);
+            }
+          }
+          return { data: [], error: null };
+        }
+        return null;
+      };
+
       const builder: any = {
-        select: () => builder,
+        select: (cols = '*') => {
+          selectLogs.push({ table, cols: String(cols) });
+          return builder;
+        },
         eq: (col: string, val: any) => {
           filters.push({ op: 'eq', col, val });
           return builder;
@@ -230,6 +290,10 @@ function makeFakeSwotSupabase() {
           filters.push({ op: 'in', col, val });
           return builder;
         },
+        ilike: (col: string, val: any) => {
+          filters.push({ op: 'ilike', col, val });
+          return builder;
+        },
         order: () => builder,
         limit: () => builder,
         insert: (rows: any[]) => {
@@ -238,6 +302,10 @@ function makeFakeSwotSupabase() {
         },
         update: (patch: Record<string, any>) => {
           pendingUpdate = patch;
+          return builder;
+        },
+        delete: () => {
+          pendingDelete = true;
           return builder;
         },
         upsert: async (rows: any[]) => {
@@ -252,37 +320,29 @@ function makeFakeSwotSupabase() {
           return { data: rows, error: null };
         },
         maybeSingle: async () => {
+          const mut = execMutationIfPending();
+          if (mut) {
+            return { data: Array.isArray(mut.data) ? mut.data[0] || null : mut.data, error: mut.error };
+          }
           const rows = execSelect();
           return { data: rows[0] || null, error: null };
         },
         single: async () => {
-          if (pendingInsert) {
-            const first = { ...pendingInsert[0] };
-            if (table === 'swot_campaigns') {
-              campaigns.set(first.id, first);
-            } else if (table === 'swot_responses') {
-              responses.push(first);
-            }
-            return { data: first, error: null };
-          }
-          if (pendingUpdate && table === 'swot_campaigns') {
-            const rows = execSelect();
-            if (!rows[0]) return { data: null, error: { message: 'Not found' } };
-            const updated = { ...rows[0], ...pendingUpdate };
-            campaigns.set(updated.id, updated);
-            return { data: updated, error: null };
+          const mut = execMutationIfPending();
+          if (mut) {
+            if (!mut.data && !mut.error) return { data: null, error: { message: 'Not found' } };
+            return { data: Array.isArray(mut.data) ? mut.data[0] || null : mut.data, error: mut.error };
           }
           const rows = execSelect();
           return { data: rows[0] || null, error: null };
         },
         then: (resolve: any) => {
-          if (pendingUpdate && table === 'swot_campaigns') {
-            const rows = execSelect();
-            rows.forEach((row) => campaigns.set(row.id, { ...row, ...pendingUpdate }));
-            return Promise.resolve({ data: rows, error: null }).then(resolve);
+          const mut = execMutationIfPending();
+          if (mut) {
+            return Promise.resolve(mut).then(resolve);
           }
           const rows = execSelect();
-          if (table === 'users') {
+          if (table === 'users' || table === 'homeroom_assignments') {
             return Promise.resolve({ data: rows, count: rows.length, error: null }).then(resolve);
           }
           return Promise.resolve({ data: rows, error: null }).then(resolve);
@@ -301,6 +361,10 @@ function makeFakeSwotSupabase() {
     tokenGuru2,
     getRawResponses: () => responses,
     getRawParticipations: () => participations,
+    getSelectLogs: () => selectLogs,
+    setForceNextResponseInsertError: (flag: boolean) => {
+      forceNextResponseInsertError = flag;
+    },
   };
 }
 
@@ -458,24 +522,39 @@ export async function runTeacherSwotTestSuite(): Promise<TestSuiteResult> {
       'SWOT 05. Named Dropdown Anti-Spoof: Blocks cross-user spoof (403) and saves verified dropdown name'
     );
 
-    // All teachers ("Semua guru") can read aggregated SWOT results cleanly
+    // GURU reads aggregated stats + IFAS/EFAS cleanly with individual responses withheld;
+    // KEPSEK receives full individual responses + stats.
     const guru1ReadDetail = createMockReqRes({
       method: 'GET',
       headers: { authorization: `Bearer ${fakeDb.tokenGuru1}` },
       query: { action: 'swot_campaign_detail', id: createdCampaignId },
     });
     await teachingSchedulesHandler(guru1ReadDetail.req, guru1ReadDetail.res);
-    const detailData = guru1ReadDetail.res.getData()?.data;
+    const guruDetailData = guru1ReadDetail.res.getData()?.data;
+
+    const kepsekReadDetail = createMockReqRes({
+      method: 'GET',
+      headers: { authorization: `Bearer ${fakeDb.tokenKepsek}` },
+      query: { action: 'swot_campaign_detail', id: createdCampaignId },
+    });
+    await teachingSchedulesHandler(kepsekReadDetail.req, kepsekReadDetail.res);
+    const detailData = kepsekReadDetail.res.getData()?.data;
+
     assert(
       guru1ReadDetail.res.getStatus() === 200 &&
-        detailData?.stats?.totalResponses === 2 &&
-        detailData?.stats?.anonymousCount === 1 &&
-        detailData?.stats?.namedCount === 1 &&
-        detailData?.campaign?.hasSubmitted === true,
-      'SWOT 06. Transparency (Semua Guru): Regular teacher reads aggregated stats & hasSubmitted cleanly'
+        guruDetailData?.stats?.totalResponses === 2 &&
+        guruDetailData?.stats?.ifasEfas?.internalWeightTotal === 1 &&
+        guruDetailData?.responsesRestricted === true &&
+        Array.isArray(guruDetailData?.responses) &&
+        guruDetailData.responses.length === 0 &&
+        guruDetailData?.campaign?.hasSubmitted === true &&
+        kepsekReadDetail.res.getStatus() === 200 &&
+        detailData?.responsesRestricted === false &&
+        detailData?.responses?.length === 2,
+      'SWOT 06. Role Privacy Separation: GURU reads aggregated stats/IFAS-EFAS only (responses=[]), KEPSEK reads full individual inputs'
     );
 
-    // ── 2. AI SWOT Synthesis + Deterministic Fallback + A4 Print XSS Guard ──
+    // ── 2. AI SWOT Synthesis (/api/ai messages contract, auth header, aggregated prompt, & fallback) ──
     const prevWindow = (globalThis as any).window;
     const memStorage = new Map<string, string>();
     if (typeof (globalThis as any).window === 'undefined' || !(globalThis as any).window.localStorage) {
@@ -492,7 +571,12 @@ export async function runTeacherSwotTestSuite(): Promise<TestSuiteResult> {
       };
     }
 
-    (globalThis as any).fetch = async () => {
+    let capturedAiRequestBody: any = null;
+    let capturedAuthHeader: string | null = null;
+    (globalThis as any).fetch = async (_url: string, init: RequestInit) => {
+      capturedAiRequestBody = JSON.parse(String(init?.body || '{}'));
+      const hdrs = (init?.headers || {}) as Record<string, string>;
+      capturedAuthHeader = hdrs['Authorization'] || hdrs['authorization'] || null;
       return new Response(
         JSON.stringify({
           text: `<think>Analisis 2 masukan guru</think>\n\`\`\`json\n${JSON.stringify({
@@ -517,14 +601,37 @@ export async function runTeacherSwotTestSuite(): Promise<TestSuiteResult> {
     const aiRes = await TeacherSwotAIService.synthesizeCampaign({
       campaignTitle: 'Evaluasi SWOT',
       responses: detailData.responses,
+      stats: detailData.stats,
+      token: fakeDb.tokenKepsek,
     });
-    const localMatrix = buildDeterministicSwotMatrix('Evaluasi SWOT', detailData.responses);
 
+    (globalThis as any).fetch = async () =>
+      new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
+    const aiFailRes = await TeacherSwotAIService.synthesizeCampaign({
+      campaignTitle: 'Evaluasi SWOT',
+      responses: detailData.responses,
+      stats: detailData.stats,
+      token: fakeDb.tokenKepsek,
+    });
+    const localMatrix = buildDeterministicSwotMatrix(
+      'Evaluasi SWOT',
+      detailData.responses,
+      detailData.stats
+    );
+
+    const promptText = String(capturedAiRequestBody?.messages?.[1]?.content || '');
     assert(
-      aiRes.source === 'AI_GROQ' &&
+      Array.isArray(capturedAiRequestBody?.messages) &&
+        capturedAiRequestBody.messages.length === 2 &&
+        capturedAuthHeader === `Bearer ${fakeDb.tokenKepsek}` &&
+        promptText.includes('ifasEfas') &&
+        promptText.length < 6000 &&
+        aiRes.source === 'AI_GROQ' &&
         aiRes.matrix.strategies.so.length > 0 &&
+        aiFailRes.source === 'LOCAL_DETERMINISTIC' &&
+        aiFailRes.fallbackReason === 'UNAUTHENTICATED' &&
         localMatrix.strategies.wt.length > 0,
-      'SWOT 07. AI Synthesis & Fallback: Parses <think>/fence JSON into SO/WO/ST/WT and provides deterministic fallback'
+      'SWOT 07. AI /api/ai Contract & Honest Fallback: Sends {messages}, Bearer token, aggregated IFAS/EFAS prompt (<6k), & handles 401 fallback'
     );
 
     // Local draft autosave & MockProvider flow + A4 XSS Print check
@@ -575,9 +682,27 @@ export async function runTeacherSwotTestSuite(): Promise<TestSuiteResult> {
       weaknesses: 'Kelemahan uji',
       opportunities: 'Peluang uji',
       threats: 'Ancaman uji',
+      suggestion: 'Saran uji <script>alert("saran-xss")</script>',
     });
     const mockDetail = await TeacherSwotRepository.getCampaignDetail(mockList[0].id);
-    const printHtml = mockDetail ? buildTeacherSwotPrintHtml(mockDetail) : '';
+
+    useAuthStore.setState({
+      user: {
+        id: 'usr_swot_mock_kepsek',
+        nip: '197901',
+        full_name: 'Kepala Sekolah Mock',
+        role: 'KEPSEK',
+        position: 'Kepala Sekolah',
+        phone_number: '081239',
+        avatar_url: null,
+        is_active: true,
+        created_at: new Date().toISOString(),
+      },
+      token: 'mock_token',
+      isAuthenticated: true,
+    });
+    const kepsekMockDetail = await TeacherSwotRepository.getCampaignDetail(mockList[0].id);
+    const printHtml = kepsekMockDetail ? buildTeacherSwotPrintHtml(kepsekMockDetail) : '';
 
     if (!prevWindow) {
       delete (globalThis as any).window;
@@ -588,11 +713,246 @@ export async function runTeacherSwotTestSuite(): Promise<TestSuiteResult> {
         clearedDraft === null &&
         mockList.length >= 1 &&
         submittedMock.respondentName === 'Guru (Anonim)' &&
+        mockDetail?.responsesRestricted === true &&
+        Array.isArray(mockDetail?.responses) &&
+        mockDetail.responses.length === 0 &&
+        kepsekMockDetail?.responsesRestricted === false &&
         printHtml.includes('SMP TERPADU AL-ITTIHADIYAH') &&
         printHtml.includes('break-inside: avoid') &&
         !printHtml.includes('<script>alert') &&
         printHtml.includes('&lt;script&gt;alert'),
       'SWOT 08. Draft Autosave, MockProvider & A4 Print: Local draft roundtrip, repository CRUD, and XSS-safe Kop Surat PDF HTML'
+    );
+
+    // ── 3. IFAS/EFAS Normalization (1.00), Cartesian Quadrants I-IV & NaN Guard ──
+    const emptyCalc = computeSwotIfasEfasMetrics([]);
+    const q1 = computeSwotFromFactorSeeds({
+      ifasSeeds: [
+        { id: 's1', group: 'STRENGTH', label: 'S1', rawWeight: 3, rating: 4.5, mentionCount: 3 },
+        { id: 'w1', group: 'WEAKNESS', label: 'W1', rawWeight: 1, rating: 2.0, mentionCount: 1 },
+      ],
+      efasSeeds: [
+        { id: 'o1', group: 'OPPORTUNITY', label: 'O1', rawWeight: 2, rating: 4.5, mentionCount: 2 },
+        { id: 't1', group: 'THREAT', label: 'T1', rawWeight: 1, rating: 2.0, mentionCount: 1 },
+      ],
+    });
+    const q2 = computeSwotFromFactorSeeds({
+      ifasSeeds: [
+        { id: 's1', group: 'STRENGTH', label: 'S1', rawWeight: 1, rating: 2.0, mentionCount: 1 },
+        { id: 'w1', group: 'WEAKNESS', label: 'W1', rawWeight: 3, rating: 4.5, mentionCount: 3 },
+      ],
+      efasSeeds: [
+        { id: 'o1', group: 'OPPORTUNITY', label: 'O1', rawWeight: 3, rating: 4.5, mentionCount: 3 },
+        { id: 't1', group: 'THREAT', label: 'T1', rawWeight: 1, rating: 2.0, mentionCount: 1 },
+      ],
+    });
+    const q3 = computeSwotFromFactorSeeds({
+      ifasSeeds: [
+        { id: 'w1', group: 'WEAKNESS', label: 'W1', rawWeight: 1, rating: 4.5, mentionCount: 2 },
+      ],
+      efasSeeds: [
+        { id: 't1', group: 'THREAT', label: 'T1', rawWeight: 1, rating: 4.5, mentionCount: 2 },
+      ],
+    });
+    const q4 = computeSwotFromFactorSeeds({
+      ifasSeeds: [
+        { id: 's1', group: 'STRENGTH', label: 'S1', rawWeight: 1, rating: 4.5, mentionCount: 2 },
+      ],
+      efasSeeds: [
+        { id: 't1', group: 'THREAT', label: 'T1', rawWeight: 1, rating: 4.5, mentionCount: 2 },
+      ],
+    });
+    assert(
+      emptyCalc.quadrant === 'NEUTRAL' &&
+        !Number.isNaN(emptyCalc.xAxis) &&
+        !Number.isNaN(emptyCalc.yAxis) &&
+        Math.abs(q1.internalWeightTotal - 1) < 1e-6 &&
+        Math.abs(q1.externalWeightTotal - 1) < 1e-6 &&
+        q1.quadrant === 'I' &&
+        q2.quadrant === 'II' &&
+        q3.quadrant === 'III' &&
+        q4.quadrant === 'IV',
+      'SWOT 09. IFAS/EFAS & Cartesian Quadrants: Weights normalize to 1.00, X=S-W / Y=O-T map Quadrants I-IV, zero NaN on empty/partial sets'
+    );
+
+    // ── 4. Server Hardening: AI Matrix RBAC (403 GURU / 200 KEPSEK / 404), Rollback, WIB EndDate, TargetAudience & Egress ──
+    const guruSaveAi = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${fakeDb.tokenGuru1}` },
+      query: { action: 'swot_save_ai_matrix' },
+      body: { campaignId: createdCampaignId, aiMatrix: aiRes.matrix },
+    });
+    await teachingSchedulesHandler(guruSaveAi.req, guruSaveAi.res);
+
+    const kepsekSaveAi = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${fakeDb.tokenKepsek}` },
+      query: { action: 'swot_save_ai_matrix' },
+      body: { campaignId: createdCampaignId, aiMatrix: aiRes.matrix },
+    });
+    await teachingSchedulesHandler(kepsekSaveAi.req, kepsekSaveAi.res);
+
+    const missingSaveAi = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${fakeDb.tokenAdmin}` },
+      query: { action: 'swot_save_ai_matrix' },
+      body: { campaignId: 'cmp_does_not_exist', aiMatrix: aiRes.matrix },
+    });
+    await teachingSchedulesHandler(missingSaveAi.req, missingSaveAi.res);
+
+    // Expired campaign endDate in WIB rejected 403 CAMPAIGN_EXPIRED
+    const expiredCampaignCreate = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${fakeDb.tokenAdmin}` },
+      query: { action: 'swot_save_campaign' },
+      body: {
+        title: 'Survei Kedaluwarsa',
+        status: 'ACTIVE',
+        startDate: '2020-01-01',
+        endDate: '2020-01-10',
+      },
+    });
+    await teachingSchedulesHandler(expiredCampaignCreate.req, expiredCampaignCreate.res);
+    const expiredCmpId = expiredCampaignCreate.res.getData()?.data?.id;
+    const submitExpired = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${fakeDb.tokenGuru1}` },
+      query: { action: 'swot_submit_response' },
+      body: { campaignId: expiredCmpId, identityChoice: 'ANONYMOUS', strengths: 'Uji kadaluarsa' },
+    });
+    await teachingSchedulesHandler(submitExpired.req, submitExpired.res);
+
+    // Target audience GURU_SMP blocks GURU_SMA, allows GURU_SMP; rollback restores participation when insert fails
+    const smpCampaignCreate = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${fakeDb.tokenAdmin}` },
+      query: { action: 'swot_save_campaign' },
+      body: {
+        title: 'Survei Khusus SMP',
+        targetAudience: 'GURU_SMP',
+        status: 'ACTIVE',
+        startDate: '2026-12-23',
+      },
+    });
+    await teachingSchedulesHandler(smpCampaignCreate.req, smpCampaignCreate.res);
+    const smpCmpId = smpCampaignCreate.res.getData()?.data?.id;
+
+    const smaBlockedOnSmp = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${fakeDb.tokenGuru2}` },
+      query: { action: 'swot_submit_response' },
+      body: { campaignId: smpCmpId, identityChoice: 'ANONYMOUS', strengths: 'Guru SMA mencoba isi SMP' },
+    });
+    await teachingSchedulesHandler(smaBlockedOnSmp.req, smaBlockedOnSmp.res);
+
+    // Trigger simulated failure on swot_responses insert -> participation lock rolls back -> second submit succeeds!
+    fakeDb.setForceNextResponseInsertError(true);
+    const rollbackFailAttempt = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${fakeDb.tokenGuru1}` },
+      query: { action: 'swot_submit_response' },
+      body: { campaignId: smpCmpId, identityChoice: 'ANONYMOUS', strengths: 'Percobaan gagal pertama' },
+    });
+    await teachingSchedulesHandler(rollbackFailAttempt.req, rollbackFailAttempt.res);
+
+    const retryAfterRollback = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${fakeDb.tokenGuru1}` },
+      query: { action: 'swot_submit_response' },
+      body: { campaignId: smpCmpId, identityChoice: 'ANONYMOUS', strengths: 'Berhasil setelah rollback' },
+    });
+    await teachingSchedulesHandler(retryAfterRollback.req, retryAfterRollback.res);
+
+    // Check list projection avoids fetching full ai_matrix JSONB column
+    const beforeListLogsCount = fakeDb.getSelectLogs().length;
+    const listCheck = createMockReqRes({
+      method: 'GET',
+      headers: { authorization: `Bearer ${fakeDb.tokenGuru1}` },
+      query: { action: 'swot_campaigns_list' },
+    });
+    await teachingSchedulesHandler(listCheck.req, listCheck.res);
+    const campaignSelectLog = fakeDb
+      .getSelectLogs()
+      .slice(beforeListLogsCount)
+      .find((l) => l.table === 'swot_campaigns');
+
+    assert(
+      guruSaveAi.res.getStatus() === 403 &&
+        kepsekSaveAi.res.getStatus() === 200 &&
+        missingSaveAi.res.getStatus() === 404 &&
+        submitExpired.res.getStatus() === 403 &&
+        submitExpired.res.getData()?.errorCode === 'CAMPAIGN_EXPIRED' &&
+        smaBlockedOnSmp.res.getStatus() === 403 &&
+        smaBlockedOnSmp.res.getData()?.errorCode === 'TARGET_AUDIENCE_MISMATCH' &&
+        rollbackFailAttempt.res.getStatus() === 400 &&
+        retryAfterRollback.res.getStatus() === 201 &&
+        Boolean(campaignSelectLog) &&
+        !campaignSelectLog!.cols.split(',').map((s) => s.trim()).includes('ai_matrix'),
+      'SWOT 10. Server Hardening & Egress: AI Matrix RBAC (403/200/404), WIB expiry, target_audience, atomic rollback & lean list query'
+    );
+
+    // ── 5. Gelombang 2: Official A4 Print (IFAS/EFAS, Cartesian X/Y, Principal NPP, QR, XSS Suggestion) & 0 Unicode Emoji ──
+    const richPrintHtml = kepsekMockDetail
+      ? buildTeacherSwotPrintHtml(kepsekMockDetail, {
+          teachers: [
+            {
+              id: 'usr_kepsek_real',
+              nip: '197504122005011002',
+              full_name: 'H. Ahmad Kepala Sekolah, M.Pd.',
+              role: 'KEPSEK',
+              position: 'Kepala Sekolah',
+              phone_number: '08123',
+              avatar_url: null,
+              is_active: true,
+              created_at: new Date().toISOString(),
+            },
+          ],
+          printDate: '2026-12-23',
+          qrPayload: {
+            docNo: 'SWOT-202612-UJI001',
+            verifyUrl: 'https://smart-absensi-guru-eight.vercel.app/verify-document?no=SWOT-202612-UJI001',
+            qrDataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB',
+          },
+        })
+      : '';
+
+    assert(
+      richPrintHtml.includes('Perhitungan IFAS, EFAS') &&
+        richPrintHtml.includes('Posisi Kuadran Kartesius') &&
+        richPrintHtml.includes('H. Ahmad Kepala Sekolah, M.Pd.') &&
+        richPrintHtml.includes('NPP. 197504122005011002') &&
+        richPrintHtml.includes('23 Desember 2026') &&
+        richPrintHtml.includes('SWOT-202612-UJI001') &&
+        richPrintHtml.includes('display: table-header-group') &&
+        !richPrintHtml.includes('<script>alert("saran-xss")') &&
+        richPrintHtml.includes('&lt;script&gt;alert(&quot;saran-xss&quot;)'),
+      'SWOT 11. Official A4 Print HTML: Renders IFAS/EFAS, Cartesian X/Y, Principal NPP, WIB print date, QR block & XSS-escaped suggestions'
+    );
+
+    const emojiRegex = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+    const swotUiFiles = [
+      'src/features/swot/components/TeacherSwotView.tsx',
+      'src/features/swot/components/TeacherSwotFormModal.tsx',
+      'src/features/swot/components/TeacherSwotResultsView.tsx',
+      'src/features/swot/components/TeacherSwotCampaignFormModal.tsx',
+      'src/utils/teacher-swot-print.utils.ts',
+    ];
+    let emojiViolations = 0;
+    for (const relPath of swotUiFiles) {
+      const content = fs.readFileSync(path.resolve(process.cwd(), relPath), 'utf8');
+      if (emojiRegex.test(content)) emojiViolations += 1;
+    }
+    const adminPageContent = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/features/admin/pages/AdminDashboardPage.tsx'),
+      'utf8'
+    );
+    const adminSwotLine =
+      adminPageContent.split(/\r?\n/).find((l) => l.includes("id: 'SWOT_SURVEY'")) || '';
+    const adminSwotHasEmoji = emojiRegex.test(adminSwotLine);
+
+    assert(
+      emojiViolations === 0 && !adminSwotHasEmoji && adminSwotLine.includes('SagaSwotQuadrantIcon'),
+      'SWOT 12. Visual Compliance: Zero Unicode emojis across SWOT UI components & Admin SWOT menu uses SagaSwotQuadrantIcon'
     );
   } catch (err: any) {
     assert(false, 'Teacher SWOT Test Suite: Unexpected exception', err?.message || String(err));

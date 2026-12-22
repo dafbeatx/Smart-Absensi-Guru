@@ -21,6 +21,7 @@ import {
   SagaSarprasIcon,
   SagaScheduleIcon,
   SagaStudentsIcon,
+  SagaSwotQuadrantIcon,
 } from '../../../components/ui/SagaServiceIcons';
 
 export interface AdminHubActionItem {
@@ -290,7 +291,7 @@ export const GuruAdminHubTabView: React.FC<GuruAdminHubTabViewProps> = ({
             subtitle: 'Isi survei SWOT (Anonim / Nama) & lihat hasil rekap semua guru',
             badge: 'Baru',
             tileClass: 'bg-teal-50 border-teal-200 text-[#0D5C46]',
-            icon: <SagaAspirationIcon className="w-6 h-6" />,
+            icon: <SagaSwotQuadrantIcon className="w-6 h-6" />,
             onClick: onOpenSwotSurvey,
           },
         ]

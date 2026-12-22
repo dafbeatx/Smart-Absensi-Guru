@@ -12,6 +12,7 @@ import { Button } from '../../../components/ui/Button';
 import { Sidebar } from '../../../components/ui/Sidebar';
 import type { SidebarItem } from '../../../components/ui/Sidebar';
 import { QrCodeScanIcon } from '../../../components/ui/QrCodeScanIcon';
+import { SagaSwotQuadrantIcon } from '../../../components/ui/SagaServiceIcons';
 import { AcademicCalendarManagement } from '../components/AcademicCalendarManagement';
 import { TeacherManagementTable } from '../components/TeacherManagementTable';
 import { TeachingScheduleManagement } from '../components/TeachingScheduleManagement';
@@ -706,7 +707,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
     { id: 'SETTINGS', label: 'Pengaturan', icon: '⚙️', hasDropdown: true },
     { id: 'SARPRAS', label: 'Inventaris Sarpras', icon: '📦' },
     { id: 'SURVEY_RESEARCH', label: 'Hasil Survey & Solusi Guru', icon: '📊' },
-    { id: 'SWOT_SURVEY', label: 'Analisis SWOT Guru', icon: '🧩' },
+    { id: 'SWOT_SURVEY', label: 'Analisis SWOT Guru', icon: <SagaSwotQuadrantIcon className="w-4 h-4" tone="dark" /> },
     { id: 'QR_POSTER', label: 'Poster QR', icon: '🖨️' },
     { id: 'SYSTEM_HEALTH', label: 'Kesehatan Cloud & AI', icon: '🩺' },
     { id: 'ABOUT', label: 'Tentang Aplikasi', icon: 'ℹ️' },

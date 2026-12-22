@@ -8,6 +8,38 @@ export type SwotRespondentUnit = 'SMP' | 'SMA' | 'UMUM';
 
 export type SwotIdentityChoice = 'ANONYMOUS' | 'NAMED';
 
+export type SwotFactorGroup = 'STRENGTH' | 'WEAKNESS' | 'OPPORTUNITY' | 'THREAT';
+
+export type SwotCartesianQuadrant = 'I' | 'II' | 'III' | 'IV' | 'NEUTRAL';
+
+export interface SwotWeightedFactor {
+  id: string;
+  group: SwotFactorGroup;
+  label: string;
+  weight: number;
+  rating: number;
+  weightedScore: number;
+  mentionCount: number;
+}
+
+export interface SwotIfasEfasSummary {
+  ifasFactors: SwotWeightedFactor[];
+  efasFactors: SwotWeightedFactor[];
+  internalWeightTotal: number;
+  externalWeightTotal: number;
+  strengthScore: number;
+  weaknessScore: number;
+  opportunityScore: number;
+  threatScore: number;
+  totalIfasScore: number;
+  totalEfasScore: number;
+  xAxis: number;
+  yAxis: number;
+  quadrant: SwotCartesianQuadrant;
+  quadrantLabel: string;
+  quadrantStrategyFocus: string;
+}
+
 export interface SwotRatings {
   management?: number; // Manajemen & kepemimpinan sekolah (1-5)
   facilities?: number; // Sarana prasarana & lingkungan belajar (1-5)
@@ -85,12 +117,14 @@ export interface SwotCampaignAggregateStats {
     overall: number;
   };
   topTopics: Array<{ topic: string; count: number }>;
+  ifasEfas: SwotIfasEfasSummary;
 }
 
 export interface SwotCampaignDetailPayload {
   campaign: SwotCampaignSummary;
   stats: SwotCampaignAggregateStats;
   responses: SwotResponseItem[];
+  responsesRestricted?: boolean;
   aiMatrix: SwotAiMatrix | null;
 }
 
@@ -179,4 +213,13 @@ export const SWOT_IDENTITY_POLICY_LABELS: Record<SwotIdentityPolicy, string> = {
 export function isSwotCampaignManagerRole(role?: string | null): boolean {
   const normalized = String(role || '').trim().toUpperCase();
   return normalized === 'ADMIN' || normalized === 'SUPERADMIN';
+}
+
+/**
+ * ADMIN, SUPERADMIN, and KEPSEK are authorized to read individual teacher SWOT responses
+ * and synthesize/overwrite the official school SWOT AI matrix.
+ */
+export function isSwotPrivilegedViewerRole(role?: string | null): boolean {
+  const normalized = String(role || '').trim().toUpperCase();
+  return normalized === 'ADMIN' || normalized === 'SUPERADMIN' || normalized === 'KEPSEK';
 }

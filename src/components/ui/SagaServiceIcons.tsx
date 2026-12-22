@@ -1094,3 +1094,39 @@ export const SagaEmptyListIllustration: React.FC<SagaIconProps> = ({
     <path d="M36.8 40L39.2 42.4L43.5 37.8" stroke="#1E293B" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
+
+export const SagaSwotQuadrantIcon: React.FC<SagaIconProps> = ({
+  className = 'w-6 h-6',
+  size,
+  ariaLabel,
+  tone = 'light',
+}) => {
+  const ink = getInkStroke(tone);
+  const darkMode = tone === 'dark';
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 36 36"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+      {...getSvgAccessibilityProps(ariaLabel)}
+    >
+      {/* 2x2 Quadrant Color Fills */}
+      <rect x="6.5" y="6.5" width="10.5" height="10.5" rx="2.5" fill={darkMode ? '#6EE7B7' : '#4ADE80'} fillOpacity={darkMode ? 0.85 : 0.78} />
+      <rect x="19" y="6.5" width="10.5" height="10.5" rx="2.5" fill="#FDE047" fillOpacity={darkMode ? 0.9 : 0.95} />
+      <rect x="6.5" y="19" width="10.5" height="10.5" rx="2.5" fill={darkMode ? '#93C5FD' : '#60A5FA'} fillOpacity={darkMode ? 0.85 : 0.78} />
+      <rect x="19" y="19" width="10.5" height="10.5" rx="2.5" fill={darkMode ? '#FDA4AF' : '#FB7185'} fillOpacity={darkMode ? 0.85 : 0.75} />
+
+      {/* Outer Matrix Frame & Crosshairs */}
+      <rect x="5.5" y="5.5" width="25" height="25" rx="4.5" stroke={ink} strokeWidth="2" strokeLinejoin="round" />
+      <path d="M18 6V30M6 18H30" stroke={ink} strokeWidth="2" strokeLinecap="round" />
+
+      {/* Strategy Target Dot in Quadrant I */}
+      <circle cx="24" cy="11.5" r="2.1" fill={darkMode ? '#0F172A' : '#1E293B'} />
+      <path d="M10.2 12L11.8 13.6L14.5 10.6" stroke="#0F172A" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+};

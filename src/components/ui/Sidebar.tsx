@@ -7,7 +7,7 @@ import type { SystemHealthReport } from '../../services/system-health.service';
 export interface SidebarItem {
   id: string;
   label: string;
-  icon: string;
+  icon: string | React.ReactNode;
   badge?: number | string;
   badgeVariant?: 'RED' | 'AMBER' | 'EMERALD' | 'BLUE' | 'NEUTRAL';
   color?: string;
@@ -114,7 +114,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               }`}
             >
               <div className="flex items-center gap-2.5 min-w-0 flex-1 text-left">
-                <span className="text-sm shrink-0">{item.icon}</span>
+                <span className="text-sm shrink-0 inline-flex items-center justify-center">{item.icon}</span>
                 <span className="truncate">{item.label}</span>
               </div>
               <div className="flex items-center gap-1 shrink-0">

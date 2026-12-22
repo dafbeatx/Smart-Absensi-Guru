@@ -1,12 +1,19 @@
 // api/_shared/teacher-swot-cloud.ts
 // Authenticated Server Proxy for School-to-Teacher SWOT Analysis Surveys.
 // Enforces Zero-Anon RLS, strict anonymity isolation (unlinkable when is_anonymous=true),
-// anti-spoofing on named dropdown submissions, and server-side aggregation readable by all teachers.
+// ADMIN/KEPSEK access isolation for individual responses & AI matrix saves,
+// atomic double-submit lock with compensating rollback, WIB expiry & audience checks,
+// and deterministic IFAS/EFAS + Cartesian Quadrant analytics.
 
 import { serverSupabase, type AuthSuccessContext } from './session-auth.js';
+import { buildSwotAggregateStats } from './swot-analytics-core.js';
 
 const SWOT_ADMIN_ROLES = new Set(['ADMIN', 'SUPERADMIN']);
+const SWOT_PRIVILEGED_VIEWER_ROLES = new Set(['ADMIN', 'SUPERADMIN', 'KEPSEK']);
 const STAFF_ROLES = new Set(['ADMIN', 'KEPSEK', 'SUPERADMIN', 'GURU', 'OPERATOR']);
+
+const CAMPAIGN_SUMMARY_COLUMNS =
+  'id, title, description, academic_year, semester, target_audience, identity_policy, status, start_date, end_date, ai_matrix_updated_at, created_by, created_by_name, created_at, updated_at, deleted_at';
 
 function normalizeRole(role?: string | null): string {
   return String(role || '').trim().toUpperCase();
@@ -16,8 +23,25 @@ function isSwotAdmin(auth: AuthSuccessContext): boolean {
   return SWOT_ADMIN_ROLES.has(normalizeRole(auth.user?.role || auth.role));
 }
 
+function isSwotPrivilegedViewer(auth: AuthSuccessContext): boolean {
+  return SWOT_PRIVILEGED_VIEWER_ROLES.has(normalizeRole(auth.user?.role || auth.role));
+}
+
 function isStaff(auth: AuthSuccessContext): boolean {
   return STAFF_ROLES.has(normalizeRole(auth.user?.role || auth.role));
+}
+
+function getTodayWibDate(): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+  } catch {
+    return new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+  }
 }
 
 function isMissingRelationError(err: any): boolean {
@@ -53,7 +77,7 @@ function mapCampaignSummary(
     participantCount,
     targetTeacherCount,
     hasSubmitted,
-    hasAiMatrix: Boolean(row.ai_matrix && typeof row.ai_matrix === 'object'),
+    hasAiMatrix: Boolean(row.ai_matrix_updated_at || (row.ai_matrix && typeof row.ai_matrix === 'object')),
     createdBy: String(row.created_by || ''),
     createdByName: String(row.created_by_name || 'Manajemen Sekolah'),
     createdAt: String(row.created_at || ''),
@@ -83,83 +107,117 @@ function mapResponseRow(row: any) {
   };
 }
 
-function buildAggregateStats(responses: ReturnType<typeof mapResponseRow>[]) {
-  const unitBreakdown: Record<'SMP' | 'SMA' | 'UMUM', number> = { SMP: 0, SMA: 0, UMUM: 0 };
-  const sums = { management: 0, facilities: 0, curriculum: 0, workClimate: 0 };
-  const counts = { management: 0, facilities: 0, curriculum: 0, workClimate: 0 };
-  const topicCounts = new Map<string, number>();
-
-  let anonymousCount = 0;
-  let namedCount = 0;
-
-  for (const r of responses) {
-    if (r.isAnonymous) anonymousCount += 1;
-    else namedCount += 1;
-
-    unitBreakdown[r.respondentUnit] = (unitBreakdown[r.respondentUnit] || 0) + 1;
-
-    (['management', 'facilities', 'curriculum', 'workClimate'] as const).forEach((dim) => {
-      const score = Number((r.ratings as any)?.[dim]);
-      if (Number.isFinite(score) && score >= 1 && score <= 5) {
-        sums[dim] += score;
-        counts[dim] += 1;
-      }
-    });
-
-    for (const tag of r.topicTags) {
-      const cleanTag = String(tag || '').trim();
-      if (!cleanTag) continue;
-      topicCounts.set(cleanTag, (topicCounts.get(cleanTag) || 0) + 1);
-    }
-  }
-
-  const avg = (sum: number, count: number) =>
-    count > 0 ? Number((sum / count).toFixed(2)) : 0;
-
-  const management = avg(sums.management, counts.management);
-  const facilities = avg(sums.facilities, counts.facilities);
-  const curriculum = avg(sums.curriculum, counts.curriculum);
-  const workClimate = avg(sums.workClimate, counts.workClimate);
-  const activeDims = [management, facilities, curriculum, workClimate].filter((v) => v > 0);
-  const overall =
-    activeDims.length > 0
-      ? Number((activeDims.reduce((a, b) => a + b, 0) / activeDims.length).toFixed(2))
-      : 0;
-
-  const topTopics = Array.from(topicCounts.entries())
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 8)
-    .map(([topic, count]) => ({ topic, count }));
-
-  return {
-    totalResponses: responses.length,
-    anonymousCount,
-    namedCount,
-    unitBreakdown,
-    ratingAverages: {
-      management,
-      facilities,
-      curriculum,
-      workClimate,
-      overall,
-    },
-    topTopics,
-  };
-}
-
-async function getActiveTeacherCount(): Promise<number> {
+async function getActiveTeacherCount(targetAudience = 'ALL'): Promise<number> {
   try {
-    const { count, error } = await serverSupabase
+    if (targetAudience === 'WALI_KELAS') {
+      const { count, error } = await serverSupabase
+        .from('homeroom_assignments')
+        .select('id', { count: 'exact', head: true })
+        .eq('is_active', true);
+      if (!error && typeof count === 'number' && count > 0) {
+        return count;
+      }
+    }
+
+    let query = serverSupabase
       .from('users')
       .select('id', { count: 'exact', head: true })
-      .eq('account_status', 'ACTIVE');
-    if (!error && typeof count === 'number' && count > 0) {
+      .eq('account_status', 'ACTIVE')
+      .in('role', ['GURU', 'KEPSEK', 'OPERATOR']);
+
+    if (targetAudience === 'GURU_SMP' && typeof query.ilike === 'function') {
+      query = query.ilike('position', '%SMP%');
+    } else if (targetAudience === 'GURU_SMA' && typeof query.ilike === 'function') {
+      query = query.ilike('position', '%SMA%');
+    }
+
+    const { count, error } = await query;
+    if (!error && typeof count === 'number' && count >= 0) {
       return count;
     }
   } catch {
     // ignore fallback
   }
   return 0;
+}
+
+async function verifyTargetAudienceEligibility(
+  auth: AuthSuccessContext,
+  targetAudience: string
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  if (!targetAudience || targetAudience === 'ALL' || isSwotAdmin(auth)) {
+    return { ok: true };
+  }
+
+  let positionText = String(auth.user?.position || '');
+  let teachingAssignmentText = '';
+
+  try {
+    const { data: userExtra, error } = await serverSupabase
+      .from('users')
+      .select('position, teaching_assignment')
+      .eq('id', auth.userId)
+      .maybeSingle();
+    if (!error && userExtra) {
+      if (userExtra.position) positionText = String(userExtra.position);
+      if (Array.isArray(userExtra.teaching_assignment)) {
+        teachingAssignmentText = userExtra.teaching_assignment.join(' ');
+      } else if (userExtra.teaching_assignment) {
+        teachingAssignmentText = String(userExtra.teaching_assignment);
+      }
+    }
+  } catch {
+    // schema-resilient fallback to auth.user.position
+  }
+
+  const combinedUpper = `${positionText} ${teachingAssignmentText}`.toUpperCase();
+
+  if (targetAudience === 'GURU_SMP') {
+    const isSmp = /\bSMP\b|ITTIHADIYAH|\bMTS\b/i.test(combinedUpper);
+    if (!isSmp) {
+      return {
+        ok: false,
+        message: 'Survei SWOT ini ditujukan khusus untuk Guru unit SMP.',
+      };
+    }
+    return { ok: true };
+  }
+
+  if (targetAudience === 'GURU_SMA') {
+    const isSma = /\bSMA\b|SALAAM|ASSALAAM|\bMA\b/i.test(combinedUpper);
+    if (!isSma) {
+      return {
+        ok: false,
+        message: 'Survei SWOT ini ditujukan khusus untuk Guru unit SMA.',
+      };
+    }
+    return { ok: true };
+  }
+
+  if (targetAudience === 'WALI_KELAS') {
+    if (/WALI\s*KELAS/i.test(combinedUpper)) {
+      return { ok: true };
+    }
+    try {
+      const { data: homeroom } = await serverSupabase
+        .from('homeroom_assignments')
+        .select('id')
+        .eq('teacher_id', auth.userId)
+        .eq('is_active', true)
+        .maybeSingle();
+      if (homeroom) {
+        return { ok: true };
+      }
+    } catch {
+      // ignore if table absent in minimal test stubs
+    }
+    return {
+      ok: false,
+      message: 'Survei SWOT ini ditujukan khusus untuk Wali Kelas aktif.',
+    };
+  }
+
+  return { ok: true };
 }
 
 export async function handleListSwotCampaigns(_req: any, auth: AuthSuccessContext) {
@@ -174,9 +232,7 @@ export async function handleListSwotCampaigns(_req: any, auth: AuthSuccessContex
   try {
     let query = serverSupabase
       .from('swot_campaigns')
-      .select(
-        'id, title, description, academic_year, semester, target_audience, identity_policy, status, start_date, end_date, ai_matrix, created_by, created_by_name, created_at, updated_at, deleted_at'
-      )
+      .select(CAMPAIGN_SUMMARY_COLUMNS)
       .is('deleted_at', null)
       .order('created_at', { ascending: false })
       .limit(50);
@@ -217,14 +273,24 @@ export async function handleListSwotCampaigns(_req: any, auth: AuthSuccessContex
       }
     }
 
-    const teacherCount = await getActiveTeacherCount();
-    const mapped = rows.map((row) =>
-      mapCampaignSummary(
-        row,
-        countMap.get(row.id) || 0,
-        teacherCount,
-        submittedSet.has(row.id)
-      )
+    const defaultTeacherCount = await getActiveTeacherCount('ALL');
+    const audienceCountCache = new Map<string, number>([['ALL', defaultTeacherCount]]);
+
+    const mapped = await Promise.all(
+      rows.map(async (row) => {
+        const aud = String(row.target_audience || 'ALL');
+        let targetCount = audienceCountCache.get(aud);
+        if (targetCount === undefined) {
+          targetCount = await getActiveTeacherCount(aud);
+          audienceCountCache.set(aud, targetCount);
+        }
+        return mapCampaignSummary(
+          row,
+          countMap.get(row.id) || 0,
+          targetCount,
+          submittedSet.has(row.id)
+        );
+      })
     );
 
     return { status: 200, body: { success: true, data: mapped } };
@@ -254,9 +320,7 @@ export async function handleGetSwotCampaignDetail(req: any, auth: AuthSuccessCon
 
   const { data: campaign, error } = await serverSupabase
     .from('swot_campaigns')
-    .select(
-      'id, title, description, academic_year, semester, target_audience, identity_policy, status, start_date, end_date, ai_matrix, ai_matrix_updated_at, created_by, created_by_name, created_at, updated_at, deleted_at'
-    )
+    .select(`${CAMPAIGN_SUMMARY_COLUMNS}, ai_matrix`)
     .eq('id', campaignId)
     .maybeSingle();
 
@@ -277,7 +341,7 @@ export async function handleGetSwotCampaignDetail(req: any, auth: AuthSuccessCon
 
   const partList = Array.isArray(parts) ? parts : [];
   const hasSubmitted = partList.some((p) => p.user_id === auth.userId);
-  const teacherCount = await getActiveTeacherCount();
+  const teacherCount = await getActiveTeacherCount(String(campaign.target_audience || 'ALL'));
 
   const { data: rawResponses, error: respErr } = await serverSupabase
     .from('swot_responses')
@@ -292,8 +356,9 @@ export async function handleGetSwotCampaignDetail(req: any, auth: AuthSuccessCon
     return { status: 500, body: { success: false, errorCode: 'DB_ERROR', errorMessage: respErr.message } };
   }
 
-  const responses = (Array.isArray(rawResponses) ? rawResponses : []).map(mapResponseRow);
-  const stats = buildAggregateStats(responses);
+  const fullResponses = (Array.isArray(rawResponses) ? rawResponses : []).map(mapResponseRow);
+  const stats = buildSwotAggregateStats(fullResponses);
+  const canReadFull = isSwotPrivilegedViewer(auth);
 
   return {
     status: 200,
@@ -302,7 +367,8 @@ export async function handleGetSwotCampaignDetail(req: any, auth: AuthSuccessCon
       data: {
         campaign: mapCampaignSummary(campaign, partList.length, teacherCount, hasSubmitted),
         stats,
-        responses,
+        responses: canReadFull ? fullResponses : [],
+        responsesRestricted: !canReadFull,
         aiMatrix: campaign.ai_matrix || null,
       },
     },
@@ -374,16 +440,24 @@ export async function handleSaveSwotCampaign(req: any, auth: AuthSuccessContext)
         updated_at: nowIso,
       })
       .eq('id', id)
-      .select()
+      .select(CAMPAIGN_SUMMARY_COLUMNS)
       .single();
 
     if (error) {
       return { status: 400, body: { success: false, errorCode: 'DB_ERROR', errorMessage: error.message } };
     }
-    const teacherCount = await getActiveTeacherCount();
+
+    const { data: parts } = await serverSupabase
+      .from('swot_participations')
+      .select('user_id')
+      .eq('campaign_id', id);
+    const partList = Array.isArray(parts) ? parts : [];
+    const hasSubmitted = partList.some((p) => p.user_id === auth.userId);
+    const teacherCount = await getActiveTeacherCount(targetAudience);
+
     return {
       status: 200,
-      body: { success: true, data: mapCampaignSummary(updated, 0, teacherCount, false) },
+      body: { success: true, data: mapCampaignSummary(updated, partList.length, teacherCount, hasSubmitted) },
     };
   }
 
@@ -407,14 +481,14 @@ export async function handleSaveSwotCampaign(req: any, auth: AuthSuccessContext)
         updated_at: nowIso,
       },
     ])
-    .select()
+    .select(CAMPAIGN_SUMMARY_COLUMNS)
     .single();
 
   if (error) {
     return { status: 400, body: { success: false, errorCode: 'DB_ERROR', errorMessage: error.message } };
   }
 
-  const teacherCount = await getActiveTeacherCount();
+  const teacherCount = await getActiveTeacherCount(targetAudience);
   return {
     status: 201,
     body: { success: true, data: mapCampaignSummary(inserted, 0, teacherCount, false) },
@@ -440,7 +514,7 @@ export async function handleSubmitSwotResponse(req: any, auth: AuthSuccessContex
 
   const { data: campaign, error: cmpErr } = await serverSupabase
     .from('swot_campaigns')
-    .select('id, status, identity_policy, deleted_at')
+    .select('id, status, identity_policy, target_audience, start_date, end_date, deleted_at')
     .eq('id', campaignId)
     .maybeSingle();
 
@@ -457,21 +531,32 @@ export async function handleSubmitSwotResponse(req: any, auth: AuthSuccessContex
     };
   }
 
-  // Prevent double submission cleanly
-  const { data: existingPart } = await serverSupabase
-    .from('swot_participations')
-    .select('campaign_id, user_id')
-    .eq('campaign_id', campaignId)
-    .eq('user_id', auth.userId)
-    .maybeSingle();
+  const endDateStr = campaign.end_date ? String(campaign.end_date).trim() : '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(endDateStr)) {
+    const todayWib = getTodayWibDate();
+    if (todayWib > endDateStr) {
+      return {
+        status: 403,
+        body: {
+          success: false,
+          errorCode: 'CAMPAIGN_EXPIRED',
+          errorMessage: `Batas akhir pengisian survei SWOT telah berakhir pada ${endDateStr}.`,
+        },
+      };
+    }
+  }
 
-  if (existingPart) {
+  const audienceCheck = await verifyTargetAudienceEligibility(
+    auth,
+    String(campaign.target_audience || 'ALL')
+  );
+  if (!audienceCheck.ok) {
     return {
-      status: 409,
+      status: 403,
       body: {
         success: false,
-        errorCode: 'ALREADY_SUBMITTED',
-        errorMessage: 'Anda sudah mengirimkan jawaban analisis SWOT untuk periode ini.',
+        errorCode: 'TARGET_AUDIENCE_MISMATCH',
+        errorMessage: audienceCheck.message,
       },
     };
   }
@@ -552,6 +637,37 @@ export async function handleSubmitSwotResponse(req: any, auth: AuthSuccessContex
   };
 
   const nowIso = new Date().toISOString();
+
+  // Atomic participation lock BEFORE inserting response prevents concurrent double submission (race condition)
+  const { error: partInsertErr } = await serverSupabase
+    .from('swot_participations')
+    .insert([
+      {
+        campaign_id: campaignId,
+        user_id: auth.userId,
+        submitted_at: nowIso,
+      },
+    ]);
+
+  if (partInsertErr) {
+    const errCode = String(partInsertErr.code || '');
+    const errMsg = String(partInsertErr.message || '').toLowerCase();
+    if (errCode === '23505' || errMsg.includes('duplicate') || errMsg.includes('already') || errMsg.includes('unique')) {
+      return {
+        status: 409,
+        body: {
+          success: false,
+          errorCode: 'ALREADY_SUBMITTED',
+          errorMessage: 'Anda sudah mengirimkan jawaban analisis SWOT untuk periode ini.',
+        },
+      };
+    }
+    return {
+      status: 500,
+      body: { success: false, errorCode: 'DB_ERROR', errorMessage: partInsertErr.message || 'Gagal mencatat partisipasi survei.' },
+    };
+  }
+
   const responseId = `swot_res_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
   const { data: insertedResp, error: insErr } = await serverSupabase
@@ -575,24 +691,24 @@ export async function handleSubmitSwotResponse(req: any, auth: AuthSuccessContex
         updated_at: nowIso,
       },
     ])
-    .select()
+    .select(
+      'id, campaign_id, is_anonymous, respondent_name, respondent_unit, topic_tags, ratings, strengths, weaknesses, opportunities, threats, suggestion, created_at'
+    )
     .single();
 
   if (insErr) {
+    // Compensating rollback so failed response insert never permanently locks the teacher out
+    try {
+      await serverSupabase
+        .from('swot_participations')
+        .delete()
+        .eq('campaign_id', campaignId)
+        .eq('user_id', auth.userId);
+    } catch {
+      // ignore rollback failure
+    }
     return { status: 400, body: { success: false, errorCode: 'DB_ERROR', errorMessage: insErr.message } };
   }
-
-  // Record unlinkable participation status cleanly
-  await serverSupabase.from('swot_participations').upsert(
-    [
-      {
-        campaign_id: campaignId,
-        user_id: auth.userId,
-        submitted_at: nowIso,
-      },
-    ],
-    { onConflict: 'campaign_id,user_id' }
-  );
 
   return {
     status: 201,
@@ -604,8 +720,15 @@ export async function handleSubmitSwotResponse(req: any, auth: AuthSuccessContex
 }
 
 export async function handleSaveSwotAiMatrix(req: any, auth: AuthSuccessContext) {
-  if (!isStaff(auth)) {
-    return { status: 403, body: { success: false, errorCode: 'AUTH_FORBIDDEN', errorMessage: 'Akses ditolak.' } };
+  if (!isSwotPrivilegedViewer(auth)) {
+    return {
+      status: 403,
+      body: {
+        success: false,
+        errorCode: 'AUTH_FORBIDDEN',
+        errorMessage: 'Hanya Admin atau Kepala Sekolah yang berwenang menyusun dan menyimpan matriks SWOT resmi.',
+      },
+    };
   }
 
   const body = req.body || {};
@@ -619,17 +742,23 @@ export async function handleSaveSwotAiMatrix(req: any, auth: AuthSuccessContext)
   }
 
   const nowIso = new Date().toISOString();
-  const { error } = await serverSupabase
+  const { data: updated, error } = await serverSupabase
     .from('swot_campaigns')
     .update({
       ai_matrix: aiMatrix,
       ai_matrix_updated_at: nowIso,
       updated_at: nowIso,
     })
-    .eq('id', campaignId);
+    .eq('id', campaignId)
+    .is('deleted_at', null)
+    .select('id')
+    .maybeSingle();
 
   if (error) {
     return { status: 400, body: { success: false, errorCode: 'DB_ERROR', errorMessage: error.message } };
+  }
+  if (!updated) {
+    return { status: 404, body: { success: false, errorCode: 'NOT_FOUND', errorMessage: 'Siklus survei SWOT tidak ditemukan.' } };
   }
 
   return { status: 200, body: { success: true, campaignId, aiMatrix } };

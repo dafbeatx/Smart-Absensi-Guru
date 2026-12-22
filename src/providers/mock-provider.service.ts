@@ -103,6 +103,7 @@ import type { OralExamAssignment, OralExamSession } from '../types/oral-exam.typ
 import type { MeetingMinute, MeetingMinuteSummary } from '../types/meeting-minutes.types';
 import {
   isSwotCampaignManagerRole,
+  isSwotPrivilegedViewerRole,
   type SaveSwotCampaignDTO,
   type SubmitSwotResponseDTO,
   type SwotAiMatrix,
@@ -110,6 +111,7 @@ import {
   type SwotCampaignSummary,
   type SwotResponseItem,
 } from '../types/teacher-swot.types';
+import { buildSwotAggregateStats } from '../utils/swot-analytics.utils';
 import {
   canCreateMeetingMinute,
   canDeleteMeetingMinute,
@@ -5625,6 +5627,7 @@ export class MockProvider implements IDataProvider {
   ): Promise<SwotCampaignDetailPayload | null> {
     const activeUser = useAuthStore.getState().user;
     const canManageSwot = isSwotCampaignManagerRole(activeUser?.role);
+    const canReadFull = !activeUser || isSwotPrivilegedViewerRole(activeUser.role);
     const state = this.loadMockSwotState();
     const cmp = state.campaigns.find((c) => c.id === campaignId && !c.deletedAt);
     if (!cmp) return null;
@@ -5651,33 +5654,7 @@ export class MockProvider implements IDataProvider {
       }));
 
     const parts = state.participations.filter((p) => p.campaignId === campaignId);
-    const unitBreakdown = { SMP: 0, SMA: 0, UMUM: 0 };
-    const topicCounts = new Map<string, number>();
-    const sums = { management: 0, facilities: 0, curriculum: 0, workClimate: 0 };
-    const counts = { management: 0, facilities: 0, curriculum: 0, workClimate: 0 };
-
-    responses.forEach((r) => {
-      unitBreakdown[r.respondentUnit] += 1;
-      (['management', 'facilities', 'curriculum', 'workClimate'] as const).forEach((dim) => {
-        const val = Number(r.ratings?.[dim]);
-        if (val >= 1 && val <= 5) {
-          sums[dim] += val;
-          counts[dim] += 1;
-        }
-      });
-      (r.topicTags || []).forEach((tag) => topicCounts.set(tag, (topicCounts.get(tag) || 0) + 1));
-    });
-
-    const avg = (s: number, c: number) => (c > 0 ? Number((s / c).toFixed(2)) : 0);
-    const m = avg(sums.management, counts.management);
-    const f = avg(sums.facilities, counts.facilities);
-    const cu = avg(sums.curriculum, counts.curriculum);
-    const w = avg(sums.workClimate, counts.workClimate);
-    const activeVals = [m, f, cu, w].filter((v) => v > 0);
-    const overall =
-      activeVals.length > 0
-        ? Number((activeVals.reduce((a, b) => a + b, 0) / activeVals.length).toFixed(2))
-        : 0;
+    const stats = buildSwotAggregateStats(responses);
 
     const allUsers = await this.getAllUsers(_token || 'MOCK_TOKEN').catch(() => []);
     return {
@@ -5688,24 +5665,9 @@ export class MockProvider implements IDataProvider {
         hasSubmitted: Boolean(activeUser?.id && parts.some((p) => p.userId === activeUser.id)),
         hasAiMatrix: Boolean(cmp.aiMatrix),
       },
-      stats: {
-        totalResponses: responses.length,
-        anonymousCount: responses.filter((r) => r.isAnonymous).length,
-        namedCount: responses.filter((r) => !r.isAnonymous).length,
-        unitBreakdown,
-        ratingAverages: {
-          management: m,
-          facilities: f,
-          curriculum: cu,
-          workClimate: w,
-          overall,
-        },
-        topTopics: Array.from(topicCounts.entries())
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, 8)
-          .map(([topic, count]) => ({ topic, count })),
-      },
-      responses,
+      stats,
+      responses: canReadFull ? responses : [],
+      responsesRestricted: !canReadFull,
       aiMatrix: cmp.aiMatrix || null,
     };
   }
@@ -5780,6 +5742,12 @@ export class MockProvider implements IDataProvider {
     if (cmp.status !== 'ACTIVE') {
       throw new Error('Periode survei SWOT sudah ditutup.');
     }
+    if (cmp.endDate && /^\d{4}-\d{2}-\d{2}$/.test(cmp.endDate)) {
+      const todayWib = getTodayDateInJakarta();
+      if (todayWib > cmp.endDate) {
+        throw new Error(`Batas akhir pengisian survei SWOT telah berakhir pada ${cmp.endDate}.`);
+      }
+    }
 
     if (
       state.participations.some((p) => p.campaignId === dto.campaignId && p.userId === actorId)
@@ -5836,17 +5804,22 @@ export class MockProvider implements IDataProvider {
     aiMatrix: SwotAiMatrix,
     _token?: string
   ): Promise<SwotAiMatrix> {
-    const state = this.loadMockSwotState();
-    const idx = state.campaigns.findIndex((c) => c.id === campaignId);
-    if (idx >= 0) {
-      state.campaigns[idx] = {
-        ...state.campaigns[idx],
-        aiMatrix,
-        hasAiMatrix: true,
-        updatedAt: new Date().toISOString(),
-      };
-      this.persistMockSwotState(state);
+    const activeUser = useAuthStore.getState().user;
+    if (activeUser && !isSwotPrivilegedViewerRole(activeUser.role)) {
+      throw new Error('Hanya Admin atau Kepala Sekolah yang berwenang menyimpan matriks SWOT.');
     }
+    const state = this.loadMockSwotState();
+    const idx = state.campaigns.findIndex((c) => c.id === campaignId && !c.deletedAt);
+    if (idx < 0) {
+      throw new Error('Siklus survei SWOT tidak ditemukan.');
+    }
+    state.campaigns[idx] = {
+      ...state.campaigns[idx],
+      aiMatrix,
+      hasAiMatrix: true,
+      updatedAt: new Date().toISOString(),
+    };
+    this.persistMockSwotState(state);
     return aiMatrix;
   }
 

@@ -30,6 +30,7 @@ import {
   SagaSarprasIcon,
   SagaScheduleIcon,
   SagaStudentsIcon,
+  SagaSwotQuadrantIcon,
 } from '../../../components/ui/SagaServiceIcons';
 
 interface QuickMenuVisualMeta {
@@ -252,7 +253,7 @@ function resolveQuickMenuVisual(id: string): QuickMenuVisualMeta {
         id,
         label: 'Survei SWOT',
         tileClass: WHITE_DOODLE_TILE,
-        icon: <SagaAspirationIcon className="w-8 h-8" />,
+        icon: <SagaSwotQuadrantIcon className="w-8 h-8" />,
       };
     case 'sarpras_inventory':
     case 'sarpras':

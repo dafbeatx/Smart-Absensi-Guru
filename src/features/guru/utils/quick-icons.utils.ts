@@ -29,6 +29,7 @@ import {
   SagaScheduleIcon,
   SagaSparkAiIcon,
   SagaStudentsIcon,
+  SagaSwotQuadrantIcon,
 } from '../../../components/ui/SagaServiceIcons';
 import type { UserProfile } from '../../../types/database.types';
 import { isUserSarprasOfficer } from '../../sarpras/utils/sarpras-access.utils';
@@ -291,7 +292,7 @@ export const ALL_QUICK_ICONS: QuickIconItem[] = [
     title: 'Survei SWOT',
     category: 'Bantuan & Komunikasi',
     description: 'Isi analisis SWOT sekolah (Anonim / Nama) & lihat hasil rekap bersama',
-    icon: SagaAspirationIcon,
+    icon: SagaSwotQuadrantIcon,
     colorClass: 'bg-white border-slate-200',
   },
   {

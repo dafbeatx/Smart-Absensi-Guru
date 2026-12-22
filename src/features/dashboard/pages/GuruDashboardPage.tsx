@@ -110,6 +110,7 @@ import {
   SagaScanQrIcon,
   SagaScheduleIcon,
   SagaStudentsIcon,
+  SagaSwotQuadrantIcon,
   type SagaAttendanceStatusVariant,
 } from '../../../components/ui/SagaServiceIcons';
 import { GuruDashboardHeader } from '../components/GuruDashboardHeader';
@@ -4484,11 +4485,8 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                     }}
                     className="group flex flex-col items-center justify-start text-center cursor-pointer p-1 min-w-0"
                   >
-                    <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-white border border-slate-200 shadow-2xs flex items-center justify-center group-active:scale-95 transition-transform shrink-0 relative">
-                      <SagaAspirationIcon className="w-8 h-8" />
-                      <span className="absolute -top-1 -right-1 px-1.5 py-0.5 text-[9px] font-bold bg-[#0D5C46] text-white rounded-full ring-2 ring-white">
-                        SWOT
-                      </span>
+                    <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-white border border-slate-200 shadow-2xs flex items-center justify-center group-active:scale-95 transition-transform shrink-0">
+                      <SagaSwotQuadrantIcon className="w-8 h-8" />
                     </div>
                     <span className="text-xs font-semibold text-[#0F172A] mt-1.5 leading-tight text-center line-clamp-2 w-full">
                       Survei SWOT

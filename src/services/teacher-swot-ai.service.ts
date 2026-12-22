@@ -1,9 +1,16 @@
 import { buildAuthenticatedFetchOptions } from '../utils/api-auth.utils';
+import { buildSwotAggregateStats } from '../utils/swot-analytics.utils';
 import { extractJsonObjectFromAIResponse } from './meeting-minutes-ai.service';
-import type { SwotAiMatrix, SwotResponseItem } from '../types/teacher-swot.types';
+import type {
+  SwotAiMatrix,
+  SwotCampaignAggregateStats,
+  SwotResponseItem,
+} from '../types/teacher-swot.types';
 
 const AI_TIMEOUT_MS = 20000;
-const MAX_RESPONSES_FOR_PROMPT = 35;
+const MAX_CLUSTER_POINTS_PER_QUADRANT = 8;
+const MAX_POINT_CHARS = 160;
+const MAX_USER_PROMPT_CHARS = 5800;
 
 export interface SynthesizeSwotResult {
   matrix: SwotAiMatrix;
@@ -11,16 +18,17 @@ export interface SynthesizeSwotResult {
   fallbackReason?: string;
 }
 
-function topUniqueLines(items: string[], limit = 6): string[] {
+function topUniqueLines(items: string[], limit = 6, maxChars = MAX_POINT_CHARS): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const raw of items) {
     const clean = String(raw || '').trim().replace(/\s+/g, ' ');
     if (clean.length < 4) continue;
-    const key = clean.toLowerCase().slice(0, 72);
+    const clipped = clean.length > maxChars ? `${clean.slice(0, maxChars - 3).trim()}...` : clean;
+    const key = clipped.toLowerCase().slice(0, 72);
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push(clean);
+    out.push(clipped);
     if (out.length >= limit) break;
   }
   return out;
@@ -36,37 +44,119 @@ function sanitizeStringArray(raw: unknown, fallback: string[]): string[] {
 }
 
 /**
+ * Builds an aggregated summary payload for `/api/ai` (IFAS/EFAS scores, Cartesian coordinates,
+ * top themes, and deduplicated S/W/O/T clusters) strictly below 6,000 characters.
+ */
+export function buildAggregatedSwotAiPrompt(params: {
+  campaignTitle: string;
+  responses: SwotResponseItem[];
+  stats?: SwotCampaignAggregateStats;
+}): string {
+  const stats = params.stats || buildSwotAggregateStats(params.responses);
+  const { ifasEfas, ratingAverages, unitBreakdown, topTopics } = stats;
+
+  const clusterS = topUniqueLines(
+    params.responses.map((r) => r.strengths),
+    MAX_CLUSTER_POINTS_PER_QUADRANT
+  );
+  const clusterW = topUniqueLines(
+    params.responses.map((r) => r.weaknesses),
+    MAX_CLUSTER_POINTS_PER_QUADRANT
+  );
+  const clusterO = topUniqueLines(
+    params.responses.map((r) => r.opportunities),
+    MAX_CLUSTER_POINTS_PER_QUADRANT
+  );
+  const clusterT = topUniqueLines(
+    params.responses.map((r) => r.threats),
+    MAX_CLUSTER_POINTS_PER_QUADRANT
+  );
+
+  const aggregatedSummary = {
+    temaSurvei: params.campaignTitle,
+    totalResponden: stats.totalResponses,
+    komposisiIdentitas: { anonim: stats.anonymousCount, bernama: stats.namedCount },
+    sebaranUnit: unitBreakdown,
+    rataRataAspek1Sampai5: ratingAverages,
+    ifasEfas: {
+      skorKekuatan_S: ifasEfas.strengthScore,
+      skorKelemahan_W: ifasEfas.weaknessScore,
+      skorPeluang_O: ifasEfas.opportunityScore,
+      skorAncaman_T: ifasEfas.threatScore,
+      sumbuKartesius_X: ifasEfas.xAxis,
+      sumbuKartesius_Y: ifasEfas.yAxis,
+      posisiKuadran: ifasEfas.quadrantLabel,
+      fokusStrategi: ifasEfas.quadrantStrategyFocus,
+    },
+    topikUtama: topTopics.slice(0, 6),
+    klasterMasukanGuru: {
+      kekuatan_S: clusterS,
+      kelemahan_W: clusterW,
+      peluang_O: clusterO,
+      ancaman_T: clusterT,
+    },
+  };
+
+  const rawPrompt = `Analisis hasil survei SWOT guru berikut berdasarkan agregasi kuantitatif IFAS/EFAS, posisi Kuadran Kartesius, dan klaster masukan utama guru:
+
+DATA AGREGASI SWOT:
+${JSON.stringify(aggregatedSummary)}
+
+Kembalikan HANYA JSON murni valid (tanpa markdown fence dan tanpa teks pengantar) dengan struktur persis:
+{
+  "executiveInsight": "2-3 kalimat ringkasan strategis bahasa Indonesia baku sesuai posisi kuadran sekolah.",
+  "topThemes": ["Maksimal 4 tema terkuat yang paling sering disorot guru"],
+  "strengths": ["3-5 poin kekuatan utama sekolah hasil sintesis"],
+  "weaknesses": ["3-5 poin kelemahan/kendala prioritas yang perlu diperbaiki"],
+  "opportunities": ["3-5 poin peluang pengembangan sekolah"],
+  "threats": ["3-5 poin tantangan/risiko eksternal"],
+  "strategies": {
+    "so": ["2-3 strategi SO (Maksimalkan Kekuatan + Peluang)"],
+    "wo": ["2-3 strategi WO (Perbaiki Kelemahan + Manfaatkan Peluang)"],
+    "st": ["2-3 strategi ST (Gunakan Kekuatan + Redam Ancaman)"],
+    "wt": ["2-3 strategi WT (Mitigasi Kelemahan + Hindari Ancaman)"]
+  }
+}`;
+
+  return rawPrompt.slice(0, MAX_USER_PROMPT_CHARS);
+}
+
+/**
  * Synthesizes aggregated teacher SWOT responses locally without AI network dependency.
  */
 export function buildDeterministicSwotMatrix(
   campaignTitle: string,
-  responses: SwotResponseItem[]
+  responses: SwotResponseItem[],
+  providedStats?: SwotCampaignAggregateStats
 ): SwotAiMatrix {
-  const strengths = topUniqueLines(responses.map((r) => r.strengths), 6);
-  const weaknesses = topUniqueLines(responses.map((r) => r.weaknesses), 6);
-  const opportunities = topUniqueLines(responses.map((r) => r.opportunities), 6);
-  const threats = topUniqueLines(responses.map((r) => r.threats), 6);
+  const stats = providedStats || buildSwotAggregateStats(responses);
+  const strengths = topUniqueLines(responses.map((r) => r.strengths), 6, 220);
+  const weaknesses = topUniqueLines(responses.map((r) => r.weaknesses), 6, 220);
+  const opportunities = topUniqueLines(responses.map((r) => r.opportunities), 6, 220);
+  const threats = topUniqueLines(responses.map((r) => r.threats), 6, 220);
 
-  const topicCounter = new Map<string, number>();
-  responses.forEach((r) => {
-    (r.topicTags || []).forEach((tag) => {
-      topicCounter.set(tag, (topicCounter.get(tag) || 0) + 1);
-    });
-  });
-  const topThemes = Array.from(topicCounter.entries())
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 4)
-    .map(([topic]) => topic);
+  const topThemes = stats.topTopics.slice(0, 4).map((t) => t.topic);
 
   const sList = strengths.length > 0 ? strengths : ['Kekompakan dewan guru dan budaya kerja positif'];
-  const wList = weaknesses.length > 0 ? weaknesses : ['Perlu optimalisasi sarana pembelajaran dan efisiensi koordinasi'];
-  const oList = opportunities.length > 0 ? opportunities : ['Pemanfaatan teknologi pembelajaran serta kolaborasi orang tua'];
-  const tList = threats.length > 0 ? threats : ['Dinamika fokus belajar siswa di luar jam sekolah'];
+  const wList =
+    weaknesses.length > 0
+      ? weaknesses
+      : ['Perlu optimalisasi sarana pembelajaran dan efisiensi koordinasi'];
+  const oList =
+    opportunities.length > 0
+      ? opportunities
+      : ['Pemanfaatan teknologi pembelajaran serta kolaborasi orang tua'];
+  const tList =
+    threats.length > 0 ? threats : ['Dinamika fokus belajar siswa di luar jam sekolah'];
 
   const themeHint = topThemes.length > 0 ? topThemes.join(', ') : 'mutu KBM dan tata kelola sekolah';
+  const quadrantNote =
+    stats.ifasEfas.quadrant !== 'NEUTRAL'
+      ? ` Posisi sekolah berada pada ${stats.ifasEfas.quadrantLabel} (X = ${stats.ifasEfas.xAxis}, Y = ${stats.ifasEfas.yAxis}).`
+      : '';
 
   return {
-    executiveInsight: `Berdasarkan ${responses.length} masukan guru pada "${campaignTitle}", fokus utama tertuju pada aspek ${themeHint}. Penguatan keunggulan internal serta pembenahan kendala teknis menjadi kunci peningkatan kualitas sekolah.`,
+    executiveInsight: `Berdasarkan ${stats.totalResponses || responses.length} masukan guru pada "${campaignTitle}", fokus utama tertuju pada aspek ${themeHint}.${quadrantNote} Penguatan keunggulan internal serta pembenahan kendala teknis menjadi kunci peningkatan mutu sekolah.`,
     topThemes,
     strengths: sList,
     weaknesses: wList,
@@ -97,17 +187,25 @@ export function buildDeterministicSwotMatrix(
 
 export class TeacherSwotAIService {
   /**
-   * Calls authenticated POST /api/ai to synthesize teacher SWOT inputs into a School SWOT Matrix
-   * and actionable SO / WO / ST / WT strategies, with honest local deterministic fallback.
+   * Calls authenticated POST /api/ai using `{ messages, temperature, max_tokens }` contract
+   * with aggregated SWOT metrics/clusters (< 6,000 chars) and explicit session token.
    */
   public static async synthesizeCampaign(params: {
     campaignTitle: string;
     responses: SwotResponseItem[];
+    stats?: SwotCampaignAggregateStats;
+    token?: string;
   }): Promise<SynthesizeSwotResult> {
-    const localMatrix = buildDeterministicSwotMatrix(params.campaignTitle, params.responses);
-    if (params.responses.length === 0) {
+    const computedStats = params.stats || buildSwotAggregateStats(params.responses);
+    const localMatrix = buildDeterministicSwotMatrix(
+      params.campaignTitle,
+      params.responses,
+      computedStats
+    );
+
+    if (params.responses.length === 0 && computedStats.totalResponses === 0) {
       return {
-        matrix: localMatrix,
+        matrix: { ...localMatrix, fallbackReason: 'EMPTY_RESPONSES' },
         source: 'LOCAL_DETERMINISTIC',
         fallbackReason: 'EMPTY_RESPONSES',
       };
@@ -121,49 +219,45 @@ export class TeacherSwotAIService {
       };
     }
 
-    const samplePayload = params.responses.slice(0, MAX_RESPONSES_FOR_PROMPT).map((r, idx) => ({
-      no: idx + 1,
-      unit: r.respondentUnit,
-      topics: r.topicTags,
-      S: r.strengths.slice(0, 260),
-      W: r.weaknesses.slice(0, 260),
-      O: r.opportunities.slice(0, 260),
-      T: r.threats.slice(0, 260),
-    }));
+    const userPrompt = buildAggregatedSwotAiPrompt({
+      campaignTitle: params.campaignTitle,
+      responses: params.responses,
+      stats: computedStats,
+    });
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), AI_TIMEOUT_MS);
 
     try {
-      const fetchOptions = buildAuthenticatedFetchOptions('POST', {
-        type: 'GENERIC',
-        prompt: `Anda adalah Konsultan Manajemen Pendidikan & Kepala Perencana Sekolah di Indonesia.
-Tugas Anda: Analisis hasil survei SWOT dari ${params.responses.length} guru untuk tema "${params.campaignTitle}".
+      const payload = {
+        messages: [
+          {
+            role: 'system' as const,
+            content:
+              'Anda adalah Konsultan Manajemen Pendidikan & Kepala Perencana Sekolah di Indonesia. Balas HANYA JSON murni yang valid dalam bahasa Indonesia baku tanpa markdown fence maupun teks tambahan.',
+          },
+          {
+            role: 'user' as const,
+            content: userPrompt,
+          },
+        ],
+        temperature: 0.4,
+        max_tokens: 1400,
+      };
 
-DATA MASUKAN GURU:
-${JSON.stringify(samplePayload)}
-
-Kembalikan HANYA JSON murni valid (tanpa markdown fence dan tanpa teks pengantar) dengan struktur persis:
-{
-  "executiveInsight": "2-3 kalimat ringkasan strategis bahasa Indonesia baku.",
-  "topThemes": ["Maksimal 4 tema terkuat yang sering disebut guru"],
-  "strengths": ["3-5 poin kekuatan utama sekolah hasil sintesis"],
-  "weaknesses": ["3-5 poin kelemahan/kendala prioritas yang perlu diperbaiki"],
-  "opportunities": ["3-5 poin peluang pengembangan sekolah"],
-  "threats": ["3-5 poin tantangan/risiko eksternal"],
-  "strategies": {
-    "so": ["2-3 strategi SO (Maksimalkan Kekuatan + Peluang)"],
-    "wo": ["2-3 strategi WO (Perbaiki Kelemahan + Manfaatkan Peluang)"],
-    "st": ["2-3 strategi ST (Gunakan Kekuatan + Redam Ancaman)"],
-    "wt": ["2-3 strategi WT (Mitigasi Kelemahan + Hindari Ancaman)"]
-  }
-}`,
-      });
+      const fetchOptions = buildAuthenticatedFetchOptions('POST', payload, params.token);
       fetchOptions.signal = controller.signal;
 
       const resp = await fetch('/api/ai', fetchOptions);
       if (!resp.ok) {
-        const reason = `HTTP_${resp.status}`;
+        const reason =
+          resp.status === 401 || resp.status === 403
+            ? 'UNAUTHENTICATED'
+            : resp.status === 429
+              ? 'RATE_LIMITED'
+              : resp.status === 503
+                ? 'API_UNAVAILABLE'
+                : `HTTP_${resp.status}`;
         return {
           matrix: { ...localMatrix, fallbackReason: reason },
           source: 'LOCAL_DETERMINISTIC',

@@ -20,6 +20,7 @@ import {
   SagaSarprasIcon,
   SagaScanQrIcon,
   SagaStudentsIcon,
+  SagaSwotQuadrantIcon,
 } from '../../../components/ui/SagaServiceIcons';
 
 export interface KepsekHubActionItem {
@@ -250,7 +251,7 @@ export const KepsekAdminHubTabView: React.FC<KepsekAdminHubTabViewProps> = ({
             subtitle: 'Survei kekuatan, kendala, peluang & strategi sekolah',
             badge: 'Terbuka',
             tileClass: 'bg-teal-50 border-teal-200 text-[#0D5C46]',
-            icon: <SagaAspirationIcon className="w-6 h-6" />,
+            icon: <SagaSwotQuadrantIcon className="w-6 h-6" />,
             onClick: onOpenSwotSurvey,
           },
         ]
