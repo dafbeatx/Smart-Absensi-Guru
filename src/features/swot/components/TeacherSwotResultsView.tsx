@@ -48,24 +48,24 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
       : 0;
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-slate-50 h-dvh md:static md:inset-auto md:z-auto md:h-auto md:bg-transparent">
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#F4F6F8] h-dvh overflow-hidden">
       {/* 1. STICKY HEADER */}
-      <header className="h-14 sm:h-16 px-4 sm:px-6 bg-white/95 backdrop-blur-md border-b border-slate-200 flex items-center justify-between gap-2 shrink-0 sticky top-0 z-20 pt-[env(safe-area-inset-top)] md:rounded-2xl md:mb-5 md:border">
+      <header className="min-h-14 sm:min-h-16 px-4 sm:px-6 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0 sticky top-0 z-20 pt-[env(safe-area-inset-top)]">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={onBack}
             aria-label="Kembali ke Daftar Survei"
-            className="min-h-11 min-w-11 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 inline-flex items-center justify-center gap-1.5 text-xs sm:text-sm font-bold cursor-pointer shrink-0"
+            className="min-h-11 min-w-11 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 inline-flex items-center justify-center gap-1.5 text-sm font-bold cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span className="hidden sm:inline">Daftar</span>
+            <span>Kembali</span>
           </button>
           <div className="min-w-0">
-            <h1 className="text-sm sm:text-lg font-black text-slate-900 truncate">
-              Rekap &amp; Matriks SWOT Sekolah
+            <h1 className="text-base sm:text-lg font-black text-slate-900 truncate">
+              Hasil Analisis SWOT
             </h1>
-            <p className="text-[11px] text-slate-500 truncate">{campaign.title}</p>
+            <p className="text-xs text-slate-500 truncate">{campaign.title}</p>
           </div>
         </div>
 
@@ -74,16 +74,16 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
             type="button"
             disabled={isSynthesizingAi || responses.length === 0}
             onClick={onSynthesizeAi}
-            className="min-h-11 px-3.5 rounded-xl bg-[#0D5C46] hover:bg-[#094333] disabled:opacity-50 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-11 px-3.5 rounded-xl bg-[#0D5C46] hover:bg-[#094333] disabled:opacity-50 text-white text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Sparkles className={`w-4 h-4 ${isSynthesizingAi ? 'animate-spin' : ''}`} />
-            <span>{isSynthesizingAi ? 'Menyusun...' : aiMatrix ? 'Perbarui AI' : 'Susun Matriks AI'}</span>
+            <span>{isSynthesizingAi ? 'Menyusun...' : aiMatrix ? 'Perbarui AI' : 'Matriks AI'}</span>
           </button>
 
           <button
             type="button"
             onClick={onPrintA4}
-            className="min-h-11 min-w-11 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            className="min-h-11 min-w-11 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Printer className="w-4 h-4" />
             <span className="hidden sm:inline">PDF A4</span>
@@ -92,8 +92,8 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
       </header>
 
       {/* 2. SCROLLABLE BODY */}
-      <main className="flex-1 overflow-y-auto px-4 py-4 md:px-0 md:py-0">
-        <div className="w-full max-w-7xl mx-auto space-y-5 pb-10">
+      <main className="flex-1 overflow-y-auto px-4 py-5 sm:py-6">
+        <div className="w-full max-w-4xl mx-auto space-y-5 pb-10">
           {/* RINGKASAN PARTISIPASI & SKOR */}
           <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             <div className="lg:col-span-5 bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 space-y-3">
@@ -424,37 +424,37 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
                       </div>
                     )}
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs sm:text-sm">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm leading-relaxed">
                       {resp.strengths && (
-                        <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200">
-                          <strong className="text-emerald-900 block text-[11px]">
+                        <div className="p-3 rounded-xl bg-white border border-slate-200 border-l-4 border-l-emerald-600">
+                          <strong className="text-emerald-900 block text-xs mb-0.5">
                             S — Kekuatan:
                           </strong>
-                          <span className="text-slate-800">{resp.strengths}</span>
+                          <span className="text-slate-900">{resp.strengths}</span>
                         </div>
                       )}
                       {resp.weaknesses && (
-                        <div className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200">
-                          <strong className="text-amber-900 block text-[11px]">
+                        <div className="p-3 rounded-xl bg-white border border-slate-200 border-l-4 border-l-amber-500">
+                          <strong className="text-amber-900 block text-xs mb-0.5">
                             W — Kelemahan:
                           </strong>
-                          <span className="text-slate-800">{resp.weaknesses}</span>
+                          <span className="text-slate-900">{resp.weaknesses}</span>
                         </div>
                       )}
                       {resp.opportunities && (
-                        <div className="p-2.5 rounded-xl bg-sky-50/70 border border-sky-200">
-                          <strong className="text-sky-900 block text-[11px]">
+                        <div className="p-3 rounded-xl bg-white border border-slate-200 border-l-4 border-l-sky-600">
+                          <strong className="text-sky-900 block text-xs mb-0.5">
                             O — Peluang:
                           </strong>
-                          <span className="text-slate-800">{resp.opportunities}</span>
+                          <span className="text-slate-900">{resp.opportunities}</span>
                         </div>
                       )}
                       {resp.threats && (
-                        <div className="p-2.5 rounded-xl bg-rose-50/70 border border-rose-200">
-                          <strong className="text-rose-900 block text-[11px]">
+                        <div className="p-3 rounded-xl bg-white border border-slate-200 border-l-4 border-l-rose-600">
+                          <strong className="text-rose-900 block text-xs mb-0.5">
                             T — Ancaman:
                           </strong>
-                          <span className="text-slate-800">{resp.threats}</span>
+                          <span className="text-slate-900">{resp.threats}</span>
                         </div>
                       )}
                     </div>

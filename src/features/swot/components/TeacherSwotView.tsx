@@ -245,209 +245,7 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
 
   return (
     <>
-      {activeResults ? (
-        <TeacherSwotResultsView
-          detail={activeResults}
-          isSynthesizingAi={isSynthesizingAi}
-          onSynthesizeAi={handleSynthesizeAi}
-          onPrintA4={handlePrintA4}
-          onBack={() => setActiveResults(null)}
-        />
-      ) : (
-        <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-5 pb-24 text-[#023246]">
-          {/* Header Halaman */}
-          <header className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-slate-200 space-y-4">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="space-y-1.5 min-w-0">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={onBack}
-                    className="min-h-11 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <ArrowLeft className="w-4 h-4" />
-                    <span>Kembali</span>
-                  </button>
-                  <span className="px-2.5 py-1 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-[11px] font-extrabold">
-                    Survei Sekolah ke Guru
-                  </span>
-                </div>
-                <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                  Analisis SWOT Dewan Guru
-                </h1>
-                <p className="text-xs sm:text-sm text-slate-500 max-w-2xl leading-relaxed">
-                  Pemetaan bersama kekuatan, kelemahan, peluang, dan tantangan sekolah oleh seluruh
-                  guru (pilihan Anonim atau Nama Dropdown) serta dapat dibaca bersama hasilnya.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => void loadCampaigns(false)}
-                  disabled={isLoading}
-                  className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs sm:text-sm font-bold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                >
-                  <RefreshCw className={`w-4 h-4 text-[#0D5C46] ${isLoading ? 'animate-spin' : ''}`} />
-                  <span>Muat Ulang</span>
-                </button>
-
-                {canManageCampaigns && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingCampaign(null);
-                      setCampaignFormOpen(true);
-                    }}
-                    className="min-h-11 px-4 rounded-xl bg-[#0D5C46] hover:bg-[#094333] text-white text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Buat Survei SWOT Guru</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          </header>
-
-          {/* Daftar Siklus Survei */}
-          {isLoading ? (
-            <div className="p-8 text-center bg-white rounded-2xl border border-slate-200 text-sm text-slate-500 font-semibold">
-              Memuat daftar survei Analisis SWOT...
-            </div>
-          ) : campaigns.length === 0 ? (
-            <div className="p-8 sm:p-12 text-center bg-white rounded-2xl border border-slate-200 space-y-3">
-              <ClipboardCheck className="w-10 h-10 text-slate-400 mx-auto" />
-              <h2 className="text-base font-black text-slate-900">
-                Belum Ada Siklus Survei SWOT
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
-                {canManageCampaigns
-                  ? 'Tekan tombol Buat Survei SWOT Guru untuk membuka pengisian survei Analisis SWOT kepada seluruh guru.'
-                  : 'Admin belum membuka siklus survei Analisis SWOT untuk periode ini.'}
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {campaigns.map((cmp) => {
-                const isClosed = cmp.status === 'CLOSED';
-                const isDraft = cmp.status === 'DRAFT';
-                return (
-                  <article
-                    key={cmp.id}
-                    className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 flex flex-col justify-between space-y-4"
-                  >
-                    <div className="space-y-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-black border ${
-                            isClosed
-                              ? 'bg-slate-100 text-slate-700 border-slate-200'
-                              : isDraft
-                                ? 'bg-amber-50 text-amber-900 border-amber-200'
-                                : 'bg-emerald-50 text-emerald-900 border-emerald-200'
-                          }`}
-                        >
-                          {isClosed ? 'Selesai / Ditutup' : isDraft ? 'Draf' : 'Aktif Dibuka'}
-                        </span>
-
-                        {cmp.hasSubmitted ? (
-                          <span className="px-2.5 py-1 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-[11px] font-bold inline-flex items-center gap-1">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-[#0D5C46]" />
-                            <span>Anda Sudah Mengisi</span>
-                          </span>
-                        ) : cmp.status === 'ACTIVE' ? (
-                          <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-950 text-[11px] font-black">
-                            Menunggu Masukan Anda
-                          </span>
-                        ) : null}
-                      </div>
-
-                      <h2 className="text-base font-black text-slate-900 leading-snug">
-                        {cmp.title}
-                      </h2>
-                      <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                        {cmp.description}
-                      </p>
-
-                      <div className="flex flex-wrap gap-2 text-[11px] text-slate-600 pt-1">
-                        <span className="px-2 py-0.5 rounded-md bg-slate-100 font-semibold">
-                          TA {cmp.academicYear} ({cmp.semester})
-                        </span>
-                        <span className="px-2 py-0.5 rounded-md bg-slate-100 font-semibold">
-                          {SWOT_AUDIENCE_LABELS[cmp.targetAudience]}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-md bg-slate-100 font-semibold">
-                          {SWOT_IDENTITY_POLICY_LABELS[cmp.identityPolicy]}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="pt-3 border-t border-slate-100 space-y-3">
-                      <div className="flex items-center justify-between text-xs text-slate-600">
-                        <span className="inline-flex items-center gap-1.5 font-semibold">
-                          <Users className="w-3.5 h-3.5 text-slate-400" />
-                          <span>
-                            {cmp.participantCount} guru telah berpartisipasi
-                          </span>
-                        </span>
-                        <span>{formatMeetingDateWib(cmp.startDate)}</span>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        {cmp.status === 'ACTIVE' && !cmp.hasSubmitted && (
-                          <button
-                            type="button"
-                            onClick={() => setActiveFormCampaign(cmp)}
-                            className="flex-1 min-h-11 px-4 rounded-xl bg-[#0D5C46] hover:bg-[#094333] text-white text-xs sm:text-sm font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                          >
-                            <ClipboardCheck className="w-4 h-4" />
-                            <span>Isi Survei SWOT</span>
-                          </button>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => void handleOpenResults(cmp.id)}
-                          className="flex-1 min-h-11 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                        >
-                          <BarChart3 className="w-4 h-4 text-[#023246]" />
-                          <span>Lihat Hasil &amp; Matriks</span>
-                        </button>
-
-                        {canManageCampaigns && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingCampaign(cmp);
-                                setCampaignFormOpen(true);
-                              }}
-                              aria-label={`Sunting ${cmp.title}`}
-                              className="min-h-11 min-w-11 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 inline-flex items-center justify-center cursor-pointer"
-                            >
-                              <Edit3 className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteCampaign(cmp)}
-                              aria-label={`Hapus ${cmp.title}`}
-                              className="min-h-11 min-w-11 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 inline-flex items-center justify-center cursor-pointer"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {activeFormCampaign && (
+      {activeFormCampaign ? (
         <TeacherSwotFormModal
           campaign={activeFormCampaign}
           currentUser={currentUser}
@@ -455,9 +253,7 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
           onSubmit={handleSubmitSwot}
           onClose={() => setActiveFormCampaign(null)}
         />
-      )}
-
-      {campaignFormOpen && (
+      ) : campaignFormOpen ? (
         <TeacherSwotCampaignFormModal
           initialCampaign={editingCampaign}
           onSave={handleSaveCampaign}
@@ -466,6 +262,207 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
             setEditingCampaign(null);
           }}
         />
+      ) : activeResults ? (
+        <TeacherSwotResultsView
+          detail={activeResults}
+          isSynthesizingAi={isSynthesizingAi}
+          onSynthesizeAi={handleSynthesizeAi}
+          onPrintA4={handlePrintA4}
+          onBack={() => setActiveResults(null)}
+        />
+      ) : (
+        <div className="fixed inset-0 z-40 w-full h-dvh bg-[#F4F6F8] flex flex-col overflow-hidden md:static md:inset-auto md:z-auto md:h-auto md:bg-transparent text-[#023246]">
+          {/* Sticky Header Mobile / Header Halaman Desktop */}
+          <header className="min-h-14 px-4 py-2.5 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0 md:rounded-2xl md:border md:max-w-6xl md:w-full md:mx-auto md:mt-6 md:px-6 md:py-4 pt-[max(10px,env(safe-area-inset-top))]">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={onBack}
+                className="min-h-11 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-sm font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Kembali</span>
+              </button>
+              <div className="min-w-0">
+                <h1 className="text-base sm:text-xl font-black text-slate-900 truncate">
+                  Analisis SWOT Dewan Guru
+                </h1>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => void loadCampaigns(false)}
+                disabled={isLoading}
+                aria-label="Muat Ulang Daftar SWOT"
+                className="min-h-11 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs sm:text-sm font-bold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-4 h-4 text-[#0D5C46] ${isLoading ? 'animate-spin' : ''}`} />
+                <span className="hidden sm:inline">Muat Ulang</span>
+              </button>
+
+              {canManageCampaigns && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingCampaign(null);
+                    setCampaignFormOpen(true);
+                  }}
+                  className="min-h-11 px-3.5 rounded-xl bg-[#0D5C46] hover:bg-[#094333] text-white text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Buat Survei</span>
+                </button>
+              )}
+            </div>
+          </header>
+
+          <main className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5 md:overflow-visible">
+            <div className="w-full max-w-6xl mx-auto space-y-4 pb-10">
+              <p className="text-sm text-slate-600 leading-relaxed bg-white rounded-2xl p-4 border border-slate-200">
+                Pemetaan bersama kekuatan, kelemahan, peluang, dan tantangan sekolah oleh seluruh
+                guru (pilihan Anonim atau Nama Dropdown) serta hasilnya dapat dilihat bersama.
+              </p>
+
+              {/* Daftar Siklus Survei */}
+              {isLoading ? (
+                <div className="p-8 text-center bg-white rounded-2xl border border-slate-200 text-sm text-slate-600 font-semibold">
+                  Memuat daftar survei Analisis SWOT...
+                </div>
+              ) : campaigns.length === 0 ? (
+                <div className="p-8 sm:p-12 text-center bg-white rounded-2xl border border-slate-200 space-y-3">
+                  <ClipboardCheck className="w-10 h-10 text-slate-400 mx-auto" />
+                  <h2 className="text-base font-black text-slate-900">
+                    Belum Ada Siklus Survei SWOT
+                  </h2>
+                  <p className="text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
+                    {canManageCampaigns
+                      ? 'Tekan tombol Buat Survei untuk membuka pengisian survei Analisis SWOT kepada seluruh guru.'
+                      : 'Admin belum membuka siklus survei Analisis SWOT untuk periode ini.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {campaigns.map((cmp) => {
+                    const isClosed = cmp.status === 'CLOSED';
+                    const isDraft = cmp.status === 'DRAFT';
+                    return (
+                      <article
+                        key={cmp.id}
+                        className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 flex flex-col justify-between space-y-4"
+                      >
+                        <div className="space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span
+                              className={`px-2.5 py-1 rounded-lg text-xs font-black border ${
+                                isClosed
+                                  ? 'bg-slate-100 text-slate-700 border-slate-200'
+                                  : isDraft
+                                    ? 'bg-amber-50 text-amber-900 border-amber-200'
+                                    : 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                              }`}
+                            >
+                              {isClosed ? 'Selesai / Ditutup' : isDraft ? 'Draf' : 'Aktif Dibuka'}
+                            </span>
+
+                            {cmp.hasSubmitted ? (
+                              <span className="px-2.5 py-1 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-xs font-bold inline-flex items-center gap-1">
+                                <CheckCircle2 className="w-3.5 h-3.5 text-[#0D5C46]" />
+                                <span>Sudah Mengisi</span>
+                              </span>
+                            ) : cmp.status === 'ACTIVE' ? (
+                              <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-950 text-xs font-black">
+                                Belum Mengisi
+                              </span>
+                            ) : null}
+                          </div>
+
+                          <h2 className="text-base sm:text-lg font-black text-slate-900 leading-snug">
+                            {cmp.title}
+                          </h2>
+                          <p className="text-sm text-slate-600 leading-relaxed">
+                            {cmp.description}
+                          </p>
+
+                          <div className="flex flex-wrap gap-2 text-xs text-slate-700 pt-1">
+                            <span className="px-2.5 py-1 rounded-md bg-slate-100 font-semibold">
+                              TA {cmp.academicYear} ({cmp.semester})
+                            </span>
+                            <span className="px-2.5 py-1 rounded-md bg-slate-100 font-semibold">
+                              {SWOT_AUDIENCE_LABELS[cmp.targetAudience]}
+                            </span>
+                            <span className="px-2.5 py-1 rounded-md bg-slate-100 font-semibold">
+                              {SWOT_IDENTITY_POLICY_LABELS[cmp.identityPolicy]}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="pt-3 border-t border-slate-100 space-y-3">
+                          <div className="flex items-center justify-between text-xs sm:text-sm text-slate-600">
+                            <span className="inline-flex items-center gap-1.5 font-semibold">
+                              <Users className="w-4 h-4 text-slate-400" />
+                              <span>{cmp.participantCount} guru berpartisipasi</span>
+                            </span>
+                            <span>{formatMeetingDateWib(cmp.startDate)}</span>
+                          </div>
+
+                          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5">
+                            {cmp.status === 'ACTIVE' && !cmp.hasSubmitted && (
+                              <button
+                                type="button"
+                                onClick={() => setActiveFormCampaign(cmp)}
+                                className="flex-1 min-h-12 px-4 rounded-xl bg-[#0D5C46] hover:bg-[#094333] text-white text-sm font-black inline-flex items-center justify-center gap-2 cursor-pointer"
+                              >
+                                <ClipboardCheck className="w-4 h-4" />
+                                <span>Isi Survei SWOT</span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => void handleOpenResults(cmp.id)}
+                              className="flex-1 min-h-12 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                            >
+                              <BarChart3 className="w-4 h-4 text-[#023246]" />
+                              <span>Lihat Hasil &amp; Matriks</span>
+                            </button>
+
+                            {canManageCampaigns && (
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingCampaign(cmp);
+                                    setCampaignFormOpen(true);
+                                  }}
+                                  aria-label={`Sunting ${cmp.title}`}
+                                  className="flex-1 sm:flex-none min-h-12 min-w-12 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 inline-flex items-center justify-center gap-1.5 text-sm font-bold cursor-pointer"
+                                >
+                                  <Edit3 className="w-4 h-4" />
+                                  <span className="sm:hidden">Sunting</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteCampaign(cmp)}
+                                  aria-label={`Hapus ${cmp.title}`}
+                                  className="flex-1 sm:flex-none min-h-12 min-w-12 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 inline-flex items-center justify-center gap-1.5 text-sm font-bold cursor-pointer"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                  <span className="sm:hidden">Hapus</span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </main>
+        </div>
       )}
 
       {confirmDeleteCampaign && (
