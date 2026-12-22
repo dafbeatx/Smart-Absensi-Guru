@@ -62,6 +62,7 @@ export interface GuruAdminHubTabViewProps {
   onOpenChallenge: () => void;
   onOpenLeaderboard: () => void;
   onOpenSurveyAnalytics: () => void;
+  onOpenSwotSurvey?: () => void;
   onOpenRfidKiosk: () => void;
   onOpenGamePid: () => void;
   onOpenSarpras: () => void;
@@ -97,6 +98,7 @@ export const GuruAdminHubTabView: React.FC<GuruAdminHubTabViewProps> = ({
   onOpenChallenge,
   onOpenLeaderboard,
   onOpenSurveyAnalytics,
+  onOpenSwotSurvey,
   onOpenRfidKiosk,
   onOpenGamePid,
   onOpenSarpras,
@@ -280,6 +282,19 @@ export const GuruAdminHubTabView: React.FC<GuruAdminHubTabViewProps> = ({
       icon: <SagaAspirationIcon className="w-6 h-6" />,
       onClick: onOpenSurveyAnalytics,
     },
+    ...(onOpenSwotSurvey
+      ? [
+          {
+            id: 'swot_survey',
+            title: 'Analisis SWOT Sekolah',
+            subtitle: 'Isi survei SWOT (Anonim / Nama) & lihat hasil rekap semua guru',
+            badge: 'Baru',
+            tileClass: 'bg-teal-50 border-teal-200 text-[#0D5C46]',
+            icon: <SagaAspirationIcon className="w-6 h-6" />,
+            onClick: onOpenSwotSurvey,
+          },
+        ]
+      : []),
     {
       id: 'student_kiosk',
       title: 'Terminal RFID Siswa',

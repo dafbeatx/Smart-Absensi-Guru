@@ -31,6 +31,13 @@ import {
   handleLockMeetingMinute,
   handleIssueMeetingDocToken,
 } from '../_shared/meeting-minutes-cloud.js';
+import {
+  handleListSwotCampaigns,
+  handleGetSwotCampaignDetail,
+  handleSaveSwotCampaign,
+  handleSubmitSwotResponse,
+  handleSaveSwotAiMatrix,
+} from '../_shared/teacher-swot-cloud.js';
 
 function normalizeDayOfWeek(day: any): number {
   if (typeof day === 'number' && day >= 1 && day <= 6) return day;
@@ -62,7 +69,10 @@ export default async function handler(req: any, res: any) {
 
   const action = String(req.query?.action || req.body?.action || '').trim();
   const isAuthenticatedGetAction =
-    action === 'meeting_minutes_list' || action === 'meeting_minutes_detail';
+    action === 'meeting_minutes_list' ||
+    action === 'meeting_minutes_detail' ||
+    action === 'swot_campaigns_list' ||
+    action === 'swot_campaign_detail';
 
   // ── GET: Public Read Teaching Schedules OR Fail-Closed Document Verification ─
   if (req.method === 'GET' && !isAuthenticatedGetAction) {
@@ -147,6 +157,32 @@ export default async function handler(req: any, res: any) {
     req.method === 'POST'
   ) {
     const result = await handleIssueMeetingDocToken(req, auth);
+    return res.status(result.status).json(result.body);
+  }
+
+  // Authenticated School-to-Teacher SWOT Survey Proxy Actions (Zero-Anon RLS)
+  if (action === 'swot_campaigns_list' && req.method === 'GET') {
+    const result = await handleListSwotCampaigns(req, auth);
+    return res.status(result.status).json(result.body);
+  }
+
+  if (action === 'swot_campaign_detail' && req.method === 'GET') {
+    const result = await handleGetSwotCampaignDetail(req, auth);
+    return res.status(result.status).json(result.body);
+  }
+
+  if (action === 'swot_save_campaign' && ['POST', 'PUT'].includes(req.method)) {
+    const result = await handleSaveSwotCampaign(req, auth);
+    return res.status(result.status).json(result.body);
+  }
+
+  if (action === 'swot_submit_response' && req.method === 'POST') {
+    const result = await handleSubmitSwotResponse(req, auth);
+    return res.status(result.status).json(result.body);
+  }
+
+  if (action === 'swot_save_ai_matrix' && req.method === 'POST') {
+    const result = await handleSaveSwotAiMatrix(req, auth);
     return res.status(result.status).json(result.body);
   }
 

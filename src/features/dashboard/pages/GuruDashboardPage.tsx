@@ -49,6 +49,7 @@ import { AdministrationHubModal } from '../../administration/components/Administ
 import { PengimbasanPresentationModal } from '../../administration/components/PengimbasanPresentationModal';
 import { ExamScheduleAndProctorModal } from '../../administration/components/ExamScheduleAndProctorModal';
 import { MeetingMinutesView } from '../../meeting-minutes/components/MeetingMinutesView';
+import { TeacherSwotView } from '../../swot/components/TeacherSwotView';
 
 const OralExamAssessmentModal = React.lazy(() =>
   import('../../administration/components/OralExamAssessmentModal').then((m) => ({
@@ -354,7 +355,8 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
 
   const [activeTab, setActiveTab] = useState<GuruMainTab>('BERANDA');
   const [notifReturnTab, setNotifReturnTab] = useState<Exclude<GuruMainTab, 'NOTIFIKASI'>>('BERANDA');
-  const [berandaLayer, setBerandaLayer] = useState<'HOME' | 'ALL_FEATURES' | 'CHALLENGE' | 'ABOUT' | 'EDUCATION' | 'STUDENT_BEHAVIOR' | 'NOTULEN' | 'SURVEY_ANALYTICS' | 'GAME_PID' | 'BIMTEK' | 'COUNSELING_BK' | 'ORAL_EXAM'>('HOME');
+  const [berandaLayer, setBerandaLayer] = useState<'HOME' | 'ALL_FEATURES' | 'CHALLENGE' | 'ABOUT' | 'EDUCATION' | 'STUDENT_BEHAVIOR' | 'NOTULEN' | 'SURVEY_ANALYTICS' | 'SWOT_SURVEY' | 'GAME_PID' | 'BIMTEK' | 'COUNSELING_BK' | 'ORAL_EXAM'>('HOME');
+  const [swotReturnTarget, setSwotReturnTarget] = useState<'HOME' | 'ALL_FEATURES' | 'ADMIN'>('HOME');
   const [bimtekReturnTarget, setBimtekReturnTarget] = useState<'HOME' | 'ALL_FEATURES'>('HOME');
   const [counselingReturnTarget, setCounselingReturnTarget] = useState<'HOME' | 'ALL_FEATURES'>('HOME');
   const [oralExamReturnTarget, setOralExamReturnTarget] = useState<'HOME' | 'ALL_FEATURES'>('HOME');
@@ -919,6 +921,13 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
         handleBackFromEducation();
       } else if (berandaLayer === 'NOTULEN') {
         setBerandaLayer(notulenReturnTarget || 'HOME');
+      } else if (berandaLayer === 'SWOT_SURVEY') {
+        if (swotReturnTarget === 'ADMIN') {
+          setActiveTab('ADMIN');
+          setBerandaLayer('HOME');
+        } else {
+          setBerandaLayer(swotReturnTarget || 'HOME');
+        }
       } else if (berandaLayer === 'STUDENT_BEHAVIOR') {
         setBerandaLayer(studentBehaviorReturnTarget || 'HOME');
       } else if (berandaLayer === 'SURVEY_ANALYTICS') {
@@ -1002,6 +1011,11 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       case 'notulen':
         setNotulenReturnTarget(berandaLayer === 'ALL_FEATURES' ? 'ALL_FEATURES' : 'HOME');
         setBerandaLayer('NOTULEN');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        break;
+      case 'swot_survey':
+        setSwotReturnTarget(berandaLayer === 'ALL_FEATURES' ? 'ALL_FEATURES' : 'HOME');
+        setBerandaLayer('SWOT_SURVEY');
         window.scrollTo({ top: 0, behavior: 'smooth' });
         break;
       case 'koreksi':
@@ -4142,6 +4156,12 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
               setBerandaLayer('SURVEY_ANALYTICS');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
+            onOpenSwotSurvey={() => {
+              setSwotReturnTarget('ADMIN');
+              setActiveTab('BERANDA');
+              setBerandaLayer('SWOT_SURVEY');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
             onOpenRfidKiosk={() => setIsStudentKioskOpen(true)}
             onOpenGamePid={() => handleQuickIconClick('game_pid')}
             onOpenSarpras={() => setIsSarprasModalOpen(true)}
@@ -4452,6 +4472,26 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                     </div>
                     <span className="text-xs font-semibold text-[#0F172A] mt-1.5 leading-tight text-center line-clamp-2 w-full">
                       Notulen
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSwotReturnTarget('ALL_FEATURES');
+                      setBerandaLayer('SWOT_SURVEY');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="group flex flex-col items-center justify-start text-center cursor-pointer p-1 min-w-0"
+                  >
+                    <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-white border border-slate-200 shadow-2xs flex items-center justify-center group-active:scale-95 transition-transform shrink-0 relative">
+                      <SagaAspirationIcon className="w-8 h-8" />
+                      <span className="absolute -top-1 -right-1 px-1.5 py-0.5 text-[9px] font-bold bg-[#0D5C46] text-white rounded-full ring-2 ring-white">
+                        SWOT
+                      </span>
+                    </div>
+                    <span className="text-xs font-semibold text-[#0F172A] mt-1.5 leading-tight text-center line-clamp-2 w-full">
+                      Survei SWOT
                     </span>
                   </button>
 
@@ -4906,6 +4946,22 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
             currentUser={effectiveUser}
             onBack={() => {
               setBerandaLayer(notulenReturnTarget);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
+
+        {/* ── LAYER: ANALISIS SWOT DEWAN GURU (DEDICATED FULL VIEW - NON-POPUP) ─── */}
+        {activeTab === 'BERANDA' && berandaLayer === 'SWOT_SURVEY' && (
+          <TeacherSwotView
+            currentUser={effectiveUser}
+            onBack={() => {
+              if (swotReturnTarget === 'ADMIN') {
+                setActiveTab('ADMIN');
+                setBerandaLayer('HOME');
+              } else {
+                setBerandaLayer(swotReturnTarget === 'ALL_FEATURES' ? 'ALL_FEATURES' : 'HOME');
+              }
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
           />

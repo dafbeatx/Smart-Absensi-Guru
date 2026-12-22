@@ -137,6 +137,7 @@ import { SchoolWeatherStrip } from '../../../components/dashboard/SchoolWeatherS
 import { NotificationPreferencesModal } from '../../../components/dashboard/NotificationPreferencesModal';
 import { VoiceSettingsCard } from '../../../components/dashboard/VoiceSettingsCard';
 import { DailySurveyReminderBanner } from '../../../components/survey/DailySurveyReminderBanner';
+import { TeacherSwotView } from '../../swot/components/TeacherSwotView';
 import { PWAInstallPrompt } from '../../../components/ui/PWAInstallPrompt';
 
 const OralExamAssessmentModal = React.lazy(() =>
@@ -167,6 +168,7 @@ type KepsekBerandaLayer =
   | 'SARPRAS'
   | 'NOTULEN'
   | 'SURVEY_RESEARCH'
+  | 'SWOT_SURVEY'
   | 'BIMTEK'
   | 'COUNSELING_BK'
   | 'GAME_PID'
@@ -1871,6 +1873,13 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
           </div>
         )}
 
+        {activeTab === 'BERANDA' && berandaLayer === 'SWOT_SURVEY' && (
+          <TeacherSwotView
+            currentUser={user}
+            onBack={handleCloseSubLayer}
+          />
+        )}
+
         {activeTab === 'BERANDA' && berandaLayer === 'BIMTEK' && (
           <BimtekManagementView
             currentUser={user}
@@ -1972,6 +1981,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
             onOpenComplaints={() => openBerandaLayer('COMPLAINTS', 'ADMIN')}
             onOpenBroadcast={() => openBerandaLayer('ANNOUNCEMENT', 'ADMIN')}
             onOpenSurveyAnalytics={() => openBerandaLayer('SURVEY_RESEARCH', 'ADMIN')}
+            onOpenSwotSurvey={() => openBerandaLayer('SWOT_SURVEY', 'ADMIN')}
             onOpenOralExam={() => openBerandaLayer('ORAL_EXAM', 'ADMIN')}
             onOpenQuestionCorrection={() => setIsQuestionCorrectionOpen(true)}
             onOpenTeachers={() => openBerandaLayer('TEACHERS', 'ADMIN')}

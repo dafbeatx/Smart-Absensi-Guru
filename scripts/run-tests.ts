@@ -8,6 +8,7 @@ import { runBroadcastWave1SecurityTestSuite } from '../src/services/__tests__/br
 import { runBroadcastWavesServerSecurityTestSuite } from '../src/services/__tests__/broadcast-waves-server-security.test';
 import { runCorrectionUpdateGuardTestSuite } from '../src/services/__tests__/correction-update-guard.test';
 import { runDeviceBindingSecurityTestSuite } from '../src/services/__tests__/device-binding-security.test';
+import { runTeacherSwotTestSuite } from '../src/services/__tests__/teacher-swot.test';
 
 async function main() {
   console.log('\n============================================================');
@@ -57,6 +58,17 @@ async function main() {
   });
   summary.totalPassed += deviceBindingSuite.passed;
   summary.totalFailed += deviceBindingSuite.failed;
+  summary.totalSuites += 1;
+
+  const teacherSwotSuite = await runTeacherSwotTestSuite();
+  summary.suites.push({
+    suiteName: teacherSwotSuite.suiteName,
+    passed: teacherSwotSuite.passed,
+    failed: teacherSwotSuite.failed,
+    results: teacherSwotSuite.results,
+  });
+  summary.totalPassed += teacherSwotSuite.passed;
+  summary.totalFailed += teacherSwotSuite.failed;
   summary.totalSuites += 1;
 
   summary.suites.forEach((suite, idx) => {

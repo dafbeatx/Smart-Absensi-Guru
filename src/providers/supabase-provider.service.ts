@@ -74,6 +74,14 @@ import type {
   WeeklySurveySummary,
   WeeklySurveyResponse,
 } from '../types/database.types';
+import type {
+  SaveSwotCampaignDTO,
+  SubmitSwotResponseDTO,
+  SwotAiMatrix,
+  SwotCampaignDetailPayload,
+  SwotCampaignSummary,
+  SwotResponseItem,
+} from '../types/teacher-swot.types';
 import { calculateSurveySummary } from '../services/research-survey.service';
 import type { LoginDTO, LoginResponseDTO } from '../repositories/AuthRepository';
 import type {
@@ -10714,6 +10722,122 @@ export class SupabaseProvider implements IDataProvider {
     // Dinonaktifkan pada Gelombang 1 (Zero-Anon & hemat Supabase Log Ingestion):
     // Tidak membuat langganan postgres_changes ke public.meeting_minutes.
     return () => {};
+  }
+
+  // ── School-to-Teacher SWOT Analysis Survey API (Authenticated Server Proxy) ──
+  private cachedSwotCampaigns: SwotCampaignSummary[] | null = null;
+  private cachedSwotCampaignsTimestamp = 0;
+  private cachedSwotDetails = new Map<string, { data: SwotCampaignDetailPayload; timestamp: number }>();
+
+  private invalidateSwotCache(campaignId?: string): void {
+    this.cachedSwotCampaigns = null;
+    this.cachedSwotCampaignsTimestamp = 0;
+    if (campaignId) {
+      this.cachedSwotDetails.delete(campaignId);
+    } else {
+      this.cachedSwotDetails.clear();
+    }
+  }
+
+  public async getSwotCampaigns(token?: string): Promise<SwotCampaignSummary[]> {
+    const now = Date.now();
+    if (this.cachedSwotCampaigns && now - this.cachedSwotCampaignsTimestamp < 180000) {
+      return this.cachedSwotCampaigns;
+    }
+
+    return this.dedupeRequest('getSwotCampaigns', async () => {
+      const resp = await fetch(
+        '/api/admin/teaching-schedules?action=swot_campaigns_list',
+        buildAuthenticatedFetchOptions('GET', undefined, token)
+      );
+      const json = await resp.json().catch(() => null);
+      if (!resp.ok || !json?.success || !Array.isArray(json.data)) {
+        throw new Error(json?.errorMessage || `HTTP ${resp.status}: Gagal memuat daftar survei SWOT.`);
+      }
+      const list = json.data as SwotCampaignSummary[];
+      this.cachedSwotCampaigns = list;
+      this.cachedSwotCampaignsTimestamp = Date.now();
+      return list;
+    });
+  }
+
+  public async getSwotCampaignDetail(
+    campaignId: string,
+    token?: string
+  ): Promise<SwotCampaignDetailPayload | null> {
+    if (!campaignId) return null;
+    const now = Date.now();
+    const cached = this.cachedSwotDetails.get(campaignId);
+    if (cached && now - cached.timestamp < 120000) {
+      return cached.data;
+    }
+
+    return this.dedupeRequest(`getSwotCampaignDetail_${campaignId}`, async () => {
+      const resp = await fetch(
+        `/api/admin/teaching-schedules?action=swot_campaign_detail&id=${encodeURIComponent(campaignId)}`,
+        buildAuthenticatedFetchOptions('GET', undefined, token)
+      );
+      if (resp.status === 404) return null;
+      const json = await resp.json().catch(() => null);
+      if (!resp.ok || !json?.success || !json.data) {
+        throw new Error(json?.errorMessage || `HTTP ${resp.status}: Gagal memuat hasil survei SWOT.`);
+      }
+      const payload = json.data as SwotCampaignDetailPayload;
+      this.cachedSwotDetails.set(campaignId, { data: payload, timestamp: Date.now() });
+      return payload;
+    });
+  }
+
+  public async saveSwotCampaign(
+    dto: SaveSwotCampaignDTO,
+    token?: string
+  ): Promise<SwotCampaignSummary | boolean> {
+    this.invalidateSwotCache(dto.id);
+    const resp = await fetch(
+      '/api/admin/teaching-schedules?action=swot_save_campaign',
+      buildAuthenticatedFetchOptions('POST', dto, token)
+    );
+    const json = await resp.json().catch(() => null);
+    if (!resp.ok || !json?.success) {
+      throw new Error(json?.errorMessage || `HTTP ${resp.status}: Gagal menyimpan siklus survei SWOT.`);
+    }
+    return json.data ?? true;
+  }
+
+  public async submitSwotResponse(
+    dto: SubmitSwotResponseDTO,
+    token?: string
+  ): Promise<SwotResponseItem> {
+    this.invalidateSwotCache(dto.campaignId);
+    const resp = await fetch(
+      '/api/admin/teaching-schedules?action=swot_submit_response',
+      buildAuthenticatedFetchOptions('POST', dto, token)
+    );
+    const json = await resp.json().catch(() => null);
+    if (!resp.ok || !json?.success || !json.data) {
+      const err = new Error(json?.errorMessage || `HTTP ${resp.status}: Gagal mengirim analisis SWOT.`);
+      (err as any).status = resp.status;
+      (err as any).errorCode = json?.errorCode;
+      throw err;
+    }
+    return json.data as SwotResponseItem;
+  }
+
+  public async saveSwotAiMatrix(
+    campaignId: string,
+    aiMatrix: SwotAiMatrix,
+    token?: string
+  ): Promise<SwotAiMatrix> {
+    this.invalidateSwotCache(campaignId);
+    const resp = await fetch(
+      '/api/admin/teaching-schedules?action=swot_save_ai_matrix',
+      buildAuthenticatedFetchOptions('POST', { campaignId, aiMatrix }, token)
+    );
+    const json = await resp.json().catch(() => null);
+    if (!resp.ok || !json?.success) {
+      throw new Error(json?.errorMessage || `HTTP ${resp.status}: Gagal menyimpan matriks SWOT AI.`);
+    }
+    return (json.aiMatrix || aiMatrix) as SwotAiMatrix;
   }
 
   // â”€â”€ Weekly Research Survey & TAM Evaluation API (100% Anonymous Quantitative Research) â”€â”€

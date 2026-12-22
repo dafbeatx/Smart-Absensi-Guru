@@ -287,6 +287,14 @@ export const ALL_QUICK_ICONS: QuickIconItem[] = [
     colorClass: 'bg-white border-slate-200',
   },
   {
+    id: 'swot_survey',
+    title: 'Survei SWOT',
+    category: 'Bantuan & Komunikasi',
+    description: 'Isi analisis SWOT sekolah (Anonim / Nama) & lihat hasil rekap bersama',
+    icon: SagaAspirationIcon,
+    colorClass: 'bg-white border-slate-200',
+  },
+  {
     id: 'lainnya',
     title: 'Lainnya',
     category: 'Bantuan & Komunikasi',
@@ -357,7 +365,7 @@ export const QUICK_ICON_STEPS: QuickIconStep[] = [
     id: 5,
     title: 'Bantuan & Kesejahteraan',
     category: 'Bantuan & Komunikasi',
-    itemIds: ['emergency', 'complaint', 'mood', 'lainnya'],
+    itemIds: ['emergency', 'complaint', 'mood', 'swot_survey', 'lainnya'],
   },
 ];
 

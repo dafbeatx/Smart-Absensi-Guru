@@ -247,6 +247,13 @@ function resolveQuickMenuVisual(id: string): QuickMenuVisualMeta {
         tileClass: WHITE_DOODLE_TILE,
         icon: <SagaAspirationIcon className="w-8 h-8" />,
       };
+    case 'swot_survey':
+      return {
+        id,
+        label: 'Survei SWOT',
+        tileClass: WHITE_DOODLE_TILE,
+        icon: <SagaAspirationIcon className="w-8 h-8" />,
+      };
     case 'sarpras_inventory':
     case 'sarpras':
       return {

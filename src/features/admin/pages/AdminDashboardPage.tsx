@@ -68,6 +68,7 @@ import { HomeroomModal } from '../../homeroom/components/HomeroomModal';
 import { StudentRoomModal } from '../../student-room/components/StudentRoomModal';
 import { TeachingMaterialsModal } from '../../guru/components/TeachingMaterialsModal';
 import { MeetingMinutesView } from '../../meeting-minutes/components/MeetingMinutesView';
+import { TeacherSwotView } from '../../swot/components/TeacherSwotView';
 import { BroadcastAnnouncementView } from '../components/BroadcastAnnouncementView';
 import { PengimbasanPresentationModal } from '../../administration/components/PengimbasanPresentationModal';
 
@@ -705,6 +706,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
     { id: 'SETTINGS', label: 'Pengaturan', icon: '⚙️', hasDropdown: true },
     { id: 'SARPRAS', label: 'Inventaris Sarpras', icon: '📦' },
     { id: 'SURVEY_RESEARCH', label: 'Hasil Survey & Solusi Guru', icon: '📊' },
+    { id: 'SWOT_SURVEY', label: 'Analisis SWOT Guru', icon: '🧩' },
     { id: 'QR_POSTER', label: 'Poster QR', icon: '🖨️' },
     { id: 'SYSTEM_HEALTH', label: 'Kesehatan Cloud & AI', icon: '🩺' },
     { id: 'ABOUT', label: 'Tentang Aplikasi', icon: 'ℹ️' },
@@ -730,6 +732,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
     }
     if (id === 'SURVEY_RESEARCH') {
       setActiveTab('SURVEY_RESEARCH');
+      return;
+    }
+    if (id === 'SWOT_SURVEY') {
+      setActiveTab('SWOT_SURVEY');
       return;
     }
     if (id === 'APPLY_LEAVE') {
@@ -1171,6 +1177,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
               onBack={() => setActiveTab('DASHBOARD')}
               backLabel="Kembali ke Dashboard Utama"
               layoutMode="desktop"
+            />
+          )}
+
+          {/* TAB: ANALISIS SWOT SEKOLAH KE GURU */}
+          {activeTab === 'SWOT_SURVEY' && (
+            <TeacherSwotView
+              currentUser={user}
+              onBack={() => setActiveTab('DASHBOARD')}
             />
           )}
 

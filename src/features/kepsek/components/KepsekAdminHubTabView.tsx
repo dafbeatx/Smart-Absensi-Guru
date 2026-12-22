@@ -48,6 +48,7 @@ export interface KepsekAdminHubTabViewProps {
   onOpenComplaints: () => void;
   onOpenBroadcast: () => void;
   onOpenSurveyAnalytics: () => void;
+  onOpenSwotSurvey?: () => void;
   onOpenOralExam: () => void;
   onOpenQuestionCorrection: () => void;
   onOpenTeachers: () => void;
@@ -84,6 +85,7 @@ export const KepsekAdminHubTabView: React.FC<KepsekAdminHubTabViewProps> = ({
   onOpenComplaints,
   onOpenBroadcast,
   onOpenSurveyAnalytics,
+  onOpenSwotSurvey,
   onOpenOralExam,
   onOpenQuestionCorrection,
   onOpenTeachers,
@@ -240,6 +242,19 @@ export const KepsekAdminHubTabView: React.FC<KepsekAdminHubTabViewProps> = ({
       icon: <SagaNotulenIcon className="w-6 h-6" />,
       onClick: onOpenNotulen,
     },
+    ...(onOpenSwotSurvey
+      ? [
+          {
+            id: 'swot_survey',
+            title: 'Analisis SWOT Guru',
+            subtitle: 'Survei kekuatan, kendala, peluang & strategi sekolah',
+            badge: 'Terbuka',
+            tileClass: 'bg-teal-50 border-teal-200 text-[#0D5C46]',
+            icon: <SagaAspirationIcon className="w-6 h-6" />,
+            onClick: onOpenSwotSurvey,
+          },
+        ]
+      : []),
     {
       id: 'game_pid',
       title: 'Game PID (Pekan Inovasi)',

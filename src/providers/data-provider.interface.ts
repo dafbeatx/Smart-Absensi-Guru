@@ -74,6 +74,14 @@ import type {
 import type { OralExamAssignment, OralExamSession } from '../types/oral-exam.types';
 import type { MeetingMinute, MeetingMinuteSummary } from '../types/meeting-minutes.types';
 import type {
+  SaveSwotCampaignDTO,
+  SubmitSwotResponseDTO,
+  SwotAiMatrix,
+  SwotCampaignDetailPayload,
+  SwotCampaignSummary,
+  SwotResponseItem,
+} from '../types/teacher-swot.types';
+import type {
   BimtekRecord,
   CreateBimtekDTO,
   UpdateBimtekDTO,
@@ -348,6 +356,13 @@ export interface IDataProvider {
   // Weekly Research Survey & TAM Evaluation API (100% Anonymous Quantitative Research)
   submitWeeklySurvey(dto: SubmitWeeklySurveyDTO): Promise<boolean>;
   getMonthlySurveySummary(month: number, year: number): Promise<WeeklySurveySummary>;
+
+  // School-to-Teacher SWOT Analysis Survey API (Authenticated Server Proxy)
+  getSwotCampaigns?(token?: string): Promise<SwotCampaignSummary[]>;
+  getSwotCampaignDetail?(campaignId: string, token?: string): Promise<SwotCampaignDetailPayload | null>;
+  saveSwotCampaign?(dto: SaveSwotCampaignDTO, token?: string): Promise<SwotCampaignSummary | boolean>;
+  submitSwotResponse?(dto: SubmitSwotResponseDTO, token?: string): Promise<SwotResponseItem>;
+  saveSwotAiMatrix?(campaignId: string, aiMatrix: SwotAiMatrix, token?: string): Promise<SwotAiMatrix>;
 
   // Teacher Discipline Point History & Recognition API (Single Official Ledger)
   getTeacherPointHistory(userId: string, token?: string): Promise<TeacherPointLog[]>;

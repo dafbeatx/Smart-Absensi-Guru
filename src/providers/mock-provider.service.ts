@@ -101,6 +101,14 @@ import type {
 } from '../types/exam-schedule.types';
 import type { OralExamAssignment, OralExamSession } from '../types/oral-exam.types';
 import type { MeetingMinute, MeetingMinuteSummary } from '../types/meeting-minutes.types';
+import type {
+  SaveSwotCampaignDTO,
+  SubmitSwotResponseDTO,
+  SwotAiMatrix,
+  SwotCampaignDetailPayload,
+  SwotCampaignSummary,
+  SwotResponseItem,
+} from '../types/teacher-swot.types';
 import {
   canCreateMeetingMinute,
   canDeleteMeetingMinute,
@@ -5487,6 +5495,358 @@ export class MockProvider implements IDataProvider {
     _callback: (event: { eventType: string; payload?: any }) => void
   ): () => void {
     return () => {};
+  }
+
+  // ── School-to-Teacher SWOT Analysis Survey Mock Implementation ──
+  private loadMockSwotState(): {
+    campaigns: Array<
+      SwotCampaignSummary & { deletedAt?: string | null; aiMatrix?: SwotAiMatrix | null }
+    >;
+    responses: Array<SwotResponseItem & { internalAuthorTag?: string | null }>;
+    participations: Array<{ campaignId: string; userId: string }>;
+  } {
+    const raw = safeGetStorage('smart_absensi_mock_swot_v1');
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.campaigns)) {
+          return parsed;
+        }
+      } catch {
+        // fallback to default seed
+      }
+    }
+
+    const defaultState = {
+      campaigns: [
+        {
+          id: 'swot_cmp_seed_001',
+          title: 'Evaluasi SWOT Sekolah & Kesiapan Semester 2026/2027',
+          description:
+            'Survei resmi sekolah kepada seluruh dewan guru untuk memetakan kekuatan, kendala KBM/sarpras, peluang pengembangan, serta tantangan yang perlu diantisipasi bersama.',
+          academicYear: '2026/2027',
+          semester: 'Ganjil',
+          targetAudience: 'ALL' as const,
+          identityPolicy: 'CHOICE' as const,
+          status: 'ACTIVE' as const,
+          startDate: '2026-12-01',
+          endDate: null,
+          participantCount: 2,
+          targetTeacherCount: 24,
+          hasSubmitted: false,
+          hasAiMatrix: false,
+          createdBy: 'usr_admin_master',
+          createdByName: 'Kepala Sekolah',
+          createdAt: '2026-12-01T07:00:00.000Z',
+          updatedAt: '2026-12-01T07:00:00.000Z',
+          deletedAt: null,
+          aiMatrix: null,
+        },
+      ],
+      responses: [
+        {
+          id: 'swot_res_seed_01',
+          campaignId: 'swot_cmp_seed_001',
+          isAnonymous: true,
+          respondentName: 'Guru (Anonim)',
+          respondentUnit: 'SMP' as const,
+          topicTags: ['KBM & Kurikulum', 'Sarpras & Ruang Kelas'],
+          ratings: { curriculum: 4, facilities: 3, management: 4, workClimate: 5 },
+          strengths:
+            'Kekompakan dewan guru dalam mendampingi pembiasaan ibadah pagi dan kedisiplinan siswa sudah sangat kuat.',
+          weaknesses:
+            'Beberapa proyektor kelas dan koneksi Wi-Fi di lantai 2 sering lambat saat jam ujian atau pembelajaran multimedia.',
+          opportunities:
+            'Pelatihan pemanfaatan AI dan integrasi bank soal digital mempermudah guru menyusun soal serta evaluasi cepat.',
+          threats:
+            'Penggunaan gawai dan media sosial di luar sekolah menurunkan fokus belajar siswa jika tidak ada sinergi wali murid.',
+          suggestion: 'Mohon penjadwalan cek berkala proyektor kelas dan Wi-Fi sebelum pekan ujian.',
+          createdAt: '2026-12-05T08:30:00.000Z',
+        },
+        {
+          id: 'swot_res_seed_02',
+          campaignId: 'swot_cmp_seed_001',
+          isAnonymous: false,
+          respondentName: 'Siti Rahmawati, S.Pd',
+          respondentUnit: 'SMA' as const,
+          topicTags: ['Komunikasi & Kepemimpinan', 'Teknologi & Smart Absensi'],
+          ratings: { curriculum: 5, facilities: 4, management: 4, workClimate: 5 },
+          strengths:
+            'Koordinasi pimpinan terbuka, informasi jadwal mengawas dan rekap kehadiran melalui aplikasi berjalan transparan.',
+          weaknesses:
+            'Waktu istirahat antar-sesi rapat koordinasi kadang mepet dengan jam masuk kelas berikutnya.',
+          opportunities:
+            'Antusiasme orang tua pada rapor perkembangan karakter siswa membuka ruang kolaborasi wali kelas yang lebih erat.',
+          threats:
+            'Cuaca hujan ekstrem sering membuat akses jalan macet dan beberapa siswa datang mendekati bel masuk.',
+          suggestion: 'Pertahankan rekap digital dan tambahkan ruang diskusi singkat tiap rumpun mapel.',
+          createdAt: '2026-12-06T09:15:00.000Z',
+        },
+      ],
+      participations: [
+        { campaignId: 'swot_cmp_seed_001', userId: 'usr_seed_1' },
+        { campaignId: 'swot_cmp_seed_001', userId: 'usr_seed_2' },
+      ],
+    };
+
+    safeSetStorage('smart_absensi_mock_swot_v1', JSON.stringify(defaultState));
+    return defaultState;
+  }
+
+  private persistMockSwotState(state: ReturnType<MockProvider['loadMockSwotState']>): void {
+    safeSetStorage('smart_absensi_mock_swot_v1', JSON.stringify(state));
+  }
+
+  public async getSwotCampaigns(_token?: string): Promise<SwotCampaignSummary[]> {
+    const activeUser = useAuthStore.getState().user;
+    const isLead = isLeadershipRole(activeUser?.role);
+    const state = this.loadMockSwotState();
+    const allUsers = await this.getAllUsers(_token || 'MOCK_TOKEN').catch(() => []);
+    const targetCount = Math.max(allUsers.length, 20);
+
+    return state.campaigns
+      .filter((c) => !c.deletedAt && (isLead || c.status !== 'DRAFT'))
+      .map((c) => {
+        const parts = state.participations.filter((p) => p.campaignId === c.id);
+        return {
+          ...c,
+          participantCount: parts.length,
+          targetTeacherCount: targetCount,
+          hasSubmitted: Boolean(activeUser?.id && parts.some((p) => p.userId === activeUser.id)),
+          hasAiMatrix: Boolean(c.aiMatrix),
+        };
+      });
+  }
+
+  public async getSwotCampaignDetail(
+    campaignId: string,
+    _token?: string
+  ): Promise<SwotCampaignDetailPayload | null> {
+    const activeUser = useAuthStore.getState().user;
+    const isLead = isLeadershipRole(activeUser?.role);
+    const state = this.loadMockSwotState();
+    const cmp = state.campaigns.find((c) => c.id === campaignId && !c.deletedAt);
+    if (!cmp) return null;
+    if (cmp.status === 'DRAFT' && !isLead) {
+      throw new Error('Survei berstatus draf hanya dapat diakses pimpinan.');
+    }
+
+    const responses = state.responses
+      .filter((r) => r.campaignId === campaignId)
+      .map((r) => ({
+        id: r.id,
+        campaignId: r.campaignId,
+        isAnonymous: r.isAnonymous,
+        respondentName: r.isAnonymous ? 'Guru (Anonim)' : r.respondentName,
+        respondentUnit: r.respondentUnit,
+        topicTags: r.topicTags,
+        ratings: r.ratings,
+        strengths: r.strengths,
+        weaknesses: r.weaknesses,
+        opportunities: r.opportunities,
+        threats: r.threats,
+        suggestion: r.suggestion,
+        createdAt: r.createdAt,
+      }));
+
+    const parts = state.participations.filter((p) => p.campaignId === campaignId);
+    const unitBreakdown = { SMP: 0, SMA: 0, UMUM: 0 };
+    const topicCounts = new Map<string, number>();
+    const sums = { management: 0, facilities: 0, curriculum: 0, workClimate: 0 };
+    const counts = { management: 0, facilities: 0, curriculum: 0, workClimate: 0 };
+
+    responses.forEach((r) => {
+      unitBreakdown[r.respondentUnit] += 1;
+      (['management', 'facilities', 'curriculum', 'workClimate'] as const).forEach((dim) => {
+        const val = Number(r.ratings?.[dim]);
+        if (val >= 1 && val <= 5) {
+          sums[dim] += val;
+          counts[dim] += 1;
+        }
+      });
+      (r.topicTags || []).forEach((tag) => topicCounts.set(tag, (topicCounts.get(tag) || 0) + 1));
+    });
+
+    const avg = (s: number, c: number) => (c > 0 ? Number((s / c).toFixed(2)) : 0);
+    const m = avg(sums.management, counts.management);
+    const f = avg(sums.facilities, counts.facilities);
+    const cu = avg(sums.curriculum, counts.curriculum);
+    const w = avg(sums.workClimate, counts.workClimate);
+    const activeVals = [m, f, cu, w].filter((v) => v > 0);
+    const overall =
+      activeVals.length > 0
+        ? Number((activeVals.reduce((a, b) => a + b, 0) / activeVals.length).toFixed(2))
+        : 0;
+
+    const allUsers = await this.getAllUsers(_token || 'MOCK_TOKEN').catch(() => []);
+    return {
+      campaign: {
+        ...cmp,
+        participantCount: parts.length,
+        targetTeacherCount: Math.max(allUsers.length, 20),
+        hasSubmitted: Boolean(activeUser?.id && parts.some((p) => p.userId === activeUser.id)),
+        hasAiMatrix: Boolean(cmp.aiMatrix),
+      },
+      stats: {
+        totalResponses: responses.length,
+        anonymousCount: responses.filter((r) => r.isAnonymous).length,
+        namedCount: responses.filter((r) => !r.isAnonymous).length,
+        unitBreakdown,
+        ratingAverages: {
+          management: m,
+          facilities: f,
+          curriculum: cu,
+          workClimate: w,
+          overall,
+        },
+        topTopics: Array.from(topicCounts.entries())
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 8)
+          .map(([topic, count]) => ({ topic, count })),
+      },
+      responses,
+      aiMatrix: cmp.aiMatrix || null,
+    };
+  }
+
+  public async saveSwotCampaign(
+    dto: SaveSwotCampaignDTO,
+    _token?: string
+  ): Promise<SwotCampaignSummary | boolean> {
+    const activeUser = useAuthStore.getState().user;
+    if (activeUser && !isLeadershipRole(activeUser.role)) {
+      throw new Error('Hanya Admin atau Kepala Sekolah yang dapat mengelola siklus survei SWOT.');
+    }
+
+    const state = this.loadMockSwotState();
+    const nowIso = new Date().toISOString();
+
+    if (dto.delete && dto.id) {
+      const idx = state.campaigns.findIndex((c) => c.id === dto.id);
+      if (idx >= 0) {
+        state.campaigns[idx] = { ...state.campaigns[idx], deletedAt: nowIso, updatedAt: nowIso };
+        this.persistMockSwotState(state);
+      }
+      return true;
+    }
+
+    const targetId =
+      dto.id || `swot_cmp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const existingIdx = state.campaigns.findIndex((c) => c.id === targetId);
+    const allUsers = await this.getAllUsers(_token || 'MOCK_TOKEN').catch(() => []);
+    const updatedItem = {
+      id: targetId,
+      title: dto.title.trim(),
+      description: String(dto.description || '').trim(),
+      academicYear: dto.academicYear || '2026/2027',
+      semester: dto.semester || 'Ganjil',
+      targetAudience: dto.targetAudience || 'ALL',
+      identityPolicy: dto.identityPolicy || 'CHOICE',
+      status: dto.status || 'ACTIVE',
+      startDate: dto.startDate || nowIso.slice(0, 10),
+      endDate: dto.endDate || null,
+      participantCount: 0,
+      targetTeacherCount: Math.max(allUsers.length, 20),
+      hasSubmitted: false,
+      hasAiMatrix: false,
+      createdBy: activeUser?.id || 'usr_admin',
+      createdByName: activeUser?.full_name || 'Kepala Sekolah',
+      createdAt:
+        existingIdx >= 0 ? state.campaigns[existingIdx].createdAt : nowIso,
+      updatedAt: nowIso,
+      deletedAt: null,
+      aiMatrix: existingIdx >= 0 ? state.campaigns[existingIdx].aiMatrix : null,
+    };
+
+    if (existingIdx >= 0) {
+      state.campaigns[existingIdx] = updatedItem;
+    } else {
+      state.campaigns.unshift(updatedItem);
+    }
+    this.persistMockSwotState(state);
+    return updatedItem;
+  }
+
+  public async submitSwotResponse(
+    dto: SubmitSwotResponseDTO,
+    _token?: string
+  ): Promise<SwotResponseItem> {
+    const activeUser = useAuthStore.getState().user;
+    const actorId = activeUser?.id || 'usr_mock_guru';
+    const state = this.loadMockSwotState();
+    const cmp = state.campaigns.find((c) => c.id === dto.campaignId && !c.deletedAt);
+    if (!cmp) throw new Error('Survei SWOT tidak ditemukan.');
+    if (cmp.status !== 'ACTIVE') {
+      throw new Error('Periode survei SWOT sudah ditutup.');
+    }
+
+    if (
+      state.participations.some((p) => p.campaignId === dto.campaignId && p.userId === actorId)
+    ) {
+      const err = new Error('Anda sudah mengirimkan jawaban analisis SWOT untuk periode ini.');
+      (err as any).status = 409;
+      (err as any).errorCode = 'ALREADY_SUBMITTED';
+      throw err;
+    }
+
+    const isAnon = dto.identityChoice !== 'NAMED';
+    if (
+      !isAnon &&
+      activeUser &&
+      !isLeadershipRole(activeUser.role) &&
+      dto.selectedUserId &&
+      dto.selectedUserId !== activeUser.id
+    ) {
+      throw new Error('Guru tidak diperbolehkan mengirim survei atas nama guru lain.');
+    }
+
+    const allUsers = await this.getAllUsers(_token || 'MOCK_TOKEN').catch(() => []);
+    const matchedUser =
+      !isAnon && dto.selectedUserId
+        ? allUsers.find((u) => u.id === dto.selectedUserId)
+        : activeUser;
+
+    const item: SwotResponseItem = {
+      id: `swot_res_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      campaignId: dto.campaignId,
+      isAnonymous: isAnon,
+      respondentName: isAnon
+        ? 'Guru (Anonim)'
+        : matchedUser?.full_name || activeUser?.full_name || 'Guru',
+      respondentUnit: dto.respondentUnit || 'UMUM',
+      topicTags: Array.isArray(dto.topicTags) ? dto.topicTags : [],
+      ratings: dto.ratings || {},
+      strengths: dto.strengths.trim(),
+      weaknesses: dto.weaknesses.trim(),
+      opportunities: dto.opportunities.trim(),
+      threats: dto.threats.trim(),
+      suggestion: dto.suggestion?.trim() || '',
+      createdAt: new Date().toISOString(),
+    };
+
+    state.responses.unshift(item);
+    state.participations.push({ campaignId: dto.campaignId, userId: actorId });
+    this.persistMockSwotState(state);
+    return item;
+  }
+
+  public async saveSwotAiMatrix(
+    campaignId: string,
+    aiMatrix: SwotAiMatrix,
+    _token?: string
+  ): Promise<SwotAiMatrix> {
+    const state = this.loadMockSwotState();
+    const idx = state.campaigns.findIndex((c) => c.id === campaignId);
+    if (idx >= 0) {
+      state.campaigns[idx] = {
+        ...state.campaigns[idx],
+        aiMatrix,
+        hasAiMatrix: true,
+        updatedAt: new Date().toISOString(),
+      };
+      this.persistMockSwotState(state);
+    }
+    return aiMatrix;
   }
 
   // ── Weekly Research Survey & TAM Evaluation Mock Implementation ──
