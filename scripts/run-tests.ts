@@ -9,6 +9,7 @@ import { runBroadcastWavesServerSecurityTestSuite } from '../src/services/__test
 import { runCorrectionUpdateGuardTestSuite } from '../src/services/__tests__/correction-update-guard.test';
 import { runDeviceBindingSecurityTestSuite } from '../src/services/__tests__/device-binding-security.test';
 import { runTeacherSwotTestSuite } from '../src/services/__tests__/teacher-swot.test';
+import { runThemeDarkModeTestSuite } from '../src/services/__tests__/theme-dark-mode.test';
 
 async function main() {
   console.log('\n============================================================');
@@ -69,6 +70,17 @@ async function main() {
   });
   summary.totalPassed += teacherSwotSuite.passed;
   summary.totalFailed += teacherSwotSuite.failed;
+  summary.totalSuites += 1;
+
+  const themeDarkModeSuite = await runThemeDarkModeTestSuite();
+  summary.suites.push({
+    suiteName: themeDarkModeSuite.suiteName,
+    passed: themeDarkModeSuite.passed,
+    failed: themeDarkModeSuite.failed,
+    results: themeDarkModeSuite.results,
+  });
+  summary.totalPassed += themeDarkModeSuite.passed;
+  summary.totalFailed += themeDarkModeSuite.failed;
   summary.totalSuites += 1;
 
   summary.suites.forEach((suite, idx) => {

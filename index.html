@@ -39,6 +39,20 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script>
+      (function () {
+        try {
+          var mode = localStorage.getItem('smart_absensi_theme_mode');
+          if (mode === 'dark') {
+            document.documentElement.classList.add('dark');
+            document.documentElement.dataset.theme = 'dark';
+            document.documentElement.style.colorScheme = 'dark';
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', '#000000');
+          }
+        } catch (_) {}
+      })();
+    </script>
+    <script>
       window.addEventListener('error', function (e) {
         var t = e && e.target;
         if (!t || (t.tagName !== 'SCRIPT' && t.tagName !== 'LINK')) return;

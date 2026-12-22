@@ -6,6 +6,7 @@ import {
   SagaNavHomeIcon,
   SagaScanQrIcon,
 } from '../../../components/ui/SagaServiceIcons';
+import { useThemeStore } from '../../../store/useThemeStore';
 
 export type GuruMainTab = 'BERANDA' | 'RIWAYAT' | 'ADMIN' | 'NOTIFIKASI' | 'AKUN';
 
@@ -29,6 +30,8 @@ export const GuruDesktopNavBar: React.FC<GuruBottomNavBarProps> = ({
   onPressAbsen,
   labels,
 }) => {
+  const isDark = useThemeStore((s) => s.theme === 'dark');
+  const iconTone = isDark ? 'dark' : 'light';
   const navItems: Array<{
     id: Exclude<GuruMainTab, 'NOTIFIKASI'>;
     label: string;
@@ -37,22 +40,22 @@ export const GuruDesktopNavBar: React.FC<GuruBottomNavBarProps> = ({
     {
       id: 'BERANDA',
       label: 'Beranda',
-      renderIcon: (active) => <SagaNavHomeIcon active={active} className="w-5 h-5" />,
+      renderIcon: (active) => <SagaNavHomeIcon active={active} tone={iconTone} className="w-5 h-5" />,
     },
     {
       id: 'RIWAYAT',
       label: labels?.secondDesktopTab || 'Riwayat',
-      renderIcon: (active) => <SagaNavHistoryIcon active={active} className="w-5 h-5" />,
+      renderIcon: (active) => <SagaNavHistoryIcon active={active} tone={iconTone} className="w-5 h-5" />,
     },
     {
       id: 'ADMIN',
       label: labels?.thirdDesktopTab || 'Administrasi Guru',
-      renderIcon: (active) => <SagaNavAdminIcon active={active} className="w-5 h-5" />,
+      renderIcon: (active) => <SagaNavAdminIcon active={active} tone={iconTone} className="w-5 h-5" />,
     },
     {
       id: 'AKUN',
       label: 'Akun',
-      renderIcon: (active) => <SagaNavAccountIcon active={active} className="w-5 h-5" />,
+      renderIcon: (active) => <SagaNavAccountIcon active={active} tone={iconTone} className="w-5 h-5" />,
     },
   ];
 
@@ -102,6 +105,8 @@ export const GuruBottomNavBar: React.FC<GuruBottomNavBarProps> = ({
   onPressAbsen,
   labels,
 }) => {
+  const isDark = useThemeStore((s) => s.theme === 'dark');
+  const iconTone = isDark ? 'dark' : 'light';
   const secondLabel = labels?.secondTab || 'Riwayat';
   const thirdLabel = labels?.thirdTab || 'Admin';
 
@@ -120,7 +125,7 @@ export const GuruBottomNavBar: React.FC<GuruBottomNavBarProps> = ({
             activeTab === 'BERANDA' ? 'text-[#0D5C46] font-semibold' : 'text-slate-600 font-medium'
           }`}
         >
-          <SagaNavHomeIcon active={activeTab === 'BERANDA'} className="w-6 h-6" />
+          <SagaNavHomeIcon active={activeTab === 'BERANDA'} tone={iconTone} className="w-6 h-6" />
           <span className="text-[11px] leading-none whitespace-nowrap">Beranda</span>
         </button>
 
@@ -132,7 +137,7 @@ export const GuruBottomNavBar: React.FC<GuruBottomNavBarProps> = ({
             activeTab === 'RIWAYAT' ? 'text-[#0D5C46] font-semibold' : 'text-slate-600 font-medium'
           }`}
         >
-          <SagaNavHistoryIcon active={activeTab === 'RIWAYAT'} className="w-6 h-6" />
+          <SagaNavHistoryIcon active={activeTab === 'RIWAYAT'} tone={iconTone} className="w-6 h-6" />
           <span className="text-[11px] leading-none whitespace-nowrap">{secondLabel}</span>
         </button>
 
@@ -158,7 +163,7 @@ export const GuruBottomNavBar: React.FC<GuruBottomNavBarProps> = ({
             activeTab === 'ADMIN' ? 'text-[#0D5C46] font-semibold' : 'text-slate-600 font-medium'
           }`}
         >
-          <SagaNavAdminIcon active={activeTab === 'ADMIN'} className="w-6 h-6" />
+          <SagaNavAdminIcon active={activeTab === 'ADMIN'} tone={iconTone} className="w-6 h-6" />
           <span className="text-[11px] leading-none whitespace-nowrap">{thirdLabel}</span>
         </button>
 
@@ -170,7 +175,7 @@ export const GuruBottomNavBar: React.FC<GuruBottomNavBarProps> = ({
             activeTab === 'AKUN' ? 'text-[#0D5C46] font-semibold' : 'text-slate-600 font-medium'
           }`}
         >
-          <SagaNavAccountIcon active={activeTab === 'AKUN'} className="w-6 h-6" />
+          <SagaNavAccountIcon active={activeTab === 'AKUN'} tone={iconTone} className="w-6 h-6" />
           <span className="text-[11px] leading-none whitespace-nowrap">Akun</span>
         </button>
       </div>

@@ -14,6 +14,7 @@ import { PointRewardCelebrationOverlay } from './components/ui/PointRewardCelebr
 import { CookieConsentBanner } from './components/ui/CookieConsentBanner';
 import { usePointRewardStore } from './store/usePointRewardStore';
 import { useSettingsStore, initSettingsRealtimeSync } from './store/useSettingsStore';
+import { initThemeSync } from './store/useThemeStore';
 import { useToastStore } from './store/useToastStore';
 import {
   BackNavigationService,
@@ -234,6 +235,11 @@ export const App: React.FC = () => {
       title: 'Verifikasi Dokumen Resmi',
     },
   ]);
+
+  // Initialize theme mode (Light / Black Dark) and cross-tab sync
+  useEffect(() => {
+    return initThemeSync();
+  }, []);
 
   // Initialize and synchronize dynamic application settings (including cross-device Realtime)
   useEffect(() => {
