@@ -142,7 +142,10 @@ export default async function handler(req: any, res: any) {
     return res.status(result.status).json(result.body);
   }
 
-  if (action === 'issue_meeting_doc_token' && req.method === 'POST') {
+  if (
+    (action === 'issue_meeting_doc_token' || action === 'meeting_minutes_issue_doc_token') &&
+    req.method === 'POST'
+  ) {
     const result = await handleIssueMeetingDocToken(req, auth);
     return res.status(result.status).json(result.body);
   }

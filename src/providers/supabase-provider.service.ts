@@ -10667,6 +10667,47 @@ export class SupabaseProvider implements IDataProvider {
     return updated;
   }
 
+  public async issueMeetingDocToken(
+    minuteId: string,
+    token?: string
+  ): Promise<{
+    docNo: string;
+    type: string;
+    month: string;
+    year: string;
+    school?: string;
+    signatory?: string;
+    iat: string;
+    sig: string;
+    docHash?: string;
+  } | null> {
+    if (!minuteId) return null;
+    try {
+      const resp = await fetch(
+        '/api/admin/teaching-schedules?action=meeting_minutes_issue_doc_token',
+        buildAuthenticatedFetchOptions('POST', { id: minuteId }, token)
+      );
+      const json = await resp.json().catch(() => null);
+      if (!resp.ok || !json?.success || !json.docNo || !json.sig || !json.iat) {
+        return null;
+      }
+      this.invalidateMeetingMinutesCache(minuteId);
+      return {
+        docNo: String(json.docNo),
+        type: String(json.type || 'NOTULEN_RAPAT'),
+        month: String(json.month || ''),
+        year: String(json.year || ''),
+        school: json.school ? String(json.school) : undefined,
+        signatory: json.signatory ? String(json.signatory) : undefined,
+        iat: String(json.iat),
+        sig: String(json.sig),
+        docHash: json.docHash ? String(json.docHash) : undefined,
+      };
+    } catch {
+      return null;
+    }
+  }
+
   public subscribeToMeetingMinutesUpdates(
     _callback: (event: { eventType: string; payload?: any }) => void
   ): () => void {

@@ -1857,7 +1857,6 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
         {activeTab === 'BERANDA' && berandaLayer === 'NOTULEN' && (
           <MeetingMinutesView
             currentUser={user}
-            layoutMode="mobile"
             onBack={handleCloseSubLayer}
           />
         )}

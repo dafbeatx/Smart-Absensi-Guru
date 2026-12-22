@@ -4,7 +4,8 @@ import type {
   CreateMeetingMinuteDTO,
 } from '../types/meeting-minutes.types';
 import { ProviderFactory } from '../providers/provider-factory';
-import { isLeadershipRole } from '../utils/meeting-minutes-rbac.utils';
+import { isLeadershipRole, isMinuteFinalStatus } from '../utils/meeting-minutes-rbac.utils';
+import { formatMeetingDateWib, summarizeMeetingAttendees } from '../utils/meeting-minutes-draft.utils';
 
 export const MEETING_MINUTES_STORAGE_KEY = 'smart_absensi_meeting_minutes';
 export const MEETING_MINUTES_UPDATED_EVENT = 'smart_absensi_meeting_minutes_updated';
@@ -475,12 +476,23 @@ export class MeetingMinutesRepository {
   }
 
   /**
-   * Export formatted meeting minute as clean text for sharing (WhatsApp / Print).
+   * Issues an official document QR signature token for finalized minutes.
+   */
+  public static async issueDocToken(minuteId: string) {
+    const provider = ProviderFactory.getProvider();
+    if (typeof provider.issueMeetingDocToken !== 'function') {
+      return null;
+    }
+    return provider.issueMeetingDocToken(minuteId);
+  }
+
+  /**
+   * Export formatted meeting minute as clean official text for sharing (WhatsApp / Print), strictly without emojis.
    */
   public static exportAsText(minute: MeetingMinute): string {
     const f = minute.formattedContent;
     const agendaLines = (f.agendaPoints || []).map((p, i) => `${i + 1}. ${p}`).join('\n');
-    const decisionLines = (f.keyDecisions || []).map((k) => `- ${k}`).join('\n');
+    const decisionLines = (f.keyDecisions || []).map((k, i) => `${i + 1}. ${k}`).join('\n');
     const actionLines = (f.actionItems || [])
       .map(
         (a) =>
@@ -490,15 +502,19 @@ export class MeetingMinutesRepository {
       )
       .join('\n\n');
 
+    const statusBadge = isMinuteFinalStatus(minute.status) ? 'DISAHKAN (FINAL)' : 'DRAF SEMENTARA';
+    const attendanceText = summarizeMeetingAttendees(minute.attendeesList, minute.attendeesSummary);
+
     return `*RISALAH RESMI RAPAT SEKOLAH*
 *${minute.title.toUpperCase()}*
+Status Dokumen: ${statusBadge}
 
-*Hari / Tanggal:* ${minute.date}
+*Hari / Tanggal:* ${formatMeetingDateWib(minute.date)}
 *Waktu:* ${minute.startTime} - ${minute.endTime} WIB
 *Tempat:* ${minute.location}
 *Pimpinan Rapat:* ${minute.leaderName}
 *Notulis:* ${minute.secretaryName}
-${minute.attendeesSummary ? `*Kehadiran:* ${minute.attendeesSummary}\n` : ''}
+*Kehadiran:* ${attendanceText}
 --------------------
 *RINGKASAN EKSEKUTIF*
 ${f.executiveSummary}

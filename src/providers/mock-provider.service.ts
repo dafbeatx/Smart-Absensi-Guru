@@ -5441,6 +5441,48 @@ export class MockProvider implements IDataProvider {
     return updated;
   }
 
+  public async issueMeetingDocToken(
+    minuteId: string,
+    _token?: string
+  ): Promise<{
+    docNo: string;
+    type: string;
+    month: string;
+    year: string;
+    school?: string;
+    signatory?: string;
+    iat: string;
+    sig: string;
+    docHash?: string;
+  } | null> {
+    const all = [...this.loadMockMeetingMinutesStore()];
+    const idx = all.findIndex((m) => m.id === minuteId && !m.deletedAt);
+    if (idx < 0) return null;
+    const target = all[idx];
+    const [yearPart, monthPart] = String(target.date || '2026-01-01').split('-');
+    const docNo = target.docNo || `421.3/NOTULEN-${minuteId.slice(-6).toUpperCase()}/${yearPart || '2026'}`;
+    const iat = String(Math.floor(Date.now() / 1000));
+    const sig = `doc_v1_mock_${minuteId.slice(-6)}`;
+    all[idx] = {
+      ...target,
+      docNo,
+      docVerifyIat: iat,
+      docVerifySig: sig,
+    };
+    this.persistMockMeetingMinutesStore(all);
+    return {
+      docNo,
+      type: 'NOTULEN_RAPAT',
+      month: monthPart || '01',
+      year: yearPart || '2026',
+      school: 'SMP Terpadu Al-Ittihadiyah & SMA Terpadu As Salaam',
+      signatory: target.leaderName || 'Kepala Sekolah',
+      iat,
+      sig,
+      docHash: `SHA256-MOCK-${minuteId.slice(-6).toUpperCase()}`,
+    };
+  }
+
   public subscribeToMeetingMinutesUpdates?(
     _callback: (event: { eventType: string; payload?: any }) => void
   ): () => void {

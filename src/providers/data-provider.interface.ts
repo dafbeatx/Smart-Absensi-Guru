@@ -329,6 +329,20 @@ export interface IDataProvider {
     token?: string
   ): Promise<{ status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED'; updatedAt?: string; version?: number }>;
   lockMeetingMinute?(minuteId: string, mode: 'LOCK' | 'UNLOCK', token?: string): Promise<MeetingMinute>;
+  issueMeetingDocToken?(
+    minuteId: string,
+    token?: string
+  ): Promise<{
+    docNo: string;
+    type: string;
+    month: string;
+    year: string;
+    school?: string;
+    signatory?: string;
+    iat: string;
+    sig: string;
+    docHash?: string;
+  } | null>;
   subscribeToMeetingMinutesUpdates?(callback: (event: { eventType: string; payload?: any }) => void): () => void;
 
   // Weekly Research Survey & TAM Evaluation API (100% Anonymous Quantitative Research)

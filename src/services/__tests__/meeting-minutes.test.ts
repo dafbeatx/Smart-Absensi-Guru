@@ -7,6 +7,17 @@ import {
 } from '../meeting-minutes-ai.service';
 import { MeetingMinutesRepository } from '../../repositories/MeetingMinutesRepository';
 import type { CreateMeetingMinuteDTO, MeetingMinute } from '../../types/meeting-minutes.types';
+import {
+  clearMeetingMinuteDraft,
+  formatMeetingDateWib,
+  loadMeetingMinuteDraft,
+  removeMeetingAttendee,
+  saveMeetingMinuteDraft,
+  summarizeMeetingAttendees,
+  upsertMeetingAttendee,
+} from '../../utils/meeting-minutes-draft.utils';
+import { buildMeetingMinutePrintHtml } from '../../utils/meeting-minutes-print.utils';
+import { formatTimeForInput } from '../../utils/time.utils';
 import { ProviderFactory } from '../../providers/provider-factory';
 import { MockProvider } from '../../providers/mock-provider.service';
 import { SupabaseProvider } from '../../providers/supabase-provider.service';
@@ -737,6 +748,149 @@ Semoga membantu.`;
       !syncedAfterRemoteDelete.some((m) => m.id === created.id),
       '16. Anti-Zombie Resurrection: fetchAndSyncMinutes removes deleted item instead of re-uploading it'
     );
+
+    // ── 8. Gelombang 2: Local Draft Autosave, Structured Attendees, WIB, A4 XSS/QR Print, Zero-Emoji WA ──
+    const prevWindow = (globalThis as any).window;
+    const memStorage = new Map<string, string>();
+    const ensureWindowStorage = () => {
+      if (typeof (globalThis as any).window === 'undefined' || !(globalThis as any).window.localStorage) {
+        (globalThis as any).window = {
+          localStorage: {
+            getItem: (k: string) => (memStorage.has(k) ? memStorage.get(k)! : null),
+            setItem: (k: string, v: string) => {
+              memStorage.set(k, v);
+            },
+            removeItem: (k: string) => {
+              memStorage.delete(k);
+            },
+          },
+        };
+      }
+    };
+    ensureWindowStorage();
+
+    saveMeetingMinuteDraft('usr_author_test_1', {
+      minuteId: null,
+      title: 'Draf Rapat Terhenti Sinyal',
+      meetingType: 'DEWAN_GURU',
+      date: '2026-09-24',
+      startTime: '13:00',
+      endTime: '15:00',
+      location: 'Ruang Rapat',
+      leaderName: 'Kepala Sekolah',
+      secretaryName: 'Guru Penguji',
+      attendeesSummary: '1 Peserta Hadir',
+      attendeesList: [
+        { userId: 'u_1', fullNameSnapshot: 'Ahmad', roleSnapshot: 'Guru', status: 'HADIR' },
+      ],
+      roughNotes: '- poin penting yang belum sempat disinkronkan',
+      sensitivity: 'PUBLIC_STAFF',
+      previewFormatted: null,
+      aiSource: null,
+      fallbackReason: null,
+      updatedAtIso: new Date().toISOString(),
+    });
+    const restoredDraft = loadMeetingMinuteDraft('usr_author_test_1', null);
+    const otherUserDraft = loadMeetingMinuteDraft('usr_other_99', null);
+    clearMeetingMinuteDraft('usr_author_test_1', null);
+    const clearedDraft = loadMeetingMinuteDraft('usr_author_test_1', null);
+
+    if (!prevWindow) {
+      delete (globalThis as any).window;
+    }
+
+    assert(
+      restoredDraft?.title === 'Draf Rapat Terhenti Sinyal' &&
+        otherUserDraft === null &&
+        clearedDraft === null,
+      '17. Autosave Draf Lokal: Simpan, isolasi per userId+minuteId, pulihkan, dan hapus setelah simpan'
+    );
+
+    let attList = upsertMeetingAttendee([], {
+      userId: 'usr_1',
+      fullNameSnapshot: 'Budi Santoso, S.Pd',
+      roleSnapshot: 'Guru Matematika',
+      status: 'HADIR',
+    });
+    attList = upsertMeetingAttendee(attList, {
+      userId: 'usr_1',
+      fullNameSnapshot: 'Budi Santoso, S.Pd',
+      roleSnapshot: 'Guru Matematika',
+      status: 'IZIN',
+    });
+    attList = upsertMeetingAttendee(attList, {
+      userId: 'usr_2',
+      fullNameSnapshot: 'Siti Aminah, S.Pd',
+      roleSnapshot: 'Wali Kelas',
+      status: 'HADIR',
+    });
+    const summaryAtt = summarizeMeetingAttendees(attList);
+    const reducedAtt = removeMeetingAttendee(attList, 'usr_1');
+    const formattedWib = formatMeetingDateWib('2026-09-24');
+    const formattedTime = formatTimeForInput('13.45.00');
+
+    assert(
+      attList.length === 2 &&
+        attList[0].status === 'IZIN' &&
+        reducedAtt.length === 1 &&
+        summaryAtt.includes('1 Hadir (1 Izin)') &&
+        formattedWib === 'Kamis, 24 September 2026' &&
+        formattedTime === '13:45',
+      '18. Peserta Terstruktur Anti-Duplikat & Format WIB: Dedupe by userId, tanggal WIB akurat, dan jam HH:mm'
+    );
+
+    const xssMinute: MeetingMinute = {
+      ...created,
+      id: 'min_print_xss_1',
+      title: 'Rapat Evaluasi <script>alert("xss")</script>',
+      status: 'FINAL',
+      attendeesList: attList,
+      formattedContent: {
+        executiveSummary: 'Ringkasan <img src=x onerror=alert(1)> aman.',
+        agendaPoints: ['Agenda <b>satu</b>'],
+        keyDecisions: ['Keputusan resmi <script>evil()</script>'],
+        actionItems: [
+          {
+            id: 'a1',
+            task: 'Tindak lanjut <script>hack()</script>',
+            pic: 'Admin',
+            status: 'COMPLETED',
+          },
+        ],
+      },
+    };
+    const printHtml = buildMeetingMinutePrintHtml(xssMinute, {
+      verifyUrl: 'https://smart-absensi-guru-eight.vercel.app/verify-document?no=421.3/TEST',
+      qrDataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+      docNo: '421.3/NOTULEN-TEST/2026',
+      docHash: 'SHA256-TEST1234',
+    });
+
+    assert(
+      printHtml.includes('SMP TERPADU AL-ITTIHADIYAH') &&
+        printHtml.includes('break-inside: avoid') &&
+        printHtml.includes('VERIFIKASI DIGITAL') &&
+        !printHtml.includes('<script>alert') &&
+        !printHtml.includes('<img src=x') &&
+        printHtml.includes('&lt;script&gt;alert'),
+      '19. Cetak PDF A4 Resmi: Kop Surat, break-inside: avoid, blok QR verifikasi, dan escapeHtml bebas XSS'
+    );
+
+    const createdFinal = await MeetingMinutesRepository.createMinute(
+      { ...dto, status: 'DRAFT' },
+      { id: 'usr_author_test_1', full_name: 'Guru Penguji', role: 'GURU' }
+    );
+    const issuedDoc = await MeetingMinutesRepository.issueDocToken(createdFinal.id);
+    const cleanTextWa = MeetingMinutesRepository.exportAsText(createdFinal);
+    const hasEmoji = /\p{Extended_Pictographic}/u.test(cleanTextWa);
+
+    assert(
+      !hasEmoji &&
+        cleanTextWa.includes('Senin, 28 September 2026') &&
+        Boolean(issuedDoc?.docNo) &&
+        Boolean(issuedDoc?.sig),
+      '20. Export WA & QR Token: Format teks 0 emoji Unicode dengan tanggal WIB dan MockProvider issueDocToken'
+    );
   } catch (err: any) {
     assert(false, 'MeetingMinutes Wave 1 Suite: Unexpected exception', err?.message || String(err));
   } finally {
@@ -754,7 +908,7 @@ Semoga membantu.`;
   const failed = results.filter((r) => r.status === 'FAIL').length;
 
   return {
-    suiteName: 'Meeting Minutes & Notulen AI Test Suite (Wave 1 Hardened)',
+    suiteName: 'Meeting Minutes & Notulen AI Test Suite (Waves 1 & 2 Hardened)',
     passed,
     failed,
     results,
