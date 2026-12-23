@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   BarChart3,
@@ -64,6 +65,31 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
   const [confirmDeleteCampaign, setConfirmDeleteCampaign] =
     useState<SwotCampaignSummary | null>(null);
   const [isSynthesizingAi, setIsSynthesizingAi] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : true
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const sync = () => setIsMobileViewport(mq.matches);
+    sync();
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', sync);
+      return () => mq.removeEventListener('change', sync);
+    }
+    mq.addListener(sync);
+    return () => mq.removeListener(sync);
+  }, []);
+
+  useEffect(() => {
+    if (!isMobileViewport || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isMobileViewport]);
 
   const loadCampaigns = useCallback(
     async (silent = false) => {
@@ -110,10 +136,20 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
   }, [loadCampaigns, authToken, canManageCampaigns]);
 
   useBackHandler({
+    id: 'teacher-swot-confirm-delete-back',
+    isOpen: Boolean(confirmDeleteCampaign),
+    priority: BACK_PRIORITIES.MODAL + 20,
+    title: 'Konfirmasi Hapus Siklus SWOT',
+    onBack: () => {
+      setConfirmDeleteCampaign(null);
+      return true;
+    },
+  });
+
+  useBackHandler({
     id: 'teacher-swot-workspace-back',
     isOpen: Boolean(
-      confirmDeleteCampaign ||
-        activeFormCampaign ||
+      activeFormCampaign ||
         campaignFormOpen ||
         activeResults ||
         loadingResultsCampaign
@@ -121,10 +157,6 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
     priority: BACK_PRIORITIES.MODAL,
     title: 'Analisis SWOT Guru',
     onBack: () => {
-      if (confirmDeleteCampaign) {
-        setConfirmDeleteCampaign(null);
-        return true;
-      }
       if (activeFormCampaign) {
         setActiveFormCampaign(null);
         return true;
@@ -298,100 +330,62 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
     }
   };
 
-  return (
-    <>
-      {activeFormCampaign ? (
-        <TeacherSwotFormModal
-          campaign={activeFormCampaign}
-          currentUser={currentUser}
-          teachers={teachers}
-          authToken={authToken}
-          onSubmit={handleSubmitSwot}
-          onClose={(hadSavedDraft) => {
-            setActiveFormCampaign(null);
-            if (hadSavedDraft) {
-              showToast(
-                'info',
-                'Draf Tersimpan Otomatis',
-                'Draf tersimpan otomatis di perangkat ini dan dapat dilanjutkan kapan saja.'
-              );
-            }
-          }}
-        />
-      ) : campaignFormOpen ? (
-        <TeacherSwotCampaignFormModal
-          initialCampaign={editingCampaign}
-          onSave={handleSaveCampaign}
-          onClose={() => {
-            setCampaignFormOpen(false);
-            setEditingCampaign(null);
-          }}
-        />
-      ) : activeResults || loadingResultsCampaign ? (
-        <TeacherSwotResultsView
-          detail={activeResults}
-          loadingCampaign={loadingResultsCampaign}
-          isLoading={Boolean(loadingResultsCampaign && !activeResults)}
-          canGenerateAi={canGenerateAi}
-          isSynthesizingAi={isSynthesizingAi}
-          onSynthesizeAi={handleSynthesizeAi}
-          onPrintA4={() => void handlePrintA4()}
-          onBack={() => {
-            resultsReqSeqRef.current += 1;
-            setActiveResults(null);
-            setLoadingResultsCampaign(null);
-          }}
-        />
-      ) : (
-        <div className="fixed inset-0 z-[60] w-full h-dvh bg-slate-50/70 flex flex-col overflow-hidden md:static md:inset-auto md:z-auto md:h-auto md:bg-transparent text-slate-900">
-          {/* Header 1 Baris Rapi & Seimbang */}
-          <header className="bg-white border-b border-slate-200/80 shrink-0 pt-[env(safe-area-inset-top)] md:rounded-2xl md:border md:max-w-5xl md:w-full md:mx-auto md:mt-5">
-            <div className="h-14 px-3.5 sm:px-5 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <button
-                  type="button"
-                  onClick={onBack}
-                  aria-label="Kembali"
-                  className="h-10 w-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                </button>
-                <h1 className="text-base sm:text-lg font-semibold text-slate-900 whitespace-nowrap leading-snug">
-                  Analisis SWOT
-                </h1>
-              </div>
+  const listViewContent = (
+    <div
+      className={
+        isMobileViewport
+          ? 'fixed inset-0 z-60 w-full h-dvh bg-slate-50 flex flex-col overflow-hidden text-slate-900'
+          : 'w-full flex flex-col bg-transparent text-slate-900'
+      }
+    >
+      {/* Header 1 Baris Rapi & Seimbang */}
+      <header className="bg-white border-b border-slate-200/80 shrink-0 pt-[env(safe-area-inset-top)] sm:rounded-2xl sm:border sm:max-w-5xl sm:w-full sm:mx-auto sm:mt-5">
+        <div className="h-14 px-3.5 sm:px-5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Kembali"
+              className="h-10 w-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <h1 className="text-base sm:text-lg font-semibold text-slate-900 whitespace-nowrap leading-snug">
+              Analisis SWOT
+            </h1>
+          </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => void loadCampaigns(false)}
-                  disabled={isLoading}
-                  aria-label="Segarkan Daftar Survei SWOT"
-                  className="h-10 w-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 inline-flex items-center justify-center cursor-pointer disabled:opacity-60 transition-colors"
-                >
-                  <RefreshCw className={`w-4 h-4 text-[#0D5C46] ${isLoading ? 'animate-spin' : ''}`} />
-                </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void loadCampaigns(false)}
+              disabled={isLoading}
+              aria-label="Segarkan Daftar Survei SWOT"
+              className="h-10 w-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 inline-flex items-center justify-center cursor-pointer disabled:opacity-60 transition-colors"
+            >
+              <RefreshCw className={`w-4 h-4 text-[#0D5C46] ${isLoading ? 'animate-spin' : ''}`} />
+            </button>
 
-                {canManageCampaigns && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingCampaign(null);
-                      setCampaignFormOpen(true);
-                    }}
-                    className="h-10 px-3 sm:px-3.5 rounded-xl bg-[#0D5C46] hover:bg-[#094333] text-white text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
-                  >
-                    <Plus className="w-4 h-4 shrink-0" />
-                    <span className="sm:hidden">Buat</span>
-                    <span className="hidden sm:inline">Buat Survei</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          </header>
+            {canManageCampaigns && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingCampaign(null);
+                  setCampaignFormOpen(true);
+                }}
+                className="h-10 px-3 sm:px-3.5 rounded-xl bg-[#0D5C46] hover:bg-[#094333] text-white text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                <span className="sm:hidden">Buat</span>
+                <span className="hidden sm:inline">Buat Survei</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
 
-          <main className="flex-1 overflow-y-auto px-3.5 sm:px-5 py-4 sm:py-5 md:overflow-visible">
-            <div className="w-full max-w-5xl mx-auto space-y-3.5 pb-24 md:pb-10">
+      <main className="flex-1 overflow-y-auto px-3.5 sm:px-5 py-4 sm:py-5 sm:overflow-visible">
+        <div className="w-full max-w-5xl mx-auto space-y-3.5 pb-12 sm:pb-10">
               {isLoading ? (
                 <div className="p-6 text-center bg-white rounded-2xl border border-slate-200/80 text-sm text-slate-600 font-medium">
                   Memuat daftar survei SWOT...
@@ -546,56 +540,115 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
             </div>
           </main>
         </div>
-      )}
+  );
 
-      {confirmDeleteCampaign && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-[80] bg-slate-900/60 backdrop-blur-xs flex items-end md:items-center justify-center p-0 md:p-4"
-        >
-          <div className="w-full md:max-w-md bg-white rounded-t-3xl md:rounded-2xl p-4 sm:p-5 pb-[max(18px,env(safe-area-inset-bottom))] shadow-2xl space-y-3.5">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-rose-50 flex items-center justify-center shrink-0">
-                  <Trash2 className="w-4 h-4 text-rose-700" />
-                </div>
-                <div>
-                  <h3 className="text-base font-semibold text-slate-900">Hapus Siklus SWOT?</h3>
-                  <p className="text-xs text-slate-600">Data survei akan diarsipkan secara aman.</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteCampaign(null)}
-                aria-label="Tutup Konfirmasi"
-                className="min-h-10 min-w-10 rounded-xl bg-slate-100 text-slate-700 inline-flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+  const confirmDeleteDialog = confirmDeleteCampaign ? (
+    <div
+      role="dialog"
+      aria-modal="true"
+      onClick={() => setConfirmDeleteCampaign(null)}
+      className="fixed inset-0 z-95 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl p-4 sm:p-5 pb-[max(18px,env(safe-area-inset-bottom))] shadow-2xl space-y-3.5"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-10 h-10 rounded-xl bg-rose-50 flex items-center justify-center shrink-0">
+              <Trash2 className="w-4 h-4 text-rose-700" />
             </div>
-            <p className="text-sm text-slate-800 bg-slate-50 px-3.5 py-2.5 rounded-xl font-medium leading-relaxed">
-              {confirmDeleteCampaign.title}
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteCampaign(null)}
-                className="min-h-11 w-full rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-sm font-semibold cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDeleteCampaign}
-                className="min-h-11 w-full rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold cursor-pointer"
-              >
-                Ya, Hapus Siklus
-              </button>
+            <div>
+              <h3 className="text-base font-semibold text-slate-900">Hapus Siklus SWOT?</h3>
+              <p className="text-xs text-slate-600">Data survei akan diarsipkan secara aman.</p>
             </div>
           </div>
+          <button
+            type="button"
+            onClick={() => setConfirmDeleteCampaign(null)}
+            aria-label="Tutup Konfirmasi"
+            className="min-h-10 min-w-10 rounded-xl bg-slate-100 text-slate-700 inline-flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
+        <p className="text-sm text-slate-800 bg-slate-50 px-3.5 py-2.5 rounded-xl font-medium leading-relaxed">
+          {confirmDeleteCampaign.title}
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => setConfirmDeleteCampaign(null)}
+            className="min-h-11 w-full rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-sm font-semibold cursor-pointer"
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            onClick={handleConfirmDeleteCampaign}
+            className="min-h-11 w-full rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold cursor-pointer"
+          >
+            Ya, Hapus Siklus
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
+  return (
+    <>
+      {activeFormCampaign ? (
+        <TeacherSwotFormModal
+          campaign={activeFormCampaign}
+          currentUser={currentUser}
+          teachers={teachers}
+          authToken={authToken}
+          onSubmit={handleSubmitSwot}
+          onClose={(hadSavedDraft) => {
+            setActiveFormCampaign(null);
+            if (hadSavedDraft) {
+              showToast(
+                'info',
+                'Draf Tersimpan Otomatis',
+                'Draf tersimpan otomatis di perangkat ini dan dapat dilanjutkan kapan saja.'
+              );
+            }
+          }}
+        />
+      ) : campaignFormOpen ? (
+        <TeacherSwotCampaignFormModal
+          initialCampaign={editingCampaign}
+          onSave={handleSaveCampaign}
+          onClose={() => {
+            setCampaignFormOpen(false);
+            setEditingCampaign(null);
+          }}
+        />
+      ) : activeResults || loadingResultsCampaign ? (
+        <TeacherSwotResultsView
+          detail={activeResults}
+          loadingCampaign={loadingResultsCampaign}
+          isLoading={Boolean(loadingResultsCampaign && !activeResults)}
+          canGenerateAi={canGenerateAi}
+          isSynthesizingAi={isSynthesizingAi}
+          onSynthesizeAi={handleSynthesizeAi}
+          onPrintA4={() => void handlePrintA4()}
+          onBack={() => {
+            resultsReqSeqRef.current += 1;
+            setActiveResults(null);
+            setLoadingResultsCampaign(null);
+          }}
+        />
+      ) : isMobileViewport && typeof document !== 'undefined' ? (
+        createPortal(listViewContent, document.body)
+      ) : (
+        listViewContent
       )}
+
+      {confirmDeleteDialog &&
+        (typeof document !== 'undefined'
+          ? createPortal(confirmDeleteDialog, document.body)
+          : confirmDeleteDialog)}
     </>
   );
 };

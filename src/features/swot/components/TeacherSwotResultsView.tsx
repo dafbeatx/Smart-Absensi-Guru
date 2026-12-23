@@ -78,7 +78,7 @@ const SwotCartesianChart: React.FC<{ ifasEfas: SwotIfasEfasSummary }> = ({ ifasE
         viewBox="0 0 320 264"
         role="img"
         aria-label={`Grafik Kuadran Kartesius SWOT: X=${ifasEfas.xAxis}, Y=${ifasEfas.yAxis}`}
-        className="w-full max-w-[320px] mx-auto h-auto block"
+        className="w-full max-w-80 mx-auto h-auto block"
       >
         <rect x="24" y="24" width="136" height="108" rx="4" fill="#E0F2FE" fillOpacity="0.65" />
         <rect x="160" y="24" width="136" height="108" rx="4" fill="#DCFCE7" fillOpacity="0.7" />
@@ -234,7 +234,7 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
     <div
       className={
         isMobileViewport
-          ? 'fixed inset-0 z-[70] h-dvh bg-white flex flex-col overflow-hidden'
+          ? 'fixed inset-0 z-80 h-dvh bg-white flex flex-col overflow-hidden'
           : 'w-full flex flex-col'
       }
     >

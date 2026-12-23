@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -497,10 +498,19 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
   ).length;
   const stepProgressPct = currentStep * 25;
 
-  return (
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, []);
+
+  const formContent = (
     <form
       onSubmit={handleFormSubmit}
-      className="fixed inset-0 z-[70] w-full h-dvh bg-[#F4F6F8] flex flex-col overflow-hidden"
+      className="fixed inset-0 z-80 w-full h-dvh bg-[#F4F6F8] flex flex-col overflow-hidden"
     >
       {/* ZONE 1: STICKY HEADER 1 BARIS RAMPING + PROGRES SINKRON */}
       <header className="bg-white border-b border-slate-200 shrink-0 sticky top-0 z-20 pt-[env(safe-area-inset-top)]">
@@ -1079,4 +1089,10 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
       </footer>
     </form>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(formContent, document.body);
+  }
+
+  return formContent;
 };
