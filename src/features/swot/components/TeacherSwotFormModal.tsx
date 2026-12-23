@@ -39,6 +39,7 @@ import {
   evaluateSwotWizardSubmitGuard,
   SWOT_STEP_TRANSITION_COOLDOWN_MS,
   SWOT_TOTAL_STEPS,
+  validateSwotWizardStep2,
 } from '../../../utils/swot-wizard-guard.utils';
 import { BACK_PRIORITIES, useBackHandler } from '../../../hooks/useBackNavigation';
 
@@ -352,6 +353,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
   });
 
   const toggleTag = (tag: string) => {
+    setFormError(null);
     setTopicTags((prev) =>
       prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
     );
@@ -421,6 +423,12 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
     }
 
     if (currentStep === 2) {
+      const step2Check = validateSwotWizardStep2(topicTags);
+      if (!step2Check.ok) {
+        setFormError(step2Check.message);
+        scrollBodyTop();
+        return;
+      }
       setCurrentStep(3);
       scrollBodyTop();
       return;
@@ -469,6 +477,14 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
     }
 
     setFormError(null);
+
+    const step2Check = validateSwotWizardStep2(topicTags);
+    if (!step2Check.ok) {
+      setCurrentStep(2);
+      setFormError(step2Check.message);
+      scrollBodyTop();
+      return;
+    }
 
     if ([strengths, weaknesses, opportunities, threats].every((v) => v.trim().length < 3)) {
       setFormError(
@@ -769,11 +785,11 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
             <section className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 space-y-3.5">
               <div className="space-y-1">
                 <h2 className="text-sm font-semibold text-slate-900">
-                  Bidang yang Ingin Disorot
+                  Bidang yang Ingin Disorot <span className="text-rose-600">*</span>
                 </h2>
                 <p className="text-sm text-slate-600 leading-relaxed">
-                  Pilih satu atau lebih aspek yang paling relevan dengan kondisi sekolah saat ini
-                  (boleh dikosongkan bila tidak ada sorotan khusus).
+                  Pilih minimal satu aspek yang paling relevan dengan kondisi sekolah saat ini
+                  sebelum melanjutkan ke langkah berikutnya.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -1101,12 +1117,17 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
               <button
                 key="btn-next-step"
                 type="button"
+                aria-disabled={currentStep === 2 && topicTags.length === 0 ? true : undefined}
                 onClick={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
                   handleNextStep();
                 }}
-                className="min-h-11 px-3 rounded-xl bg-[#0D5C46] hover:bg-[#094333] text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                className={`min-h-11 px-3 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                  currentStep === 2 && topicTags.length === 0
+                    ? 'bg-slate-200 text-slate-600 hover:bg-slate-300'
+                    : 'bg-[#0D5C46] hover:bg-[#094333] text-white'
+                }`}
               >
                 <span>Lanjut</span>
                 <ArrowRight className="w-4 h-4" />

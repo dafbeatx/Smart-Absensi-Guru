@@ -44,3 +44,20 @@ export function evaluateSwotWizardSubmitGuard(
 
   return { allowed: true, action: 'SUBMIT' };
 }
+
+/**
+ * Validates Step 2 ("Bidang yang Ingin Disorot"): at least one focus topic must be selected
+ * before advancing to Step 3.
+ */
+export function validateSwotWizardStep2(
+  topicTags: unknown
+): { ok: true } | { ok: false; message: string } {
+  if (!Array.isArray(topicTags) || topicTags.filter((t) => typeof t === 'string' && t.trim()).length === 0) {
+    return {
+      ok: false,
+      message: 'Pilih minimal satu bidang yang ingin disorot sebelum melanjutkan ke langkah berikutnya.',
+    };
+  }
+  return { ok: true };
+}
+

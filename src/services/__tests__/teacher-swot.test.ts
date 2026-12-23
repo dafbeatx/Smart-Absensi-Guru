@@ -30,6 +30,7 @@ import {
   evaluateSwotWizardSubmitGuard,
   SWOT_STEP_TRANSITION_COOLDOWN_MS,
   SWOT_TOTAL_STEPS,
+  validateSwotWizardStep2,
 } from '../../utils/swot-wizard-guard.utils';
 import { ProviderFactory } from '../../providers/provider-factory';
 import { MockProvider } from '../../providers/mock-provider.service';
@@ -1353,6 +1354,9 @@ export async function runTeacherSwotTestSuite(): Promise<TestSuiteResult> {
     const campListAfter = listAfterUserAdd.res.getData()?.data || [];
     const targetCountAfter = campListAfter[0]?.targetTeacherCount ?? 0;
 
+    const emptyStep2Check = validateSwotWizardStep2([]);
+    const validStep2Check = validateSwotWizardStep2(['KBM & Kurikulum']);
+
     assert(
       !step3AutoBlock.allowed &&
         step3AutoBlock.action === 'ADVANCE_STEP' &&
@@ -1362,6 +1366,8 @@ export async function runTeacherSwotTestSuite(): Promise<TestSuiteResult> {
         fastDoubleTapBlock.action === 'COOLDOWN_BLOCK' &&
         validFinalSubmit.allowed &&
         validFinalSubmit.action === 'SUBMIT' &&
+        !emptyStep2Check.ok &&
+        validStep2Check.ok &&
         hasDistinctButtonKeys &&
         !hasAnyEmojiInTouchedUi &&
         fullDirData.some((d) => d.id === 'usr_swot_null_status') &&
