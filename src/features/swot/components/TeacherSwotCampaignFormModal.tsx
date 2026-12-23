@@ -111,7 +111,7 @@ export const TeacherSwotCampaignFormModal: React.FC<TeacherSwotCampaignFormModal
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full min-h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+              className="w-full min-h-11 px-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
             />
           </div>
 
@@ -123,7 +123,7 @@ export const TeacherSwotCampaignFormModal: React.FC<TeacherSwotCampaignFormModal
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+              className="w-full p-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
             />
           </div>
 
@@ -134,7 +134,7 @@ export const TeacherSwotCampaignFormModal: React.FC<TeacherSwotCampaignFormModal
                 type="text"
                 value={academicYear}
                 onChange={(e) => setAcademicYear(e.target.value)}
-                className="w-full min-h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                className="w-full min-h-11 px-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
               />
             </div>
 
@@ -143,7 +143,7 @@ export const TeacherSwotCampaignFormModal: React.FC<TeacherSwotCampaignFormModal
               <select
                 value={semester}
                 onChange={(e) => setSemester(e.target.value)}
-                className="w-full min-h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                className="w-full min-h-11 px-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
               >
                 <option value="Ganjil">Ganjil</option>
                 <option value="Genap">Genap</option>
@@ -157,7 +157,7 @@ export const TeacherSwotCampaignFormModal: React.FC<TeacherSwotCampaignFormModal
               <select
                 value={targetAudience}
                 onChange={(e) => setTargetAudience(e.target.value as SwotTargetAudience)}
-                className="w-full min-h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                className="w-full min-h-11 px-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
               >
                 {(Object.keys(SWOT_AUDIENCE_LABELS) as SwotTargetAudience[]).map((k) => (
                   <option key={k} value={k}>
@@ -172,7 +172,7 @@ export const TeacherSwotCampaignFormModal: React.FC<TeacherSwotCampaignFormModal
               <select
                 value={identityPolicy}
                 onChange={(e) => setIdentityPolicy(e.target.value as SwotIdentityPolicy)}
-                className="w-full min-h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                className="w-full min-h-11 px-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
               >
                 {(Object.keys(SWOT_IDENTITY_POLICY_LABELS) as SwotIdentityPolicy[]).map((k) => (
                   <option key={k} value={k}>
@@ -190,7 +190,7 @@ export const TeacherSwotCampaignFormModal: React.FC<TeacherSwotCampaignFormModal
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="w-full min-h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                className="w-full min-h-11 px-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
               />
             </div>
 
@@ -199,7 +199,7 @@ export const TeacherSwotCampaignFormModal: React.FC<TeacherSwotCampaignFormModal
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as SwotCampaignStatus)}
-                className="w-full min-h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                className="w-full min-h-11 px-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
               >
                 <option value="ACTIVE">Aktif (Terbuka Diisi Guru)</option>
                 <option value="DRAFT">Draf (Belum Dibuka)</option>
@@ -216,7 +216,7 @@ export const TeacherSwotCampaignFormModal: React.FC<TeacherSwotCampaignFormModal
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
-              className="w-full min-h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+              className="w-full min-h-11 px-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
             />
           </div>
         </div>

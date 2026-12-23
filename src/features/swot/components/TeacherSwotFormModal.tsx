@@ -671,7 +671,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                       value={selectedUserId || currentUser?.id || ''}
                       disabled={!canSelectAnyUser && Boolean(currentUser?.id)}
                       onChange={(e) => setSelectedUserId(e.target.value)}
-                      className="w-full min-h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46] disabled:opacity-80"
+                      className="w-full min-h-11 px-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D5C46] disabled:opacity-80"
                     >
                       {selectableTeachers.map((t) => (
                         <option key={t.id} value={t.id}>
@@ -818,7 +818,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                     value={strengths}
                     onChange={(e) => setStrengths(e.target.value)}
                     placeholder="Hal baik di sekolah atau rekan guru yang patut dipertahankan..."
-                    className="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                    className="w-full p-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                   />
                 </div>
 
@@ -831,7 +831,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                     value={weaknesses}
                     onChange={(e) => setWeaknesses(e.target.value)}
                     placeholder="Kendala KBM, fasilitas, aturan, atau beban administrasi yang perlu dibenahi..."
-                    className="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#023246]"
+                    className="w-full p-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#023246]"
                   />
                 </div>
 
@@ -844,7 +844,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                     value={opportunities}
                     onChange={(e) => setOpportunities(e.target.value)}
                     placeholder="Pelatihan, teknologi, atau dukungan orang tua yang bisa dimanfaatkan..."
-                    className="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#023246]"
+                    className="w-full p-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#023246]"
                   />
                 </div>
 
@@ -857,7 +857,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                     value={threats}
                     onChange={(e) => setThreats(e.target.value)}
                     placeholder="Tantangan dari luar sekolah (gawai siswa, lingkungan, cuaca) yang perlu diwaspadai..."
-                    className="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-600"
+                    className="w-full p-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-rose-600"
                   />
                 </div>
 
@@ -870,7 +870,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                     value={suggestion}
                     onChange={(e) => setSuggestion(e.target.value)}
                     placeholder="Usulan tindakan cepat yang paling Anda harapkan..."
-                    className="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                    className="w-full p-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                   />
                 </div>
               </section>
@@ -956,7 +956,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                         value={coachingTargetTeacherId}
                         onChange={(e) => setCoachingTargetTeacherId(e.target.value)}
                         disabled={isLoadingDirectory}
-                        className="w-full min-h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                        className="w-full min-h-11 px-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                       >
                         <option value="">
                           {isLoadingDirectory
@@ -980,7 +980,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                         value={coachingStrengthsToKeep}
                         onChange={(e) => setCoachingStrengthsToKeep(e.target.value)}
                         placeholder="Tuliskan hal positif atau teladan baik dari rekan guru tersebut..."
-                        className="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                        className="w-full p-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                       />
                     </div>
 
@@ -993,7 +993,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                         value={coachingConstructiveSuggestion}
                         onChange={(e) => setCoachingConstructiveSuggestion(e.target.value)}
                         placeholder="Sampaikan masukan konkret secara santun untuk pembinaan empat mata..."
-                        className="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#023246]"
+                        className="w-full p-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#023246]"
                       />
                     </div>
 
