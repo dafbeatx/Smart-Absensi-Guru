@@ -1489,12 +1489,12 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
         // ignore profile sync warning
       }
 
-      // 1. Settings (respect 15m L1 TTL cache on mount/routine sync)
+      // 1. Settings (respect 15m L1 TTL cache on mount/routine sync; silent avoids feedback-loop broadcast)
       let loadedSettings: SystemSettings | null = null;
       try {
         const sysSettings = await provider.getSettings(false);
         if (sysSettings) {
-          useSettingsStore.getState().setSettingsLocally(sysSettings);
+          useSettingsStore.getState().setSettingsLocally(sysSettings, { silent: true });
           loadedSettings = sysSettings;
         }
       } catch (err) {
@@ -2177,14 +2177,15 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       }, 600);
     };
 
-    const refreshSettingsSlice = async () => {
+    const refreshSettingsOnPolicyUpdate = async () => {
       try {
         const sysSettings = await ProviderFactory.getProvider().getSettings(true);
         if (sysSettings) {
-          useSettingsStore.getState().setSettingsLocally(sysSettings);
+          // Silent update prevents smart_absensi_settings_updated re-entry loop
+          useSettingsStore.getState().setSettingsLocally(sysSettings, { silent: true });
         }
       } catch (err) {
-        handleAppError(err, 'GuruDashboard.refreshSettingsSlice', 'Gagal memperbarui pengaturan', false);
+        handleAppError(err, 'GuruDashboard.refreshSettingsOnPolicyUpdate', 'Gagal memperbarui pengaturan', false);
       }
     };
 
@@ -2374,8 +2375,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     window.addEventListener('smart_absensi_teachers_updated', handleTeachersInstantSync);
     window.addEventListener('smart_absensi_holidays_updated', refreshHolidaysSlice);
     window.addEventListener('smart_absensi_notifications_read_updated', handleNotificationsReadUpdated);
-    window.addEventListener('smart_absensi_policy_updated', refreshSettingsSlice);
-    window.addEventListener('smart_absensi_settings_updated', refreshSettingsSlice);
+    window.addEventListener('smart_absensi_policy_updated', refreshSettingsOnPolicyUpdate);
     window.addEventListener('smart_absensi_leaves_updated', debouncedRefreshAttendanceSlice);
     window.addEventListener('smart_absensi_leave_updated', debouncedRefreshAttendanceSlice);
     const handleTeachersStorage = (e: StorageEvent) => {
@@ -2397,8 +2397,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       window.removeEventListener('smart_absensi_teachers_updated', handleTeachersInstantSync);
       window.removeEventListener('smart_absensi_holidays_updated', refreshHolidaysSlice);
       window.removeEventListener('smart_absensi_notifications_read_updated', handleNotificationsReadUpdated);
-      window.removeEventListener('smart_absensi_policy_updated', refreshSettingsSlice);
-      window.removeEventListener('smart_absensi_settings_updated', refreshSettingsSlice);
+      window.removeEventListener('smart_absensi_policy_updated', refreshSettingsOnPolicyUpdate);
       window.removeEventListener('smart_absensi_leaves_updated', debouncedRefreshAttendanceSlice);
       window.removeEventListener('smart_absensi_leave_updated', debouncedRefreshAttendanceSlice);
       window.removeEventListener('storage', handleTeachersStorage);

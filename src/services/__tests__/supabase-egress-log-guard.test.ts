@@ -16,7 +16,7 @@ import {
 import { SystemHealthService } from '../system-health.service';
 import { indexedDBService } from '../indexed-db.service';
 import { dexieDB } from '../../lib/dexie-db.lib';
-import { initSettingsRealtimeSync } from '../../store/useSettingsStore';
+import { initSettingsRealtimeSync, useSettingsStore } from '../../store/useSettingsStore';
 import {
   authenticateUser,
   hashSessionToken,
@@ -1248,6 +1248,68 @@ export async function runSupabaseEgressLogGuardTestSuite(): Promise<TestSuiteRes
   assert(
     'Gelombang 3 RLS & SQL 83A/83B Integrity: 0 anon queries to device tables and SQL 83A/83B non-partial indexes verified',
     anonDeviceTableHits === 0 && resetThrewAuthOnly && sql83ChecksOk
+  );
+
+  // ── 12. Anti-Infinite-Loop Guard for system_settings (127k/day Log Ingestion Fix) ──
+  let settingsEventCount = 0;
+  const prevWinSettings = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  try {
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      writable: true,
+      value: {
+        dispatchEvent: (ev: Event) => {
+          if (ev?.type === 'smart_absensi_settings_updated') settingsEventCount += 1;
+          return true;
+        },
+      },
+    });
+    const currentSettingsSnap = useSettingsStore.getState().settings;
+    // Identical settings MUST NOT re-emit smart_absensi_settings_updated
+    useSettingsStore.getState().setSettingsLocally({ ...currentSettingsSnap });
+    useSettingsStore.getState().setSettingsLocally({ ...currentSettingsSnap });
+    // Silent update with changed value MUST NOT emit smart_absensi_settings_updated
+    useSettingsStore.getState().setSettingsLocally(
+      { geofence_radius: (currentSettingsSnap.geofence_radius || 150) + 1 },
+      { silent: true }
+    );
+    // Restore original radius silently
+    useSettingsStore.getState().setSettingsLocally(
+      { geofence_radius: currentSettingsSnap.geofence_radius },
+      { silent: true }
+    );
+  } finally {
+    if (prevWinSettings) Object.defineProperty(globalThis, 'window', prevWinSettings);
+    else delete (globalThis as any).window;
+  }
+
+  let dashboardSettingsLoopFree = false;
+  if (typeof process !== 'undefined' && process.versions?.node) {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const guruSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/features/dashboard/pages/GuruDashboardPage.tsx'),
+      'utf8'
+    );
+    const adminSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/features/admin/pages/AdminDashboardPage.tsx'),
+      'utf8'
+    );
+    const kepsekSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/features/kepsek/pages/KepsekDashboardPage.tsx'),
+      'utf8'
+    );
+    dashboardSettingsLoopFree =
+      !guruSrc.includes("addEventListener('smart_absensi_settings_updated', refreshSettingsSlice)") &&
+      !guruSrc.includes("addEventListener('smart_absensi_settings_updated', refreshSettingsOnPolicyUpdate)") &&
+      !adminSrc.includes('const handleExplicitSettingsUpdate = () => {\n      void loadSettings(true);') &&
+      !kepsekSrc.includes('const handleSettingsUpdated = () => {\n      void loadSettings(true);');
+  }
+
+  assert(
+    'Anti-Infinite-Loop Guard: setSettingsLocally skips identical/silent dispatches & dashboards do not loop getSettings(true)',
+    settingsEventCount === 0 && dashboardSettingsLoopFree,
+    `events=${settingsEventCount}, loopFree=${dashboardSettingsLoopFree}`
   );
 
   return {

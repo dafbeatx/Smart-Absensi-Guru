@@ -5,6 +5,7 @@ import {
   useTabBackNavigation,
 } from '../../../hooks/useBackNavigation';
 import { useAuthStore } from '../../../store/useAuthStore';
+import { useSettingsStore } from '../../../store/useSettingsStore';
 import { getOrCreateDeviceUUID, resolveDeviceBindingDisplay } from '../../../utils/device.utils';
 import { hasRecoverableCorrectionDraft } from '../../../utils/correction-draft.utils';
 import { useToastStore } from '../../../store/useToastStore';
@@ -471,8 +472,18 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
       }
     };
     void loadSettings(false);
-    const handleSettingsUpdated = () => {
-      void loadSettings(true);
+    const handleSettingsUpdated = (e: Event) => {
+      const detail = (e as CustomEvent<Partial<SystemSettings>>)?.detail;
+      if (detail && typeof detail === 'object' && ('work_checkin_start' in detail || 'geofence_radius' in detail)) {
+        setSettings((prev) => ({ ...prev, ...detail }));
+        return;
+      }
+      const storeSettings = useSettingsStore.getState().settings;
+      if (storeSettings && storeSettings.work_checkin_start) {
+        setSettings(storeSettings);
+        return;
+      }
+      void loadSettings(false);
     };
     window.addEventListener('smart_absensi_settings_updated', handleSettingsUpdated);
     return () => window.removeEventListener('smart_absensi_settings_updated', handleSettingsUpdated);

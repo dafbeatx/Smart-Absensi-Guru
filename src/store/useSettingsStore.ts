@@ -46,7 +46,7 @@ export interface SettingsState {
   isLoaded: boolean;
   loadSettings: (force?: boolean) => Promise<SystemSettings>;
   updateSettings: (newSettings: SystemSettings, token?: string) => Promise<boolean>;
-  setSettingsLocally: (settings: Partial<SystemSettings>) => void;
+  setSettingsLocally: (settings: Partial<SystemSettings>, options?: { silent?: boolean }) => void;
 }
 
 const safeLocalStorage = {
@@ -191,18 +191,24 @@ export const useSettingsStore = create<SettingsState>()(
         }
       },
 
-      setSettingsLocally: (partial: Partial<SystemSettings>) => {
-        const merged = { ...get().settings, ...partial };
+      setSettingsLocally: (partial: Partial<SystemSettings>, options?: { silent?: boolean }) => {
+        const current = get().settings;
+        const merged = { ...current, ...partial };
+        const prevSerialized = JSON.stringify(current);
+        const nextSerialized = JSON.stringify(merged);
+        if (prevSerialized === nextSerialized) {
+          return;
+        }
         set({ settings: merged });
-        safeLocalStorage.setItem('smart_absensi_system_settings', JSON.stringify(merged));
+        safeLocalStorage.setItem('smart_absensi_system_settings', nextSerialized);
         if (merged.app_name && typeof document !== 'undefined') {
           document.title = merged.app_name;
         }
-        if (typeof window !== 'undefined') {
+        if (!options?.silent && typeof window !== 'undefined') {
           try {
             window.dispatchEvent(
               new CustomEvent('smart_absensi_settings_updated', {
-                detail: merged,
+                detail: { ...merged, _source: 'local_sync' },
               })
             );
           } catch {

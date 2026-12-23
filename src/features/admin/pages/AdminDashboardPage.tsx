@@ -8,6 +8,7 @@ import {
   BACK_PRIORITIES,
 } from '../../../hooks/useBackNavigation';
 import { useAuthStore } from '../../../store/useAuthStore';
+import { useSettingsStore } from '../../../store/useSettingsStore';
 import { Button } from '../../../components/ui/Button';
 import { Sidebar } from '../../../components/ui/Sidebar';
 import type { SidebarItem } from '../../../components/ui/Sidebar';
@@ -169,8 +170,18 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
         console.warn('Gagal memuat pengaturan:', err);
       }
     };
-    const handleExplicitSettingsUpdate = () => {
-      void loadSettings(true);
+    const handleExplicitSettingsUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<Partial<SystemSettings>>)?.detail;
+      if (detail && typeof detail === 'object' && ('work_checkin_start' in detail || 'geofence_radius' in detail)) {
+        setSettings((prev) => ({ ...prev, ...detail }));
+        return;
+      }
+      const storeSettings = useSettingsStore.getState().settings;
+      if (storeSettings && storeSettings.work_checkin_start) {
+        setSettings(storeSettings);
+        return;
+      }
+      void loadSettings(false);
     };
     void loadSettings(false);
     window.addEventListener('smart_absensi_settings_updated', handleExplicitSettingsUpdate);

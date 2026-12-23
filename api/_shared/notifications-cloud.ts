@@ -89,6 +89,31 @@ const audienceCacheByClient = new WeakMap<
   object,
   Map<string, { data: ServerAudienceContext; expiresAt: number }>
 >();
+const missingHomeroomTableByClient = new WeakMap<object, boolean>();
+const missingVoiceConfigColByClient = new WeakMap<object, boolean>();
+
+function isMissingRelationErr(err: any): boolean {
+  if (!err) return false;
+  const code = String(err.code || '').toUpperCase();
+  const msg = String(err.message || '').toLowerCase();
+  return (
+    code === '42P01' ||
+    code === 'PGRST205' ||
+    msg.includes('could not find the table') ||
+    msg.includes('does not exist')
+  );
+}
+
+function isMissingVoiceConfigErr(err: any): boolean {
+  if (!err) return false;
+  const code = String(err.code || '').toUpperCase();
+  const msg = String(err.message || '').toLowerCase();
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    (msg.includes('voice_config') && (msg.includes('does not exist') || msg.includes('schema cache')))
+  );
+}
 
 async function loadServerAudienceContext(userId: string, role: string): Promise<ServerAudienceContext> {
   const cacheKey = `${userId}::${role}`;
@@ -101,22 +126,30 @@ async function loadServerAudienceContext(userId: string, role: string): Promise<
     }
   }
 
+  const skipHomeroomTable = missingHomeroomTableByClient.get(clientObj) === true;
+
   const [userRes, homeroomRes, schedRes] = await Promise.all([
     serverSupabase
       .from('users')
       .select('id, role, position, teaching_assignment')
       .eq('id', userId)
       .maybeSingle(),
-    serverSupabase
-      .from('homeroom_assignments')
-      .select('class_name, is_active')
-      .eq('teacher_id', userId)
-      .eq('is_active', true),
+    skipHomeroomTable
+      ? Promise.resolve({ data: [], error: null })
+      : serverSupabase
+          .from('homeroom_assignments')
+          .select('class_name, is_active')
+          .eq('teacher_id', userId)
+          .eq('is_active', true),
     serverSupabase
       .from('teaching_schedules')
       .select('class_name')
       .eq('teacher_user_id', userId),
   ]);
+
+  if (!skipHomeroomTable && isMissingRelationErr(homeroomRes?.error)) {
+    missingHomeroomTableByClient.set(clientObj, true);
+  }
 
   const homerooms = (homeroomRes.data || []).map((h: any) => h.class_name).filter(Boolean);
   const schedClasses = (schedRes.data || []).map((s: any) => s.class_name).filter(Boolean);
@@ -496,14 +529,18 @@ export async function handleNotificationsCloud(req: any, res: any) {
 
     // ── 7. GET NOTIFICATION & VOICE PREFERENCES ──────────────────────────────────────
     if (req.method === 'GET' && action === 'get_preferences') {
+      const clientObj = serverSupabase as unknown as object;
+      const skipVoiceConfig = missingVoiceConfigColByClient.get(clientObj) === true;
+
       let queryRes = await serverSupabase
         .from('notification_preferences')
-        .select(PREFS_EXTENDED_COLUMNS)
+        .select(skipVoiceConfig ? PREFS_BASE_COLUMNS : PREFS_EXTENDED_COLUMNS)
         .eq('user_id', userId)
         .maybeSingle();
 
-      if (queryRes.error && queryRes.error.code === '42703') {
-        // Fallback when voice_config column has not yet been added by SQL 80
+      if (!skipVoiceConfig && isMissingVoiceConfigErr(queryRes.error)) {
+        // Remember missing voice_config column per instance to prevent repeated HTTP 400 log spam
+        missingVoiceConfigColByClient.set(clientObj, true);
         queryRes = await serverSupabase
           .from('notification_preferences')
           .select(PREFS_BASE_COLUMNS)
