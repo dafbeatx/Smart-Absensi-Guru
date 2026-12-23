@@ -57,12 +57,12 @@ const SwotCartesianChart: React.FC<{ ifasEfas: SwotIfasEfasSummary }> = ({ ifasE
 
   return (
     <div className="space-y-3">
-      <div className="rounded-xl bg-slate-50 p-2.5 sm:p-3">
+      <div className="rounded-xl bg-slate-50 p-2 sm:p-3">
         <svg
           viewBox="0 0 320 264"
           role="img"
           aria-label={`Grafik Kuadran Kartesius SWOT: X=${ifasEfas.xAxis}, Y=${ifasEfas.yAxis}`}
-          className="w-full max-w-[300px] mx-auto h-auto block"
+          className="w-full max-w-[320px] mx-auto h-auto block"
         >
           <rect x="28" y="24" width="132" height="108" rx="4" fill="#E0F2FE" fillOpacity="0.65" />
           <rect x="160" y="24" width="132" height="108" rx="4" fill="#DCFCE7" fillOpacity="0.7" />
@@ -134,16 +134,15 @@ const SwotCartesianChart: React.FC<{ ifasEfas: SwotIfasEfasSummary }> = ({ ifasE
         </svg>
       </div>
 
-      <div className="p-3.5 rounded-xl bg-teal-50/70 space-y-1.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-sm font-semibold text-teal-950">{ifasEfas.quadrantLabel}</span>
-          <span className="text-xs font-semibold text-slate-900 tabular-nums">
+      <div className="border-l-2 border-[#0D5C46] pl-3 py-0.5 space-y-1">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <span className="text-sm font-semibold text-slate-900">{ifasEfas.quadrantLabel}</span>
+          <span className="text-xs font-semibold text-[#0D5C46] tabular-nums">
             X = {ifasEfas.xAxis.toFixed(2)} · Y = {ifasEfas.yAxis.toFixed(2)}
           </span>
         </div>
         <p className="text-sm text-slate-700 leading-relaxed">
-          {ifasEfas.quadrantStrategyFocus} Sumbu X mengukur selisih kekuatan terhadap kelemahan
-          internal, sedangkan sumbu Y mengukur peluang terhadap tantangan eksternal.
+          {ifasEfas.quadrantStrategyFocus}
         </p>
       </div>
     </div>
@@ -175,30 +174,30 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
   const ifasEfas = stats.ifasEfas;
 
   const tabs: Array<{ id: ResultsTabId; label: string }> = [
-    { id: 'RINGKASAN', label: 'Ringkasan & Kuadran' },
-    { id: 'STRATEGI', label: 'Strategi Sekolah' },
+    { id: 'RINGKASAN', label: 'Ringkasan' },
+    { id: 'STRATEGI', label: 'Strategi' },
     ...(!responsesRestricted
       ? [{ id: 'RINCIAN' as const, label: `Rincian (${responses.length})` }]
       : []),
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#F4F6F8] h-dvh overflow-hidden">
-      {/* 1. STICKY HEADER + FLAT TAB BAR */}
-      <header className="bg-white border-b border-slate-200 shrink-0 sticky top-0 z-20 pt-[env(safe-area-inset-top)]">
-        <div className="min-h-13 px-3 sm:px-5 py-2 flex items-center justify-between gap-2">
+    <div className="fixed inset-0 z-40 h-dvh bg-white flex flex-col overflow-hidden sm:static sm:inset-auto sm:z-auto sm:h-auto sm:bg-transparent sm:overflow-visible">
+      {/* 1. STICKY HEADER RAMPING + TAB PENUH LEBAR */}
+      <header className="bg-white border-b border-slate-200 shrink-0 sticky top-0 z-20 pt-[max(8px,env(safe-area-inset-top))] sm:rounded-2xl sm:border sm:max-w-4xl sm:w-full sm:mx-auto sm:mt-5">
+        <div className="min-h-12 px-3.5 sm:px-5 py-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={onBack}
               aria-label="Kembali ke Daftar Survei"
-              className="min-h-10 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 inline-flex items-center gap-1.5 text-sm font-semibold cursor-pointer shrink-0"
+              className="min-h-10 px-2.5 sm:px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 inline-flex items-center gap-1.5 text-sm font-semibold cursor-pointer shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Kembali</span>
             </button>
             <h1 className="text-base sm:text-lg font-semibold text-slate-900 leading-snug">
-              Hasil Evaluasi SWOT
+              Hasil SWOT
             </h1>
           </div>
 
@@ -219,7 +218,7 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
               type="button"
               onClick={onPrintA4}
               aria-label="Cetak PDF A4"
-              className="min-h-10 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-10 px-2.5 sm:px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Printer className="w-4 h-4" />
               <span className="hidden sm:inline">PDF A4</span>
@@ -227,10 +226,21 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
           </div>
         </div>
 
-        {/* Tab Datar Ringkas */}
+        {/* Judul Siklus Ringkas */}
+        <div className="px-3.5 sm:px-5 pb-2">
+          <p className="text-xs text-slate-600 leading-snug">
+            <span className="font-semibold text-slate-800">{campaign.title}</span> · TA{' '}
+            {campaign.academicYear} ({campaign.semester}) ·{' '}
+            {formatMeetingDateWib(campaign.startDate)}
+          </p>
+        </div>
+
+        {/* Tab Datar Penuh Lebar */}
         <nav
           aria-label="Navigasi Hasil SWOT"
-          className="px-3 sm:px-5 flex flex-wrap gap-1 border-t border-slate-100"
+          className={`grid border-t border-slate-100 ${
+            tabs.length === 3 ? 'grid-cols-3' : 'grid-cols-2'
+          }`}
         >
           {tabs.map((tab) => {
             const active = activeTab === tab.id;
@@ -239,9 +249,9 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`min-h-10 px-3 py-2 text-xs sm:text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
+                className={`min-h-11 px-2 text-xs sm:text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
                   active
-                    ? 'border-[#0D5C46] text-[#0D5C46]'
+                    ? 'border-[#0D5C46] text-[#0D5C46] bg-teal-50/30'
                     : 'border-transparent text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -252,82 +262,88 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
         </nav>
       </header>
 
-      {/* 2. SCROLLABLE BODY */}
-      <main className="flex-1 overflow-y-auto px-3 sm:px-5 py-3.5 sm:py-5">
-        <div className="w-full max-w-3xl mx-auto space-y-3.5 pb-8">
-          {/* IDENTITAS SIKLUS RINGKAS */}
-          <div className="px-1 space-y-0.5">
-            <h2 className="text-sm font-semibold text-slate-900 leading-snug">{campaign.title}</h2>
-            <p className="text-xs text-slate-600">
-              TA {campaign.academicYear} ({campaign.semester}) · Mulai{' '}
-              {formatMeetingDateWib(campaign.startDate)}
-            </p>
-          </div>
-
+      {/* 2. SCROLLABLE CONTENT — PENUH LEBAR 360px TANPA KOTAK BERLAPIS */}
+      <main className="flex-1 overflow-y-auto px-3.5 sm:px-5 py-2 sm:py-5 sm:overflow-visible">
+        <div className="w-full sm:max-w-4xl sm:mx-auto pb-8 sm:space-y-4">
           {activeTab === 'RINGKASAN' && (
             <>
-              {/* KARTU KPI 2 KOLOM RINGKAS */}
-              <section className="grid grid-cols-2 gap-2.5">
-                <div className="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200 space-y-0.5">
-                  <span className="text-xs text-slate-600 block">Partisipasi Guru</span>
-                  <span className="text-lg sm:text-xl font-semibold tabular-nums text-slate-900 block">
-                    {stats.totalResponses}
-                    {campaign.targetTeacherCount > 0 ? ` / ${campaign.targetTeacherCount}` : ''}
-                  </span>
-                  <span className="text-xs text-slate-600 block">
-                    {participationPct > 0 ? `${participationPct}%` : 'Responden'} · Anonim{' '}
-                    {stats.anonymousCount}
-                  </span>
+              {/* ANGKA KUNCI 2 KOLOM FLAT TANPA BORDER TEBAL */}
+              <section className="py-3.5 border-b border-slate-100 space-y-2.5 sm:bg-white sm:rounded-2xl sm:p-5 sm:border sm:border-slate-200">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="rounded-xl bg-slate-50 px-3 py-2.5 space-y-0.5">
+                    <span className="text-xs text-slate-600 block">Partisipasi Guru</span>
+                    <span className="text-lg sm:text-xl font-semibold tabular-nums text-slate-900 block">
+                      {stats.totalResponses}
+                      {campaign.targetTeacherCount > 0 ? ` / ${campaign.targetTeacherCount}` : ''}
+                    </span>
+                    <span className="text-xs text-slate-600 block">
+                      {participationPct > 0 ? `${participationPct}%` : 'Responden'} · Anonim{' '}
+                      {stats.anonymousCount}
+                    </span>
+                  </div>
+
+                  <div className="rounded-xl bg-slate-50 px-3 py-2.5 space-y-0.5">
+                    <span className="text-xs text-slate-600 block">Skor Rata-rata</span>
+                    <span className="text-lg sm:text-xl font-semibold tabular-nums text-slate-900 block">
+                      {stats.ratingAverages.overall > 0
+                        ? `${stats.ratingAverages.overall.toFixed(2)} / 5`
+                        : '-'}
+                    </span>
+                    <span className="text-xs text-slate-600 block">
+                      SMP {stats.unitBreakdown.SMP} · SMA {stats.unitBreakdown.SMA} · Umum{' '}
+                      {stats.unitBreakdown.UMUM}
+                    </span>
+                  </div>
                 </div>
 
-                <div className="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200 space-y-0.5">
-                  <span className="text-xs text-slate-600 block">Skor Rata-rata</span>
-                  <span className="text-lg sm:text-xl font-semibold tabular-nums text-slate-900 block">
-                    {stats.ratingAverages.overall > 0
-                      ? `${stats.ratingAverages.overall.toFixed(2)} / 5`
-                      : '-'}
-                  </span>
-                  <span className="text-xs text-slate-600 block">
-                    SMP {stats.unitBreakdown.SMP} · SMA {stats.unitBreakdown.SMA} · Umum{' '}
-                    {stats.unitBreakdown.UMUM}
-                  </span>
-                </div>
+                {/* SKOR IFAS & EFAS RINGKAS */}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="rounded-xl bg-emerald-50/50 px-3 py-2.5 space-y-0.5">
+                    <span className="text-xs font-semibold text-emerald-900 block">
+                      Internal (IFAS)
+                    </span>
+                    <span className="text-lg sm:text-xl font-semibold tabular-nums text-slate-900 block">
+                      S {ifasEfas.strengthScore.toFixed(2)} · W {ifasEfas.weaknessScore.toFixed(2)}
+                    </span>
+                    <span className="text-xs text-slate-600 block tabular-nums">
+                      Sumbu X = {ifasEfas.xAxis.toFixed(2)}
+                    </span>
+                  </div>
 
-                <div className="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200 space-y-0.5">
-                  <span className="text-xs text-slate-600 block">Internal (IFAS)</span>
-                  <span className="text-lg sm:text-xl font-semibold tabular-nums text-slate-900 block">
-                    S {ifasEfas.strengthScore.toFixed(2)} · W {ifasEfas.weaknessScore.toFixed(2)}
-                  </span>
-                  <span className="text-xs text-slate-600 block">
-                    Bobot {ifasEfas.internalWeightTotal.toFixed(2)} · X = {ifasEfas.xAxis.toFixed(2)}
-                  </span>
-                </div>
-
-                <div className="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200 space-y-0.5">
-                  <span className="text-xs text-slate-600 block">Eksternal (EFAS)</span>
-                  <span className="text-lg sm:text-xl font-semibold tabular-nums text-slate-900 block">
-                    O {ifasEfas.opportunityScore.toFixed(2)} · T {ifasEfas.threatScore.toFixed(2)}
-                  </span>
-                  <span className="text-xs text-slate-600 block">
-                    Bobot {ifasEfas.externalWeightTotal.toFixed(2)} · Y = {ifasEfas.yAxis.toFixed(2)}
-                  </span>
+                  <div className="rounded-xl bg-sky-50/50 px-3 py-2.5 space-y-0.5">
+                    <span className="text-xs font-semibold text-sky-900 block">
+                      Eksternal (EFAS)
+                    </span>
+                    <span className="text-lg sm:text-xl font-semibold tabular-nums text-slate-900 block">
+                      O {ifasEfas.opportunityScore.toFixed(2)} · T {ifasEfas.threatScore.toFixed(2)}
+                    </span>
+                    <span className="text-xs text-slate-600 block tabular-nums">
+                      Sumbu Y = {ifasEfas.yAxis.toFixed(2)}
+                    </span>
+                  </div>
                 </div>
               </section>
 
               {/* GRAFIK KUADRAN KARTESIUS SVG */}
-              <section className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 space-y-3">
-                <div className="flex items-center gap-2">
-                  <Compass className="w-4 h-4 text-[#0D5C46] shrink-0" />
-                  <h3 className="text-sm font-semibold text-slate-900">Kuadran Kartesius Sekolah</h3>
+              <section className="py-4 border-b border-slate-100 space-y-3 sm:bg-white sm:rounded-2xl sm:p-5 sm:border sm:border-slate-200">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold text-slate-900 inline-flex items-center gap-1.5">
+                    <Compass className="w-4 h-4 text-[#0D5C46] shrink-0" />
+                    <span>Kuadran Kartesius Sekolah</span>
+                  </h2>
+                  <span className="text-xs text-slate-600 tabular-nums">
+                    Bobot {ifasEfas.internalWeightTotal.toFixed(2)} /{' '}
+                    {ifasEfas.externalWeightTotal.toFixed(2)}
+                  </span>
                 </div>
                 <SwotCartesianChart ifasEfas={ifasEfas} />
               </section>
 
               {/* INDEKS PENILAIAN PER ASPEK & TOPIK */}
-              <section className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 space-y-3">
-                <h3 className="text-sm font-semibold text-slate-900">
+              <section className="py-4 space-y-3 sm:bg-white sm:rounded-2xl sm:p-5 sm:border sm:border-slate-200">
+                <h2 className="text-sm font-semibold text-slate-900">
                   Indeks Penilaian per Aspek
-                </h3>
+                </h2>
                 <div className="divide-y divide-slate-100">
                   {SWOT_RATING_DIMENSIONS.map((dim) => {
                     const score = stats.ratingAverages[dim.key] || 0;
@@ -370,8 +386,8 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
                 )}
 
                 {responsesRestricted && (
-                  <p className="pt-2 border-t border-slate-100 text-xs text-slate-600 leading-relaxed">
-                    Daftar masukan per individu dijaga kerahasiaannya dan hanya dapat diakses oleh
+                  <p className="pt-3 border-t border-slate-100 text-xs text-slate-600 leading-relaxed">
+                    Rincian jawaban per individu dijaga kerahasiaannya dan hanya dapat dibuka oleh
                     Admin atau Kepala Sekolah.
                   </p>
                 )}
@@ -384,11 +400,11 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
               {aiMatrix ? (
                 <>
                   {/* RINGKASAN EKSEKUTIF */}
-                  <section className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 space-y-3">
+                  <section className="py-4 border-b border-slate-100 space-y-2.5 sm:bg-white sm:rounded-2xl sm:p-5 sm:border sm:border-slate-200">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-sm font-semibold text-slate-900">
+                      <h2 className="text-sm font-semibold text-slate-900">
                         Ringkasan Sintesis Strategis
-                      </h3>
+                      </h2>
                       <span className="text-xs text-slate-600">
                         {aiMatrix.source === 'AI_GROQ' ? 'AI Groq' : 'Penyusun Lokal'} ·{' '}
                         {formatMeetingDateTimeWib(aiMatrix.generatedAt)}
@@ -399,7 +415,9 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
                       <div className="p-3 rounded-xl bg-amber-50 text-sm text-amber-950 flex items-start gap-2 leading-relaxed">
                         <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                         <span>
-                          Peladen AI belum dapat dihubungi ({FALLBACK_REASON_ID[aiMatrix.fallbackReason] || aiMatrix.fallbackReason}); ringkasan disusun otomatis secara lokal.
+                          Peladen AI belum dapat dihubungi (
+                          {FALLBACK_REASON_ID[aiMatrix.fallbackReason] || aiMatrix.fallbackReason});
+                          ringkasan disusun otomatis secara lokal.
                         </span>
                       </div>
                     )}
@@ -409,44 +427,44 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
                     </p>
                   </section>
 
-                  {/* 4 KUADRAN RINGKASAN (SATU KONTAINER RATA) */}
-                  <section className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 divide-y divide-slate-100">
-                    <div className="pb-3 space-y-1.5">
-                      <h3 className="text-sm font-semibold text-emerald-900">
+                  {/* 4 POIN SWOT — DAFTAR VERTIKAL BERSIH BERGARIS AKSEN KIRI */}
+                  <section className="py-4 border-b border-slate-100 space-y-4 sm:bg-white sm:rounded-2xl sm:p-5 sm:border sm:border-slate-200">
+                    <div className="border-l-2 border-emerald-500 pl-3 space-y-1.5">
+                      <h2 className="text-sm font-semibold text-emerald-900">
                         S — Kekuatan Utama
-                      </h3>
-                      <ul className="list-disc pl-5 space-y-1 text-sm text-slate-800 leading-relaxed">
+                      </h2>
+                      <ul className="list-disc pl-4 space-y-1 text-sm text-slate-800 leading-relaxed">
                         {aiMatrix.strengths.map((s, i) => (
                           <li key={i}>{s}</li>
                         ))}
                       </ul>
                     </div>
 
-                    <div className="py-3 space-y-1.5">
-                      <h3 className="text-sm font-semibold text-amber-900">
+                    <div className="border-l-2 border-amber-500 pl-3 space-y-1.5">
+                      <h2 className="text-sm font-semibold text-amber-900">
                         W — Kelemahan Prioritas
-                      </h3>
-                      <ul className="list-disc pl-5 space-y-1 text-sm text-slate-800 leading-relaxed">
+                      </h2>
+                      <ul className="list-disc pl-4 space-y-1 text-sm text-slate-800 leading-relaxed">
                         {aiMatrix.weaknesses.map((w, i) => (
                           <li key={i}>{w}</li>
                         ))}
                       </ul>
                     </div>
 
-                    <div className="py-3 space-y-1.5">
-                      <h3 className="text-sm font-semibold text-sky-900">O — Peluang Eksternal</h3>
-                      <ul className="list-disc pl-5 space-y-1 text-sm text-slate-800 leading-relaxed">
+                    <div className="border-l-2 border-sky-500 pl-3 space-y-1.5">
+                      <h2 className="text-sm font-semibold text-sky-900">O — Peluang Eksternal</h2>
+                      <ul className="list-disc pl-4 space-y-1 text-sm text-slate-800 leading-relaxed">
                         {aiMatrix.opportunities.map((o, i) => (
                           <li key={i}>{o}</li>
                         ))}
                       </ul>
                     </div>
 
-                    <div className="pt-3 space-y-1.5">
-                      <h3 className="text-sm font-semibold text-rose-900">
+                    <div className="border-l-2 border-rose-500 pl-3 space-y-1.5">
+                      <h2 className="text-sm font-semibold text-rose-900">
                         T — Ancaman &amp; Tantangan
-                      </h3>
-                      <ul className="list-disc pl-5 space-y-1 text-sm text-slate-800 leading-relaxed">
+                      </h2>
+                      <ul className="list-disc pl-4 space-y-1 text-sm text-slate-800 leading-relaxed">
                         {aiMatrix.threats.map((t, i) => (
                           <li key={i}>{t}</li>
                         ))}
@@ -454,46 +472,46 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
                     </div>
                   </section>
 
-                  {/* REKOMENDASI STRATEGI SO / WO / ST / WT */}
-                  <section className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 divide-y divide-slate-100">
-                    <div className="pb-3 space-y-1.5">
-                      <h3 className="text-sm font-semibold text-slate-900">
+                  {/* STRATEGI SO / WO / ST / WT */}
+                  <section className="py-4 space-y-4 sm:bg-white sm:rounded-2xl sm:p-5 sm:border sm:border-slate-200">
+                    <div className="border-l-2 border-emerald-600 pl-3 space-y-1.5">
+                      <h2 className="text-sm font-semibold text-slate-900">
                         Strategi SO (Kekuatan + Peluang)
-                      </h3>
-                      <ul className="list-disc pl-5 space-y-1 text-sm text-slate-800 leading-relaxed">
+                      </h2>
+                      <ul className="list-disc pl-4 space-y-1 text-sm text-slate-800 leading-relaxed">
                         {aiMatrix.strategies.so.map((item, i) => (
                           <li key={i}>{item}</li>
                         ))}
                       </ul>
                     </div>
 
-                    <div className="py-3 space-y-1.5">
-                      <h3 className="text-sm font-semibold text-slate-900">
+                    <div className="border-l-2 border-sky-600 pl-3 space-y-1.5">
+                      <h2 className="text-sm font-semibold text-slate-900">
                         Strategi WO (Benahi Kelemahan + Peluang)
-                      </h3>
-                      <ul className="list-disc pl-5 space-y-1 text-sm text-slate-800 leading-relaxed">
+                      </h2>
+                      <ul className="list-disc pl-4 space-y-1 text-sm text-slate-800 leading-relaxed">
                         {aiMatrix.strategies.wo.map((item, i) => (
                           <li key={i}>{item}</li>
                         ))}
                       </ul>
                     </div>
 
-                    <div className="py-3 space-y-1.5">
-                      <h3 className="text-sm font-semibold text-slate-900">
+                    <div className="border-l-2 border-amber-600 pl-3 space-y-1.5">
+                      <h2 className="text-sm font-semibold text-slate-900">
                         Strategi ST (Kekuatan + Redam Ancaman)
-                      </h3>
-                      <ul className="list-disc pl-5 space-y-1 text-sm text-slate-800 leading-relaxed">
+                      </h2>
+                      <ul className="list-disc pl-4 space-y-1 text-sm text-slate-800 leading-relaxed">
                         {aiMatrix.strategies.st.map((item, i) => (
                           <li key={i}>{item}</li>
                         ))}
                       </ul>
                     </div>
 
-                    <div className="pt-3 space-y-1.5">
-                      <h3 className="text-sm font-semibold text-slate-900">
+                    <div className="border-l-2 border-rose-600 pl-3 space-y-1.5">
+                      <h2 className="text-sm font-semibold text-slate-900">
                         Strategi WT (Mitigasi Kelemahan + Ancaman)
-                      </h3>
-                      <ul className="list-disc pl-5 space-y-1 text-sm text-slate-800 leading-relaxed">
+                      </h2>
+                      <ul className="list-disc pl-4 space-y-1 text-sm text-slate-800 leading-relaxed">
                         {aiMatrix.strategies.wt.map((item, i) => (
                           <li key={i}>{item}</li>
                         ))}
@@ -502,11 +520,11 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
                   </section>
                 </>
               ) : (
-                <section className="bg-white rounded-2xl p-5 border border-slate-200 text-center space-y-3">
+                <section className="py-8 text-center space-y-3 sm:bg-white sm:rounded-2xl sm:p-6 sm:border sm:border-slate-200">
                   <Layers className="w-8 h-8 text-[#0D5C46] mx-auto" />
-                  <h3 className="text-sm font-semibold text-slate-900">
+                  <h2 className="text-sm font-semibold text-slate-900">
                     Matriks Strategi Sekolah Belum Disusun
-                  </h3>
+                  </h2>
                   <p className="text-sm text-slate-600 leading-relaxed max-w-md mx-auto">
                     {canGenerateAi
                       ? 'Tekan tombol Susun Matriks AI untuk merangkum seluruh masukan guru menjadi strategi SO, WO, ST, dan WT.'
@@ -529,7 +547,7 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
           )}
 
           {activeTab === 'RINCIAN' && !responsesRestricted && (
-            <section className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 space-y-3">
+            <section className="py-3.5 space-y-3 sm:bg-white sm:rounded-2xl sm:p-5 sm:border sm:border-slate-200">
               <div className="flex flex-wrap items-center gap-1.5">
                 {(['ALL', 'SMP', 'SMA', 'UMUM'] as const).map((unit) => (
                   <button
@@ -542,13 +560,13 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
                         : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                     }`}
                   >
-                    {unit === 'ALL' ? 'Semua Unit' : unit === 'UMUM' ? 'Umum' : unit}
+                    {unit === 'ALL' ? 'Semua' : unit === 'UMUM' ? 'Umum' : unit}
                   </button>
                 ))}
               </div>
 
               {filteredResponses.length === 0 ? (
-                <div className="p-6 text-center text-sm text-slate-600 space-y-1.5">
+                <div className="py-8 text-center text-sm text-slate-600 space-y-1.5">
                   <ShieldAlert className="w-6 h-6 text-slate-400 mx-auto" />
                   <p>Belum ada jawaban pada unit ini.</p>
                 </div>
