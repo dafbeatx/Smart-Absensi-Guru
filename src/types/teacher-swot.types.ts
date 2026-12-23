@@ -88,6 +88,18 @@ export interface SwotCampaignSummary {
   updatedAt: string;
 }
 
+export interface SwotTeacherDirectoryItem {
+  id: string;
+  fullName: string;
+}
+
+export interface SwotCoachingFeedback {
+  targetTeacherId: string;
+  targetTeacherName: string;
+  strengthsToKeep: string;
+  constructiveSuggestion: string;
+}
+
 export interface SwotResponseItem {
   id: string;
   campaignId: string;
@@ -101,6 +113,8 @@ export interface SwotResponseItem {
   opportunities: string;
   threats: string;
   suggestion?: string;
+  /** Confidential peer coaching note visible strictly to KEPSEK/ADMIN/SUPERADMIN. Never included in SWOT scores, AI, or PDF. */
+  coachingFeedback?: SwotCoachingFeedback | null;
   createdAt: string;
 }
 
@@ -154,6 +168,11 @@ export interface SubmitSwotResponseDTO {
   opportunities: string;
   threats: string;
   suggestion?: string;
+  coachingFeedback?: {
+    targetTeacherId: string;
+    strengthsToKeep: string;
+    constructiveSuggestion: string;
+  } | null;
 }
 
 export const SWOT_TOPIC_TAGS: readonly string[] = [

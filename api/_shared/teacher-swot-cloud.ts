@@ -50,6 +50,12 @@ function isMissingRelationError(err: any): boolean {
   return code === '42P01' || code === 'PGRST205' || msg.includes('swot_campaigns');
 }
 
+function isMissingCoachingColumnError(err: any): boolean {
+  const code = String(err?.code || '');
+  const msg = String(err?.message || '').toLowerCase();
+  return code === '42703' || code === 'PGRST204' || msg.includes('coaching_feedback');
+}
+
 function sanitizeScore(val: unknown): number | undefined {
   if (val === null || val === undefined || val === '') return undefined;
   const num = Number(val);
@@ -85,11 +91,29 @@ function mapCampaignSummary(
   };
 }
 
-function mapResponseRow(row: any) {
+function sanitizeCoachingFeedbackRow(raw: unknown) {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const targetTeacherId = String(obj.targetTeacherId || obj.target_teacher_id || '').trim();
+  const targetTeacherName = String(obj.targetTeacherName || obj.target_teacher_name || '').trim();
+  const strengthsToKeep = String(obj.strengthsToKeep || obj.strengths_to_keep || '').trim();
+  const constructiveSuggestion = String(
+    obj.constructiveSuggestion || obj.constructive_suggestion || ''
+  ).trim();
+  if (!targetTeacherId || !strengthsToKeep || !constructiveSuggestion) return null;
+  return {
+    targetTeacherId,
+    targetTeacherName: targetTeacherName || 'Guru',
+    strengthsToKeep,
+    constructiveSuggestion,
+  };
+}
+
+function mapResponseRow(row: any, includeCoaching = false) {
   const isAnon = Boolean(row.is_anonymous);
   const respondentUnit: 'SMP' | 'SMA' | 'UMUM' =
     row.respondent_unit === 'SMP' || row.respondent_unit === 'SMA' ? row.respondent_unit : 'UMUM';
-  return {
+  const mapped: any = {
     id: String(row.id),
     campaignId: String(row.campaign_id),
     isAnonymous: isAnon,
@@ -105,7 +129,19 @@ function mapResponseRow(row: any) {
     suggestion: row.suggestion ? String(row.suggestion) : '',
     createdAt: String(row.created_at || ''),
   };
+  if (includeCoaching) {
+    const cleanCoaching = sanitizeCoachingFeedbackRow(row.coaching_feedback);
+    if (cleanCoaching) {
+      mapped.coachingFeedback = cleanCoaching;
+    }
+  }
+  return mapped;
 }
+
+const RESPONSE_BASE_COLUMNS =
+  'id, campaign_id, is_anonymous, respondent_name, respondent_unit, topic_tags, ratings, strengths, weaknesses, opportunities, threats, suggestion, created_at';
+
+const RESPONSE_WITH_COACHING_COLUMNS = `${RESPONSE_BASE_COLUMNS}, coaching_feedback`;
 
 async function getActiveTeacherCount(targetAudience = 'ALL'): Promise<number> {
   try {
@@ -318,7 +354,10 @@ export async function handleGetSwotCampaignDetail(req: any, auth: AuthSuccessCon
     };
   }
 
-  const [campaignRes, partsRes, rawResponsesRes, defaultTeacherCount] = await Promise.all([
+  const canReadFull = isSwotPrivilegedViewer(auth);
+  const responseSelectCols = canReadFull ? RESPONSE_WITH_COACHING_COLUMNS : RESPONSE_BASE_COLUMNS;
+
+  const [campaignRes, partsRes, initialResponsesRes, defaultTeacherCount] = await Promise.all([
     serverSupabase
       .from('swot_campaigns')
       .select(`${CAMPAIGN_SUMMARY_COLUMNS}, ai_matrix`)
@@ -330,9 +369,7 @@ export async function handleGetSwotCampaignDetail(req: any, auth: AuthSuccessCon
       .eq('campaign_id', campaignId),
     serverSupabase
       .from('swot_responses')
-      .select(
-        'id, campaign_id, is_anonymous, respondent_name, respondent_unit, topic_tags, ratings, strengths, weaknesses, opportunities, threats, suggestion, created_at'
-      )
+      .select(responseSelectCols)
       .eq('campaign_id', campaignId)
       .order('created_at', { ascending: false })
       .limit(300),
@@ -350,7 +387,20 @@ export async function handleGetSwotCampaignDetail(req: any, auth: AuthSuccessCon
     return { status: 403, body: { success: false, errorCode: 'AUTH_FORBIDDEN', errorMessage: 'Survei berstatus draf hanya dapat diakses oleh Admin.' } };
   }
 
-  const { data: rawResponses, error: respErr } = rawResponsesRes;
+  let rawResponses = initialResponsesRes?.data;
+  let respErr = initialResponsesRes?.error;
+  if (respErr && canReadFull && isMissingCoachingColumnError(respErr)) {
+    // Schema-resilient fallback when sql/86C has not been executed yet
+    const fallbackRes = await serverSupabase
+      .from('swot_responses')
+      .select(RESPONSE_BASE_COLUMNS)
+      .eq('campaign_id', campaignId)
+      .order('created_at', { ascending: false })
+      .limit(300);
+    rawResponses = fallbackRes?.data;
+    respErr = fallbackRes?.error;
+  }
+
   if (respErr) {
     return { status: 500, body: { success: false, errorCode: 'DB_ERROR', errorMessage: respErr.message } };
   }
@@ -361,9 +411,10 @@ export async function handleGetSwotCampaignDetail(req: any, auth: AuthSuccessCon
   const teacherCount =
     audience === 'ALL' ? defaultTeacherCount : await getActiveTeacherCount(audience);
 
-  const fullResponses = (Array.isArray(rawResponses) ? rawResponses : []).map(mapResponseRow);
+  const fullResponses = (Array.isArray(rawResponses) ? rawResponses : []).map((row: any) =>
+    mapResponseRow(row, canReadFull)
+  );
   const stats = buildSwotAggregateStats(fullResponses);
-  const canReadFull = isSwotPrivilegedViewer(auth);
 
   return {
     status: 200,
@@ -641,6 +692,57 @@ export async function handleSubmitSwotResponse(req: any, auth: AuthSuccessContex
     ...(sanitizeScore(rawRatings.workClimate) ? { workClimate: sanitizeScore(rawRatings.workClimate) } : {}),
   };
 
+  // Validate optional balanced peer coaching feedback (strictly confidential for Leadership only)
+  let sanitizedCoaching: {
+    targetTeacherId: string;
+    targetTeacherName: string;
+    strengthsToKeep: string;
+    constructiveSuggestion: string;
+  } | null = null;
+
+  if (body.coachingFeedback && typeof body.coachingFeedback === 'object') {
+    const cf = body.coachingFeedback as Record<string, unknown>;
+    const targetTeacherId = String(cf.targetTeacherId || '').trim();
+    const strengthsToKeep = String(cf.strengthsToKeep || '').trim().slice(0, 1000);
+    const constructiveSuggestion = String(cf.constructiveSuggestion || '').trim().slice(0, 1000);
+
+    if (!targetTeacherId || strengthsToKeep.length < 3 || constructiveSuggestion.length < 3) {
+      return {
+        status: 400,
+        body: {
+          success: false,
+          errorCode: 'VALIDATION_ERROR',
+          errorMessage:
+            'Catatan pembinaan wajib mencantumkan nama guru yang dituju, hal baik yang patut dipertahankan, dan saran perbaikan yang membangun.',
+        },
+      };
+    }
+
+    const { data: targetTeacher } = await serverSupabase
+      .from('users')
+      .select('id, full_name')
+      .eq('id', targetTeacherId)
+      .maybeSingle();
+
+    if (!targetTeacher?.id) {
+      return {
+        status: 400,
+        body: {
+          success: false,
+          errorCode: 'VALIDATION_ERROR',
+          errorMessage: 'Guru tujuan catatan pembinaan tidak ditemukan pada direktori aktif.',
+        },
+      };
+    }
+
+    sanitizedCoaching = {
+      targetTeacherId: String(targetTeacher.id),
+      targetTeacherName: String(targetTeacher.full_name || 'Guru'),
+      strengthsToKeep,
+      constructiveSuggestion,
+    };
+  }
+
   const nowIso = new Date().toISOString();
 
   // Atomic participation lock BEFORE inserting response prevents concurrent double submission (race condition)
@@ -675,31 +777,57 @@ export async function handleSubmitSwotResponse(req: any, auth: AuthSuccessContex
 
   const responseId = `swot_res_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
-  const { data: insertedResp, error: insErr } = await serverSupabase
-    .from('swot_responses')
-    .insert([
-      {
-        id: responseId,
-        campaign_id: campaignId,
-        is_anonymous: isAnonymous,
-        respondent_user_id: resolvedUserId,
-        respondent_name: resolvedName,
-        respondent_unit: unit,
-        topic_tags: topicTags,
-        ratings,
-        strengths,
-        weaknesses,
-        opportunities,
-        threats,
-        suggestion,
-        created_at: nowIso,
-        updated_at: nowIso,
-      },
-    ])
-    .select(
-      'id, campaign_id, is_anonymous, respondent_name, respondent_unit, topic_tags, ratings, strengths, weaknesses, opportunities, threats, suggestion, created_at'
-    )
-    .single();
+  const baseInsertRow: Record<string, any> = {
+    id: responseId,
+    campaign_id: campaignId,
+    is_anonymous: isAnonymous,
+    respondent_user_id: resolvedUserId,
+    respondent_name: resolvedName,
+    respondent_unit: unit,
+    topic_tags: topicTags,
+    ratings,
+    strengths,
+    weaknesses,
+    opportunities,
+    threats,
+    suggestion,
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
+
+  let coachingSchemaPending = false;
+  let insertedResp: any = null;
+  let insErr: any = null;
+
+  if (sanitizedCoaching) {
+    const withCoachingRes = await serverSupabase
+      .from('swot_responses')
+      .insert([{ ...baseInsertRow, coaching_feedback: sanitizedCoaching }])
+      .select(RESPONSE_WITH_COACHING_COLUMNS)
+      .single();
+    insertedResp = withCoachingRes?.data;
+    insErr = withCoachingRes?.error;
+
+    if (insErr && isMissingCoachingColumnError(insErr)) {
+      // Schema-resilient fallback so submission succeeds even before sql/86C is applied
+      coachingSchemaPending = true;
+      const fallbackInsert = await serverSupabase
+        .from('swot_responses')
+        .insert([baseInsertRow])
+        .select(RESPONSE_BASE_COLUMNS)
+        .single();
+      insertedResp = fallbackInsert?.data;
+      insErr = fallbackInsert?.error;
+    }
+  } else {
+    const baseRes = await serverSupabase
+      .from('swot_responses')
+      .insert([baseInsertRow])
+      .select(RESPONSE_BASE_COLUMNS)
+      .single();
+    insertedResp = baseRes?.data;
+    insErr = baseRes?.error;
+  }
 
   if (insErr) {
     // Compensating rollback so failed response insert never permanently locks the teacher out
@@ -719,9 +847,54 @@ export async function handleSubmitSwotResponse(req: any, auth: AuthSuccessContex
     status: 201,
     body: {
       success: true,
-      data: mapResponseRow(insertedResp),
+      ...(coachingSchemaPending ? { coachingSchemaPending: true } : {}),
+      data: mapResponseRow(insertedResp, isSwotPrivilegedViewer(auth)),
     },
   };
+}
+
+/**
+ * Lightweight active teacher name directory (id + fullName only) for optional Step 4 coaching target picker.
+ */
+export async function handleListSwotTeacherDirectory(_req: any, auth: AuthSuccessContext) {
+  if (!isStaff(auth)) {
+    return {
+      status: 403,
+      body: { success: false, errorCode: 'AUTH_FORBIDDEN', errorMessage: 'Akses ditolak.' },
+    };
+  }
+
+  try {
+    const { data, error } = await serverSupabase
+      .from('users')
+      .select('id, full_name')
+      .eq('account_status', 'ACTIVE')
+      .in('role', ['GURU', 'KEPSEK', 'OPERATOR'])
+      .order('full_name', { ascending: true })
+      .limit(300);
+
+    if (error) {
+      return { status: 500, body: { success: false, errorCode: 'DB_ERROR', errorMessage: error.message } };
+    }
+
+    const list = (Array.isArray(data) ? data : [])
+      .map((row: any) => ({
+        id: String(row.id || ''),
+        fullName: String(row.full_name || '').trim(),
+      }))
+      .filter((item: { id: string; fullName: string }) => item.id && item.fullName);
+
+    return { status: 200, body: { success: true, data: list } };
+  } catch (err: any) {
+    return {
+      status: 500,
+      body: {
+        success: false,
+        errorCode: 'DB_ERROR',
+        errorMessage: err?.message || 'Gagal memuat daftar nama guru.',
+      },
+    };
+  }
 }
 
 export async function handleSaveSwotAiMatrix(req: any, auth: AuthSuccessContext) {

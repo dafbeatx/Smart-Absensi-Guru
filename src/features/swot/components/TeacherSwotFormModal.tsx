@@ -1,11 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
+  ChevronDown,
   EyeOff,
   Lightbulb,
+  Lock,
   Send,
+  ShieldCheck,
   Trash2,
   UserCheck,
 } from 'lucide-react';
@@ -16,29 +20,39 @@ import type {
   SwotIdentityChoice,
   SwotRatings,
   SwotRespondentUnit,
+  SwotTeacherDirectoryItem,
 } from '../../../types/teacher-swot.types';
 import {
   isSwotCampaignManagerRole,
   SWOT_RATING_DIMENSIONS,
   SWOT_TOPIC_TAGS,
 } from '../../../types/teacher-swot.types';
-import {
-  formatMeetingDateTimeWib,
-  formatMeetingDateWib,
-} from '../../../utils/meeting-minutes-draft.utils';
+import { formatMeetingDateTimeWib } from '../../../utils/meeting-minutes-draft.utils';
 import {
   clearSwotLocalDraft,
   loadSwotLocalDraft,
   saveSwotLocalDraft,
+  TeacherSwotRepository,
 } from '../../../repositories/TeacherSwotRepository';
+import { BACK_PRIORITIES, useBackHandler } from '../../../hooks/useBackNavigation';
 
 export interface TeacherSwotFormModalProps {
   campaign: SwotCampaignSummary;
   currentUser?: UserProfile | null;
   teachers: UserProfile[];
+  authToken?: string;
   onSubmit: (dto: SubmitSwotResponseDTO) => Promise<void>;
   onClose: (hadSavedDraft?: boolean) => void;
 }
+
+type WizardStep = 1 | 2 | 3 | 4;
+
+const STEP_LABELS: Record<WizardStep, string> = {
+  1: 'Identitas & Unit',
+  2: 'Bidang Sorotan',
+  3: 'Penilaian & SWOT',
+  4: 'Konfirmasi & Kirim',
+};
 
 const SCORE_SHORT_LABELS: Record<number, string> = {
   1: 'Sangat Kurang',
@@ -53,6 +67,32 @@ const UNIT_SEGMENTS: ReadonlyArray<{ value: SwotRespondentUnit; label: string }>
   { value: 'SMA', label: 'SMA' },
   { value: 'UMUM', label: 'Umum' },
 ];
+
+const SHORT_ID_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
+];
+
+function formatShortDateWib(dateStr?: string | null): string {
+  const clean = String(dateStr || '').trim();
+  const match = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return clean || '-';
+  const year = Number(match[1]);
+  const monthIdx = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  if (monthIdx < 0 || monthIdx > 11) return clean;
+  return `${day} ${SHORT_ID_MONTHS[monthIdx]} ${year}`;
+}
 
 function inferDefaultUnit(user?: UserProfile | null): SwotRespondentUnit {
   const txt = `${user?.position || ''} ${
@@ -69,16 +109,19 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
   campaign,
   currentUser,
   teachers,
+  authToken,
   onSubmit,
   onClose,
 }) => {
   const userId = currentUser?.id || 'anon';
   const canSelectAnyUser = isSwotCampaignManagerRole(currentUser?.role);
+  const scrollContainerRef = useRef<HTMLElement | null>(null);
 
   const forcedPolicy = campaign.identityPolicy;
   const defaultIdentity: SwotIdentityChoice =
     forcedPolicy === 'NAMED_ONLY' ? 'NAMED' : 'ANONYMOUS';
 
+  const [currentStep, setCurrentStep] = useState<WizardStep>(1);
   const [identityChoice, setIdentityChoice] = useState<SwotIdentityChoice>(defaultIdentity);
   const [selectedUserId, setSelectedUserId] = useState<string>(currentUser?.id || '');
   const [respondentUnit, setRespondentUnit] = useState<SwotRespondentUnit>(() =>
@@ -92,6 +135,14 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
   const [threats, setThreats] = useState('');
   const [suggestion, setSuggestion] = useState('');
 
+  // Optional Leadership-Only Peer Coaching Note (OFF by default)
+  const [coachingEnabled, setCoachingEnabled] = useState(false);
+  const [coachingTargetTeacherId, setCoachingTargetTeacherId] = useState('');
+  const [coachingStrengthsToKeep, setCoachingStrengthsToKeep] = useState('');
+  const [coachingConstructiveSuggestion, setCoachingConstructiveSuggestion] = useState('');
+  const [directoryTeachers, setDirectoryTeachers] = useState<SwotTeacherDirectoryItem[]>([]);
+  const [isLoadingDirectory, setIsLoadingDirectory] = useState(false);
+
   const [hasDraft, setHasDraft] = useState(false);
   const [autosavedLabel, setAutosavedLabel] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -104,20 +155,23 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
     Boolean(threats.trim()) ||
     Boolean(suggestion.trim()) ||
     topicTags.length > 0 ||
-    Object.values(ratings).some((v) => typeof v === 'number');
+    Object.values(ratings).some((v) => typeof v === 'number') ||
+    (coachingEnabled &&
+      (Boolean(coachingTargetTeacherId) ||
+        Boolean(coachingStrengthsToKeep.trim()) ||
+        Boolean(coachingConstructiveSuggestion.trim())));
 
-  const step1Done = Boolean(respondentUnit);
-  const step2Done = topicTags.length > 0;
-  const step3Done = Object.values(ratings).some((v) => typeof v === 'number');
-  const step4Done = [strengths, weaknesses, opportunities, threats].some(
-    (txt) => txt.trim().length >= 3
-  );
-  const completedSteps = [step1Done, step2Done, step3Done, step4Done].filter(Boolean).length;
-  const progressPct = Math.round((completedSteps / 4) * 100);
+  const scrollBodyTop = () => {
+    scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
+  // Restore local draft on open (including currentStep & optional coaching fields)
   useEffect(() => {
     const saved = loadSwotLocalDraft(userId, campaign.id);
     if (!saved) return;
+    if (saved.currentStep && [1, 2, 3, 4].includes(saved.currentStep)) {
+      setCurrentStep(saved.currentStep);
+    }
     if (forcedPolicy === 'CHOICE') {
       setIdentityChoice(saved.identityChoice || 'ANONYMOUS');
     } else if (forcedPolicy === 'ANONYMOUS_ONLY') {
@@ -134,17 +188,55 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
     setOpportunities(saved.opportunities || '');
     setThreats(saved.threats || '');
     setSuggestion(saved.suggestion || '');
+    setCoachingEnabled(Boolean(saved.coachingEnabled));
+    setCoachingTargetTeacherId(saved.coachingTargetTeacherId || '');
+    setCoachingStrengthsToKeep(saved.coachingStrengthsToKeep || '');
+    setCoachingConstructiveSuggestion(saved.coachingConstructiveSuggestion || '');
     setHasDraft(true);
     setAutosavedLabel(formatMeetingDateTimeWib(saved.updatedAtIso));
   }, [userId, campaign.id, forcedPolicy]);
 
+  // Lazy-load lightweight teacher name directory ONLY when optional coaching note is turned ON
   useEffect(() => {
-    if (!hasTypedContent) return;
+    if (!coachingEnabled || directoryTeachers.length > 0) return;
+
+    if (teachers.length > 0) {
+      setDirectoryTeachers(
+        teachers
+          .filter((u) => u.is_active !== false)
+          .map((u) => ({ id: u.id, fullName: u.full_name }))
+          .sort((a, b) => a.fullName.localeCompare(b.fullName, 'id'))
+      );
+      return;
+    }
+
+    let cancelled = false;
+    setIsLoadingDirectory(true);
+    void TeacherSwotRepository.getTeacherDirectory(authToken)
+      .then((list) => {
+        if (!cancelled && Array.isArray(list)) {
+          setDirectoryTeachers(list);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setIsLoadingDirectory(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [coachingEnabled, directoryTeachers.length, teachers, authToken]);
+
+  // Autosave draft including currentStep & coaching fields
+  useEffect(() => {
+    if (!hasTypedContent && currentStep === 1) return;
 
     const timer = setTimeout(() => {
       const nowIso = new Date().toISOString();
       const ok = saveSwotLocalDraft(userId, {
         campaignId: campaign.id,
+        currentStep,
         identityChoice,
         selectedUserId,
         respondentUnit,
@@ -155,6 +247,10 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
         opportunities,
         threats,
         suggestion,
+        coachingEnabled,
+        coachingTargetTeacherId,
+        coachingStrengthsToKeep,
+        coachingConstructiveSuggestion,
         updatedAtIso: nowIso,
       });
       if (ok) {
@@ -166,6 +262,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
     return () => clearTimeout(timer);
   }, [
     hasTypedContent,
+    currentStep,
     userId,
     campaign.id,
     identityChoice,
@@ -178,7 +275,60 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
     opportunities,
     threats,
     suggestion,
+    coachingEnabled,
+    coachingTargetTeacherId,
+    coachingStrengthsToKeep,
+    coachingConstructiveSuggestion,
   ]);
+
+  const flushAndClose = () => {
+    let savedNow = hasDraft;
+    if (hasTypedContent || currentStep > 1) {
+      const nowIso = new Date().toISOString();
+      savedNow = saveSwotLocalDraft(userId, {
+        campaignId: campaign.id,
+        currentStep,
+        identityChoice,
+        selectedUserId,
+        respondentUnit,
+        topicTags,
+        ratings,
+        strengths,
+        weaknesses,
+        opportunities,
+        threats,
+        suggestion,
+        coachingEnabled,
+        coachingTargetTeacherId,
+        coachingStrengthsToKeep,
+        coachingConstructiveSuggestion,
+        updatedAtIso: nowIso,
+      });
+    }
+    onClose(savedNow);
+  };
+
+  const handleHeaderOrAndroidBack = () => {
+    setFormError(null);
+    if (currentStep > 1) {
+      setCurrentStep((prev) => (prev > 1 ? ((prev - 1) as WizardStep) : 1));
+      scrollBodyTop();
+      return;
+    }
+    flushAndClose();
+  };
+
+  // Android Back steps backward 4 -> 3 -> 2 -> 1 before closing modal
+  useBackHandler({
+    id: 'teacher-swot-form-wizard-back',
+    isOpen: true,
+    priority: BACK_PRIORITIES.MODAL + 10,
+    title: 'Langkah Survei SWOT',
+    onBack: () => {
+      handleHeaderOrAndroidBack();
+      return true;
+    },
+  });
 
   const toggleTag = (tag: string) => {
     setTopicTags((prev) =>
@@ -209,10 +359,12 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
       'Kurangnya pengawasan penggunaan gawai anak di rumah memengaruhi fokus belajar di kelas.'
     );
     setSuggestion('Jadwalkan pengecekan rutin perangkat kelas setiap awal bulan.');
+    setFormError(null);
   };
 
   const handleDiscardDraft = () => {
     clearSwotLocalDraft(userId, campaign.id);
+    setCurrentStep(1);
     setTopicTags([]);
     setRatings({});
     setStrengths('');
@@ -220,44 +372,91 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
     setOpportunities('');
     setThreats('');
     setSuggestion('');
+    setCoachingEnabled(false);
+    setCoachingTargetTeacherId('');
+    setCoachingStrengthsToKeep('');
+    setCoachingConstructiveSuggestion('');
     setHasDraft(false);
     setAutosavedLabel(null);
     setFormError(null);
   };
 
-  const handleRequestClose = () => {
-    let savedNow = hasDraft;
-    if (hasTypedContent) {
-      const nowIso = new Date().toISOString();
-      savedNow = saveSwotLocalDraft(userId, {
-        campaignId: campaign.id,
-        identityChoice,
-        selectedUserId,
-        respondentUnit,
-        topicTags,
-        ratings,
-        strengths,
-        weaknesses,
-        opportunities,
-        threats,
-        suggestion,
-        updatedAtIso: nowIso,
-      });
+  const handleNextStep = () => {
+    setFormError(null);
+
+    if (currentStep === 1) {
+      if (!respondentUnit) {
+        setFormError('Pilih unit tugas Anda terlebih dahulu.');
+        return;
+      }
+      if (identityChoice === 'NAMED' && !(selectedUserId || currentUser?.id)) {
+        setFormError('Pilih nama guru terlebih dahulu sebelum melanjutkan.');
+        return;
+      }
+      setCurrentStep(2);
+      scrollBodyTop();
+      return;
     }
-    onClose(savedNow);
+
+    if (currentStep === 2) {
+      setCurrentStep(3);
+      scrollBodyTop();
+      return;
+    }
+
+    if (currentStep === 3) {
+      if ([strengths, weaknesses, opportunities, threats].every((v) => v.trim().length < 3)) {
+        setFormError(
+          'Isi minimal satu kolom analisis SWOT (Kekuatan, Kelemahan, Peluang, atau Ancaman) sebelum lanjut ke langkah konfirmasi.'
+        );
+        return;
+      }
+      setCurrentStep(4);
+      scrollBodyTop();
+    }
+  };
+
+  const handlePrevStep = () => {
+    setFormError(null);
+    if (currentStep > 1) {
+      setCurrentStep((prev) => (prev - 1) as WizardStep);
+      scrollBodyTop();
+    }
   };
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (currentStep < 4) {
+      handleNextStep();
+      return;
+    }
+
     setFormError(null);
 
-    if (
-      [strengths, weaknesses, opportunities, threats].every((v) => v.trim().length < 3)
-    ) {
+    if ([strengths, weaknesses, opportunities, threats].every((v) => v.trim().length < 3)) {
       setFormError(
-        'Mohon isi minimal satu kotak analisis SWOT (Kekuatan, Kelemahan, Peluang, atau Ancaman).'
+        'Mohon isi minimal satu kotak analisis SWOT (Kekuatan, Kelemahan, Peluang, atau Ancaman) di Langkah 3.'
       );
       return;
+    }
+
+    let coachingPayload: SubmitSwotResponseDTO['coachingFeedback'] = null;
+    if (coachingEnabled) {
+      if (!coachingTargetTeacherId) {
+        setFormError('Pilih nama guru yang dituju pada Catatan Pembinaan, atau matikan opsi ini jika tidak ingin mengisi.');
+        return;
+      }
+      if (coachingStrengthsToKeep.trim().length < 3 || coachingConstructiveSuggestion.trim().length < 3) {
+        setFormError(
+          'Agar umpan balik tetap berimbang dan membangun, isi keduanya: Hal Baik yang Patut Dipertahankan dan Saran Perbaikan.'
+        );
+        return;
+      }
+      coachingPayload = {
+        targetTeacherId: coachingTargetTeacherId,
+        strengthsToKeep: coachingStrengthsToKeep.trim(),
+        constructiveSuggestion: coachingConstructiveSuggestion.trim(),
+      };
     }
 
     setIsSubmitting(true);
@@ -279,6 +478,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
         opportunities: opportunities.trim(),
         threats: threats.trim(),
         suggestion: suggestion.trim(),
+        ...(coachingPayload ? { coachingFeedback: coachingPayload } : {}),
       });
       clearSwotLocalDraft(userId, campaign.id);
     } catch (err: any) {
@@ -291,25 +491,30 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
   const selectableTeachers =
     teachers.length > 0 ? teachers : currentUser ? [currentUser] : [];
 
+  const filledRatingsCount = Object.values(ratings).filter((v) => typeof v === 'number').length;
+  const filledSwotQuadrants = [strengths, weaknesses, opportunities, threats].filter(
+    (v) => v.trim().length >= 3
+  ).length;
+  const stepProgressPct = currentStep * 25;
+
   return (
     <form
       onSubmit={handleFormSubmit}
-      className="fixed inset-0 z-50 w-full h-dvh bg-[#F4F6F8] flex flex-col overflow-hidden"
+      className="fixed inset-0 z-[70] w-full h-dvh bg-[#F4F6F8] flex flex-col overflow-hidden"
     >
-      {/* ZONE 1: STICKY HEADER RAMPING */}
+      {/* ZONE 1: STICKY HEADER 1 BARIS RAMPING + PROGRES SINKRON */}
       <header className="bg-white border-b border-slate-200 shrink-0 sticky top-0 z-20 pt-[env(safe-area-inset-top)]">
-        <div className="min-h-13 px-3 sm:px-5 py-2 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+        <div className="h-14 px-3.5 sm:px-5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
-              onClick={handleRequestClose}
-              aria-label="Kembali ke Daftar Survei"
-              className="min-h-10 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 inline-flex items-center gap-1.5 text-sm font-semibold cursor-pointer shrink-0"
+              onClick={handleHeaderOrAndroidBack}
+              aria-label={currentStep > 1 ? 'Kembali ke Langkah Sebelumnya' : 'Tutup Formulir Survei'}
+              className="h-10 w-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>Kembali</span>
             </button>
-            <h1 className="text-base sm:text-lg font-semibold text-slate-900 leading-snug">
+            <h1 className="text-base font-semibold text-slate-900 whitespace-nowrap leading-snug">
               Isi Survei SWOT
             </h1>
           </div>
@@ -320,56 +525,46 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                 type="button"
                 onClick={handleDiscardDraft}
                 aria-label="Hapus Draf Tersimpan"
-                className="min-h-10 px-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                className="h-9 w-9 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 inline-flex items-center justify-center cursor-pointer transition-colors"
               >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Hapus</span>
+                <Trash2 className="w-4 h-4" />
               </button>
             )}
             <button
               type="button"
               onClick={handleFillSampleGuide}
-              className="min-h-10 px-3 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
             >
-              <Lightbulb className="w-3.5 h-3.5" />
+              <Lightbulb className="w-3.5 h-3.5 shrink-0" />
               <span>Contoh</span>
             </button>
           </div>
         </div>
 
-        <div className="px-3 sm:px-5 pb-2 space-y-1">
-          <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-slate-600">
-            <span className="font-medium">Progres: {completedSteps} dari 4 bagian</span>
+        {/* Bilah Progres Mengikuti Langkah Aktif 1..4 */}
+        <div className="px-3.5 sm:px-5 pb-2.5 space-y-1.5">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-slate-800 whitespace-nowrap">
+              Langkah {currentStep} dari 4 · {STEP_LABELS[currentStep]}
+            </span>
             {autosavedLabel && (
-              <span className="font-medium text-[#0D5C46]">
-                Tersimpan otomatis ({autosavedLabel})
+              <span className="text-[#0D5C46] font-medium truncate">
+                Tersimpan otomatis
               </span>
             )}
           </div>
           <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
             <div
               className="h-full rounded-full bg-[#0D5C46] transition-all duration-300"
-              style={{ width: `${progressPct}%` }}
+              style={{ width: `${stepProgressPct}%` }}
             />
           </div>
         </div>
       </header>
 
-      {/* ZONE 2: SCROLLABLE BODY LEGA & TANPA KOTAK BERLAPIS */}
-      <main className="flex-1 overflow-y-auto px-3 sm:px-5 py-3.5 sm:py-5">
+      {/* ZONE 2: SCROLLABLE BODY — 1 LAYAR = 1 FOKUS */}
+      <main ref={scrollContainerRef} className="flex-1 overflow-y-auto px-3.5 sm:px-5 py-4 sm:py-5">
         <div className="w-full max-w-xl mx-auto space-y-3.5 pb-6">
-          {/* PENGANTAR RINGKAS */}
-          <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 space-y-1.5">
-            <p className="text-xs font-semibold text-[#0D5C46]">
-              TA {campaign.academicYear} ({campaign.semester}) · Mulai{' '}
-              {formatMeetingDateWib(campaign.startDate)}
-            </p>
-            <h2 className="text-sm font-semibold text-slate-900 leading-snug">{campaign.title}</h2>
-            {campaign.description && (
-              <p className="text-sm text-slate-600 leading-relaxed">{campaign.description}</p>
-            )}
-          </div>
-
           {formError && (
             <div
               role="alert"
@@ -380,313 +575,506 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
             </div>
           )}
 
-          {/* BAGIAN 1: IDENTITAS & UNIT */}
-          <section className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-slate-900">1. Identitas &amp; Unit Tugas</h3>
-              <span className="text-xs text-slate-600">Bagian 1/4</span>
-            </div>
+          {/* ── LANGKAH 1: IDENTITAS & UNIT TUGAS ── */}
+          {currentStep === 1 && (
+            <>
+              {/* Info Siklus Ringkas Tanpa Kotak Tebal & Tanpa Tahun Terjatuh */}
+              <div className="px-0.5 space-y-1.5">
+                <h2 className="text-sm font-semibold text-slate-900 leading-snug">
+                  {campaign.title}
+                </h2>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="px-2.5 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700 font-medium whitespace-nowrap">
+                    TA {campaign.academicYear} · {campaign.semester}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700 font-medium whitespace-nowrap">
+                    Mulai {formatShortDateWib(campaign.startDate)}
+                  </span>
+                </div>
+              </div>
 
-            {campaign.identityPolicy === 'CHOICE' ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIdentityChoice('ANONYMOUS')}
-                  className={`min-h-11 px-3.5 py-2.5 rounded-xl text-left cursor-pointer transition-colors flex items-center gap-2.5 ${
-                    identityChoice === 'ANONYMOUS'
-                      ? 'bg-[#0D5C46] text-white'
-                      : 'bg-slate-50 text-slate-800 hover:bg-slate-100'
-                  }`}
-                >
-                  <EyeOff className="w-4 h-4 shrink-0" />
-                  <div>
-                    <span className="text-sm font-semibold block leading-tight">Mode Anonim</span>
-                    <span
-                      className={`text-xs block ${
-                        identityChoice === 'ANONYMOUS' ? 'text-emerald-100' : 'text-slate-600'
+              <section className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 space-y-4">
+                <div className="space-y-1">
+                  <h3 className="text-sm font-semibold text-slate-900">Mode Identitas Pengirim</h3>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Pilih cara pengiriman masukan Anda sebelum masuk ke pertanyaan survei.
+                  </p>
+                </div>
+
+                {campaign.identityPolicy === 'CHOICE' ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setIdentityChoice('ANONYMOUS')}
+                      className={`min-h-12 px-3.5 py-3 rounded-xl text-left cursor-pointer transition-colors flex items-center gap-3 ${
+                        identityChoice === 'ANONYMOUS'
+                          ? 'bg-[#0D5C46] text-white'
+                          : 'bg-slate-50 text-slate-800 hover:bg-slate-100'
                       }`}
                     >
-                      Nama dirahasiakan penuh
+                      <EyeOff className="w-4 h-4 shrink-0" />
+                      <div>
+                        <span className="text-sm font-semibold block leading-tight">
+                          Mode Anonim
+                        </span>
+                        <span
+                          className={`text-xs block mt-0.5 ${
+                            identityChoice === 'ANONYMOUS' ? 'text-emerald-100' : 'text-slate-600'
+                          }`}
+                        >
+                          Nama dirahasiakan penuh
+                        </span>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIdentityChoice('NAMED');
+                        if (!selectedUserId && currentUser?.id) {
+                          setSelectedUserId(currentUser.id);
+                        }
+                      }}
+                      className={`min-h-12 px-3.5 py-3 rounded-xl text-left cursor-pointer transition-colors flex items-center gap-3 ${
+                        identityChoice === 'NAMED'
+                          ? 'bg-[#023246] text-white'
+                          : 'bg-slate-50 text-slate-800 hover:bg-slate-100'
+                      }`}
+                    >
+                      <UserCheck className="w-4 h-4 shrink-0" />
+                      <div>
+                        <span className="text-sm font-semibold block leading-tight">
+                          Cantumkan Nama
+                        </span>
+                        <span
+                          className={`text-xs block mt-0.5 ${
+                            identityChoice === 'NAMED' ? 'text-sky-100' : 'text-slate-600'
+                          }`}
+                        >
+                          Pilih nama guru pengisi
+                        </span>
+                      </div>
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-sm text-slate-700 bg-slate-50 px-3.5 py-3 rounded-xl leading-relaxed">
+                    {campaign.identityPolicy === 'ANONYMOUS_ONLY'
+                      ? 'Survei periode ini bersifat anonim penuh.'
+                      : 'Survei periode ini mewajibkan pencantuman nama guru.'}
+                  </p>
+                )}
+
+                {identityChoice === 'NAMED' && (
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-semibold text-slate-800 block">Nama Guru</label>
+                    <select
+                      value={selectedUserId || currentUser?.id || ''}
+                      disabled={!canSelectAnyUser && Boolean(currentUser?.id)}
+                      onChange={(e) => setSelectedUserId(e.target.value)}
+                      className="w-full min-h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46] disabled:opacity-80"
+                    >
+                      {selectableTeachers.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.full_name} ({t.position || t.role})
+                        </option>
+                      ))}
+                    </select>
+                    {!canSelectAnyUser && (
+                      <p className="text-xs text-slate-600">
+                        Nama otomatis mengikuti akun Anda agar tidak tertukar.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <div className="space-y-2 pt-2 border-t border-slate-100">
+                  <label className="text-sm font-semibold text-slate-900 block">Unit Tugas</label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {UNIT_SEGMENTS.map((seg) => (
+                      <button
+                        key={seg.value}
+                        type="button"
+                        onClick={() => setRespondentUnit(seg.value)}
+                        className={`min-h-11 rounded-xl text-sm font-semibold cursor-pointer transition-colors ${
+                          respondentUnit === seg.value
+                            ? 'bg-[#023246] text-white'
+                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        }`}
+                      >
+                        {seg.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </section>
+            </>
+          )}
+
+          {/* ── LANGKAH 2: BIDANG SOROTAN ── */}
+          {currentStep === 2 && (
+            <section className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 space-y-3.5">
+              <div className="space-y-1">
+                <h2 className="text-sm font-semibold text-slate-900">
+                  Bidang yang Ingin Disorot
+                </h2>
+                <p className="text-sm text-slate-600 leading-relaxed">
+                  Pilih satu atau lebih aspek yang paling relevan dengan kondisi sekolah saat ini
+                  (boleh dikosongkan bila tidak ada sorotan khusus).
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {SWOT_TOPIC_TAGS.map((tag) => {
+                  const selected = topicTags.includes(tag);
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => toggleTag(tag)}
+                      className={`min-h-11 px-3.5 py-2 rounded-xl text-sm font-medium transition-colors cursor-pointer text-left ${
+                        selected
+                          ? 'bg-[#0D5C46] text-white'
+                          : 'bg-slate-100 text-slate-800 hover:bg-slate-200'
+                      }`}
+                    >
+                      {tag}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* ── LANGKAH 3: PENILAIAN & ANALISIS SWOT ── */}
+          {currentStep === 3 && (
+            <>
+              <section className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200">
+                <div className="pb-2 space-y-0.5">
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    Penilaian Kondisi Sekolah
+                  </h2>
+                  <p className="text-xs text-slate-600">
+                    Ketuk angka 1 (Sangat Kurang) sampai 5 (Sangat Baik).
+                  </p>
+                </div>
+
+                <div className="divide-y divide-slate-100">
+                  {SWOT_RATING_DIMENSIONS.map((dim) => {
+                    const activeVal = ratings[dim.key];
+                    return (
+                      <div key={dim.key} className="py-3 first:pt-1 last:pb-0 space-y-2">
+                        <div className="space-y-0.5">
+                          <p className="text-sm font-semibold text-slate-900 leading-snug">
+                            {dim.label}
+                          </p>
+                          <p className="text-xs text-slate-600 leading-relaxed">{dim.hint}</p>
+                        </div>
+
+                        <div className="grid grid-cols-5 gap-1.5">
+                          {[1, 2, 3, 4, 5].map((num) => (
+                            <button
+                              key={num}
+                              type="button"
+                              onClick={() => handleSetScore(dim.key, num)}
+                              className={`min-h-11 rounded-xl text-sm font-semibold cursor-pointer transition-colors ${
+                                activeVal === num
+                                  ? 'bg-[#023246] text-white'
+                                  : 'bg-slate-100 text-slate-800 hover:bg-slate-200'
+                              }`}
+                            >
+                              {num}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 text-xs text-slate-600">
+                          <span>1 Sangat Kurang</span>
+                          <span className="font-semibold text-[#0D5C46]">
+                            {activeVal
+                              ? `Pilihan: ${activeVal} · ${SCORE_SHORT_LABELS[activeVal]}`
+                              : 'Opsional'}
+                          </span>
+                          <span>5 Sangat Baik</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <section className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 divide-y divide-slate-100">
+                <div className="pb-3 space-y-1">
+                  <h2 className="text-sm font-semibold text-slate-900">Uraian Analisis SWOT</h2>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Tuliskan poin singkat dengan bahasa sehari-hari (wajib isi minimal 1 kolom).
+                  </p>
+                </div>
+
+                <div className="py-3 space-y-1.5">
+                  <label className="text-sm font-semibold text-emerald-900 block">
+                    S — Kekuatan Internal
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={strengths}
+                    onChange={(e) => setStrengths(e.target.value)}
+                    placeholder="Hal baik di sekolah atau rekan guru yang patut dipertahankan..."
+                    className="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                  />
+                </div>
+
+                <div className="py-3 space-y-1.5">
+                  <label className="text-sm font-semibold text-amber-900 block">
+                    W — Kelemahan / Kendala Internal
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={weaknesses}
+                    onChange={(e) => setWeaknesses(e.target.value)}
+                    placeholder="Kendala KBM, fasilitas, aturan, atau beban administrasi yang perlu dibenahi..."
+                    className="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#023246]"
+                  />
+                </div>
+
+                <div className="py-3 space-y-1.5">
+                  <label className="text-sm font-semibold text-sky-900 block">
+                    O — Peluang Pengembangan
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={opportunities}
+                    onChange={(e) => setOpportunities(e.target.value)}
+                    placeholder="Pelatihan, teknologi, atau dukungan orang tua yang bisa dimanfaatkan..."
+                    className="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#023246]"
+                  />
+                </div>
+
+                <div className="py-3 space-y-1.5">
+                  <label className="text-sm font-semibold text-rose-900 block">
+                    T — Ancaman / Tantangan Eksternal
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={threats}
+                    onChange={(e) => setThreats(e.target.value)}
+                    placeholder="Tantangan dari luar sekolah (gawai siswa, lingkungan, cuaca) yang perlu diwaspadai..."
+                    className="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-600"
+                  />
+                </div>
+
+                <div className="pt-3 space-y-1.5">
+                  <label className="text-sm font-semibold text-slate-900 block">
+                    Saran Umum untuk Sekolah (Opsional)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={suggestion}
+                    onChange={(e) => setSuggestion(e.target.value)}
+                    placeholder="Usulan tindakan cepat yang paling Anda harapkan..."
+                    className="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                  />
+                </div>
+              </section>
+            </>
+          )}
+
+          {/* ── LANGKAH 4: CATATAN PEMBINAAN (OPSIONAL, KHUSUS PIMPINAN) & KONFIRMASI KIRIM ── */}
+          {currentStep === 4 && (
+            <>
+              {/* Kartu Ringkasan Kesiapan Kirim */}
+              <section className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 space-y-3">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-[#0D5C46] shrink-0" />
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    Ringkasan Kesiapan Kirim
+                  </h2>
+                </div>
+
+                <div className="divide-y divide-slate-100 text-sm">
+                  <div className="py-2 flex items-center justify-between gap-2">
+                    <span className="text-slate-600">Mode Identitas</span>
+                    <span className="font-semibold text-slate-900">
+                      {identityChoice === 'ANONYMOUS' ? 'Anonim (Rahasia)' : 'Dengan Nama'}
                     </span>
                   </div>
-                </button>
+                  <div className="py-2 flex items-center justify-between gap-2">
+                    <span className="text-slate-600">Unit Tugas</span>
+                    <span className="font-semibold text-slate-900">
+                      {respondentUnit === 'UMUM' ? 'Umum / Lintas Unit' : respondentUnit}
+                    </span>
+                  </div>
+                  <div className="py-2 flex items-center justify-between gap-2">
+                    <span className="text-slate-600">Aspek Sorotan</span>
+                    <span className="font-semibold text-slate-900 tabular-nums">
+                      {topicTags.length} dipilih
+                    </span>
+                  </div>
+                  <div className="py-2 flex items-center justify-between gap-2">
+                    <span className="text-slate-600">Penilaian &amp; Uraian SWOT</span>
+                    <span className="font-semibold text-slate-900 tabular-nums">
+                      {filledRatingsCount}/4 nilai · {filledSwotQuadrants}/4 kuadran
+                    </span>
+                  </div>
+                </div>
+              </section>
 
+              {/* Opsi Tertutup Bawaan: Catatan Pembinaan Guru (Khusus Pimpinan) */}
+              <section className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
                 <button
                   type="button"
                   onClick={() => {
-                    setIdentityChoice('NAMED');
-                    if (!selectedUserId && currentUser?.id) {
-                      setSelectedUserId(currentUser.id);
-                    }
+                    setCoachingEnabled((prev) => !prev);
+                    setFormError(null);
                   }}
-                  className={`min-h-11 px-3.5 py-2.5 rounded-xl text-left cursor-pointer transition-colors flex items-center gap-2.5 ${
-                    identityChoice === 'NAMED'
-                      ? 'bg-[#023246] text-white'
-                      : 'bg-slate-50 text-slate-800 hover:bg-slate-100'
-                  }`}
+                  aria-expanded={coachingEnabled}
+                  className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors cursor-pointer"
                 >
-                  <UserCheck className="w-4 h-4 shrink-0" />
-                  <div>
-                    <span className="text-sm font-semibold block leading-tight">
-                      Cantumkan Nama
-                    </span>
-                    <span
-                      className={`text-xs block ${
-                        identityChoice === 'NAMED' ? 'text-sky-100' : 'text-slate-600'
-                      }`}
-                    >
-                      Pilih nama guru pengisi
-                    </span>
-                  </div>
-                </button>
-              </div>
-            ) : (
-              <p className="text-sm text-slate-600 bg-slate-50 px-3.5 py-2.5 rounded-xl leading-relaxed">
-                {campaign.identityPolicy === 'ANONYMOUS_ONLY'
-                  ? 'Survei ini bersifat anonim penuh.'
-                  : 'Survei ini mewajibkan pencantuman nama guru.'}
-              </p>
-            )}
-
-            {identityChoice === 'NAMED' && (
-              <div className="space-y-1.5">
-                <label className="text-sm font-semibold text-slate-800 block">Nama Guru</label>
-                <select
-                  value={selectedUserId || currentUser?.id || ''}
-                  disabled={!canSelectAnyUser && Boolean(currentUser?.id)}
-                  onChange={(e) => setSelectedUserId(e.target.value)}
-                  className="w-full min-h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46] disabled:opacity-80"
-                >
-                  {selectableTeachers.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.full_name} ({t.position || t.role})
-                    </option>
-                  ))}
-                </select>
-                {!canSelectAnyUser && (
-                  <p className="text-xs text-slate-600">
-                    Nama mengikuti akun Anda agar tidak tertukar.
-                  </p>
-                )}
-              </div>
-            )}
-
-            <div className="space-y-1.5 pt-1">
-              <label className="text-sm font-semibold text-slate-800 block">Unit Tugas</label>
-              <div className="grid grid-cols-3 gap-2">
-                {UNIT_SEGMENTS.map((seg) => (
-                  <button
-                    key={seg.value}
-                    type="button"
-                    onClick={() => setRespondentUnit(seg.value)}
-                    className={`min-h-11 rounded-xl text-sm font-semibold cursor-pointer transition-colors ${
-                      respondentUnit === seg.value
-                        ? 'bg-[#023246] text-white'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                    }`}
-                  >
-                    {seg.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </section>
-
-          {/* BAGIAN 2: BIDANG SOROTAN */}
-          <section className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-slate-900">2. Bidang Sorotan</h3>
-              <span className="text-xs text-slate-600">Bagian 2/4</span>
-            </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Pilih satu atau lebih aspek yang paling relevan saat ini.
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {SWOT_TOPIC_TAGS.map((tag) => {
-                const selected = topicTags.includes(tag);
-                return (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => toggleTag(tag)}
-                    className={`min-h-10 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
-                      selected
-                        ? 'bg-[#0D5C46] text-white'
-                        : 'bg-slate-100 text-slate-800 hover:bg-slate-200'
-                    }`}
-                  >
-                    {tag}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* BAGIAN 3: PENILAIAN CEPAT SKALA 1-5 YANG RINGKAS */}
-          <section className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200">
-            <div className="flex items-center justify-between gap-2 pb-2">
-              <h3 className="text-sm font-semibold text-slate-900">3. Penilaian Kondisi Sekolah</h3>
-              <span className="text-xs text-slate-600">Bagian 3/4</span>
-            </div>
-
-            <div className="divide-y divide-slate-100">
-              {SWOT_RATING_DIMENSIONS.map((dim) => {
-                const activeVal = ratings[dim.key];
-                return (
-                  <div key={dim.key} className="py-3 first:pt-1 last:pb-0 space-y-2">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <Lock className="w-4 h-4 text-[#023246] shrink-0 mt-0.5" />
                     <div className="space-y-0.5">
-                      <p className="text-sm font-semibold text-slate-900 leading-snug">
-                        {dim.label}
-                      </p>
-                      <p className="text-xs text-slate-600 leading-relaxed">{dim.hint}</p>
-                    </div>
-
-                    <div className="grid grid-cols-5 gap-1.5">
-                      {[1, 2, 3, 4, 5].map((num) => (
-                        <button
-                          key={num}
-                          type="button"
-                          onClick={() => handleSetScore(dim.key, num)}
-                          className={`min-h-11 rounded-xl text-sm font-semibold cursor-pointer transition-colors ${
-                            activeVal === num
-                              ? 'bg-[#023246] text-white'
-                              : 'bg-slate-100 text-slate-800 hover:bg-slate-200'
-                          }`}
-                        >
-                          {num}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 text-xs text-slate-600">
-                      <span>1 Sangat Kurang</span>
-                      <span className="font-semibold text-[#0D5C46]">
-                        {activeVal ? `Pilihan: ${activeVal} · ${SCORE_SHORT_LABELS[activeVal]}` : 'Opsional'}
+                      <span className="text-sm font-semibold text-slate-900 block leading-snug">
+                        Tambahkan Catatan Pembinaan untuk Rekan Guru
                       </span>
-                      <span>5 Sangat Baik</span>
+                      <span className="text-xs text-slate-600 block">
+                        Opsional · Khusus Kepala Sekolah &amp; Admin
+                      </span>
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          </section>
+                  <ChevronDown
+                    className={`w-4 h-4 text-slate-500 shrink-0 transition-transform ${
+                      coachingEnabled ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
 
-          {/* BAGIAN 4: 4 KUADRAN ANALISIS SWOT (FLAT TANPA KOTAK BERLAPIS) */}
-          <section className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 divide-y divide-slate-100">
-            <div className="pb-3 space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-slate-900">4. Uraian Analisis SWOT</h3>
-                <span className="text-xs text-slate-600">Bagian 4/4</span>
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Tuliskan poin singkat dengan bahasa sehari-hari (minimal isi 1 bidang).
-              </p>
-            </div>
+                {coachingEnabled && (
+                  <div className="px-4 sm:px-5 pb-4 sm:pb-5 pt-2 border-t border-slate-100 space-y-3.5">
+                    <div className="space-y-1.5">
+                      <label className="text-sm font-semibold text-slate-900 block">
+                        Nama Guru yang Dituju <span className="text-rose-600">*</span>
+                      </label>
+                      <select
+                        value={coachingTargetTeacherId}
+                        onChange={(e) => setCoachingTargetTeacherId(e.target.value)}
+                        disabled={isLoadingDirectory}
+                        className="w-full min-h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                      >
+                        <option value="">
+                          {isLoadingDirectory
+                            ? 'Memuat daftar nama guru...'
+                            : '-- Pilih nama guru --'}
+                        </option>
+                        {directoryTeachers.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.fullName}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-            <div className="py-3 space-y-1.5">
-              <label className="text-sm font-semibold text-emerald-900 block">
-                S — Kekuatan Internal
-              </label>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Hal baik yang sudah berjalan dan patut dipertahankan.
-              </p>
-              <textarea
-                rows={3}
-                value={strengths}
-                onChange={(e) => setStrengths(e.target.value)}
-                placeholder="Contoh: Kekompakan guru dan kedisiplinan pagi sudah berjalan solid..."
-                className="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
-              />
-            </div>
+                    <div className="space-y-1.5">
+                      <label className="text-sm font-semibold text-emerald-900 block">
+                        Hal Baik yang Patut Dipertahankan <span className="text-rose-600">*</span>
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={coachingStrengthsToKeep}
+                        onChange={(e) => setCoachingStrengthsToKeep(e.target.value)}
+                        placeholder="Tuliskan hal positif atau teladan baik dari rekan guru tersebut..."
+                        className="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                      />
+                    </div>
 
-            <div className="py-3 space-y-1.5">
-              <label className="text-sm font-semibold text-amber-900 block">
-                W — Kelemahan / Kendala Internal
-              </label>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Kendala KBM, fasilitas, aturan, atau beban administrasi yang perlu dibenahi.
-              </p>
-              <textarea
-                rows={3}
-                value={weaknesses}
-                onChange={(e) => setWeaknesses(e.target.value)}
-                placeholder="Contoh: Wi-Fi lantai 2 kurang stabil atau jadwal rapat terkadang mendadak..."
-                className="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#023246]"
-              />
-            </div>
+                    <div className="space-y-1.5">
+                      <label className="text-sm font-semibold text-slate-900 block">
+                        Saran Perbaikan yang Membangun <span className="text-rose-600">*</span>
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={coachingConstructiveSuggestion}
+                        onChange={(e) => setCoachingConstructiveSuggestion(e.target.value)}
+                        placeholder="Sampaikan masukan konkret secara santun untuk pembinaan empat mata..."
+                        className="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#023246]"
+                      />
+                    </div>
 
-            <div className="py-3 space-y-1.5">
-              <label className="text-sm font-semibold text-sky-900 block">
-                O — Peluang Pengembangan
-              </label>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Kesempatan pelatihan, teknologi, atau dukungan orang tua yang bisa dimanfaatkan.
-              </p>
-              <textarea
-                rows={3}
-                value={opportunities}
-                onChange={(e) => setOpportunities(e.target.value)}
-                placeholder="Contoh: Pelatihan AI ajar untuk guru atau sinergi program wali murid..."
-                className="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#023246]"
-              />
-            </div>
-
-            <div className="py-3 space-y-1.5">
-              <label className="text-sm font-semibold text-rose-900 block">
-                T — Ancaman / Tantangan Eksternal
-              </label>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Tantangan dari luar sekolah (gawai siswa, lingkungan, cuaca) yang perlu diwaspadai.
-              </p>
-              <textarea
-                rows={3}
-                value={threats}
-                onChange={(e) => setThreats(e.target.value)}
-                placeholder="Contoh: Kurangnya pengawasan gawai siswa di rumah menurunkan fokus belajar..."
-                className="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-600"
-              />
-            </div>
-
-            <div className="pt-3 space-y-1.5">
-              <label className="text-sm font-semibold text-slate-900 block">
-                Saran Nyata untuk Sekolah (Opsional)
-              </label>
-              <textarea
-                rows={2}
-                value={suggestion}
-                onChange={(e) => setSuggestion(e.target.value)}
-                placeholder="Usulan tindakan cepat yang paling Anda harapkan..."
-                className="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
-              />
-            </div>
-          </section>
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 leading-relaxed">
+                      Catatan ini bersifat rahasia, hanya dapat dibaca oleh Kepala Sekolah/Admin
+                      sebagai bahan pembinaan empat mata, tidak memengaruhi skor SWOT sekolah, dan
+                      tidak ditampilkan langsung ke guru terkait.
+                    </div>
+                  </div>
+                )}
+              </section>
+            </>
+          )}
         </div>
       </main>
 
-      {/* ZONE 3: STICKY BOTTOM BAR TIPIS */}
-      <footer className="sticky bottom-0 z-20 shrink-0 bg-white border-t border-slate-200 px-3 sm:px-5 py-2.5 pb-[max(10px,env(safe-area-inset-bottom))]">
+      {/* ZONE 3: STICKY BOTTOM BAR SESUAI LANGKAH */}
+      <footer className="sticky bottom-0 z-20 shrink-0 bg-white border-t border-slate-200 px-3.5 sm:px-5 py-2.5 pb-[max(10px,env(safe-area-inset-bottom))]">
         <div className="w-full max-w-xl mx-auto">
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full min-h-11 px-4 rounded-xl bg-[#0D5C46] hover:bg-[#094333] disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
-          >
-            {isSubmitting ? (
-              <>
-                <CheckCircle2 className="w-4 h-4 animate-pulse" />
-                <span>Mengirim Masukan SWOT...</span>
-              </>
-            ) : (
-              <>
-                <Send className="w-4 h-4" />
-                <span>
-                  {identityChoice === 'ANONYMOUS'
-                    ? 'Kirim Analisis SWOT (Anonim)'
-                    : 'Kirim Analisis SWOT (Dengan Nama)'}
-                </span>
-              </>
-            )}
-          </button>
+          {currentStep === 1 ? (
+            <button
+              type="button"
+              onClick={handleNextStep}
+              className="w-full min-h-11 px-4 rounded-xl bg-[#0D5C46] hover:bg-[#094333] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              <span>Lanjut ke Survei</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          ) : currentStep < 4 ? (
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={handlePrevStep}
+                className="min-h-11 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Sebelumnya</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleNextStep}
+                className="min-h-11 px-3 rounded-xl bg-[#0D5C46] hover:bg-[#094333] text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <span>Lanjut</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={handlePrevStep}
+                disabled={isSubmitting}
+                className="min-h-11 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-60 text-slate-800 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Sebelumnya</span>
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="flex-1 min-h-11 px-3.5 rounded-xl bg-[#0D5C46] hover:bg-[#094333] disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+              >
+                {isSubmitting ? (
+                  <>
+                    <CheckCircle2 className="w-4 h-4 animate-pulse shrink-0" />
+                    <span>Mengirim...</span>
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-4 h-4 shrink-0" />
+                    <span className="truncate">
+                      {identityChoice === 'ANONYMOUS'
+                        ? 'Kirim SWOT (Anonim)'
+                        : 'Kirim SWOT (Bernama)'}
+                    </span>
+                  </>
+                )}
+              </button>
+            </div>
+          )}
         </div>
       </footer>
     </form>

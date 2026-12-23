@@ -37,6 +37,7 @@ import {
   handleSaveSwotCampaign,
   handleSubmitSwotResponse,
   handleSaveSwotAiMatrix,
+  handleListSwotTeacherDirectory,
 } from '../_shared/teacher-swot-cloud.js';
 
 function normalizeDayOfWeek(day: any): number {
@@ -72,7 +73,8 @@ export default async function handler(req: any, res: any) {
     action === 'meeting_minutes_list' ||
     action === 'meeting_minutes_detail' ||
     action === 'swot_campaigns_list' ||
-    action === 'swot_campaign_detail';
+    action === 'swot_campaign_detail' ||
+    action === 'swot_teacher_directory';
 
   // ── GET: Public Read Teaching Schedules OR Fail-Closed Document Verification ─
   if (req.method === 'GET' && !isAuthenticatedGetAction) {
@@ -183,6 +185,11 @@ export default async function handler(req: any, res: any) {
 
   if (action === 'swot_save_ai_matrix' && req.method === 'POST') {
     const result = await handleSaveSwotAiMatrix(req, auth);
+    return res.status(result.status).json(result.body);
+  }
+
+  if (action === 'swot_teacher_directory' && req.method === 'GET') {
+    const result = await handleListSwotTeacherDirectory(req, auth);
     return res.status(result.status).json(result.body);
   }
 

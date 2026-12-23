@@ -81,6 +81,7 @@ import type {
   SwotCampaignDetailPayload,
   SwotCampaignSummary,
   SwotResponseItem,
+  SwotTeacherDirectoryItem,
 } from '../types/teacher-swot.types';
 import { calculateSurveySummary } from '../services/research-survey.service';
 import type { LoginDTO, LoginResponseDTO } from '../repositories/AuthRepository';
@@ -10728,6 +10729,8 @@ export class SupabaseProvider implements IDataProvider {
   private cachedSwotCampaigns: SwotCampaignSummary[] | null = null;
   private cachedSwotCampaignsTimestamp = 0;
   private cachedSwotDetails = new Map<string, { data: SwotCampaignDetailPayload; timestamp: number }>();
+  private cachedSwotTeachers: SwotTeacherDirectoryItem[] | null = null;
+  private cachedSwotTeachersTimestamp = 0;
 
   private invalidateSwotCache(campaignId?: string): void {
     this.cachedSwotCampaigns = null;
@@ -10838,6 +10841,28 @@ export class SupabaseProvider implements IDataProvider {
       throw new Error(json?.errorMessage || `HTTP ${resp.status}: Gagal menyimpan matriks SWOT AI.`);
     }
     return (json.aiMatrix || aiMatrix) as SwotAiMatrix;
+  }
+
+  public async getSwotTeacherDirectory(token?: string): Promise<SwotTeacherDirectoryItem[]> {
+    const now = Date.now();
+    if (this.cachedSwotTeachers && now - this.cachedSwotTeachersTimestamp < 600000) {
+      return this.cachedSwotTeachers;
+    }
+
+    return this.dedupeRequest('getSwotTeacherDirectory', async () => {
+      const resp = await fetch(
+        '/api/admin/teaching-schedules?action=swot_teacher_directory',
+        buildAuthenticatedFetchOptions('GET', undefined, token)
+      );
+      const json = await resp.json().catch(() => null);
+      if (!resp.ok || !json?.success || !Array.isArray(json.data)) {
+        return [];
+      }
+      const list = json.data as SwotTeacherDirectoryItem[];
+      this.cachedSwotTeachers = list;
+      this.cachedSwotTeachersTimestamp = Date.now();
+      return list;
+    });
   }
 
   // â”€â”€ Weekly Research Survey & TAM Evaluation API (100% Anonymous Quantitative Research) â”€â”€

@@ -110,6 +110,7 @@ import {
   type SwotCampaignDetailPayload,
   type SwotCampaignSummary,
   type SwotResponseItem,
+  type SwotTeacherDirectoryItem,
 } from '../types/teacher-swot.types';
 import { buildSwotAggregateStats } from '../utils/swot-analytics.utils';
 import {
@@ -5650,6 +5651,7 @@ export class MockProvider implements IDataProvider {
         opportunities: r.opportunities,
         threats: r.threats,
         suggestion: r.suggestion,
+        ...(canReadFull && r.coachingFeedback ? { coachingFeedback: r.coachingFeedback } : {}),
         createdAt: r.createdAt,
       }));
 
@@ -5775,6 +5777,25 @@ export class MockProvider implements IDataProvider {
         ? allUsers.find((u) => u.id === dto.selectedUserId)
         : activeUser;
 
+    let sanitizedCoaching: SwotResponseItem['coachingFeedback'] = undefined;
+    if (dto.coachingFeedback) {
+      const targetId = String(dto.coachingFeedback.targetTeacherId || '').trim();
+      const keep = String(dto.coachingFeedback.strengthsToKeep || '').trim();
+      const improve = String(dto.coachingFeedback.constructiveSuggestion || '').trim();
+      if (!targetId || keep.length < 3 || improve.length < 3) {
+        throw new Error(
+          'Catatan pembinaan wajib mencantumkan nama guru yang dituju, hal baik yang patut dipertahankan, dan saran perbaikan yang membangun.'
+        );
+      }
+      const targetUser = allUsers.find((u) => u.id === targetId);
+      sanitizedCoaching = {
+        targetTeacherId: targetId,
+        targetTeacherName: targetUser?.full_name || 'Guru',
+        strengthsToKeep: keep,
+        constructiveSuggestion: improve,
+      };
+    }
+
     const item: SwotResponseItem = {
       id: `swot_res_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       campaignId: dto.campaignId,
@@ -5790,13 +5811,27 @@ export class MockProvider implements IDataProvider {
       opportunities: dto.opportunities.trim(),
       threats: dto.threats.trim(),
       suggestion: dto.suggestion?.trim() || '',
+      ...(sanitizedCoaching ? { coachingFeedback: sanitizedCoaching } : {}),
       createdAt: new Date().toISOString(),
     };
 
     state.responses.unshift(item);
     state.participations.push({ campaignId: dto.campaignId, userId: actorId });
     this.persistMockSwotState(state);
+    const canSeeCoaching = !activeUser || isSwotPrivilegedViewerRole(activeUser.role);
+    if (!canSeeCoaching) {
+      const { coachingFeedback: _stripped, ...publicItem } = item;
+      return publicItem;
+    }
     return item;
+  }
+
+  public async getSwotTeacherDirectory(_token?: string): Promise<SwotTeacherDirectoryItem[]> {
+    const allUsers = await this.getAllUsers(_token || 'MOCK_TOKEN').catch(() => []);
+    return allUsers
+      .filter((u) => u.is_active !== false && ['GURU', 'KEPSEK', 'OPERATOR'].includes(String(u.role || '').toUpperCase()))
+      .map((u) => ({ id: u.id, fullName: u.full_name }))
+      .sort((a, b) => a.fullName.localeCompare(b.fullName, 'id'));
   }
 
   public async saveSwotAiMatrix(

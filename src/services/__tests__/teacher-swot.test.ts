@@ -11,9 +11,11 @@ import {
 } from '../../../api/_shared/session-auth';
 import {
   TeacherSwotAIService,
+  buildAggregatedSwotAiPrompt,
   buildDeterministicSwotMatrix,
 } from '../teacher-swot-ai.service';
 import {
+  buildSwotAggregateStats,
   computeSwotFromFactorSeeds,
   computeSwotIfasEfasMetrics,
 } from '../../utils/swot-analytics.utils';
@@ -182,6 +184,7 @@ function makeFakeSwotSupabase() {
   const responses: any[] = [];
   const selectLogs: Array<{ table: string; cols: string }> = [];
   let forceNextResponseInsertError = false;
+  let simulateMissingCoachingColumn = false;
 
   const applyFilters = (rows: any[], filters: Array<{ op: string; col: string; val: any }>) =>
     rows.filter((r) =>
@@ -203,6 +206,17 @@ function makeFakeSwotSupabase() {
       let pendingInsert: any[] | null = null;
       let pendingUpdate: Record<string, any> | null = null;
       let pendingDelete = false;
+      let selectedCols = '*';
+
+      const missingCoachingErr = () => ({
+        code: 'PGRST204',
+        message: "Could not find the 'coaching_feedback' column of 'swot_responses' in the schema cache",
+      });
+
+      const hasMissingCoachingSelectError = () =>
+        simulateMissingCoachingColumn &&
+        table === 'swot_responses' &&
+        selectedCols.includes('coaching_feedback');
 
       const execSelect = () => {
         if (table === 'user_sessions') {
@@ -247,6 +261,14 @@ function makeFakeSwotSupabase() {
             forceNextResponseInsertError = false;
             return { data: null, error: { code: '23502', message: 'Simulated response insert failure' } };
           }
+          if (
+            table === 'swot_responses' &&
+            simulateMissingCoachingColumn &&
+            (pendingInsert.some((row) => Object.prototype.hasOwnProperty.call(row, 'coaching_feedback')) ||
+              selectedCols.includes('coaching_feedback'))
+          ) {
+            return { data: null, error: missingCoachingErr() };
+          }
           const first = { ...pendingInsert[0] };
           if (table === 'swot_campaigns') {
             campaigns.set(first.id, first);
@@ -275,7 +297,8 @@ function makeFakeSwotSupabase() {
 
       const builder: any = {
         select: (cols = '*') => {
-          selectLogs.push({ table, cols: String(cols) });
+          selectedCols = String(cols);
+          selectLogs.push({ table, cols: selectedCols });
           return builder;
         },
         eq: (col: string, val: any) => {
@@ -324,6 +347,9 @@ function makeFakeSwotSupabase() {
           if (mut) {
             return { data: Array.isArray(mut.data) ? mut.data[0] || null : mut.data, error: mut.error };
           }
+          if (hasMissingCoachingSelectError()) {
+            return { data: null, error: missingCoachingErr() };
+          }
           const rows = execSelect();
           return { data: rows[0] || null, error: null };
         },
@@ -333,6 +359,9 @@ function makeFakeSwotSupabase() {
             if (!mut.data && !mut.error) return { data: null, error: { message: 'Not found' } };
             return { data: Array.isArray(mut.data) ? mut.data[0] || null : mut.data, error: mut.error };
           }
+          if (hasMissingCoachingSelectError()) {
+            return { data: null, error: missingCoachingErr() };
+          }
           const rows = execSelect();
           return { data: rows[0] || null, error: null };
         },
@@ -340,6 +369,9 @@ function makeFakeSwotSupabase() {
           const mut = execMutationIfPending();
           if (mut) {
             return Promise.resolve(mut).then(resolve);
+          }
+          if (hasMissingCoachingSelectError()) {
+            return Promise.resolve({ data: null, error: missingCoachingErr() }).then(resolve);
           }
           const rows = execSelect();
           if (table === 'users' || table === 'homeroom_assignments') {
@@ -364,6 +396,9 @@ function makeFakeSwotSupabase() {
     getSelectLogs: () => selectLogs,
     setForceNextResponseInsertError: (flag: boolean) => {
       forceNextResponseInsertError = flag;
+    },
+    setSimulateMissingCoachingColumn: (flag: boolean) => {
+      simulateMissingCoachingColumn = flag;
     },
   };
 }
@@ -953,6 +988,270 @@ export async function runTeacherSwotTestSuite(): Promise<TestSuiteResult> {
     assert(
       emojiViolations === 0 && !adminSwotHasEmoji && adminSwotLine.includes('SagaSwotQuadrantIcon'),
       'SWOT 12. Visual Compliance: Zero Unicode emojis across SWOT UI components & Admin SWOT menu uses SagaSwotQuadrantIcon'
+    );
+
+    // ── 6. Step-by-Step Wizard & Leadership-Only Coaching Feedback (Validation, Isolation & Schema Resilience) ──
+    const unauthDir = createMockReqRes({
+      method: 'GET',
+      query: { action: 'swot_teacher_directory' },
+    });
+    await teachingSchedulesHandler(unauthDir.req, unauthDir.res);
+
+    const guruDir = createMockReqRes({
+      method: 'GET',
+      headers: { authorization: `Bearer ${fakeDb.tokenGuru1}` },
+      query: { action: 'swot_teacher_directory' },
+    });
+    await teachingSchedulesHandler(guruDir.req, guruDir.res);
+    const dirList: Array<{ id: string; fullName: string }> = guruDir.res.getData()?.data || [];
+
+    // Create dedicated coaching-test campaign
+    const coachCampReq = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${fakeDb.tokenAdmin}` },
+      query: { action: 'swot_save_campaign' },
+      body: {
+        title: 'Survei SWOT Uji Catatan Pembinaan',
+        academicYear: '2026/2027',
+        semester: 'Ganjil',
+        startDate: '2026-12-01',
+        endDate: '2026-12-31',
+        status: 'ACTIVE',
+      },
+    });
+    await teachingSchedulesHandler(coachCampReq.req, coachCampReq.res);
+    const coachCampId = coachCampReq.res.getData()?.data?.id || '';
+
+    // Unbalanced coaching feedback (missing constructiveSuggestion) must be rejected with 400
+    const badCoachingSubmit = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${fakeDb.tokenGuru1}` },
+      query: { action: 'swot_submit_response' },
+      body: {
+        campaignId: coachCampId,
+        isAnonymous: true,
+        respondentUnit: 'SMP',
+        strengths: 'Koordinasi MGMP berjalan teratur dan saling membantu.',
+        coachingFeedback: {
+          targetTeacherId: 'usr_swot_guru_2',
+          strengthsToKeep: 'Sangat telaten mendampingi siswa saat praktikum.',
+          constructiveSuggestion: '',
+        },
+      },
+    });
+    await teachingSchedulesHandler(badCoachingSubmit.req, badCoachingSubmit.res);
+
+    const COACHING_SECRET_KEEP = 'RAHASIA_PEMBINAAN_HAL_BAIK_9912';
+    const COACHING_SECRET_SUGGEST = 'RAHASIA_PEMBINAAN_SARAN_8831';
+
+    const validCoachingSubmit = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${fakeDb.tokenGuru1}` },
+      query: { action: 'swot_submit_response' },
+      body: {
+        campaignId: coachCampId,
+        isAnonymous: true,
+        respondentUnit: 'SMP',
+        ratings: { management: 4, facilities: 4, curriculum: 5, workClimate: 4 },
+        strengths: 'Budaya kolaborasi guru berjalan sangat kondusif.',
+        weaknesses: 'Jadwal ruang laboratorium masih sering bentrok.',
+        opportunities: 'Potensi pelatihan literasi digital gratis dari dinas.',
+        threats: 'Perubahan format asesmen daerah berlangsung cepat.',
+        coachingFeedback: {
+          targetTeacherId: 'usr_swot_guru_2',
+          strengthsToKeep: `${COACHING_SECRET_KEEP} - Sangat disiplin mengajar tepat waktu.`,
+          constructiveSuggestion: `${COACHING_SECRET_SUGGEST} - Mohon koordinasi jadwal lab H-1.`,
+        },
+      },
+    });
+    await teachingSchedulesHandler(validCoachingSubmit.req, validCoachingSubmit.res);
+
+    // GURU detail view MUST NOT receive coachingFeedback or responses
+    const guruCoachDetail = createMockReqRes({
+      method: 'GET',
+      headers: { authorization: `Bearer ${fakeDb.tokenGuru1}` },
+      query: { action: 'swot_campaign_detail', campaignId: coachCampId },
+    });
+    await teachingSchedulesHandler(guruCoachDetail.req, guruCoachDetail.res);
+    const guruCoachRawJson = JSON.stringify(guruCoachDetail.res.getData() || {});
+
+    // KEPSEK detail view receives coachingFeedback with resolved teacher name
+    const kepsekCoachDetail = createMockReqRes({
+      method: 'GET',
+      headers: { authorization: `Bearer ${fakeDb.tokenKepsek}` },
+      query: { action: 'swot_campaign_detail', campaignId: coachCampId },
+    });
+    await teachingSchedulesHandler(kepsekCoachDetail.req, kepsekCoachDetail.res);
+    const kepsekCoachDetailData = kepsekCoachDetail.res.getData()?.data;
+    const savedCoachNote = kepsekCoachDetailData?.responses?.[0]?.coachingFeedback;
+
+    // Verify strict isolation: IFAS/EFAS unchanged, /api/ai prompt excludes coaching, A4 print HTML excludes coaching
+    const responsesWithCoaching = kepsekCoachDetailData?.responses || [];
+    const responsesWithoutCoaching = responsesWithCoaching.map((r: any) => ({
+      ...r,
+      coachingFeedback: undefined,
+    }));
+    const statsWithCoaching = buildSwotAggregateStats(responsesWithCoaching);
+    const statsWithoutCoaching = buildSwotAggregateStats(responsesWithoutCoaching);
+    const aiPromptWithCoaching = buildAggregatedSwotAiPrompt({
+      campaignTitle: kepsekCoachDetailData?.campaign?.title || 'Uji SWOT',
+      responses: responsesWithCoaching,
+      stats: statsWithCoaching,
+    });
+    const printHtmlWithCoaching = kepsekCoachDetailData
+      ? buildTeacherSwotPrintHtml(kepsekCoachDetailData, { printDate: '2026-12-23' })
+      : '';
+
+    assert(
+      unauthDir.res.getStatus() === 401 &&
+        guruDir.res.getStatus() === 200 &&
+        dirList.some((u) => u.id === 'usr_swot_guru_2' && u.fullName === 'Siti Guru SMA') &&
+        badCoachingSubmit.res.getStatus() === 400 &&
+        validCoachingSubmit.res.getStatus() === 201 &&
+        !validCoachingSubmit.res.getData()?.data?.coachingFeedback &&
+        !guruCoachRawJson.includes(COACHING_SECRET_KEEP) &&
+        !guruCoachRawJson.includes(COACHING_SECRET_SUGGEST) &&
+        savedCoachNote?.targetTeacherName === 'Siti Guru SMA' &&
+        savedCoachNote?.strengthsToKeep?.includes(COACHING_SECRET_KEEP) &&
+        savedCoachNote?.constructiveSuggestion?.includes(COACHING_SECRET_SUGGEST) &&
+        statsWithCoaching.ifasEfas.xAxis === statsWithoutCoaching.ifasEfas.xAxis &&
+        statsWithCoaching.ifasEfas.yAxis === statsWithoutCoaching.ifasEfas.yAxis &&
+        !aiPromptWithCoaching.includes(COACHING_SECRET_KEEP) &&
+        !aiPromptWithCoaching.includes(COACHING_SECRET_SUGGEST) &&
+        !printHtmlWithCoaching.includes(COACHING_SECRET_KEEP) &&
+        !printHtmlWithCoaching.includes(COACHING_SECRET_SUGGEST),
+      'SWOT 13. Leadership-Only Coaching Feedback: Directory auth, balanced validation, GURU strip, and strict isolation from IFAS/EFAS, /api/ai & PDF print'
+    );
+
+    // Schema resilience when sql/86C has NOT been executed yet (PGRST204 on coaching_feedback)
+    fakeDb.setSimulateMissingCoachingColumn(true);
+    const schemaResilientSubmit = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${fakeDb.tokenGuru2}` },
+      query: { action: 'swot_submit_response' },
+      body: {
+        campaignId: coachCampId,
+        isAnonymous: false,
+        respondentUnit: 'SMA',
+        ratings: { management: 5, facilities: 4, curriculum: 4, workClimate: 5 },
+        strengths: 'Lingkungan belajar siswa SMA tertib dan aktif.',
+        coachingFeedback: {
+          targetTeacherId: 'usr_swot_guru_1',
+          strengthsToKeep: 'Komunikasi sangat ramah kepada wali murid.',
+          constructiveSuggestion: 'Mohon catatan kehadiran dibagikan lebih awal.',
+        },
+      },
+    });
+    await teachingSchedulesHandler(schemaResilientSubmit.req, schemaResilientSubmit.res);
+
+    const schemaResilientDetail = createMockReqRes({
+      method: 'GET',
+      headers: { authorization: `Bearer ${fakeDb.tokenKepsek}` },
+      query: { action: 'swot_campaign_detail', campaignId: coachCampId },
+    });
+    await teachingSchedulesHandler(schemaResilientDetail.req, schemaResilientDetail.res);
+    fakeDb.setSimulateMissingCoachingColumn(false);
+
+    // Wizard 4-step autosave draft roundtrip including currentStep & coaching fields + MockProvider coaching isolation
+    const wizardDraftKey = { userId: 'usr_wizard_1', campaignId: 'cmp_wizard_1' };
+    saveSwotLocalDraft(wizardDraftKey.userId, {
+      campaignId: wizardDraftKey.campaignId,
+      currentStep: 4,
+      identityChoice: 'ANONYMOUS',
+      selectedUserId: '',
+      respondentUnit: 'SMA',
+      topicTags: ['Kurikulum & Pembelajaran'],
+      ratings: { management: 4, curriculum: 5 },
+      strengths: 'Pembelajaran berbasis proyek berjalan baik.',
+      weaknesses: '',
+      opportunities: '',
+      threats: '',
+      suggestion: '',
+      coachingEnabled: true,
+      coachingTargetTeacherId: 'usr_swot_guru_2',
+      coachingStrengthsToKeep: 'Konsisten memberikan umpan balik cepat.',
+      coachingConstructiveSuggestion: 'Perlu berbagi modul ajar di grup MGMP.',
+      updatedAtIso: new Date().toISOString(),
+    });
+    const loadedWizardDraft = loadSwotLocalDraft(wizardDraftKey.userId, wizardDraftKey.campaignId);
+    clearSwotLocalDraft(wizardDraftKey.userId, wizardDraftKey.campaignId);
+
+    const mockProvider2 = new MockProvider();
+    const mockUsers = await mockProvider2.getAllUsers('mock_tok_admin');
+    const mockAdminUser = mockUsers.find((u) => u.role === 'ADMIN') || mockUsers[0];
+    const mockKepsekUser = mockUsers.find((u) => u.role === 'KEPSEK') || mockAdminUser;
+    const mockGuruUsers = mockUsers.filter((u) => u.role === 'GURU');
+    const mockGuruA = mockGuruUsers[0] || mockUsers[0];
+    const mockGuruB = mockGuruUsers[1] || mockGuruA;
+
+    useAuthStore.setState({ user: mockAdminUser, token: 'mock_tok_admin', isAuthenticated: true });
+    const mockCoachCampResult = await mockProvider2.saveSwotCampaign({
+      title: 'Mock SWOT Uji Pembinaan',
+      academicYear: '2026/2027',
+      semester: 'Ganjil',
+      startDate: '2026-12-01',
+      status: 'ACTIVE',
+    });
+    const mockCoachCampId =
+      mockCoachCampResult && typeof mockCoachCampResult === 'object' ? mockCoachCampResult.id : '';
+
+    useAuthStore.setState({ user: mockGuruA, token: 'mock_tok_guru', isAuthenticated: true });
+    const mockDir = await mockProvider2.getSwotTeacherDirectory();
+    let mockRejectedUnbalanced = false;
+    try {
+      await mockProvider2.submitSwotResponse({
+        campaignId: mockCoachCampId,
+        identityChoice: 'ANONYMOUS',
+        respondentUnit: 'SMP',
+        topicTags: ['Kurikulum & Pembelajaran'],
+        strengths: 'Tim kurikulum solid.',
+        weaknesses: '',
+        opportunities: '',
+        threats: '',
+        coachingFeedback: {
+          targetTeacherId: mockGuruB.id,
+          strengthsToKeep: 'Bagus.',
+          constructiveSuggestion: '',
+        },
+      });
+    } catch {
+      mockRejectedUnbalanced = true;
+    }
+
+    const mockSubmitted = await mockProvider2.submitSwotResponse({
+      campaignId: mockCoachCampId,
+      identityChoice: 'ANONYMOUS',
+      respondentUnit: 'SMP',
+      topicTags: ['Kurikulum & Pembelajaran'],
+      strengths: 'Tim kurikulum solid.',
+      weaknesses: '',
+      opportunities: '',
+      threats: '',
+      coachingFeedback: {
+        targetTeacherId: mockGuruB.id,
+        strengthsToKeep: 'Selalu mendampingi siswa remedial dengan sabar.',
+        constructiveSuggestion: 'Mohon arsip soal diunggah tepat waktu.',
+      },
+    });
+    const mockGuruDetail = await mockProvider2.getSwotCampaignDetail(mockCoachCampId);
+    useAuthStore.setState({ user: mockKepsekUser, token: 'mock_tok_kepsek', isAuthenticated: true });
+    const mockKepsekDetail = await mockProvider2.getSwotCampaignDetail(mockCoachCampId);
+
+    assert(
+      schemaResilientSubmit.res.getStatus() === 201 &&
+        schemaResilientSubmit.res.getData()?.coachingSchemaPending === true &&
+        schemaResilientDetail.res.getStatus() === 200 &&
+        loadedWizardDraft?.currentStep === 4 &&
+        loadedWizardDraft?.coachingEnabled === true &&
+        loadedWizardDraft?.coachingTargetTeacherId === 'usr_swot_guru_2' &&
+        Boolean(mockCoachCampId) &&
+        mockDir.length > 0 &&
+        mockRejectedUnbalanced &&
+        !mockSubmitted.coachingFeedback &&
+        Boolean(mockGuruDetail) &&
+        mockGuruDetail!.responses.length === 0 &&
+        mockKepsekDetail?.responses[0]?.coachingFeedback?.targetTeacherId === mockGuruB.id,
+      'SWOT 14. Schema Resilience, Wizard Draft & MockProvider: Handles missing coaching_feedback (PGRST204), preserves 4-step draft & enforces MockProvider isolation'
     );
   } catch (err: any) {
     assert(false, 'Teacher SWOT Test Suite: Unexpected exception', err?.message || String(err));

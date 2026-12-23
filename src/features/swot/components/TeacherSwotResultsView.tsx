@@ -9,6 +9,7 @@ import {
   EyeOff,
   Layers,
   Loader2,
+  Lock,
   Printer,
   ShieldAlert,
   Sparkles,
@@ -200,6 +201,18 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
     if (unitFilter === 'ALL') return responses;
     return responses.filter((r) => r.respondentUnit === unitFilter);
   }, [responses, unitFilter]);
+
+  const coachingNotes = useMemo(
+    () =>
+      responses
+        .filter((r) => Boolean(r.coachingFeedback))
+        .map((r) => ({
+          id: r.id,
+          createdAt: r.createdAt,
+          feedback: r.coachingFeedback!,
+        })),
+    [responses]
+  );
 
   const participationPct =
     campaign && campaign.targetTeacherCount > 0 && stats
@@ -734,7 +747,51 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
           )}
 
           {activeTab === 'RINCIAN' && !responsesRestricted && (
-            <section className="py-3.5 space-y-3 sm:bg-white sm:rounded-2xl sm:p-5 sm:border sm:border-slate-200">
+            <>
+              {coachingNotes.length > 0 && (
+                <section className="py-4 border-b border-slate-100 space-y-3 sm:bg-white sm:rounded-2xl sm:p-5 sm:border sm:border-slate-200">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-sm font-semibold text-slate-900 inline-flex items-center gap-1.5">
+                      <Lock className="w-4 h-4 text-[#023246] shrink-0" />
+                      <span>Catatan Pembinaan (Khusus Pimpinan)</span>
+                    </h2>
+                    <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-medium">
+                      Rahasia · {coachingNotes.length} catatan
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Bahan pembinaan empat mata khusus Kepala Sekolah dan Admin. Terisolasi dari
+                    skor SWOT sekolah dan tidak dicetak pada laporan PDF umum.
+                  </p>
+
+                  <div className="divide-y divide-slate-100">
+                    {coachingNotes.map((item) => (
+                      <article key={`coach_${item.id}`} className="py-3 first:pt-1 last:pb-0 space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-slate-900">
+                            Untuk: {item.feedback.targetTeacherName}
+                          </span>
+                          <span className="text-xs text-slate-600">
+                            {formatMeetingDateTimeWib(item.createdAt)}
+                          </span>
+                        </div>
+                        <p className="text-sm text-slate-800 leading-relaxed">
+                          <span className="font-semibold text-emerald-900">
+                            Hal Baik Dipertahankan:{' '}
+                          </span>
+                          {item.feedback.strengthsToKeep}
+                        </p>
+                        <p className="text-sm text-slate-800 leading-relaxed">
+                          <span className="font-semibold text-slate-900">Saran Perbaikan: </span>
+                          {item.feedback.constructiveSuggestion}
+                        </p>
+                      </article>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              <section className="py-3.5 space-y-3 sm:bg-white sm:rounded-2xl sm:p-5 sm:border sm:border-slate-200">
               <div className="flex flex-wrap items-center gap-1.5">
                 {(['ALL', 'SMP', 'SMA', 'UMUM'] as const).map((unit) => (
                   <button
@@ -825,7 +882,8 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
                   ))}
                 </div>
               )}
-            </section>
+              </section>
+            </>
           )}
             </>
           )}

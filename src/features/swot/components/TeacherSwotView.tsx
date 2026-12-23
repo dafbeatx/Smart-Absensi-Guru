@@ -305,6 +305,7 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
           campaign={activeFormCampaign}
           currentUser={currentUser}
           teachers={teachers}
+          authToken={authToken}
           onSubmit={handleSubmitSwot}
           onClose={(hadSavedDraft) => {
             setActiveFormCampaign(null);

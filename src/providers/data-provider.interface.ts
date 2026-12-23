@@ -80,6 +80,7 @@ import type {
   SwotCampaignDetailPayload,
   SwotCampaignSummary,
   SwotResponseItem,
+  SwotTeacherDirectoryItem,
 } from '../types/teacher-swot.types';
 import type {
   BimtekRecord,
@@ -363,6 +364,7 @@ export interface IDataProvider {
   saveSwotCampaign?(dto: SaveSwotCampaignDTO, token?: string): Promise<SwotCampaignSummary | boolean>;
   submitSwotResponse?(dto: SubmitSwotResponseDTO, token?: string): Promise<SwotResponseItem>;
   saveSwotAiMatrix?(campaignId: string, aiMatrix: SwotAiMatrix, token?: string): Promise<SwotAiMatrix>;
+  getSwotTeacherDirectory?(token?: string): Promise<SwotTeacherDirectoryItem[]>;
 
   // Teacher Discipline Point History & Recognition API (Single Official Ledger)
   getTeacherPointHistory(userId: string, token?: string): Promise<TeacherPointLog[]>;

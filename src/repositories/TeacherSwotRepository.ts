@@ -9,6 +9,7 @@ import type {
   SwotRatings,
   SwotRespondentUnit,
   SwotResponseItem,
+  SwotTeacherDirectoryItem,
 } from '../types/teacher-swot.types';
 
 export const SWOT_UPDATED_EVENT = 'smart_absensi_swot_updated';
@@ -16,6 +17,7 @@ const SWOT_DRAFT_PREFIX = 'smart_absensi_swot_draft_v1:';
 
 export interface SwotFormLocalDraft {
   campaignId: string;
+  currentStep?: 1 | 2 | 3 | 4;
   identityChoice: SwotIdentityChoice;
   selectedUserId: string;
   respondentUnit: SwotRespondentUnit;
@@ -26,6 +28,10 @@ export interface SwotFormLocalDraft {
   opportunities: string;
   threats: string;
   suggestion: string;
+  coachingEnabled?: boolean;
+  coachingTargetTeacherId?: string;
+  coachingStrengthsToKeep?: string;
+  coachingConstructiveSuggestion?: string;
   updatedAtIso: string;
 }
 
@@ -147,5 +153,13 @@ export class TeacherSwotRepository {
     const saved = await provider.saveSwotAiMatrix(campaignId, aiMatrix, token);
     this.dispatchUpdated();
     return saved;
+  }
+
+  public static async getTeacherDirectory(token?: string): Promise<SwotTeacherDirectoryItem[]> {
+    const provider = ProviderFactory.getProvider();
+    if (typeof provider.getSwotTeacherDirectory !== 'function') {
+      return [];
+    }
+    return provider.getSwotTeacherDirectory(token);
   }
 }
