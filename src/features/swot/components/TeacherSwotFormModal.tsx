@@ -208,29 +208,38 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
     setAutosavedLabel(formatMeetingDateTimeWib(saved.updatedAtIso));
   }, [userId, campaign.id, forcedPolicy]);
 
-  // Lazy-load lightweight teacher name directory ONLY when optional coaching note is turned ON
+  // Lazy-load complete teacher name directory ONLY when optional coaching note is turned ON
+  // (Always prefers complete server directory and merges local teachers as offline fallback)
   useEffect(() => {
     if (!coachingEnabled || directoryTeachers.length > 0) return;
 
-    if (teachers.length > 0) {
-      setDirectoryTeachers(
-        teachers
-          .filter((u) => u.is_active !== false)
-          .map((u) => ({ id: u.id, fullName: u.full_name }))
-          .sort((a, b) => a.fullName.localeCompare(b.fullName, 'id'))
-      );
-      return;
-    }
-
     let cancelled = false;
     setIsLoadingDirectory(true);
+
+    const mergeTeachers = (serverList: SwotTeacherDirectoryItem[]): SwotTeacherDirectoryItem[] => {
+      const byId = new Map<string, SwotTeacherDirectoryItem>();
+      for (const item of serverList) {
+        if (item?.id && item?.fullName) byId.set(item.id, item);
+      }
+      for (const u of teachers) {
+        if (u?.id && u?.full_name && u.is_active !== false && !byId.has(u.id)) {
+          byId.set(u.id, { id: u.id, fullName: u.full_name });
+        }
+      }
+      return Array.from(byId.values()).sort((a, b) => a.fullName.localeCompare(b.fullName, 'id'));
+    };
+
     void TeacherSwotRepository.getTeacherDirectory(authToken)
       .then((list) => {
-        if (!cancelled && Array.isArray(list)) {
-          setDirectoryTeachers(list);
+        if (!cancelled) {
+          setDirectoryTeachers(mergeTeachers(Array.isArray(list) ? list : []));
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled && teachers.length > 0) {
+          setDirectoryTeachers(mergeTeachers([]));
+        }
+      })
       .finally(() => {
         if (!cancelled) setIsLoadingDirectory(false);
       });

@@ -143,7 +143,80 @@ const RESPONSE_BASE_COLUMNS =
 
 const RESPONSE_WITH_COACHING_COLUMNS = `${RESPONSE_BASE_COLUMNS}, coaching_feedback`;
 
-async function getActiveTeacherCount(targetAudience = 'ALL'): Promise<number> {
+const ELIGIBLE_FACULTY_ROLES = new Set([
+  'GURU',
+  'KEPSEK',
+  'OPERATOR',
+  'ADMIN',
+  'SUPERADMIN',
+  'WALI_KELAS',
+  '',
+]);
+
+const DISABLED_ACCOUNT_STATUSES = new Set([
+  'INACTIVE',
+  'SUSPENDED',
+  'LOCKED',
+  'DELETED',
+  'ARCHIVED',
+]);
+
+function isEligibleFacultyUserRow(row: any): boolean {
+  if (!row || !row.id) return false;
+  const rawStatus = String(row.account_status || '').trim().toUpperCase();
+  if (rawStatus && DISABLED_ACCOUNT_STATUSES.has(rawStatus)) {
+    return false;
+  }
+  if (rawStatus && rawStatus !== 'ACTIVE') {
+    return false;
+  }
+  const role = String(row.role || 'GURU').trim().toUpperCase();
+  return ELIGIBLE_FACULTY_ROLES.has(role);
+}
+
+function isMissingTeachingAssignmentColError(err: any): boolean {
+  const code = String(err?.code || '');
+  const msg = String(err?.message || '').toLowerCase();
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    msg.includes('teaching_assignment')
+  );
+}
+
+async function fetchEligibleSwotFacultyRows(includeAssignment = false): Promise<any[]> {
+  try {
+    const cols = includeAssignment
+      ? 'id, full_name, role, position, account_status, teaching_assignment'
+      : 'id, full_name, role, position, account_status';
+
+    let res: any = await serverSupabase
+      .from('users')
+      .select(cols)
+      .order('full_name', { ascending: true })
+      .limit(500);
+
+    if (res?.error && includeAssignment && isMissingTeachingAssignmentColError(res.error)) {
+      res = await serverSupabase
+        .from('users')
+        .select('id, full_name, role, position, account_status')
+        .order('full_name', { ascending: true })
+        .limit(500);
+    }
+
+    if (res?.error || !Array.isArray(res?.data)) {
+      return [];
+    }
+    return res.data.filter(isEligibleFacultyUserRow);
+  } catch {
+    return [];
+  }
+}
+
+async function getActiveTeacherCount(
+  targetAudience = 'ALL',
+  cachedFacultyRows?: any[]
+): Promise<number> {
   try {
     if (targetAudience === 'WALI_KELAS') {
       const { count, error } = await serverSupabase
@@ -155,22 +228,39 @@ async function getActiveTeacherCount(targetAudience = 'ALL'): Promise<number> {
       }
     }
 
-    let query = serverSupabase
-      .from('users')
-      .select('id', { count: 'exact', head: true })
-      .eq('account_status', 'ACTIVE')
-      .in('role', ['GURU', 'KEPSEK', 'OPERATOR']);
+    const facultyRows =
+      cachedFacultyRows ??
+      (await fetchEligibleSwotFacultyRows(
+        targetAudience === 'GURU_SMP' || targetAudience === 'GURU_SMA'
+      ));
 
-    if (targetAudience === 'GURU_SMP' && typeof query.ilike === 'function') {
-      query = query.ilike('position', '%SMP%');
-    } else if (targetAudience === 'GURU_SMA' && typeof query.ilike === 'function') {
-      query = query.ilike('position', '%SMA%');
+    if (targetAudience === 'GURU_SMP') {
+      return facultyRows.filter((u) => {
+        const assign = Array.isArray(u.teaching_assignment)
+          ? u.teaching_assignment.join(' ')
+          : String(u.teaching_assignment || '');
+        const txt = `${u.position || ''} ${assign}`.toUpperCase();
+        return /\bSMP\b|ITTIHADIYAH|\bMTS\b/i.test(txt);
+      }).length;
     }
 
-    const { count, error } = await query;
-    if (!error && typeof count === 'number' && count >= 0) {
-      return count;
+    if (targetAudience === 'GURU_SMA') {
+      return facultyRows.filter((u) => {
+        const assign = Array.isArray(u.teaching_assignment)
+          ? u.teaching_assignment.join(' ')
+          : String(u.teaching_assignment || '');
+        const txt = `${u.position || ''} ${assign}`.toUpperCase();
+        return /\bSMA\b|SALAAM|ASSALAAM|\bMA\b/i.test(txt);
+      }).length;
     }
+
+    if (targetAudience === 'WALI_KELAS') {
+      return facultyRows.filter((u) =>
+        /WALI\s*KELAS/i.test(String(u.position || '').toUpperCase())
+      ).length;
+    }
+
+    return facultyRows.length;
   } catch {
     // ignore fallback
   }
@@ -309,7 +399,12 @@ export async function handleListSwotCampaigns(_req: any, auth: AuthSuccessContex
       }
     }
 
-    const defaultTeacherCount = await getActiveTeacherCount('ALL');
+    const needsUnitInfo = rows.some((r) => {
+      const a = String(r.target_audience || 'ALL');
+      return a === 'GURU_SMP' || a === 'GURU_SMA';
+    });
+    const sharedFacultyRows = await fetchEligibleSwotFacultyRows(needsUnitInfo);
+    const defaultTeacherCount = await getActiveTeacherCount('ALL', sharedFacultyRows);
     const audienceCountCache = new Map<string, number>([['ALL', defaultTeacherCount]]);
 
     const mapped = await Promise.all(
@@ -317,7 +412,7 @@ export async function handleListSwotCampaigns(_req: any, auth: AuthSuccessContex
         const aud = String(row.target_audience || 'ALL');
         let targetCount = audienceCountCache.get(aud);
         if (targetCount === undefined) {
-          targetCount = await getActiveTeacherCount(aud);
+          targetCount = await getActiveTeacherCount(aud, sharedFacultyRows);
           audienceCountCache.set(aud, targetCount);
         }
         return mapCampaignSummary(
@@ -854,7 +949,7 @@ export async function handleSubmitSwotResponse(req: any, auth: AuthSuccessContex
 }
 
 /**
- * Lightweight active teacher name directory (id + fullName only) for optional Step 4 coaching target picker.
+ * Lightweight active teacher & staff name directory (id + fullName only) for optional Step 4 coaching target picker.
  */
 export async function handleListSwotTeacherDirectory(_req: any, auth: AuthSuccessContext) {
   if (!isStaff(auth)) {
@@ -865,24 +960,17 @@ export async function handleListSwotTeacherDirectory(_req: any, auth: AuthSucces
   }
 
   try {
-    const { data, error } = await serverSupabase
-      .from('users')
-      .select('id, full_name')
-      .eq('account_status', 'ACTIVE')
-      .in('role', ['GURU', 'KEPSEK', 'OPERATOR'])
-      .order('full_name', { ascending: true })
-      .limit(300);
+    const eligibleRows = await fetchEligibleSwotFacultyRows(false);
 
-    if (error) {
-      return { status: 500, body: { success: false, errorCode: 'DB_ERROR', errorMessage: error.message } };
-    }
-
-    const list = (Array.isArray(data) ? data : [])
+    const list = eligibleRows
       .map((row: any) => ({
         id: String(row.id || ''),
         fullName: String(row.full_name || '').trim(),
       }))
-      .filter((item: { id: string; fullName: string }) => item.id && item.fullName);
+      .filter((item: { id: string; fullName: string }) => item.id && item.fullName)
+      .sort((a: { fullName: string }, b: { fullName: string }) =>
+        a.fullName.localeCompare(b.fullName, 'id')
+      );
 
     return { status: 200, body: { success: true, data: list } };
   } catch (err: any) {

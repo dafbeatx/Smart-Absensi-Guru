@@ -5865,7 +5865,13 @@ export class MockProvider implements IDataProvider {
   public async getSwotTeacherDirectory(_token?: string): Promise<SwotTeacherDirectoryItem[]> {
     const allUsers = await this.getAllUsers(_token || 'MOCK_TOKEN').catch(() => []);
     return allUsers
-      .filter((u) => u.is_active !== false && ['GURU', 'KEPSEK', 'OPERATOR'].includes(String(u.role || '').toUpperCase()))
+      .filter(
+        (u) =>
+          u.is_active !== false &&
+          ['GURU', 'KEPSEK', 'OPERATOR', 'ADMIN', 'SUPERADMIN', 'WALI_KELAS', ''].includes(
+            String(u.role || 'GURU').trim().toUpperCase()
+          )
+      )
       .map((u) => ({ id: u.id, fullName: u.full_name }))
       .sort((a, b) => a.fullName.localeCompare(b.fullName, 'id'));
   }

@@ -396,6 +396,9 @@ function makeFakeSwotSupabase() {
     tokenKepsek,
     tokenGuru1,
     tokenGuru2,
+    addUser: (u: any) => {
+      users.set(u.id, u);
+    },
     getRawResponses: () => responses,
     getRawParticipations: () => participations,
     getSelectLogs: () => selectLogs,
@@ -1315,6 +1318,41 @@ export async function runTeacherSwotTestSuite(): Promise<TestSuiteResult> {
       emojiRegex.test(fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8'))
     );
 
+    // Directory & Active Count completeness: includes NULL/lowercase account_status, ADMIN, WALI_KELAS, and unit teachers
+    fakeDb.addUser({
+      id: 'usr_swot_null_status',
+      nip: '199303',
+      full_name: 'Rina Guru Lama',
+      role: 'guru',
+      position: 'Guru IPA',
+      account_status: null,
+      phone_number: '081237',
+    });
+    fakeDb.addUser({
+      id: 'usr_swot_inactive',
+      nip: '199404',
+      full_name: 'Nonaktif Guru',
+      role: 'GURU',
+      position: 'Guru SMP',
+      account_status: 'INACTIVE',
+      phone_number: '081238',
+    });
+    const fullDirReq = createMockReqRes({
+      method: 'GET',
+      headers: { authorization: `Bearer ${fakeDb.tokenGuru1}` },
+      query: { action: 'swot_teacher_directory' },
+    });
+    await teachingSchedulesHandler(fullDirReq.req, fullDirReq.res);
+    const fullDirData: Array<{ id: string; fullName: string }> = fullDirReq.res.getData()?.data || [];
+    const listAfterUserAdd = createMockReqRes({
+      method: 'GET',
+      headers: { authorization: `Bearer ${fakeDb.tokenAdmin}` },
+      query: { action: 'swot_campaigns_list' },
+    });
+    await teachingSchedulesHandler(listAfterUserAdd.req, listAfterUserAdd.res);
+    const campListAfter = listAfterUserAdd.res.getData()?.data || [];
+    const targetCountAfter = campListAfter[0]?.targetTeacherCount ?? 0;
+
     assert(
       !step3AutoBlock.allowed &&
         step3AutoBlock.action === 'ADVANCE_STEP' &&
@@ -1325,8 +1363,12 @@ export async function runTeacherSwotTestSuite(): Promise<TestSuiteResult> {
         validFinalSubmit.allowed &&
         validFinalSubmit.action === 'SUBMIT' &&
         hasDistinctButtonKeys &&
-        !hasAnyEmojiInTouchedUi,
-      'SWOT 15. Wizard Anti-Auto-Submit Guard & Clean Mobile UI: Blocks step<4, implicit submit, and <350ms double-tap while ensuring distinct button keys & 0 Unicode emojis'
+        !hasAnyEmojiInTouchedUi &&
+        fullDirData.some((d) => d.id === 'usr_swot_null_status') &&
+        fullDirData.some((d) => d.id === 'usr_swot_admin') &&
+        !fullDirData.some((d) => d.id === 'usr_swot_inactive') &&
+        targetCountAfter >= 5,
+      'SWOT 15. Wizard Anti-Auto-Submit Guard, Complete Directory & Clean UI: Blocks premature submit, includes NULL/ADMIN faculty (excludes INACTIVE), & keeps 0 emojis'
     );
   } catch (err: any) {
     assert(false, 'Teacher SWOT Test Suite: Unexpected exception', err?.message || String(err));
