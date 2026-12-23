@@ -8,7 +8,6 @@ import {
   Plus,
   RefreshCw,
   Trash2,
-  Users,
   X,
 } from 'lucide-react';
 import type { UserProfile } from '../../../types/database.types';
@@ -21,8 +20,6 @@ import type {
 import {
   isSwotCampaignManagerRole,
   isSwotPrivilegedViewerRole,
-  SWOT_AUDIENCE_LABELS,
-  SWOT_IDENTITY_POLICY_LABELS,
 } from '../../../types/teacher-swot.types';
 import {
   SWOT_UPDATED_EVENT,
@@ -219,7 +216,7 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
         showToast(
           'info',
           'Matriks Lokal Dibuat',
-          'Peladen AI sedang sibuk/luring; matriks SWOT disusun otomatis dengan pengelompok lokal.'
+          'Peladen AI sedang sibuk atau luring; matriks SWOT disusun otomatis dari data lokal.'
         );
       } else {
         showToast(
@@ -293,32 +290,32 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
         />
       ) : (
         <div className="fixed inset-0 z-40 w-full h-dvh bg-[#F4F6F8] flex flex-col overflow-hidden md:static md:inset-auto md:z-auto md:h-auto md:bg-transparent text-[#023246]">
-          {/* Sticky Header Mobile / Header Halaman Desktop */}
-          <header className="min-h-14 px-4 py-3 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5 shrink-0 md:rounded-2xl md:border md:max-w-6xl md:w-full md:mx-auto md:mt-6 md:px-6 md:py-4 pt-[max(10px,env(safe-area-inset-top))]">
-            <div className="flex items-center gap-3 min-w-0">
+          {/* Header Ramping & Jelas */}
+          <header className="min-h-13 px-3 sm:px-5 py-2 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0 md:rounded-2xl md:border md:max-w-5xl md:w-full md:mx-auto md:mt-5 pt-[max(8px,env(safe-area-inset-top))]">
+            <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
                 onClick={onBack}
-                className="min-h-11 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-sm font-bold text-slate-900 inline-flex items-center gap-2 cursor-pointer shrink-0"
+                className="min-h-10 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-sm font-semibold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Kembali</span>
               </button>
-              <h1 className="text-lg sm:text-xl font-black text-slate-900 leading-snug">
-                Analisis SWOT Dewan Guru
+              <h1 className="text-base sm:text-lg font-semibold text-slate-900 leading-snug">
+                Analisis SWOT Guru
               </h1>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => void loadCampaigns(false)}
                 disabled={isLoading}
                 aria-label="Muat Ulang Daftar SWOT"
-                className="min-h-11 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-bold text-slate-800 inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                className="min-h-10 min-w-10 px-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-medium text-slate-700 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
                 <RefreshCw className={`w-4 h-4 text-[#0D5C46] ${isLoading ? 'animate-spin' : ''}`} />
-                <span>Muat Ulang</span>
+                <span className="hidden sm:inline">Muat Ulang</span>
               </button>
 
               {canManageCampaigns && (
@@ -328,7 +325,7 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
                     setEditingCampaign(null);
                     setCampaignFormOpen(true);
                   }}
-                  className="min-h-11 px-4 rounded-xl bg-[#0D5C46] hover:bg-[#094333] text-white text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer"
+                  className="min-h-10 px-3.5 rounded-xl bg-[#0D5C46] hover:bg-[#094333] text-white text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Buat Survei</span>
@@ -337,143 +334,119 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
             </div>
           </header>
 
-          <main className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5 md:overflow-visible">
-            <div className="w-full max-w-6xl mx-auto space-y-4 pb-10">
-              <p className="text-[15px] sm:text-base text-slate-800 leading-relaxed bg-white rounded-2xl p-4 sm:p-5 border border-slate-200">
-                Pemetaan bersama kekuatan, kelemahan, peluang, dan tantangan sekolah oleh seluruh
-                guru (pilihan Anonim atau Nama Dropdown) serta ringkasan hasil yang dapat dilihat
-                bersama secara transparan.
+          <main className="flex-1 overflow-y-auto px-3 sm:px-5 py-3.5 sm:py-5 md:overflow-visible">
+            <div className="w-full max-w-5xl mx-auto space-y-3 pb-8">
+              <p className="text-sm text-slate-600 leading-relaxed px-1">
+                Pemetaan kondisi sekolah bersama seluruh guru dengan pilihan anonim atau nama,
+                disertai ringkasan kuadran dan rekomendasi strategi.
               </p>
 
               {/* Daftar Siklus Survei */}
               {isLoading ? (
-                <div className="p-8 text-center bg-white rounded-2xl border border-slate-200 text-[15px] text-slate-700 font-semibold">
-                  Memuat daftar survei Analisis SWOT...
+                <div className="p-6 text-center bg-white rounded-2xl border border-slate-200 text-sm text-slate-600 font-medium">
+                  Memuat daftar survei SWOT...
                 </div>
               ) : campaigns.length === 0 ? (
-                <div className="p-8 sm:p-12 text-center bg-white rounded-2xl border border-slate-200 space-y-3">
-                  <ClipboardCheck className="w-10 h-10 text-slate-500 mx-auto" />
-                  <h2 className="text-lg font-black text-slate-900">
+                <div className="p-6 sm:p-10 text-center bg-white rounded-2xl border border-slate-200 space-y-2.5">
+                  <ClipboardCheck className="w-9 h-9 text-slate-400 mx-auto" />
+                  <h2 className="text-sm font-semibold text-slate-900">
                     Belum Ada Siklus Survei SWOT
                   </h2>
-                  <p className="text-[15px] sm:text-base text-slate-700 max-w-md mx-auto leading-relaxed">
+                  <p className="text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
                     {canManageCampaigns
-                      ? 'Tekan tombol Buat Survei untuk membuka pengisian survei Analisis SWOT kepada seluruh guru.'
+                      ? 'Tekan tombol Buat Survei untuk membuka pengisian bagi seluruh guru.'
                       : 'Admin belum membuka siklus survei Analisis SWOT untuk periode ini.'}
                   </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {campaigns.map((cmp) => {
                     const isClosed = cmp.status === 'CLOSED';
                     const isDraft = cmp.status === 'DRAFT';
+                    const statusLabel = isClosed ? 'Ditutup' : isDraft ? 'Draf' : 'Aktif';
                     return (
                       <article
                         key={cmp.id}
-                        className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200 flex flex-col justify-between space-y-4"
+                        className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 flex flex-col justify-between gap-3"
                       >
-                        <div className="space-y-3">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span
-                              className={`px-3 py-1 rounded-lg text-[13px] sm:text-sm font-black border ${
-                                isClosed
-                                  ? 'bg-slate-100 text-slate-800 border-slate-300'
-                                  : isDraft
-                                    ? 'bg-amber-50 text-amber-950 border-amber-200'
-                                    : 'bg-emerald-50 text-emerald-950 border-emerald-200'
-                              }`}
-                            >
-                              {isClosed ? 'Selesai / Ditutup' : isDraft ? 'Draf' : 'Aktif Dibuka'}
-                            </span>
-
+                        <div className="space-y-1.5">
+                          {/* 1. Judul + Status Ringkas */}
+                          <div className="flex items-start justify-between gap-2">
+                            <h2 className="text-sm font-semibold text-slate-900 leading-snug line-clamp-2">
+                              {cmp.title}
+                            </h2>
                             {cmp.hasSubmitted ? (
-                              <span className="px-3 py-1 rounded-full bg-teal-50 border border-teal-200 text-teal-950 text-[13px] sm:text-sm font-bold inline-flex items-center gap-1.5">
-                                <CheckCircle2 className="w-4 h-4 text-[#0D5C46]" />
-                                <span>Sudah Mengisi</span>
+                              <span className="px-2.5 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-900 text-xs font-semibold inline-flex items-center gap-1 shrink-0">
+                                <CheckCircle2 className="w-3.5 h-3.5 text-[#0D5C46]" />
+                                <span>Sudah Isi</span>
                               </span>
-                            ) : cmp.status === 'ACTIVE' ? (
-                              <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-950 text-[13px] sm:text-sm font-black">
-                                Belum Mengisi
+                            ) : (
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-xs font-semibold shrink-0 ${
+                                  isClosed
+                                    ? 'bg-slate-100 text-slate-600'
+                                    : isDraft
+                                      ? 'bg-amber-50 text-amber-800'
+                                      : 'bg-emerald-50 text-[#0D5C46]'
+                                }`}
+                              >
+                                {statusLabel}
                               </span>
-                            ) : null}
+                            )}
                           </div>
 
-                          <h2 className="text-lg font-black text-slate-900 leading-snug">
-                            {cmp.title}
-                          </h2>
-                          <p className="text-[15px] text-slate-700 leading-relaxed">
-                            {cmp.description}
+                          {/* 2. Satu Baris Meta Ringkas */}
+                          <p className="text-xs text-slate-600 leading-relaxed">
+                            {statusLabel} · {formatMeetingDateWib(cmp.startDate)} ·{' '}
+                            {cmp.participantCount} guru · TA {cmp.academicYear} ({cmp.semester})
                           </p>
-
-                          <div className="flex flex-wrap gap-2 text-[13px] sm:text-sm text-slate-800 pt-1">
-                            <span className="px-3 py-1 rounded-md bg-slate-100 font-semibold">
-                              TA {cmp.academicYear} ({cmp.semester})
-                            </span>
-                            <span className="px-3 py-1 rounded-md bg-slate-100 font-semibold">
-                              {SWOT_AUDIENCE_LABELS[cmp.targetAudience]}
-                            </span>
-                            <span className="px-3 py-1 rounded-md bg-slate-100 font-semibold">
-                              {SWOT_IDENTITY_POLICY_LABELS[cmp.identityPolicy]}
-                            </span>
-                          </div>
                         </div>
 
-                        <div className="pt-3 border-t border-slate-200 space-y-3">
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-700">
-                            <span className="inline-flex items-center gap-2 font-semibold">
-                              <Users className="w-4 h-4 text-slate-500" />
-                              <span>{cmp.participantCount} guru berpartisipasi</span>
-                            </span>
-                            <span>{formatMeetingDateWib(cmp.startDate)}</span>
-                          </div>
-
-                          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5">
-                            {cmp.status === 'ACTIVE' && !cmp.hasSubmitted && (
-                              <button
-                                type="button"
-                                onClick={() => setActiveFormCampaign(cmp)}
-                                className="flex-1 min-h-12 px-4 rounded-xl bg-[#0D5C46] hover:bg-[#094333] text-white text-[15px] font-black inline-flex items-center justify-center gap-2 cursor-pointer"
-                              >
-                                <ClipboardCheck className="w-4 h-4" />
-                                <span>Isi Survei SWOT</span>
-                              </button>
-                            )}
-
+                        {/* 3. Satu Baris Tombol Aksi */}
+                        <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-2">
+                          {cmp.status === 'ACTIVE' && !cmp.hasSubmitted && (
                             <button
                               type="button"
-                              onClick={() => void handleOpenResults(cmp.id)}
-                              className="flex-1 min-h-12 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-[15px] font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                              onClick={() => setActiveFormCampaign(cmp)}
+                              className="flex-1 min-h-10 px-3.5 rounded-xl bg-[#0D5C46] hover:bg-[#094333] text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                             >
-                              <BarChart3 className="w-4 h-4 text-[#023246]" />
-                              <span>Lihat Hasil &amp; Matriks</span>
+                              <ClipboardCheck className="w-4 h-4" />
+                              <span>Isi Survei</span>
                             </button>
+                          )}
 
-                            {canManageCampaigns && (
-                              <div className="grid grid-cols-1 sm:flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingCampaign(cmp);
-                                    setCampaignFormOpen(true);
-                                  }}
-                                  aria-label={`Sunting ${cmp.title}`}
-                                  className="min-h-12 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 inline-flex items-center justify-center gap-2 text-sm font-bold cursor-pointer"
-                                >
-                                  <Edit3 className="w-4 h-4" />
-                                  <span className="sm:hidden">Sunting Siklus</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteCampaign(cmp)}
-                                  aria-label={`Hapus ${cmp.title}`}
-                                  className="min-h-12 px-3.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 inline-flex items-center justify-center gap-2 text-sm font-bold cursor-pointer"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                  <span className="sm:hidden">Hapus Siklus</span>
-                                </button>
-                              </div>
-                            )}
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void handleOpenResults(cmp.id)}
+                            className="flex-1 min-h-10 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <BarChart3 className="w-4 h-4 text-[#023246]" />
+                            <span>Lihat Hasil</span>
+                          </button>
+
+                          {canManageCampaigns && (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingCampaign(cmp);
+                                  setCampaignFormOpen(true);
+                                }}
+                                aria-label={`Sunting ${cmp.title}`}
+                                className="min-h-10 min-w-10 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 inline-flex items-center justify-center cursor-pointer"
+                              >
+                                <Edit3 className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteCampaign(cmp)}
+                                aria-label={`Hapus ${cmp.title}`}
+                                className="min-h-10 min-w-10 px-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 inline-flex items-center justify-center cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </article>
                     );
@@ -491,43 +464,41 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
           aria-modal="true"
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end md:items-center justify-center p-0 md:p-4"
         >
-          <div className="w-full md:max-w-md bg-white rounded-t-3xl md:rounded-2xl p-5 sm:p-6 pb-[max(20px,env(safe-area-inset-bottom))] shadow-2xl space-y-4">
+          <div className="w-full md:max-w-md bg-white rounded-t-3xl md:rounded-2xl p-4 sm:p-5 pb-[max(18px,env(safe-area-inset-bottom))] shadow-2xl space-y-3.5">
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3 text-rose-900">
-                <div className="w-11 h-11 rounded-xl bg-rose-100 flex items-center justify-center shrink-0">
-                  <Trash2 className="w-5 h-5 text-rose-700" />
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-rose-50 flex items-center justify-center shrink-0">
+                  <Trash2 className="w-4 h-4 text-rose-700" />
                 </div>
                 <div>
-                  <h3 className="text-base sm:text-lg font-black text-slate-900">
-                    Hapus Siklus SWOT?
-                  </h3>
-                  <p className="text-sm text-slate-700">Data survei akan diarsipkan secara aman.</p>
+                  <h3 className="text-base font-semibold text-slate-900">Hapus Siklus SWOT?</h3>
+                  <p className="text-xs text-slate-600">Data survei akan diarsipkan secara aman.</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setConfirmDeleteCampaign(null)}
                 aria-label="Tutup Konfirmasi"
-                className="min-h-11 min-w-11 rounded-xl bg-slate-100 text-slate-700 inline-flex items-center justify-center cursor-pointer"
+                className="min-h-10 min-w-10 rounded-xl bg-slate-100 text-slate-700 inline-flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-[15px] text-slate-800 bg-slate-50 p-3.5 rounded-xl border border-slate-200 font-semibold leading-relaxed">
+            <p className="text-sm text-slate-800 bg-slate-50 px-3.5 py-2.5 rounded-xl font-medium leading-relaxed">
               {confirmDeleteCampaign.title}
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
                 type="button"
                 onClick={() => setConfirmDeleteCampaign(null)}
-                className="min-h-12 w-full rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-[15px] font-bold cursor-pointer"
+                className="min-h-11 w-full rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-sm font-semibold cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="button"
                 onClick={handleConfirmDeleteCampaign}
-                className="min-h-12 w-full rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[15px] font-black cursor-pointer"
+                className="min-h-11 w-full rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold cursor-pointer"
               >
                 Ya, Hapus Siklus
               </button>

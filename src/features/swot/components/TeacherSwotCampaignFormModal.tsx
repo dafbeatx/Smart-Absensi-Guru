@@ -80,74 +80,70 @@ export const TeacherSwotCampaignFormModal: React.FC<TeacherSwotCampaignFormModal
       onSubmit={handleSubmit}
       className="fixed inset-0 z-50 w-full h-dvh bg-[#F4F6F8] flex flex-col overflow-hidden"
     >
-      <header className="min-h-14 sm:min-h-16 px-4 sm:px-6 py-2.5 border-b border-slate-200 flex flex-wrap items-center gap-3 shrink-0 sticky top-0 bg-white z-20 pt-[max(10px,env(safe-area-inset-top))]">
+      <header className="min-h-13 px-3 sm:px-5 py-2 border-b border-slate-200 flex items-center gap-2.5 shrink-0 sticky top-0 bg-white z-20 pt-[max(8px,env(safe-area-inset-top))]">
         <button
           type="button"
           onClick={onClose}
           aria-label="Kembali ke Daftar Survei"
-          className="min-h-11 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 inline-flex items-center justify-center gap-2 text-sm font-bold cursor-pointer shrink-0"
+          className="min-h-10 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 inline-flex items-center gap-1.5 text-sm font-semibold cursor-pointer shrink-0"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Kembali</span>
         </button>
-        <h1 className="text-base sm:text-lg font-black text-slate-900 leading-snug">
-          {initialCampaign ? 'Sunting Survei SWOT Guru' : 'Buat Survei SWOT Guru'}
+        <h1 className="text-base sm:text-lg font-semibold text-slate-900 leading-snug">
+          {initialCampaign ? 'Sunting Survei SWOT' : 'Buat Survei SWOT'}
         </h1>
       </header>
 
-      <main className="flex-1 overflow-y-auto px-4 py-5 sm:py-6">
-        <div className="w-full max-w-2xl mx-auto bg-white rounded-2xl p-4 sm:p-6 border border-slate-200 space-y-4">
+      <main className="flex-1 overflow-y-auto px-3 sm:px-5 py-3.5 sm:py-5">
+        <div className="w-full max-w-xl mx-auto bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200 space-y-3.5">
           {error && (
-            <p className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-[15px] font-semibold leading-relaxed">
+            <p className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-medium leading-relaxed">
               {error}
             </p>
           )}
 
-          <div>
-            <label className="text-[15px] font-bold text-slate-900 block mb-2">
+          <div className="space-y-1.5">
+            <label className="text-sm font-semibold text-slate-800 block">
               Judul atau Tema Survei <span className="text-rose-600">*</span>
             </label>
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full min-h-12 px-3.5 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+              className="w-full min-h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
             />
           </div>
 
-          <div>
-            <label className="text-[15px] font-bold text-slate-900 block mb-2">
-              Penjelasan atau Ajakan ke Guru
+          <div className="space-y-1.5">
+            <label className="text-sm font-semibold text-slate-800 block">
+              Penjelasan Singkat ke Guru
             </label>
             <textarea
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full p-3.5 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+              className="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="text-[15px] font-bold text-slate-900 block mb-2">
-                Tahun Ajaran
-              </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="text-sm font-semibold text-slate-800 block">Tahun Ajaran</label>
               <input
                 type="text"
                 value={academicYear}
                 onChange={(e) => setAcademicYear(e.target.value)}
-                className="w-full min-h-12 px-3.5 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                className="w-full min-h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
               />
             </div>
 
-            <div>
-              <label className="text-[15px] font-bold text-slate-900 block mb-2">
-                Semester
-              </label>
+            <div className="space-y-1.5">
+              <label className="text-sm font-semibold text-slate-800 block">Semester</label>
               <select
                 value={semester}
                 onChange={(e) => setSemester(e.target.value)}
-                className="w-full min-h-12 px-3.5 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                className="w-full min-h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
               >
                 <option value="Ganjil">Ganjil</option>
                 <option value="Genap">Genap</option>
@@ -155,15 +151,13 @@ export const TeacherSwotCampaignFormModal: React.FC<TeacherSwotCampaignFormModal
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="text-[15px] font-bold text-slate-900 block mb-2">
-                Target Responden
-              </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="text-sm font-semibold text-slate-800 block">Target Responden</label>
               <select
                 value={targetAudience}
                 onChange={(e) => setTargetAudience(e.target.value as SwotTargetAudience)}
-                className="w-full min-h-12 px-3.5 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                className="w-full min-h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
               >
                 {(Object.keys(SWOT_AUDIENCE_LABELS) as SwotTargetAudience[]).map((k) => (
                   <option key={k} value={k}>
@@ -173,14 +167,12 @@ export const TeacherSwotCampaignFormModal: React.FC<TeacherSwotCampaignFormModal
               </select>
             </div>
 
-            <div>
-              <label className="text-[15px] font-bold text-slate-900 block mb-2">
-                Pilihan Identitas Guru
-              </label>
+            <div className="space-y-1.5">
+              <label className="text-sm font-semibold text-slate-800 block">Pilihan Identitas</label>
               <select
                 value={identityPolicy}
                 onChange={(e) => setIdentityPolicy(e.target.value as SwotIdentityPolicy)}
-                className="w-full min-h-12 px-3.5 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                className="w-full min-h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
               >
                 {(Object.keys(SWOT_IDENTITY_POLICY_LABELS) as SwotIdentityPolicy[]).map((k) => (
                   <option key={k} value={k}>
@@ -191,27 +183,23 @@ export const TeacherSwotCampaignFormModal: React.FC<TeacherSwotCampaignFormModal
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="text-[15px] font-bold text-slate-900 block mb-2">
-                Tanggal Mulai
-              </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="text-sm font-semibold text-slate-800 block">Tanggal Mulai</label>
               <input
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="w-full min-h-12 px-3.5 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                className="w-full min-h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
               />
             </div>
 
-            <div>
-              <label className="text-[15px] font-bold text-slate-900 block mb-2">
-                Status Siklus
-              </label>
+            <div className="space-y-1.5">
+              <label className="text-sm font-semibold text-slate-800 block">Status Siklus</label>
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as SwotCampaignStatus)}
-                className="w-full min-h-12 px-3.5 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                className="w-full min-h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
               >
                 <option value="ACTIVE">Aktif (Terbuka Diisi Guru)</option>
                 <option value="DRAFT">Draf (Belum Dibuka)</option>
@@ -220,28 +208,28 @@ export const TeacherSwotCampaignFormModal: React.FC<TeacherSwotCampaignFormModal
             </div>
           </div>
 
-          <div>
-            <label className="text-[15px] font-bold text-slate-900 block mb-2">
+          <div className="space-y-1.5">
+            <label className="text-sm font-semibold text-slate-800 block">
               Batas Akhir Pengisian (Opsional)
             </label>
             <input
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
-              className="w-full min-h-12 px-3.5 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+              className="w-full min-h-11 px-3 rounded-xl bg-slate-50 border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
             />
           </div>
         </div>
       </main>
 
-      <footer className="sticky bottom-0 z-20 shrink-0 bg-white border-t border-slate-200 px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
-        <div className="w-full max-w-2xl mx-auto">
+      <footer className="sticky bottom-0 z-20 shrink-0 bg-white border-t border-slate-200 px-3 sm:px-5 py-2.5 pb-[max(10px,env(safe-area-inset-bottom))]">
+        <div className="w-full max-w-xl mx-auto">
           <button
             type="submit"
             disabled={isSaving}
-            className="w-full min-h-12 px-4 rounded-xl bg-[#0D5C46] hover:bg-[#094333] disabled:opacity-60 text-white text-base font-black inline-flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full min-h-11 px-4 rounded-xl bg-[#0D5C46] hover:bg-[#094333] disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
           >
-            <CheckCircle2 className="w-5 h-5" />
+            <CheckCircle2 className="w-4 h-4" />
             <span>{isSaving ? 'Menyimpan...' : 'Simpan Survei SWOT Guru'}</span>
           </button>
         </div>
