@@ -8,6 +8,7 @@ import {
   Compass,
   EyeOff,
   Layers,
+  Loader2,
   Printer,
   ShieldAlert,
   Sparkles,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import type {
   SwotCampaignDetailPayload,
+  SwotCampaignSummary,
   SwotCartesianQuadrant,
   SwotIfasEfasSummary,
   SwotRespondentUnit,
@@ -26,7 +28,9 @@ import {
 } from '../../../utils/meeting-minutes-draft.utils';
 
 export interface TeacherSwotResultsViewProps {
-  detail: SwotCampaignDetailPayload;
+  detail?: SwotCampaignDetailPayload | null;
+  loadingCampaign?: SwotCampaignSummary | null;
+  isLoading?: boolean;
   canGenerateAi?: boolean;
   isSynthesizingAi: boolean;
   onSynthesizeAi: () => void;
@@ -149,6 +153,8 @@ const SwotCartesianChart: React.FC<{ ifasEfas: SwotIfasEfasSummary }> = ({ ifasE
 
 export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
   detail,
+  loadingCampaign,
+  isLoading = false,
   canGenerateAi = false,
   isSynthesizingAi,
   onSynthesizeAi,
@@ -183,7 +189,12 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
     };
   }, [isMobileViewport]);
 
-  const { campaign, stats, responses, responsesRestricted, aiMatrix } = detail;
+  const campaign = detail?.campaign || loadingCampaign;
+  const stats = detail?.stats;
+  const responses = useMemo(() => detail?.responses || [], [detail?.responses]);
+  const responsesRestricted = detail?.responsesRestricted ?? false;
+  const aiMatrix = detail?.aiMatrix ?? null;
+  const isBusyLoading = isLoading || !detail || !stats;
 
   const filteredResponses = useMemo(() => {
     if (unitFilter === 'ALL') return responses;
@@ -191,17 +202,17 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
   }, [responses, unitFilter]);
 
   const participationPct =
-    campaign.targetTeacherCount > 0
+    campaign && campaign.targetTeacherCount > 0 && stats
       ? Math.min(100, Math.round((stats.totalResponses / campaign.targetTeacherCount) * 100))
       : 0;
 
-  const ifasEfas = stats.ifasEfas;
-  const hasResponses = stats.totalResponses > 0;
+  const ifasEfas = stats?.ifasEfas;
+  const hasResponses = Boolean(stats && stats.totalResponses > 0);
 
   const tabs: Array<{ id: ResultsTabId; label: string }> = [
     { id: 'RINGKASAN', label: 'Ringkasan' },
     { id: 'STRATEGI', label: 'Strategi' },
-    ...(!responsesRestricted
+    ...(!isBusyLoading && !responsesRestricted
       ? [{ id: 'RINCIAN' as const, label: `Rincian (${responses.length})` }]
       : []),
   ];
@@ -234,8 +245,9 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
           <button
             type="button"
             onClick={onPrintA4}
+            disabled={isBusyLoading}
             aria-label="Cetak PDF A4"
-            className="min-w-10 min-h-10 px-2.5 sm:px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+            className="min-w-10 min-h-10 px-2.5 sm:px-3 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-800 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
           >
             <Printer className="w-4 h-4" />
             <span className="hidden sm:inline">PDF A4</span>
@@ -243,13 +255,15 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
         </div>
 
         {/* Subjudul Siklus Rapi */}
-        <div className="px-3.5 sm:px-5 pb-2.5">
-          <p className="text-xs text-slate-600 leading-snug">
-            <span className="font-semibold text-slate-800">{campaign.title}</span> · TA{' '}
-            {campaign.academicYear} ({campaign.semester}) ·{' '}
-            {formatMeetingDateWib(campaign.startDate)}
-          </p>
-        </div>
+        {campaign && (
+          <div className="px-3.5 sm:px-5 pb-2.5">
+            <p className="text-xs text-slate-600 leading-snug">
+              <span className="font-semibold text-slate-800">{campaign.title}</span> · TA{' '}
+              {campaign.academicYear} ({campaign.semester}) ·{' '}
+              {formatMeetingDateWib(campaign.startDate)}
+            </p>
+          </div>
+        )}
 
         {/* Tab Datar Penuh Lebar */}
         <nav
@@ -264,8 +278,9 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
               <button
                 key={tab.id}
                 type="button"
+                disabled={isBusyLoading}
                 onClick={() => setActiveTab(tab.id)}
-                className={`min-h-11 px-2 text-xs sm:text-sm font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+                className={`min-h-11 px-2 text-xs sm:text-sm font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 ${
                   active
                     ? 'border-[#0D5C46] text-[#0D5C46] bg-teal-50/30'
                     : 'border-transparent text-slate-600 hover:text-slate-900'
@@ -281,7 +296,42 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
       {/* 2. SCROLLABLE CONTENT — BEBAS TUTUPAN BOTTOM NAVBAR & TOMBOL SAGA */}
       <main className="flex-1 overflow-y-auto px-3.5 sm:px-5 py-2 sm:py-5 sm:overflow-visible">
         <div className="w-full sm:max-w-4xl sm:mx-auto pb-[max(40px,env(safe-area-inset-bottom))] sm:pb-10 sm:space-y-4">
-          {activeTab === 'RINGKASAN' && (
+          {isBusyLoading || !stats || !ifasEfas || !campaign ? (
+            <section
+              aria-busy="true"
+              aria-live="polite"
+              className="py-5 space-y-4 sm:bg-white sm:rounded-2xl sm:p-6 sm:border sm:border-slate-200"
+            >
+              <div className="flex items-center justify-center gap-2 py-2 text-sm font-medium text-[#0D5C46]">
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                <span>Memuat hasil evaluasi SWOT...</span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 animate-pulse">
+                <div className="h-20 rounded-xl bg-slate-100" />
+                <div className="h-20 rounded-xl bg-slate-100" />
+              </div>
+
+              <div className="flex gap-2 animate-pulse">
+                <div className="h-7 w-16 rounded-lg bg-slate-100" />
+                <div className="h-7 w-16 rounded-lg bg-slate-100" />
+                <div className="h-7 w-20 rounded-lg bg-slate-100" />
+              </div>
+
+              <div className="space-y-2.5 pt-2 animate-pulse">
+                <div className="h-4 w-44 rounded bg-slate-100" />
+                <div className="h-48 w-full rounded-xl bg-slate-100" />
+              </div>
+
+              <div className="space-y-2 pt-2 animate-pulse">
+                <div className="h-4 w-36 rounded bg-slate-100" />
+                <div className="h-10 w-full rounded-xl bg-slate-100" />
+                <div className="h-10 w-full rounded-xl bg-slate-100" />
+              </div>
+            </section>
+          ) : (
+            <>
+              {activeTab === 'RINGKASAN' && (
             <>
               {/* RINGKASAN ATAS: 2 KARTU KPI + CHIP SEBARAN UNIT ANTI-PECAH */}
               <section className="py-3.5 border-b border-slate-100 space-y-3 sm:bg-white sm:rounded-2xl sm:p-5 sm:border sm:border-slate-200">
@@ -776,6 +826,8 @@ export const TeacherSwotResultsView: React.FC<TeacherSwotResultsViewProps> = ({
                 </div>
               )}
             </section>
+          )}
+            </>
           )}
         </div>
       </main>

@@ -318,12 +318,28 @@ export async function handleGetSwotCampaignDetail(req: any, auth: AuthSuccessCon
     };
   }
 
-  const { data: campaign, error } = await serverSupabase
-    .from('swot_campaigns')
-    .select(`${CAMPAIGN_SUMMARY_COLUMNS}, ai_matrix`)
-    .eq('id', campaignId)
-    .maybeSingle();
+  const [campaignRes, partsRes, rawResponsesRes, defaultTeacherCount] = await Promise.all([
+    serverSupabase
+      .from('swot_campaigns')
+      .select(`${CAMPAIGN_SUMMARY_COLUMNS}, ai_matrix`)
+      .eq('id', campaignId)
+      .maybeSingle(),
+    serverSupabase
+      .from('swot_participations')
+      .select('user_id')
+      .eq('campaign_id', campaignId),
+    serverSupabase
+      .from('swot_responses')
+      .select(
+        'id, campaign_id, is_anonymous, respondent_name, respondent_unit, topic_tags, ratings, strengths, weaknesses, opportunities, threats, suggestion, created_at'
+      )
+      .eq('campaign_id', campaignId)
+      .order('created_at', { ascending: false })
+      .limit(300),
+    getActiveTeacherCount('ALL'),
+  ]);
 
+  const { data: campaign, error } = campaignRes;
   if (error) {
     return { status: 500, body: { success: false, errorCode: 'DB_ERROR', errorMessage: error.message } };
   }
@@ -334,27 +350,16 @@ export async function handleGetSwotCampaignDetail(req: any, auth: AuthSuccessCon
     return { status: 403, body: { success: false, errorCode: 'AUTH_FORBIDDEN', errorMessage: 'Survei berstatus draf hanya dapat diakses oleh Admin.' } };
   }
 
-  const { data: parts } = await serverSupabase
-    .from('swot_participations')
-    .select('user_id')
-    .eq('campaign_id', campaignId);
-
-  const partList = Array.isArray(parts) ? parts : [];
-  const hasSubmitted = partList.some((p) => p.user_id === auth.userId);
-  const teacherCount = await getActiveTeacherCount(String(campaign.target_audience || 'ALL'));
-
-  const { data: rawResponses, error: respErr } = await serverSupabase
-    .from('swot_responses')
-    .select(
-      'id, campaign_id, is_anonymous, respondent_name, respondent_unit, topic_tags, ratings, strengths, weaknesses, opportunities, threats, suggestion, created_at'
-    )
-    .eq('campaign_id', campaignId)
-    .order('created_at', { ascending: false })
-    .limit(300);
-
+  const { data: rawResponses, error: respErr } = rawResponsesRes;
   if (respErr) {
     return { status: 500, body: { success: false, errorCode: 'DB_ERROR', errorMessage: respErr.message } };
   }
+
+  const partList = Array.isArray(partsRes?.data) ? partsRes.data : [];
+  const hasSubmitted = partList.some((p: any) => p.user_id === auth.userId);
+  const audience = String(campaign.target_audience || 'ALL');
+  const teacherCount =
+    audience === 'ALL' ? defaultTeacherCount : await getActiveTeacherCount(audience);
 
   const fullResponses = (Array.isArray(rawResponses) ? rawResponses : []).map(mapResponseRow);
   const stats = buildSwotAggregateStats(fullResponses);

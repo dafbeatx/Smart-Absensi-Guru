@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BarChart3,
@@ -56,6 +56,9 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [activeFormCampaign, setActiveFormCampaign] = useState<SwotCampaignSummary | null>(null);
   const [activeResults, setActiveResults] = useState<SwotCampaignDetailPayload | null>(null);
+  const [loadingResultsCampaign, setLoadingResultsCampaign] =
+    useState<SwotCampaignSummary | null>(null);
+  const resultsReqSeqRef = useRef(0);
   const [campaignFormOpen, setCampaignFormOpen] = useState(false);
   const [editingCampaign, setEditingCampaign] = useState<SwotCampaignSummary | null>(null);
   const [confirmDeleteCampaign, setConfirmDeleteCampaign] =
@@ -109,7 +112,11 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
   useBackHandler({
     id: 'teacher-swot-workspace-back',
     isOpen: Boolean(
-      confirmDeleteCampaign || activeFormCampaign || campaignFormOpen || activeResults
+      confirmDeleteCampaign ||
+        activeFormCampaign ||
+        campaignFormOpen ||
+        activeResults ||
+        loadingResultsCampaign
     ),
     priority: BACK_PRIORITIES.MODAL,
     title: 'Analisis SWOT Guru',
@@ -126,21 +133,60 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
         setCampaignFormOpen(false);
         return true;
       }
-      if (activeResults) {
+      if (activeResults || loadingResultsCampaign) {
+        resultsReqSeqRef.current += 1;
         setActiveResults(null);
+        setLoadingResultsCampaign(null);
         return true;
       }
       return false;
     },
   });
 
-  const handleOpenResults = async (campaignId: string) => {
+  const handleOpenResults = async (campaignOrId: SwotCampaignSummary | string) => {
+    const campaignId = typeof campaignOrId === 'string' ? campaignOrId : campaignOrId.id;
+    const summaryObj =
+      typeof campaignOrId === 'string'
+        ? campaigns.find((c) => c.id === campaignId) || null
+        : campaignOrId;
+
+    const reqId = ++resultsReqSeqRef.current;
+    setActiveResults(null);
+    setLoadingResultsCampaign(
+      summaryObj || {
+        id: campaignId,
+        title: 'Hasil Evaluasi SWOT',
+        description: '',
+        academicYear: '2026/2027',
+        semester: 'Ganjil',
+        targetAudience: 'ALL',
+        identityPolicy: 'CHOICE',
+        status: 'ACTIVE',
+        startDate: '',
+        participantCount: 0,
+        targetTeacherCount: 0,
+        hasSubmitted: false,
+        hasAiMatrix: false,
+        createdBy: '',
+        createdByName: '',
+        createdAt: '',
+        updatedAt: '',
+      }
+    );
+
     try {
       const detail = await TeacherSwotRepository.getCampaignDetail(campaignId, authToken);
+      if (reqId !== resultsReqSeqRef.current) return;
       if (detail) {
         setActiveResults(detail);
+        setLoadingResultsCampaign(null);
+      } else {
+        setLoadingResultsCampaign(null);
+        showToast('info', 'Data Tidak Ditemukan', 'Siklus survei SWOT tersebut tidak ditemukan.');
       }
     } catch (err: any) {
+      if (reqId !== resultsReqSeqRef.current) return;
+      setLoadingResultsCampaign(null);
       showToast(
         'error',
         'Gagal Memuat Hasil',
@@ -280,14 +326,20 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
             setEditingCampaign(null);
           }}
         />
-      ) : activeResults ? (
+      ) : activeResults || loadingResultsCampaign ? (
         <TeacherSwotResultsView
           detail={activeResults}
+          loadingCampaign={loadingResultsCampaign}
+          isLoading={Boolean(loadingResultsCampaign && !activeResults)}
           canGenerateAi={canGenerateAi}
           isSynthesizingAi={isSynthesizingAi}
           onSynthesizeAi={handleSynthesizeAi}
           onPrintA4={() => void handlePrintA4()}
-          onBack={() => setActiveResults(null)}
+          onBack={() => {
+            resultsReqSeqRef.current += 1;
+            setActiveResults(null);
+            setLoadingResultsCampaign(null);
+          }}
         />
       ) : (
         <div className="fixed inset-0 z-[60] w-full h-dvh bg-slate-50/70 flex flex-col overflow-hidden md:static md:inset-auto md:z-auto md:h-auto md:bg-transparent text-slate-900">
@@ -478,7 +530,7 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
 
                           <button
                             type="button"
-                            onClick={() => void handleOpenResults(cmp.id)}
+                            onClick={() => void handleOpenResults(cmp)}
                             className="min-h-11 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-sm font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
                           >
                             <BarChart3 className="w-4 h-4 shrink-0 text-slate-600" />
