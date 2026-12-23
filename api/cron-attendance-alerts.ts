@@ -129,6 +129,61 @@ export default async function handler(req: any, res: any) {
   const dayName = jakartaDayFormatter.format(now);
   const isWeekend = dayName === 'Sat' || dayName === 'Sun';
 
+  // Fetch today's holidays/agendas once (supports end_date ranges & allow_attendance override)
+  let todayHolidayBlocked = false;
+  let todayHolidayAllowOverride = false;
+  const todayAgendas: Array<{ id: string; title: string; description?: string }> = [];
+  try {
+    let holQuery: any = serverSupabase
+      .from('holidays')
+      .select('id, date, end_date, name, type, category_type, is_holiday, allow_attendance, description');
+    let holRes = typeof holQuery.lte === 'function' ? await holQuery.lte('date', todayDateStr) : await holQuery;
+
+    if (holRes?.error && (String(holRes.error.code) === 'PGRST204' || String(holRes.error.code) === '42703' || String(holRes.error.message || '').toLowerCase().includes('end_date') || String(holRes.error.message || '').toLowerCase().includes('allow_attendance'))) {
+      holQuery = serverSupabase
+        .from('holidays')
+        .select('id, date, name, type, category_type, is_holiday, description');
+      holRes = typeof holQuery.eq === 'function' ? await holQuery.eq('date', todayDateStr) : await holQuery;
+    }
+
+    const rows = Array.isArray(holRes?.data) ? holRes.data : [];
+    const matchingRows = rows.filter((h: any) => {
+      if (!h?.date) return false;
+      const start = String(h.date).trim().slice(0, 10);
+      const rawEnd = h.end_date ? String(h.end_date).trim().slice(0, 10) : '';
+      const end = rawEnd && rawEnd >= start ? rawEnd : start;
+      return start <= todayDateStr && todayDateStr <= end;
+    });
+
+    const holidayEntries = matchingRows.filter((h: any) => {
+      if (h.is_holiday === false || h.category_type === 'SCHEDULE') return false;
+      if (
+        h.is_holiday === undefined &&
+        ['RAPAT', 'UJIAN', 'UPACARA', 'WORKSHOP', 'OTHER'].includes(String(h.type || '').toUpperCase())
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    todayHolidayAllowOverride = holidayEntries.some((h: any) => h.allow_attendance === true);
+    todayHolidayBlocked = !todayHolidayAllowOverride && holidayEntries.length > 0;
+
+    for (const row of matchingRows) {
+      const isSchedule =
+        row.category_type === 'SCHEDULE' ||
+        row.is_holiday === false ||
+        ['RAPAT', 'UJIAN', 'UPACARA', 'WORKSHOP', 'OTHER'].includes(String(row.type || '').toUpperCase());
+      if (isSchedule && row.name) {
+        todayAgendas.push({ id: String(row.id || ''), title: String(row.name), description: row.description || undefined });
+      }
+    }
+  } catch (holErr: any) {
+    console.warn('[CronPush] Warning checking holidays table:', holErr?.message || String(holErr));
+  }
+
+  const isOffDayForAlerts = todayHolidayBlocked || (isWeekend && !todayHolidayAllowOverride);
+
   // Dynamic system settings from Supabase
   let reminderCheckinTime = '06:30';
   let reminderCheckoutTime = '13:00';
@@ -208,8 +263,8 @@ export default async function handler(req: any, res: any) {
 
   const isMorningSlot = reqType === 'morning' || curH === morningSlotHour;
   const isCheckoutSlot = reqType === 'checkout' || curH === targetHour;
-  const needsMorningWeather = !isWeekend && isMorningSlot && reqType !== 'checkout' && reminderCheckinEnabled;
-  const needsCheckoutWeather = !isWeekend && isCheckoutSlot && reqType !== 'morning' && reminderCheckoutEnabled;
+  const needsMorningWeather = !isOffDayForAlerts && isMorningSlot && reqType !== 'checkout' && reminderCheckinEnabled;
+  const needsCheckoutWeather = !isOffDayForAlerts && isCheckoutSlot && reqType !== 'morning' && reminderCheckoutEnabled;
 
   const schoolWeather =
     needsMorningWeather || needsCheckoutWeather
@@ -255,8 +310,8 @@ export default async function handler(req: any, res: any) {
     }
   }
 
-  // 2. ⏰ PENGINGAT PRESENSI MASUK PAGI (Hari Kerja, Pagi)
-  if (!isWeekend && isMorningSlot && reqType !== 'checkout' && reminderCheckinEnabled) {
+  // 2. PENGINGAT PRESENSI MASUK PAGI (Hari Kerja Aktif atau Libur dengan Sakelar Presensi ON)
+  if (!isOffDayForAlerts && isMorningSlot && reqType !== 'checkout' && reminderCheckinEnabled) {
     const morningWeatherNote = formatWeatherPushNote(schoolWeather, 'MORNING');
     alertsToSend.push({
       title: schoolWeather?.isRainLikely
@@ -268,8 +323,8 @@ export default async function handler(req: any, res: any) {
     });
   }
 
-  // 3. 🔔 PENGINGAT PRESENSI PULANG (Hari Kerja, Siang - Standar 13.00 WIB / Jumat 11.00 WIB)
-  if (!isWeekend && isCheckoutSlot && reqType !== 'morning' && reminderCheckoutEnabled) {
+  // 3. PENGINGAT PRESENSI PULANG (Hari Kerja Aktif atau Libur dengan Sakelar Presensi ON)
+  if (!isOffDayForAlerts && isCheckoutSlot && reqType !== 'morning' && reminderCheckoutEnabled) {
     const departureTime = `${targetCheckoutTimeStr.replace(':', '.')} WIB`;
     const checkoutWeatherNote = formatWeatherPushNote(schoolWeather, 'CHECKOUT');
     alertsToSend.push({
@@ -282,25 +337,14 @@ export default async function handler(req: any, res: any) {
     });
   }
 
-  // 4. 📢 AGENDA SEKOLAH HARI INI
-  try {
-    const { data: events } = await serverSupabase
-      .from('school_events')
-      .select('id, title, description')
-      .eq('event_date', todayDateStr);
-
-    if (events && events.length > 0) {
-      for (const ev of events) {
-        alertsToSend.push({
-          title: `📢 Agenda Hari Ini: ${ev.title}`,
-          body: `${ev.title}${ev.description ? ' - ' + ev.description : ''}. Tetap masuk & presensi.`,
-          tag: `agenda_${todayDateStr}_${ev.id || 'ev'}`,
-          url: '/?tab=BERANDA',
-        });
-      }
-    }
-  } catch (err: any) {
-    console.warn('[CronPush] Warning fetching school events:', err.message);
+  // 4. AGENDA SEKOLAH HARI INI (Dari tabel holidays kategori SCHEDULE)
+  for (const ev of todayAgendas) {
+    alertsToSend.push({
+      title: `Agenda Hari Ini: ${ev.title}`,
+      body: `${ev.title}${ev.description ? ' - ' + ev.description : ''}. Tetap masuk & presensi.`,
+      tag: `agenda_${todayDateStr}_${ev.id || 'ev'}`,
+      url: '/?tab=BERANDA',
+    });
   }
 
   if (alertsToSend.length === 0) {

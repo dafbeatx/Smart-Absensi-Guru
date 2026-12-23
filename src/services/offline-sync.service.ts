@@ -40,6 +40,7 @@ export function isPermanentOfflineSyncError(errMsg: string): boolean {
     normalized.includes('invalid') ||
     normalized.includes('di luar jam') ||
     normalized.includes('hari libur') ||
+    normalized.includes('holiday_attendance_blocked') ||
     normalized.includes('radius') ||
     normalized.includes('geofence')
   );

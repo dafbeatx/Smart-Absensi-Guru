@@ -39,6 +39,11 @@ import {
   handleSaveSwotAiMatrix,
   handleListSwotTeacherDirectory,
 } from '../_shared/teacher-swot-cloud.js';
+import {
+  handleSaveHoliday,
+  handleToggleHolidayAttendance,
+  handleDeleteHoliday,
+} from '../_shared/holidays-cloud.js';
 
 function normalizeDayOfWeek(day: any): number {
   if (typeof day === 'number' && day >= 1 && day <= 6) return day;
@@ -190,6 +195,22 @@ export default async function handler(req: any, res: any) {
 
   if (action === 'swot_teacher_directory' && req.method === 'GET') {
     const result = await handleListSwotTeacherDirectory(req, auth);
+    return res.status(result.status).json(result.body);
+  }
+
+  // Authenticated Academic Calendar & Holidays Proxy Actions (Admin/Operator RBAC)
+  if (action === 'holidays_save' && ['POST', 'PUT'].includes(req.method)) {
+    const result = await handleSaveHoliday(req, auth);
+    return res.status(result.status).json(result.body);
+  }
+
+  if (action === 'holidays_toggle_attendance' && ['POST', 'PUT'].includes(req.method)) {
+    const result = await handleToggleHolidayAttendance(req, auth);
+    return res.status(result.status).json(result.body);
+  }
+
+  if (action === 'holidays_delete' && ['POST', 'DELETE'].includes(req.method)) {
+    const result = await handleDeleteHoliday(req, auth);
     return res.status(result.status).json(result.body);
   }
 

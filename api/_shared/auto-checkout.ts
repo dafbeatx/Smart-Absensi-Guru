@@ -74,6 +74,26 @@ function isHolidayRowOffDay(h: any): boolean {
   return true;
 }
 
+function isHolidayRowMatchingDate(h: any, dateStr: string): boolean {
+  if (!h?.date || !dateStr) return false;
+  const start = String(h.date).trim().slice(0, 10);
+  const rawEnd = h.end_date ? String(h.end_date).trim().slice(0, 10) : '';
+  const end = rawEnd && rawEnd >= start ? rawEnd : start;
+  return start <= dateStr && dateStr <= end;
+}
+
+function isMissingHolidayRangeColError(err: any): boolean {
+  if (!err) return false;
+  const code = String(err.code || '').toUpperCase();
+  const msg = String(err.message || '').toLowerCase();
+  return (
+    code === 'PGRST204' ||
+    code === '42703' ||
+    msg.includes('end_date') ||
+    msg.includes('allow_attendance')
+  );
+}
+
 function isBlockingLeaveRow(leave: any): boolean {
   if (!leave) return false;
   const status = String(leave.status || leave.approval_status || 'PENDING').toUpperCase().trim();
@@ -224,30 +244,40 @@ export async function runAutoCheckout(
     }
   }
 
-  // 2. Weekend Guard
-  if (autoSkipHolidays && ((dayOfWeek === 6 && saturdayIsHoliday) || (dayOfWeek === 0 && sundayIsHoliday))) {
-    return {
-      ok: true,
-      date: dateStr,
-      skippedReason: 'WEEKEND',
-      processedCount: 0,
-      skippedNoCheckInCount: 0,
-      skippedAlreadyCheckedOutCount: 0,
-      skippedLeaveCount: 0,
-      updatedUserIds: [],
-      errors,
-    };
-  }
-
-  // 3. Holiday Guard
+  // 2 & 3. Holiday & Weekend Guard (supports end_date ranges & allow_attendance=true override priority)
+  let holidayRowsForDate: any[] = [];
+  let hasHolidayOverrideOpen = false;
   if (autoSkipHolidays) {
     try {
-      const { data: holidayRows } = await supabaseClient
+      let holidayQuery: any = supabaseClient
         .from('holidays')
-        .select('id, date, name, type, category_type, is_holiday')
-        .eq('date', dateStr);
+        .select('id, date, end_date, name, type, category_type, is_holiday, allow_attendance');
+      let holidayRes =
+        typeof holidayQuery.lte === 'function'
+          ? await holidayQuery.lte('date', dateStr)
+          : await holidayQuery.eq('date', dateStr);
 
-      const activeHoliday = Array.isArray(holidayRows) ? holidayRows.find(isHolidayRowOffDay) : null;
+      if (holidayRes?.error && isMissingHolidayRangeColError(holidayRes.error)) {
+        holidayQuery = supabaseClient
+          .from('holidays')
+          .select('id, date, name, type, category_type, is_holiday');
+        holidayRes =
+          typeof holidayQuery.eq === 'function'
+            ? await holidayQuery.eq('date', dateStr)
+            : await holidayQuery;
+      }
+
+      const rawRows = Array.isArray(holidayRes?.data) ? holidayRes.data : [];
+      holidayRowsForDate = rawRows.filter(
+        (h: any) => isHolidayRowOffDay(h) && isHolidayRowMatchingDate(h, dateStr)
+      );
+      hasHolidayOverrideOpen = holidayRowsForDate.some((h: any) => h?.allow_attendance === true);
+    } catch (err: any) {
+      errors.push(`Warning checking holidays: ${err?.message || String(err)}`);
+    }
+
+    if (!hasHolidayOverrideOpen) {
+      const activeHoliday = holidayRowsForDate[0] || null;
       if (activeHoliday) {
         return {
           ok: true,
@@ -262,8 +292,20 @@ export async function runAutoCheckout(
           errors,
         };
       }
-    } catch (err: any) {
-      errors.push(`Warning checking holidays: ${err?.message || String(err)}`);
+
+      if ((dayOfWeek === 6 && saturdayIsHoliday) || (dayOfWeek === 0 && sundayIsHoliday)) {
+        return {
+          ok: true,
+          date: dateStr,
+          skippedReason: 'WEEKEND',
+          processedCount: 0,
+          skippedNoCheckInCount: 0,
+          skippedAlreadyCheckedOutCount: 0,
+          skippedLeaveCount: 0,
+          updatedUserIds: [],
+          errors,
+        };
+      }
     }
   }
 

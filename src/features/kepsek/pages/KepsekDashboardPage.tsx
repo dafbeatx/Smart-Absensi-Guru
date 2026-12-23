@@ -923,9 +923,9 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
   });
 
   useEffect(() => {
-    const fetchHolidays = async () => {
+    const fetchHolidays = async (forceRefresh = false) => {
       try {
-        const fetched = await ProviderFactory.getProvider().getHolidays();
+        const fetched = await ProviderFactory.getProvider().getHolidays(undefined, forceRefresh);
         if (fetched) {
           setHolidays(fetched);
           localStorage.setItem('smart_absensi_holidays', JSON.stringify(fetched));
@@ -934,9 +934,12 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
         console.warn('Kepsek fetch holidays error:', err);
       }
     };
-    fetchHolidays();
-    window.addEventListener('smart_absensi_holidays_updated', fetchHolidays);
-    return () => window.removeEventListener('smart_absensi_holidays_updated', fetchHolidays);
+    void fetchHolidays(false);
+    const handleHolidaysUpdated = () => {
+      void fetchHolidays(true);
+    };
+    window.addEventListener('smart_absensi_holidays_updated', handleHolidaysUpdated);
+    return () => window.removeEventListener('smart_absensi_holidays_updated', handleHolidaysUpdated);
   }, []);
 
   const handleTeachersChange = (updated: UserProfile[]) => {
@@ -1096,18 +1099,42 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
   };
 
   const handleOpenScannerClick = () => {
+    if (isAttendanceBlockedHoliday) {
+      showToast(
+        'warning',
+        'Presensi Diliburkan',
+        isTodayOff.reason || 'Hari ini tercatat sebagai hari libur sekolah. Presensi masuk ditutup.'
+      );
+      return;
+    }
     executeWithPermissionGuard(() => {
       onOpenScanner?.();
     }, true);
   };
 
   const handleOpenAttendanceChoice = () => {
+    if (isAttendanceBlockedHoliday) {
+      showToast(
+        'warning',
+        'Presensi Diliburkan',
+        isTodayOff.reason || 'Hari ini tercatat sebagai hari libur sekolah. Presensi masuk ditutup.'
+      );
+      return;
+    }
     executeWithPermissionGuard(() => {
       setIsAttendanceChoiceModalOpen(true);
     }, false);
   };
 
   const handleOpenBiometricModal = () => {
+    if (isAttendanceBlockedHoliday) {
+      showToast(
+        'warning',
+        'Presensi Diliburkan',
+        isTodayOff.reason || 'Hari ini tercatat sebagai hari libur sekolah. Presensi masuk ditutup.'
+      );
+      return;
+    }
     executeWithPermissionGuard(() => {
       setIsBiometricModalOpen(true);
     }, false);
@@ -1273,7 +1300,11 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
   };
 
   const unreadNotificationsCount = notifications.filter((n) => !n.is_read).length;
-  const isTodayOff = useMemo(() => isDateOffDay(new Date(), settings, holidays), [settings, holidays]);
+  const isTodayOff = useMemo(() => isDateOffDay(getTodayDateInJakarta(), settings, holidays), [settings, holidays]);
+  const hasGenuineCheckInToday = Boolean(
+    todayAttendance?.check_in_time && !isAutoCheckInRecord(todayAttendance)
+  );
+  const isAttendanceBlockedHoliday = Boolean(isTodayOff.isOff && !hasGenuineCheckInToday);
 
   // Hero Card State Computation (Identik dengan GuruDashboardPage)
   const heroCardProps = useMemo(() => {
@@ -1292,7 +1323,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
     let statusHeadline = 'Belum Absen Masuk';
     let scheduleHint = `Sekolah hadir ${schoolSummary.attendancePercentage}% (${schoolSummary.totalPresentCount}/${schoolSummary.totalGuruCount} guru)`;
 
-    if (isTodayOff.isOff) {
+    if (isTodayOff.isOff && !hasGenuineCheckInToday) {
       statusVariant = 'HOLIDAY';
       statusHeadline = 'Hari Libur Sekolah';
       scheduleHint = isTodayOff.reason || 'Tidak ada kewajiban presensi hari ini';
@@ -1349,6 +1380,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
     settings,
     todayAttendance,
     isTodayOff,
+    hasGenuineCheckInToday,
     schoolSummary.attendancePercentage,
     schoolSummary.totalPresentCount,
     schoolSummary.totalGuruCount,
@@ -1521,6 +1553,8 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         onPressAbsen={handleOpenAttendanceChoice}
+        isAttendanceBlockedHoliday={isAttendanceBlockedHoliday}
+        holidayBlockReason={isTodayOff.reason}
       />
 
       {/* ── MAIN VIEWPORT CONTAINER (IDENTIK GURU) ───────────────────────── */}
@@ -1544,6 +1578,10 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
               isBiometricLocked={!kepsekBiometricGate.isUnlocked}
               biometricCurrentPoints={kepsekBiometricGate.currentPoints}
               biometricRequiredPoints={kepsekBiometricGate.requiredPoints}
+              isAttendanceBlockedHoliday={isAttendanceBlockedHoliday}
+              holidayBlockReason={isTodayOff.reason}
+              isHolidayAttendanceOpen={isTodayOff.isHolidayAttendanceOpen}
+              holidayOpenName={isTodayOff.holidayName}
               onLeave={() => {
                 setMonitoringSubTab('APPROVALS');
                 setActiveTab('RIWAYAT');
@@ -2389,6 +2427,8 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         onPressAbsen={handleOpenAttendanceChoice}
+        isAttendanceBlockedHoliday={isAttendanceBlockedHoliday}
+        holidayBlockReason={isTodayOff.reason}
       />
 
       {/* ── MODALS ──────────────────────────────────────────────────────── */}

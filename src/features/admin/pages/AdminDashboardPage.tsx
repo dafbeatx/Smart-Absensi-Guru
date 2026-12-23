@@ -41,10 +41,10 @@ import { DevTestPage } from './DevTestPage';
 import { SarprasExecutiveView } from '../../sarpras/components/SarprasExecutiveView';
 import { SystemHealthDashboardView } from '../components/SystemHealthDashboardView';
 import { isDevTestModeEnabled } from '../../../utils/dev-test.utils';
-import { isDateOffDay, getTodayDateInJakarta } from '../../../utils/time.utils';
+import { isDateOffDay, getTodayDateInJakarta, isAutoCheckInRecord } from '../../../utils/time.utils';
 import { getSafeInitialTeacherPointLogs } from '../../../utils/teacher-point-seed.utils';
 import { evaluateBiometricPointsGate } from '../../../utils/biometric-gate.utils';
-import type { UserProfile, LeaveRequest, AttendanceRecord, SystemSettings, TeacherPointLog } from '../../../types/database.types';
+import type { UserProfile, LeaveRequest, AttendanceRecord, SystemSettings, TeacherPointLog, HolidayRecord } from '../../../types/database.types';
 import { useCrossDeviceSync } from '../../../hooks/useCrossDeviceSync';
 import { useLiveAttendanceSync } from '../../../hooks/useLiveAttendanceSync';
 import { CONSTANTS } from '../../../config/constants';
@@ -186,6 +186,35 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
     void loadSettings(false);
     window.addEventListener('smart_absensi_settings_updated', handleExplicitSettingsUpdate);
     return () => window.removeEventListener('smart_absensi_settings_updated', handleExplicitSettingsUpdate);
+  }, []);
+
+  const [holidays, setHolidays] = useState<HolidayRecord[]>(() => {
+    try {
+      const cached = localStorage.getItem('smart_absensi_holidays');
+      const parsed = cached ? JSON.parse(cached) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    const loadHolidays = async (forceRefresh = false) => {
+      try {
+        const fetched = await ProviderFactory.getProvider().getHolidays(undefined, forceRefresh);
+        if (Array.isArray(fetched)) {
+          setHolidays(fetched);
+        }
+      } catch (err) {
+        console.warn('Admin gagal memuat kalender hari libur:', err);
+      }
+    };
+    void loadHolidays(false);
+    const onHolidayUpdate = () => {
+      void loadHolidays(true);
+    };
+    window.addEventListener('smart_absensi_holidays_updated', onHolidayUpdate);
+    return () => window.removeEventListener('smart_absensi_holidays_updated', onHolidayUpdate);
   }, []);
 
   // Status absensi pribadi Admin hari ini (real data from DB)
@@ -599,7 +628,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
   });
 
   const todayStr = getTodayDateInJakarta();
-  const isOffDay = useMemo(() => isDateOffDay(todayStr).isOff, [todayStr]);
+  const adminOffCheck = useMemo(() => isDateOffDay(todayStr, settings, holidays), [todayStr, settings, holidays]);
+  const isOffDay = adminOffCheck.isOff;
 
   // 1. Unabsented teachers count today
   const unabsentedCount = useMemo(() => {
@@ -1032,39 +1062,74 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsBiometricModalOpen(true)}
-                    className={`min-h-11 px-4 py-2 text-xs sm:text-sm font-bold rounded-xl shadow-md transition-all flex items-center gap-2 cursor-pointer active:scale-95 ${
-                      adminBiometricGate.isUnlocked
-                        ? 'bg-[#023246] hover:bg-[#0D7A5F] text-white'
-                        : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 shadow-xs'
-                    }`}
-                    title={
-                      adminBiometricGate.isUnlocked
-                        ? 'Presensi Cepat Sidik Jari HP'
-                        : `Sidik Jari terkunci (${adminBiometricGate.currentPoints}/${adminBiometricGate.requiredPoints} poin bulan ini)`
-                    }
-                  >
-                    {adminBiometricGate.isUnlocked ? (
-                      <Fingerprint className="w-4 h-4 shrink-0" />
-                    ) : (
-                      <Lock className="w-4 h-4 shrink-0 text-amber-700" />
-                    )}
-                    <span>
-                      {adminBiometricGate.isUnlocked
-                        ? 'Absen Sidik Jari HP'
-                        : `Sidik Jari Terkunci (${adminBiometricGate.currentPoints}/${adminBiometricGate.requiredPoints})`}
-                    </span>
-                  </button>
-                  {onOpenScanner && (
-                    <Button variant="outline" onClick={onOpenScanner} className="flex items-center gap-2">
-                      <QrCodeScanIcon className="w-4 h-4 text-[#023246]" />
-                      <span>Scan QR Code</span>
-                    </Button>
-                  )}
+                  {(() => {
+                    const hasAdminGenuineCheckIn = Boolean(
+                      todayAttendance?.check_in_time && !isAutoCheckInRecord(todayAttendance)
+                    );
+                    const isAdminBlockedHoliday = Boolean(adminOffCheck.isOff && !hasAdminGenuineCheckIn);
+                    return (
+                      <>
+                        <button
+                          type="button"
+                          disabled={isAdminBlockedHoliday}
+                          onClick={() => setIsBiometricModalOpen(true)}
+                          className={`min-h-11 px-4 py-2 text-xs sm:text-sm font-bold rounded-xl shadow-md transition-all flex items-center gap-2 active:scale-95 ${
+                            isAdminBlockedHoliday
+                              ? 'bg-slate-200 text-slate-500 cursor-not-allowed shadow-none'
+                              : adminBiometricGate.isUnlocked
+                                ? 'bg-[#023246] hover:bg-[#0D7A5F] text-white cursor-pointer'
+                                : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 shadow-xs cursor-pointer'
+                          }`}
+                          title={
+                            isAdminBlockedHoliday
+                              ? adminOffCheck.reason || 'Presensi masuk ditutup pada hari libur'
+                              : adminBiometricGate.isUnlocked
+                                ? 'Presensi Cepat Sidik Jari HP'
+                                : `Sidik Jari terkunci (${adminBiometricGate.currentPoints}/${adminBiometricGate.requiredPoints} poin bulan ini)`
+                          }
+                        >
+                          {adminBiometricGate.isUnlocked ? (
+                            <Fingerprint className="w-4 h-4 shrink-0" />
+                          ) : (
+                            <Lock className="w-4 h-4 shrink-0 text-amber-700" />
+                          )}
+                          <span>
+                            {isAdminBlockedHoliday
+                              ? 'Presensi Diliburkan'
+                              : adminBiometricGate.isUnlocked
+                                ? 'Absen Sidik Jari HP'
+                                : `Sidik Jari Terkunci (${adminBiometricGate.currentPoints}/${adminBiometricGate.requiredPoints})`}
+                          </span>
+                        </button>
+                        {onOpenScanner && (
+                          <Button
+                            variant="outline"
+                            disabled={isAdminBlockedHoliday}
+                            onClick={onOpenScanner}
+                            className="min-h-11 flex items-center gap-2"
+                          >
+                            <QrCodeScanIcon className="w-4 h-4 text-[#023246]" />
+                            <span>Scan QR Code</span>
+                          </Button>
+                        )}
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
+
+              {adminOffCheck.isHolidayAttendanceOpen && (
+                <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-900 font-medium">
+                  Presensi dibuka khusus oleh sekolah pada masa libur
+                  {adminOffCheck.holidayName ? ` (${adminOffCheck.holidayName})` : ''}.
+                </div>
+              )}
+
+              {adminOffCheck.isOff && !(todayAttendance?.check_in_time && !isAutoCheckInRecord(todayAttendance)) && (
+                <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900 font-medium">
+                  Presensi masuk ditutup sementara: {adminOffCheck.reason || 'Hari Libur Sekolah'}.
+                </div>
+              )}
 
               {isLoadingMyAttendance ? (
                 <div className="flex items-center justify-center py-8">
@@ -1079,13 +1144,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
                       <p className="font-black text-[#023246] text-base">
                         {todayAttendance
                           ? todayAttendance.status === 'HADIR'
-                            ? '✅ HADIR'
+                            ? 'HADIR'
                             : todayAttendance.status === 'TERLAMBAT'
-                              ? '⚠️ TERLAMBAT'
-                              : `📋 ${todayAttendance.status}`
-                          : isDateOffDay(new Date()).isOff
-                            ? '🏖️ LIBUR SEKOLAH'
-                            : '⏳ BELUM ABSEN'}
+                              ? 'TERLAMBAT'
+                              : todayAttendance.status
+                          : adminOffCheck.isOff
+                            ? 'LIBUR SEKOLAH'
+                            : 'BELUM ABSEN'}
                       </p>
                     </div>
 
@@ -1113,11 +1178,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
                     <div className="flex flex-wrap gap-3 pt-2">
                       {todayAttendance.check_in_distance_meters != null && (
                         <span className="px-3 py-1 bg-emerald-50 text-emerald-700 text-[11px] font-bold rounded-full border border-emerald-200">
-                          📍 Jarak: {todayAttendance.check_in_distance_meters.toFixed(0)}m dari sekolah
+                          Jarak: {todayAttendance.check_in_distance_meters.toFixed(0)}m dari sekolah
                         </span>
                       )}
                       <span className="px-3 py-1 bg-blue-50 text-blue-700 text-[11px] font-bold rounded-full border border-blue-200">
-                        🔐 Verifikasi: {todayAttendance.verification_method === 'BIOMETRIC_GPS' ? '👆 Sidik Jari + GPS' : todayAttendance.verification_method === 'QR_GPS' ? 'QR + GPS' : todayAttendance.verification_method}
+                        Verifikasi: {todayAttendance.verification_method === 'BIOMETRIC_GPS' ? 'Sidik Jari + GPS' : todayAttendance.verification_method === 'QR_GPS' ? 'QR + GPS' : todayAttendance.verification_method}
                       </span>
                     </div>
                   )}

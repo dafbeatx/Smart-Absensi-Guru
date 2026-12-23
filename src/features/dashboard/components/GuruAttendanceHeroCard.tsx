@@ -1,5 +1,5 @@
 import React from 'react';
-import { Lock } from 'lucide-react';
+import { CalendarCheck2, CalendarOff, Lock } from 'lucide-react';
 import {
   SagaAttendanceStatusIcon,
   type SagaAttendanceStatusVariant,
@@ -23,6 +23,10 @@ export interface GuruAttendanceHeroCardProps {
   isBiometricLocked?: boolean;
   biometricCurrentPoints?: number;
   biometricRequiredPoints?: number;
+  isAttendanceBlockedHoliday?: boolean;
+  holidayBlockReason?: string;
+  isHolidayAttendanceOpen?: boolean;
+  holidayOpenName?: string;
   onScanQr: () => void;
   onBiometric: () => void;
   onLeave: () => void;
@@ -44,6 +48,10 @@ export const GuruAttendanceHeroCard: React.FC<GuruAttendanceHeroCardProps> = ({
   isBiometricLocked = false,
   biometricCurrentPoints = 0,
   biometricRequiredPoints = 200,
+  isAttendanceBlockedHoliday = false,
+  holidayBlockReason,
+  isHolidayAttendanceOpen = false,
+  holidayOpenName,
   onScanQr,
   onBiometric,
   onLeave,
@@ -112,12 +120,45 @@ export const GuruAttendanceHeroCard: React.FC<GuruAttendanceHeroCardProps> = ({
         </button>
       </div>
 
+      {isAttendanceBlockedHoliday ? (
+        <div
+          role="status"
+          className="rounded-xl bg-[#094736] border border-amber-300/35 px-3 py-2 flex items-start gap-2 text-xs text-amber-100 leading-relaxed"
+        >
+          <CalendarOff className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" aria-hidden="true" />
+          <span>
+            Presensi masuk ditutup: {holidayBlockReason || 'Hari libur sekolah / akhir pekan'}.
+          </span>
+        </div>
+      ) : isHolidayAttendanceOpen ? (
+        <div
+          role="status"
+          className="rounded-xl bg-[#094736] border border-emerald-300/40 px-3 py-2 flex items-start gap-2 text-xs text-emerald-100 leading-relaxed"
+        >
+          <CalendarCheck2 className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" aria-hidden="true" />
+          <span>
+            Presensi dibuka khusus oleh sekolah pada masa libur
+            {holidayOpenName ? ` (${holidayOpenName})` : ''}.
+          </span>
+        </div>
+      ) : null}
+
       {/* Baris 3 Aksi Cepat Sejajar (Tinta Putih + Aksen Doodle Cerah di Latar #094736) */}
       <div className="grid grid-cols-3 gap-2">
         <button
           type="button"
           onClick={onScanQr}
-          className="min-h-13 rounded-xl px-2 py-2.5 saga-btn-hero-action border border-white/15 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 font-bold text-xs sm:text-sm transition-colors cursor-pointer"
+          disabled={isAttendanceBlockedHoliday}
+          title={
+            isAttendanceBlockedHoliday
+              ? holidayBlockReason || 'Presensi ditutup pada hari libur'
+              : 'Pindai QR untuk presensi'
+          }
+          className={`min-h-13 rounded-xl px-2 py-2.5 saga-btn-hero-action border border-white/15 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 font-bold text-xs sm:text-sm transition-colors ${
+            isAttendanceBlockedHoliday
+              ? 'opacity-45 cursor-not-allowed'
+              : 'cursor-pointer'
+          }`}
         >
           <SagaScanQrIcon tone="dark" className="w-6.5 h-6.5 shrink-0" />
           <span className="whitespace-nowrap">Scan QR</span>
@@ -126,13 +167,20 @@ export const GuruAttendanceHeroCard: React.FC<GuruAttendanceHeroCardProps> = ({
         <button
           type="button"
           onClick={onBiometric}
+          disabled={isAttendanceBlockedHoliday}
           title={
-            isBiometricLocked
-              ? `Sidik Jari terkunci (${biometricCurrentPoints}/${biometricRequiredPoints} poin bulan ini)`
-              : 'Presensi via Sidik Jari HP'
+            isAttendanceBlockedHoliday
+              ? holidayBlockReason || 'Presensi ditutup pada hari libur'
+              : isBiometricLocked
+                ? `Sidik Jari terkunci (${biometricCurrentPoints}/${biometricRequiredPoints} poin bulan ini)`
+                : 'Presensi via Sidik Jari HP'
           }
-          className={`relative min-h-13 rounded-xl px-2 py-2.5 saga-btn-hero-action border border-white/15 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 font-bold text-xs sm:text-sm transition-colors cursor-pointer ${
-            isBiometricLocked ? 'opacity-80' : ''
+          className={`relative min-h-13 rounded-xl px-2 py-2.5 saga-btn-hero-action border border-white/15 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 font-bold text-xs sm:text-sm transition-colors ${
+            isAttendanceBlockedHoliday
+              ? 'opacity-45 cursor-not-allowed'
+              : isBiometricLocked
+                ? 'opacity-80 cursor-pointer'
+                : 'cursor-pointer'
           }`}
         >
           {isBiometricLocked && (

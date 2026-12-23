@@ -212,9 +212,10 @@ export interface IDataProvider {
   toggleUserStatus(userId: string, token: string): Promise<boolean>;
 
   // Academic Calendar & Holidays API
-  getHolidays(token?: string): Promise<HolidayRecord[]>;
+  getHolidays(token?: string, forceRefresh?: boolean): Promise<HolidayRecord[]>;
   createHoliday(holiday: Omit<HolidayRecord, 'id' | 'created_at'>, token?: string): Promise<HolidayRecord>;
   updateHoliday(id: string, holiday: Partial<HolidayRecord>, token?: string): Promise<HolidayRecord>;
+  toggleHolidayAttendance?(id: string, allowAttendance: boolean, token?: string): Promise<HolidayRecord>;
   deleteHoliday(id: string, token?: string): Promise<boolean>;
 
   // Teacher Well-being & Mood API

@@ -303,11 +303,13 @@ export type HolidayType =
 
 export interface HolidayRecord {
   id: string;
-  date: string; // YYYY-MM-DD
+  date: string; // YYYY-MM-DD (Tanggal Mulai)
+  end_date?: string | null; // YYYY-MM-DD (Tanggal Selesai opsional untuk rentang libur multi-hari)
   name: string;
   type: HolidayType;
   category_type?: CalendarCategoryType; // 'HOLIDAY' = Libur Resmi | 'SCHEDULE' = Agenda/Acara (Tetap Masuk)
   is_holiday?: boolean; // TRUE: guru libur (presensi mati) | FALSE: pengingat acara (presensi aktif)
+  allow_attendance?: boolean; // Sakelar Admin ON/OFF: jika TRUE pada hari libur, presensi dibuka khusus
   description?: string;
   created_at: string;
 }

@@ -10,6 +10,7 @@ import { runCorrectionUpdateGuardTestSuite } from '../src/services/__tests__/cor
 import { runDeviceBindingSecurityTestSuite } from '../src/services/__tests__/device-binding-security.test';
 import { runTeacherSwotTestSuite } from '../src/services/__tests__/teacher-swot.test';
 import { runThemeDarkModeTestSuite } from '../src/services/__tests__/theme-dark-mode.test';
+import { runHolidayAttendanceGuardTestSuite } from '../src/services/__tests__/holiday-attendance-guard.test';
 
 async function main() {
   console.log('\n============================================================');
@@ -81,6 +82,17 @@ async function main() {
   });
   summary.totalPassed += themeDarkModeSuite.passed;
   summary.totalFailed += themeDarkModeSuite.failed;
+  summary.totalSuites += 1;
+
+  const holidayGuardSuite = await runHolidayAttendanceGuardTestSuite();
+  summary.suites.push({
+    suiteName: holidayGuardSuite.suiteName,
+    passed: holidayGuardSuite.passed,
+    failed: holidayGuardSuite.failed,
+    results: holidayGuardSuite.results,
+  });
+  summary.totalPassed += holidayGuardSuite.passed;
+  summary.totalFailed += holidayGuardSuite.failed;
   summary.totalSuites += 1;
 
   summary.suites.forEach((suite, idx) => {

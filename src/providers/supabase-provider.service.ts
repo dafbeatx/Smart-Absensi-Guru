@@ -99,6 +99,8 @@ import {
   generateRandomLateCheckInTime,
   isAutoCheckInRecord,
   isAutoCheckOutRecord,
+  isHolidayRangeMatch,
+  isOfficialHolidayEntry,
   resolveAutoCheckoutTimeHhMm,
 } from '../utils/time.utils';
 import { NotificationService } from '../services/notification-permission.service';
@@ -283,6 +285,7 @@ export class SupabaseProvider implements IDataProvider {
   // Prevents 400 errors when the SQL migration (52) hasn't been run yet
   private _hasTeachingAssignmentCol: boolean | null = null;
   private _hasMustChangePinCol: boolean | null = null;
+  private _hasHolidayExtendedCols: boolean | null = null;
 
   private get userSelectCols(): string {
     let cols = 'id, nip, full_name, phone_number, role, position, avatar_url, account_status, created_at';
@@ -1369,6 +1372,25 @@ export class SupabaseProvider implements IDataProvider {
     const existingIsAutoCheckIn = isAutoCheckInRecord(existing);
     const existingIsAutoCheckOut = isAutoCheckOutRecord(existing);
     const allowOverrideScan = settings.auto_attendance_allow_override_scan !== false;
+
+    // ── STRICT HOLIDAY GUARD ON CHECK-IN (Anti-Bypass & Anti-Cache-Basi) ────
+    // Evaluasi ulang hari libur terbaru tepat sebelum mencatat check-in baru:
+    // - Tolak CHECK_IN apabila masuk rentang hari libur aktif dan allow_attendance !== true.
+    // - Jika guru SUDAH tercatat absen masuk hari ini (check_in_time ada & bukan auto), tetap izinkan CHECK_OUT.
+    const hasExistingGenuineCheckIn = Boolean(existing?.check_in_time && !existingIsAutoCheckIn);
+    if (!hasExistingGenuineCheckIn) {
+      const holidayGuardRows = await this.fetchFreshHolidaysForDateCheck(todayStr);
+      const matchingHolidayRows = holidayGuardRows.filter(
+        (h) => isOfficialHolidayEntry(h) && isHolidayRangeMatch(h, todayStr)
+      );
+      const hasOpenOverride = matchingHolidayRows.some((h) => h.allow_attendance === true);
+      if (!hasOpenOverride && matchingHolidayRows.length > 0) {
+        const blockingHoliday = matchingHolidayRows[0];
+        throw new Error(
+          `Absensi Ditolak! Hari ini adalah Hari Libur: ${blockingHoliday.name}. Presensi diliburkan. (Kode: HOLIDAY_ATTENDANCE_BLOCKED)`
+        );
+      }
+    }
 
     // Strict Jakarta Time Window & Double Attendance Validation (Anti Absen Ganda)
     const timeValidation = validateAttendanceTimeWindow({
@@ -3474,69 +3496,241 @@ export class SupabaseProvider implements IDataProvider {
     return true;
   }
 
-  // â”€â”€â”€ ACADEMIC CALENDAR & HOLIDAYS API â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ─── ACADEMIC CALENDAR & HOLIDAYS API ──────────────────────────────────────
 
-  public async getHolidays(_token?: string): Promise<HolidayRecord[]> {
+  private isMissingHolidayExtendedColError(error: any): boolean {
+    if (!error) return false;
+    const code = String(error.code || '').toUpperCase();
+    const msg = String(error.message || '').toLowerCase();
+    return (
+      code === 'PGRST204' ||
+      code === '42703' ||
+      (msg.includes('end_date') && (msg.includes('schema cache') || msg.includes('column') || msg.includes('does not exist'))) ||
+      (msg.includes('allow_attendance') && (msg.includes('schema cache') || msg.includes('column') || msg.includes('does not exist')))
+    );
+  }
+
+  private mapHolidayRow(row: any): HolidayRecord {
+    const isSchedule =
+      row.category_type === 'SCHEDULE' ||
+      row.is_holiday === false ||
+      (row.is_holiday === undefined &&
+        ['RAPAT', 'UJIAN', 'UPACARA', 'WORKSHOP', 'OTHER'].includes(row.type));
+    const dateStr = String(row.date || '').trim().slice(0, 10);
+    const rawEnd = row.end_date ? String(row.end_date).trim().slice(0, 10) : '';
+    return {
+      id: row.id,
+      date: dateStr,
+      end_date: rawEnd && rawEnd >= dateStr ? rawEnd : dateStr,
+      name: row.name,
+      type: (row.type || 'SCHOOL_HOLIDAY') as HolidayType,
+      category_type: (row.category_type || (isSchedule ? 'SCHEDULE' : 'HOLIDAY')) as 'HOLIDAY' | 'SCHEDULE',
+      is_holiday: row.is_holiday !== undefined ? Boolean(row.is_holiday) : !isSchedule,
+      allow_attendance: row.allow_attendance === true,
+      description: row.description,
+      created_at: row.created_at,
+    };
+  }
+
+  private syncHolidaysToLocalStorage(list: HolidayRecord[]): void {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    try {
+      window.localStorage.setItem('smart_absensi_holidays', JSON.stringify(list));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
+  private invalidateHolidayCaches(): void {
+    this.cachedHolidays = null;
+    this.cachedHolidaysTimestamp = 0;
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        window.localStorage.removeItem('smart_absensi_holidays');
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  /**
+   * Single lean query executed ONLY on scanAttendance() to prevent stale-cache bypass
+   * when Admin recently added a holiday or toggled allow_attendance ON/OFF.
+   */
+  private async fetchFreshHolidaysForDateCheck(dateStr: string): Promise<HolidayRecord[]> {
+    return this.dedupeRequest(`holidayGuard_${dateStr}`, async () => {
+      const extendedCols = 'id, date, end_date, name, type, category_type, is_holiday, allow_attendance';
+      const baseCols = 'id, date, name, type, category_type, is_holiday';
+
+      try {
+        const useExtended = this._hasHolidayExtendedCols !== false;
+        let query: any = this.client
+          .from('holidays')
+          .select(useExtended ? extendedCols : baseCols);
+
+        if (useExtended && typeof query.lte === 'function') {
+          query = query.lte('date', dateStr);
+        } else if (typeof query.eq === 'function') {
+          query = query.eq('date', dateStr);
+        }
+
+        let res = typeof query.limit === 'function' ? await query.limit(100) : await query;
+        if (useExtended && res?.error && this.isMissingHolidayExtendedColError(res.error)) {
+          this._hasHolidayExtendedCols = false;
+          let fallbackQ: any = this.client.from('holidays').select(baseCols);
+          if (typeof fallbackQ.eq === 'function') fallbackQ = fallbackQ.eq('date', dateStr);
+          res = typeof fallbackQ.limit === 'function' ? await fallbackQ.limit(100) : await fallbackQ;
+        } else if (useExtended && !res?.error && this._hasHolidayExtendedCols === null) {
+          this._hasHolidayExtendedCols = true;
+        }
+
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        return rows.map((row: any) => this.mapHolidayRow(row));
+      } catch (err) {
+        logger.warn('SupabaseProvider', 'fetchFreshHolidaysForDateCheck fallback to cached list:', err);
+        return this.cachedHolidays || [];
+      }
+    });
+  }
+
+  private async callHolidaysCloudProxy(
+    method: 'POST' | 'DELETE',
+    action: 'holidays_save' | 'holidays_toggle_attendance' | 'holidays_delete',
+    bodyPayload: Record<string, any>,
+    token?: string
+  ): Promise<{ ok: boolean; status: number; data: any; fallbackAllowed: boolean }> {
+    if (typeof window === 'undefined' || typeof window.fetch !== 'function') {
+      return { ok: false, status: 0, data: null, fallbackAllowed: true };
+    }
+
+    const effectiveToken = resolveClientAuthToken(token);
+    if (!effectiveToken || !isServerVerifiableToken(effectiveToken)) {
+      return {
+        ok: false,
+        status: 401,
+        data: { errorMessage: 'Sesi login server tidak valid atau kedaluwarsa. Silakan login ulang.' },
+        fallbackAllowed: false,
+      };
+    }
+
+    const isDevMode = Boolean(typeof import.meta !== 'undefined' && import.meta.env?.DEV);
+    try {
+      const response = await fetch(
+        `/api/admin/teaching-schedules?action=${encodeURIComponent(action)}`,
+        buildAuthenticatedFetchOptions(method, { action, ...bodyPayload }, effectiveToken)
+      );
+      const data = await response.json().catch(() => null);
+      if (response.ok) {
+        return { ok: true, status: response.status, data, fallbackAllowed: false };
+      }
+      if (isDevMode && response.status === 404) {
+        return { ok: false, status: 404, data, fallbackAllowed: true };
+      }
+      return { ok: false, status: response.status, data, fallbackAllowed: false };
+    } catch {
+      if (isDevMode) {
+        return { ok: false, status: 0, data: null, fallbackAllowed: true };
+      }
+      return {
+        ok: false,
+        status: 503,
+        data: { errorMessage: 'Gagal terhubung ke server kalender. Periksa koneksi internet Anda.' },
+        fallbackAllowed: false,
+      };
+    }
+  }
+
+  public async getHolidays(_token?: string, forceRefresh = false): Promise<HolidayRecord[]> {
     const now = Date.now();
-    if (this.cachedHolidays && now - this.cachedHolidaysTimestamp < 600000) {
+    if (!forceRefresh && this.cachedHolidays && now - this.cachedHolidaysTimestamp < 600000) {
       return this.cachedHolidays;
     }
 
-    return this.dedupeRequest('getHolidays', async () => {
-      const curYear = new Date().getFullYear();
+    return this.dedupeRequest(forceRefresh ? 'getHolidays_fresh' : 'getHolidays', async () => {
+      const curYear = Number(getTodayDateInJakarta().slice(0, 4)) || new Date().getFullYear();
       const minDate = `${curYear - 1}-01-01`;
       const maxDate = `${curYear + 1}-12-31`;
 
-      const { data } = await this.client
-        .from('holidays')
-        .select('id, date, name, type, category_type, is_holiday, description, created_at')
-        .gte('date', minDate)
-        .lte('date', maxDate)
-        .order('date', { ascending: true })
-        .limit(150);
+      const extendedCols =
+        'id, date, end_date, name, type, category_type, is_holiday, allow_attendance, description, created_at';
+      const baseCols = 'id, date, name, type, category_type, is_holiday, description, created_at';
 
-      const result = (data || []).map((row) => {
-        const isSchedule =
-          row.category_type === 'SCHEDULE' ||
-          row.is_holiday === false ||
-          (row.is_holiday === undefined &&
-            ['RAPAT', 'UJIAN', 'UPACARA', 'WORKSHOP', 'OTHER'].includes(row.type));
+      const useExtended = this._hasHolidayExtendedCols !== false;
+      const runSelect = async (cols: string, withRangeFilter: boolean) => {
+        let query: any = this.client.from('holidays').select(cols);
+        if (withRangeFilter && typeof query.or === 'function') {
+          query = query.or(`date.gte.${minDate},end_date.gte.${minDate}`);
+        } else if (typeof query.gte === 'function') {
+          query = query.gte('date', minDate);
+        }
+        if (typeof query.lte === 'function') query = query.lte('date', maxDate);
+        if (typeof query.order === 'function') query = query.order('date', { ascending: true });
+        if (typeof query.limit === 'function') query = query.limit(150);
+        return query;
+      };
 
-        return {
-          id: row.id,
-          date: row.date,
-          name: row.name,
-          type: (row.type || 'SCHOOL_HOLIDAY') as HolidayType,
-          category_type: (row.category_type || (isSchedule ? 'SCHEDULE' : 'HOLIDAY')) as 'HOLIDAY' | 'SCHEDULE',
-          is_holiday: row.is_holiday !== undefined ? Boolean(row.is_holiday) : !isSchedule,
-          description: row.description,
-          created_at: row.created_at,
-        };
-      });
+      let res = await runSelect(useExtended ? extendedCols : baseCols, useExtended);
+
+      if (useExtended && res?.error && this.isMissingHolidayExtendedColError(res.error)) {
+        this._hasHolidayExtendedCols = false;
+        res = await runSelect(baseCols, false);
+      } else if (useExtended && !res?.error && this._hasHolidayExtendedCols === null) {
+        this._hasHolidayExtendedCols = true;
+      }
+
+      const result: HolidayRecord[] = ((res?.data as any[]) || []).map((row) => this.mapHolidayRow(row));
 
       this.cachedHolidays = result;
       this.cachedHolidaysTimestamp = Date.now();
+      this.syncHolidaysToLocalStorage(result);
       return result;
     });
   }
 
   public async createHoliday(
     holiday: Omit<HolidayRecord, 'id' | 'created_at'>,
-    _token?: string
+    token?: string
   ): Promise<HolidayRecord> {
-    this.cachedHolidays = null;
-    this.cachedHolidaysTimestamp = 0;
+    this.invalidateHolidayCaches();
 
-    const newId = `hol_${Date.now()}`;
     const isSchedule =
       holiday.category_type === 'SCHEDULE' ||
       holiday.is_holiday === false ||
       (holiday.is_holiday === undefined &&
         ['RAPAT', 'UJIAN', 'UPACARA', 'WORKSHOP', 'OTHER'].includes(holiday.type));
 
-    const fullRec = {
+    const effectiveEndDate =
+      holiday.end_date && holiday.end_date >= holiday.date ? holiday.end_date : holiday.date;
+    const effectiveAllow = !isSchedule && Boolean(holiday.allow_attendance);
+
+    const proxyRes = await this.callHolidaysCloudProxy(
+      'POST',
+      'holidays_save',
+      {
+        date: holiday.date,
+        end_date: effectiveEndDate,
+        name: holiday.name,
+        type: holiday.type || 'SCHOOL_HOLIDAY',
+        category_type: holiday.category_type || (isSchedule ? 'SCHEDULE' : 'HOLIDAY'),
+        is_holiday: holiday.is_holiday !== undefined ? holiday.is_holiday : !isSchedule,
+        allow_attendance: effectiveAllow,
+        description: holiday.description,
+      },
+      token
+    );
+
+    if (proxyRes.ok && proxyRes.data?.data) {
+      return this.mapHolidayRow(proxyRes.data.data);
+    }
+    if (!proxyRes.fallbackAllowed) {
+      throw new Error(proxyRes.data?.errorMessage || 'Gagal menambahkan hari libur / agenda.');
+    }
+
+    const newId = `hol_${Date.now()}`;
+    const fullRec: Record<string, any> = {
       id: newId,
       date: holiday.date,
+      ...(this._hasHolidayExtendedCols !== false ? { end_date: effectiveEndDate, allow_attendance: effectiveAllow } : {}),
       name: holiday.name,
       type: holiday.type || 'SCHOOL_HOLIDAY',
       category_type: holiday.category_type || (isSchedule ? 'SCHEDULE' : 'HOLIDAY'),
@@ -3546,7 +3740,14 @@ export class SupabaseProvider implements IDataProvider {
 
     let { error } = await this.client.from('holidays').insert(fullRec);
 
-    // Fallback retry if 'category_type' / 'is_holiday' / 'type' column is missing in Supabase schema cache
+    if (error && this.isMissingHolidayExtendedColError(error)) {
+      this._hasHolidayExtendedCols = false;
+      delete fullRec.end_date;
+      delete fullRec.allow_attendance;
+      const retryExt = await this.client.from('holidays').insert(fullRec);
+      error = retryExt.error;
+    }
+
     if (
       error &&
       (error.message.includes("Could not find the 'category_type' column") ||
@@ -3561,7 +3762,6 @@ export class SupabaseProvider implements IDataProvider {
         type: fullRec.type,
       });
       if (retry.error) {
-        // Retry with pure minimal columns
         const minimalRetry = await this.client.from('holidays').insert(basicRec);
         error = minimalRetry.error;
       } else {
@@ -3571,23 +3771,51 @@ export class SupabaseProvider implements IDataProvider {
 
     if (error) throw new Error('Gagal menambahkan hari libur / agenda: ' + error.message);
 
-    return {
+    return this.mapHolidayRow({
       ...fullRec,
+      end_date: effectiveEndDate,
+      allow_attendance: effectiveAllow,
       created_at: new Date().toISOString(),
-    };
+    });
   }
 
   public async updateHoliday(
     id: string,
     holiday: Partial<HolidayRecord>,
-    _token?: string
+    token?: string
   ): Promise<HolidayRecord> {
-    this.cachedHolidays = null;
-    this.cachedHolidaysTimestamp = 0;
+    this.invalidateHolidayCaches();
 
-    let { error } = await this.client.from('holidays').update(holiday).eq('id', id);
+    const proxyRes = await this.callHolidaysCloudProxy(
+      'POST',
+      'holidays_save',
+      { id, ...holiday },
+      token
+    );
 
-    // Fallback retry if 'category_type' / 'is_holiday' / 'type' column is missing in Supabase schema cache
+    if (proxyRes.ok && proxyRes.data?.data) {
+      return this.mapHolidayRow(proxyRes.data.data);
+    }
+    if (!proxyRes.fallbackAllowed) {
+      throw new Error(proxyRes.data?.errorMessage || 'Gagal memperbarui hari libur / agenda.');
+    }
+
+    const payload: Record<string, any> = { ...holiday };
+    if (this._hasHolidayExtendedCols === false) {
+      delete payload.end_date;
+      delete payload.allow_attendance;
+    }
+
+    let { error } = await this.client.from('holidays').update(payload).eq('id', id);
+
+    if (error && this.isMissingHolidayExtendedColError(error)) {
+      this._hasHolidayExtendedCols = false;
+      delete payload.end_date;
+      delete payload.allow_attendance;
+      const retryExt = await this.client.from('holidays').update(payload).eq('id', id);
+      error = retryExt.error;
+    }
+
     if (
       error &&
       (error.message.includes("Could not find the 'category_type' column") ||
@@ -3596,8 +3824,7 @@ export class SupabaseProvider implements IDataProvider {
         error.code === 'PGRST204')
     ) {
       logger.warn('SupabaseProvider', 'New columns missing on holidays table. Retrying update with base columns...');
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { category_type: _cat, is_holiday: _isHol, ...basicHoliday } = holiday as any;
+      const { category_type: _cat, is_holiday: _isHol, ...basicHoliday } = payload;
       const retry = await this.client.from('holidays').update(basicHoliday).eq('id', id);
       error = retry.error;
     }
@@ -3607,18 +3834,72 @@ export class SupabaseProvider implements IDataProvider {
     return {
       id,
       date: holiday.date || '',
+      end_date: holiday.end_date || holiday.date || '',
       name: holiday.name || '',
       type: holiday.type || 'SCHOOL_HOLIDAY',
       category_type: holiday.category_type,
       is_holiday: holiday.is_holiday,
+      allow_attendance: Boolean(holiday.allow_attendance),
       description: holiday.description,
       created_at: new Date().toISOString(),
     };
   }
 
-  public async deleteHoliday(id: string, _token?: string): Promise<boolean> {
-    this.cachedHolidays = null;
-    this.cachedHolidaysTimestamp = 0;
+  public async toggleHolidayAttendance(
+    id: string,
+    allowAttendance: boolean,
+    token?: string
+  ): Promise<HolidayRecord> {
+    this.invalidateHolidayCaches();
+
+    const proxyRes = await this.callHolidaysCloudProxy(
+      'POST',
+      'holidays_toggle_attendance',
+      { id, allow_attendance: allowAttendance },
+      token
+    );
+
+    if (proxyRes.ok && proxyRes.data?.data) {
+      return this.mapHolidayRow(proxyRes.data.data);
+    }
+    if (!proxyRes.fallbackAllowed) {
+      throw new Error(proxyRes.data?.errorMessage || 'Gagal mengubah sakelar presensi hari libur.');
+    }
+
+    const { data, error } = await this.client
+      .from('holidays')
+      .update({ allow_attendance: allowAttendance })
+      .eq('id', id)
+      .select('id, date, end_date, name, type, category_type, is_holiday, allow_attendance, description, created_at')
+      .maybeSingle();
+
+    if (error) {
+      if (this.isMissingHolidayExtendedColError(error)) {
+        this._hasHolidayExtendedCols = false;
+        throw new Error('Kolom allow_attendance belum tersedia di database. Jalankan migrasi SQL 87A terlebih dahulu.');
+      }
+      throw new Error('Gagal mengubah sakelar presensi hari libur: ' + error.message);
+    }
+
+    return this.mapHolidayRow(data || { id, allow_attendance: allowAttendance });
+  }
+
+  public async deleteHoliday(id: string, token?: string): Promise<boolean> {
+    this.invalidateHolidayCaches();
+
+    const proxyRes = await this.callHolidaysCloudProxy(
+      'POST',
+      'holidays_delete',
+      { id },
+      token
+    );
+
+    if (proxyRes.ok) {
+      return true;
+    }
+    if (!proxyRes.fallbackAllowed) {
+      throw new Error(proxyRes.data?.errorMessage || 'Gagal menghapus hari libur.');
+    }
 
     const { error } = await this.client.from('holidays').delete().eq('id', id);
     if (error) throw new Error('Gagal menghapus hari libur: ' + error.message);

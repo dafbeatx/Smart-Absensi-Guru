@@ -35,8 +35,14 @@ import { getEffectiveAllowedRadius, shouldReplaceWithBetterFix } from '../../../
 import { getOrCreateDeviceUUID } from '../../../utils/device.utils';
 import { CONSTANTS } from '../../../config/constants';
 import { useAuthStore } from '../../../store/useAuthStore';
+import { useSettingsStore } from '../../../store/useSettingsStore';
 import { ProviderFactory } from '../../../providers/provider-factory';
-import { getTodayDateInJakarta } from '../../../utils/time.utils';
+import {
+  getTodayDateInJakarta,
+  isAutoCheckInRecord,
+  isDateOffDay,
+} from '../../../utils/time.utils';
+import type { HolidayRecord } from '../../../types/database.types';
 import { logger } from '../../../utils/logger.utils';
 import { LiveLocationMap } from '../../../components/ui/LiveLocationMap';
 import { useReverseGeocode } from '../../../services/reverse-geocoding.service';
@@ -502,7 +508,9 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
           localStorage.getItem('smart_absensi_my_today_record');
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed?.check_in_time && !parsed?.check_out_time) return true;
+          if (parsed?.check_in_time && !parsed?.check_out_time && !isAutoCheckInRecord(parsed)) {
+            return true;
+          }
         }
         // SDC-AIR: Check if there is an active morning correction for today
         if (scanUser?.id) {
@@ -516,6 +524,26 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
       } catch {}
       return false;
     })();
+
+    // Guard hari libur sisi klien sebelum memanggil peladen/antrean offline (kecuali CHECK_OUT setelah masuk)
+    if (!isAlreadyCheckedIn) {
+      try {
+        const cachedRaw = typeof window !== 'undefined' ? localStorage.getItem('smart_absensi_holidays') : null;
+        const cachedHolidays: HolidayRecord[] = cachedRaw ? JSON.parse(cachedRaw) : [];
+        const activeSettings = useSettingsStore.getState().settings;
+        const offCheck = isDateOffDay(todayStr, activeSettings, Array.isArray(cachedHolidays) ? cachedHolidays : []);
+        if (offCheck.isOff) {
+          logger.warn('QRScannerOverlay', 'QR attendance blocked on holiday/off day:', offCheck);
+          SoundService.playError();
+          setRejectionReason(
+            `Absensi Ditolak! Hari ini (${todayStr} WIB) adalah ${offCheck.reason || 'Hari Libur Sekolah'}. Presensi masuk ditutup sementara.`
+          );
+          setIsRejectionModalOpen(true);
+          isProcessingRef.current = false;
+          return;
+        }
+      } catch {}
+    }
 
     try {
       logger.info('QRScannerOverlay', 'Sending scanAttendance payload to repository...', { isAlreadyCheckedIn });

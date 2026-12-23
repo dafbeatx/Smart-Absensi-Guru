@@ -22,6 +22,8 @@ export interface GuruBottomNavBarProps {
   onSelectTab: (tab: Exclude<GuruMainTab, 'NOTIFIKASI'>) => void;
   onPressAbsen: () => void;
   labels?: GuruNavLabels;
+  isAttendanceBlockedHoliday?: boolean;
+  holidayBlockReason?: string;
 }
 
 export const GuruDesktopNavBar: React.FC<GuruBottomNavBarProps> = ({
@@ -29,6 +31,8 @@ export const GuruDesktopNavBar: React.FC<GuruBottomNavBarProps> = ({
   onSelectTab,
   onPressAbsen,
   labels,
+  isAttendanceBlockedHoliday = false,
+  holidayBlockReason,
 }) => {
   const isDark = useThemeStore((s) => s.theme === 'dark');
   const iconTone = isDark ? 'dark' : 'light';
@@ -89,10 +93,20 @@ export const GuruDesktopNavBar: React.FC<GuruBottomNavBarProps> = ({
         <button
           type="button"
           onClick={onPressAbsen}
-          className="h-10 px-4 rounded-xl saga-btn-primary text-sm font-bold flex items-center gap-2 transition-colors cursor-pointer shrink-0"
+          disabled={isAttendanceBlockedHoliday}
+          title={
+            isAttendanceBlockedHoliday
+              ? holidayBlockReason || 'Presensi diliburkan'
+              : 'Absen Sekarang'
+          }
+          className={`h-10 px-4 rounded-xl saga-btn-primary text-sm font-bold flex items-center gap-2 transition-colors shrink-0 ${
+            isAttendanceBlockedHoliday
+              ? 'opacity-45 cursor-not-allowed'
+              : 'cursor-pointer'
+          }`}
         >
           <SagaScanQrIcon tone="dark" className="w-5 h-5" />
-          <span>Absen Sekarang</span>
+          <span>{isAttendanceBlockedHoliday ? 'Libur' : 'Absen Sekarang'}</span>
         </button>
       </div>
     </nav>
@@ -104,6 +118,8 @@ export const GuruBottomNavBar: React.FC<GuruBottomNavBarProps> = ({
   onSelectTab,
   onPressAbsen,
   labels,
+  isAttendanceBlockedHoliday = false,
+  holidayBlockReason,
 }) => {
   const isDark = useThemeStore((s) => s.theme === 'dark');
   const iconTone = isDark ? 'dark' : 'light';
@@ -145,13 +161,31 @@ export const GuruBottomNavBar: React.FC<GuruBottomNavBarProps> = ({
           <button
             type="button"
             onClick={onPressAbsen}
-            aria-label="Absen Sekarang (Pindai QR atau Sidik Jari)"
-            className="w-14 h-14 -mt-5 rounded-full saga-btn-primary flex items-center justify-center ring-4 ring-white shadow-md transition-colors cursor-pointer"
+            disabled={isAttendanceBlockedHoliday}
+            title={
+              isAttendanceBlockedHoliday
+                ? holidayBlockReason || 'Presensi diliburkan'
+                : 'Absen Sekarang (Pindai QR atau Sidik Jari)'
+            }
+            aria-label={
+              isAttendanceBlockedHoliday
+                ? `Presensi ditutup (${holidayBlockReason || 'Hari libur'})`
+                : 'Absen Sekarang (Pindai QR atau Sidik Jari)'
+            }
+            className={`w-14 h-14 -mt-5 rounded-full saga-btn-primary flex items-center justify-center ring-4 ring-white shadow-md transition-colors ${
+              isAttendanceBlockedHoliday
+                ? 'opacity-45 cursor-not-allowed'
+                : 'cursor-pointer'
+            }`}
           >
             <SagaScanQrIcon tone="dark" className="w-7.5 h-7.5" />
           </button>
-          <span className="text-[11px] font-semibold text-[#0D5C46] mt-1 leading-none whitespace-nowrap">
-            Absen
+          <span
+            className={`text-[11px] font-semibold mt-1 leading-none whitespace-nowrap ${
+              isAttendanceBlockedHoliday ? 'text-slate-400' : 'text-[#0D5C46]'
+            }`}
+          >
+            {isAttendanceBlockedHoliday ? 'Libur' : 'Absen'}
           </span>
         </div>
 

@@ -3,12 +3,20 @@ import { GPSService } from './gps.service';
 import type { GPSCoordinates } from './gps.service';
 import { getBiometricAllowedRadius } from '../utils/geofence.utils';
 import { getOrCreateDeviceUUID, isValidDeviceUUID } from '../utils/device.utils';
+import {
+  getTodayDateInJakarta,
+  isAutoCheckInRecord,
+  isHolidayRangeMatch,
+  isOfficialHolidayEntry,
+} from '../utils/time.utils';
+import type { HolidayRecord } from '../types/database.types';
 import { ProviderFactory } from '../providers/provider-factory';
 import { AttendanceRepository } from '../repositories/AttendanceRepository';
 import { indexedDBService } from './indexed-db.service';
 import { getErrorDefinition } from '../config/error-codes';
 import type { ErrorDefinition } from '../config/error-codes';
 import { BiometricService } from './biometric.service';
+import { isPermanentOfflineSyncError } from './offline-sync.service';
 
 export type AttendanceEngineStep =
   | 'IDLE'
@@ -34,6 +42,38 @@ export interface AttendanceEngineResult {
 }
 
 export class AttendanceEngine {
+  /**
+   * Mencegah bypass antrean offline saat hari libur aktif untuk CHECK_IN.
+   */
+  private static checkOfflineHolidayCheckInBlock(userId: string): string | null {
+    try {
+      if (typeof localStorage === 'undefined') return null;
+      const todayWib = getTodayDateInJakarta();
+      const attRaw =
+        localStorage.getItem(`smart_absensi_today_attendance_${userId}_${todayWib}`) ||
+        localStorage.getItem('smart_absensi_today_record') ||
+        localStorage.getItem('smart_absensi_my_today_record');
+      if (attRaw) {
+        const parsed = JSON.parse(attRaw);
+        if (parsed?.check_in_time && !isAutoCheckInRecord(parsed)) {
+          return null;
+        }
+      }
+      const holRaw = localStorage.getItem('smart_absensi_holidays');
+      if (!holRaw) return null;
+      const cached: HolidayRecord[] = JSON.parse(holRaw);
+      if (!Array.isArray(cached)) return null;
+      const matching = cached.filter(
+        (h) => isOfficialHolidayEntry(h) && isHolidayRangeMatch(h, todayWib)
+      );
+      if (matching.length === 0) return null;
+      if (matching.some((h) => h.allow_attendance === true)) return null;
+      return `Absensi Ditolak! Hari ini (${todayWib} WIB) adalah Hari Libur: ${matching[0].name}. Presensi masuk diliburkan.`;
+    } catch {
+      return null;
+    }
+  }
+
   /**
    * Executes the complete Attendance Process Pipeline (State Machine)
    */
@@ -148,8 +188,27 @@ export class AttendanceEngine {
             distanceMeters: res.distance_meters || gpsCoords.distanceMeters,
             isOfflineSync: false,
           };
-        } catch {
-          // If backend fails or drops, fallback to IndexedDB Queue
+        } catch (scanErr) {
+          const errMsg = scanErr instanceof Error ? scanErr.message : String(scanErr || '');
+          if (
+            errMsg.includes('HOLIDAY_ATTENDANCE_BLOCKED') ||
+            errMsg.includes('Absensi Ditolak!') ||
+            isPermanentOfflineSyncError(errMsg)
+          ) {
+            notify('ERROR');
+            return {
+              success: false,
+              step: 'ERROR',
+              error: {
+                code: errMsg.includes('HOLIDAY_ATTENDANCE_BLOCKED') ? 'HOLIDAY_ATTENDANCE_BLOCKED' : 'ATT_REJECTED',
+                message: errMsg,
+                solution: errMsg.includes('HOLIDAY_ATTENDANCE_BLOCKED')
+                  ? 'Presensi masuk diliburkan pada tanggal merah/libur sekolah kecuali Admin mengaktifkan sakelar presensi.'
+                  : 'Periksa ketentuan presensi atau hubungi Operator sekolah.',
+              },
+            };
+          }
+          // If backend network fails or drops, fallback to IndexedDB Queue
           await indexedDBService.enqueue({
             id: 'att_' + Date.now(),
             user_id: userId,
@@ -173,6 +232,21 @@ export class AttendanceEngine {
           };
         }
       } else {
+        const offlineBlockMsg = AttendanceEngine.checkOfflineHolidayCheckInBlock(userId);
+        if (offlineBlockMsg) {
+          notify('ERROR');
+          return {
+            success: false,
+            step: 'ERROR',
+            error: {
+              code: 'HOLIDAY_ATTENDANCE_BLOCKED',
+              message: offlineBlockMsg,
+              solution:
+                'Presensi masuk diliburkan pada tanggal merah/libur sekolah kecuali Admin mengaktifkan sakelar presensi.',
+            },
+          };
+        }
+
         // Save to IndexedDB Offline Queue
         await indexedDBService.enqueue({
           id: 'att_' + Date.now(),
@@ -331,7 +405,26 @@ export class AttendanceEngine {
             distanceMeters: res.distance_meters || gpsCoords.distanceMeters,
             isOfflineSync: false,
           };
-        } catch {
+        } catch (scanErr) {
+          const errMsg = scanErr instanceof Error ? scanErr.message : String(scanErr || '');
+          if (
+            errMsg.includes('HOLIDAY_ATTENDANCE_BLOCKED') ||
+            errMsg.includes('Absensi Ditolak!') ||
+            isPermanentOfflineSyncError(errMsg)
+          ) {
+            notify('ERROR');
+            return {
+              success: false,
+              step: 'ERROR',
+              error: {
+                code: errMsg.includes('HOLIDAY_ATTENDANCE_BLOCKED') ? 'HOLIDAY_ATTENDANCE_BLOCKED' : 'ATT_REJECTED',
+                message: errMsg,
+                solution: errMsg.includes('HOLIDAY_ATTENDANCE_BLOCKED')
+                  ? 'Presensi masuk diliburkan pada tanggal merah/libur sekolah kecuali Admin mengaktifkan sakelar presensi.'
+                  : 'Periksa ketentuan presensi atau hubungi Operator sekolah.',
+              },
+            };
+          }
           // Fallback to IndexedDB
           await indexedDBService.enqueue({
             id: 'att_bio_' + Date.now(),
@@ -357,6 +450,21 @@ export class AttendanceEngine {
           };
         }
       } else {
+        const offlineBlockMsg = AttendanceEngine.checkOfflineHolidayCheckInBlock(userId);
+        if (offlineBlockMsg) {
+          notify('ERROR');
+          return {
+            success: false,
+            step: 'ERROR',
+            error: {
+              code: 'HOLIDAY_ATTENDANCE_BLOCKED',
+              message: offlineBlockMsg,
+              solution:
+                'Presensi masuk diliburkan pada tanggal merah/libur sekolah kecuali Admin mengaktifkan sakelar presensi.',
+            },
+          };
+        }
+
         await indexedDBService.enqueue({
           id: 'att_bio_' + Date.now(),
           user_id: userId,

@@ -138,6 +138,8 @@ import {
   isAutoCheckOutRecord,
   resolveAutoCheckoutTimeHhMm,
   isDateOffDay,
+  isHolidayRangeMatch,
+  isOfficialHolidayEntry,
 } from '../utils/time.utils';
 import { normalizeClassCode } from '../utils/class.utils';
 import {
@@ -649,9 +651,9 @@ export class MockProvider implements IDataProvider {
     }
 
     const timeStr = dto.timestamp
-      ? new Date(dto.timestamp).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB'
+      ? new Date(dto.timestamp).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }) + ' WIB'
       : getCurrentTimeInJakarta();
-    const dateStr = getTodayDateInJakarta();
+    const dateStr = dto.timestamp ? getTodayDateInJakarta(dto.timestamp) : getTodayDateInJakarta();
 
     const settings = await this.getSettings();
     const checkInEndStr = settings.work_checkin_end || CONSTANTS.DEFAULTS.WORK_CHECKIN_END;
@@ -737,6 +739,22 @@ export class MockProvider implements IDataProvider {
     const existingIsAutoCheckIn = isAutoCheckInRecord(existingRecord);
     const existingIsAutoCheckOut = isAutoCheckOutRecord(existingRecord);
     const allowOverrideScan = settings.auto_attendance_allow_override_scan !== false;
+
+    // ── STRICT HOLIDAY GUARD ON CHECK-IN ───────────────────────────────────
+    const hasExistingGenuineCheckIn = Boolean(existingRecord?.check_in_time && !existingIsAutoCheckIn);
+    if (!hasExistingGenuineCheckIn) {
+      const holidaysList = await this.getHolidays();
+      const matchingHolidayRows = holidaysList.filter(
+        (h) => isOfficialHolidayEntry(h) && isHolidayRangeMatch(h, dateStr)
+      );
+      const hasOpenOverride = matchingHolidayRows.some((h) => h.allow_attendance === true);
+      if (!hasOpenOverride && matchingHolidayRows.length > 0) {
+        const blockingHoliday = matchingHolidayRows[0];
+        throw new Error(
+          `Absensi Ditolak! Hari ini adalah Hari Libur: ${blockingHoliday.name}. Presensi diliburkan. (Kode: HOLIDAY_ATTENDANCE_BLOCKED)`
+        );
+      }
+    }
 
     // Strict Jakarta Time Window & Double Attendance Validation (Anti Absen Ganda)
     const effectiveCheckInTime = existingRecord?.check_in_time || (shouldReconcileAsCheckout ? (pendingCorrection?.targetIn || '07:00:00') : null);
@@ -2633,7 +2651,7 @@ export class MockProvider implements IDataProvider {
   }
 
   // Academic Calendar & Holidays API Implementation
-  public async getHolidays(_token?: string): Promise<HolidayRecord[]> {
+  public async getHolidays(_token?: string, _forceRefresh?: boolean): Promise<HolidayRecord[]> {
     const paydays2026 = generatePaydayEventsForYear(2026);
 
     const saved = safeGetStorage('smart_absensi_holidays');
@@ -2700,10 +2718,15 @@ export class MockProvider implements IDataProvider {
       (holiday.is_holiday === undefined &&
         ['RAPAT', 'UJIAN', 'UPACARA', 'WORKSHOP', 'OTHER'].includes(holiday.type));
 
+    const effectiveEndDate =
+      holiday.end_date && holiday.end_date >= holiday.date ? holiday.end_date : holiday.date;
+
     const newRecord: HolidayRecord = {
       ...holiday,
+      end_date: effectiveEndDate,
       category_type: holiday.category_type || (isSchedule ? 'SCHEDULE' : 'HOLIDAY'),
       is_holiday: holiday.is_holiday !== undefined ? holiday.is_holiday : !isSchedule,
+      allow_attendance: !isSchedule && Boolean(holiday.allow_attendance),
       id: 'hol_' + Date.now(),
       created_at: new Date().toISOString(),
     };
@@ -2717,7 +2740,16 @@ export class MockProvider implements IDataProvider {
     let targetRecord: HolidayRecord | null = null;
     const updated = list.map((item) => {
       if (item.id === id) {
-        targetRecord = { ...item, ...holiday };
+        const nextDate = holiday.date ?? item.date;
+        const nextEnd =
+          holiday.end_date !== undefined
+            ? holiday.end_date && holiday.end_date >= nextDate
+              ? holiday.end_date
+              : nextDate
+            : item.end_date && item.end_date >= nextDate
+              ? item.end_date
+              : nextDate;
+        targetRecord = { ...item, ...holiday, date: nextDate, end_date: nextEnd };
         return targetRecord;
       }
       return item;
@@ -2725,6 +2757,10 @@ export class MockProvider implements IDataProvider {
     if (!targetRecord) throw new Error('Hari libur tidak ditemukan');
     safeSetStorage('smart_absensi_holidays', JSON.stringify(updated));
     return targetRecord;
+  }
+
+  public async toggleHolidayAttendance(id: string, allowAttendance: boolean, _token?: string): Promise<HolidayRecord> {
+    return this.updateHoliday(id, { allow_attendance: allowAttendance });
   }
 
   public async deleteHoliday(id: string, _token?: string): Promise<boolean> {

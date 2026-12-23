@@ -147,6 +147,8 @@ import { resolveCanonicalProctorCodeStr } from '../../../constants/exam-proctor-
 import { handleAppError } from '../../../utils/error.utils';
 import {
   isDateOffDay,
+  isHolidayRangeMatch,
+  isOfficialHolidayEntry,
   getTodayDateInJakarta,
   getTomorrowDateInJakarta,
   getCurrentTimeInJakarta,
@@ -1215,7 +1217,15 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
   }, []);
 
   // Check if today is a non-working day (Weekend or Holiday)
-  const isTodayOff = isDateOffDay(new Date(), settings, todayHoliday ? [todayHoliday] : allHolidays);
+  const isTodayOff = isDateOffDay(
+    getTodayDateInJakarta(),
+    settings,
+    allHolidays.length > 0 ? allHolidays : todayHoliday ? [todayHoliday] : []
+  );
+  const hasGenuineCheckInToday = Boolean(
+    todayAttendance?.check_in_time && !isAutoCheckInRecord(todayAttendance)
+  );
+  const isAttendanceBlockedHoliday = Boolean(isTodayOff.isOff && !hasGenuineCheckInToday);
 
   // Syarat keamanan & keadilan Sidik Jari: minimal 200 poin pada bulan berjalan (WIB) untuk semua role
   const myBiometricPointGate = useMemo(
@@ -1517,35 +1527,24 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
         const holidays = await provider.getHolidays(authToken);
         loadedHolidays = holidays || [];
         setAllHolidays(loadedHolidays);
-        const todayIso = new Date().toISOString().substring(0, 10);
+        const todayIso = getTodayDateInJakarta();
 
-        // Cari apakah ada Libur Resmi hari ini (bukan schedule agenda)
-        const holidayToday = loadedHolidays.find((h) => {
-          if (h.date !== todayIso) return false;
-          if (h.category_type === 'SCHEDULE' || h.is_holiday === false) return false;
-          if (
-            h.is_holiday === undefined &&
-            ['RAPAT', 'UJIAN', 'UPACARA', 'WORKSHOP'].includes(h.type)
-          ) {
-            return false;
-          }
-          return true;
-        });
-        setTodayHoliday(holidayToday || null);
+        // Cari apakah ada Libur Resmi hari ini (rentang date..end_date, prioritaskan yang dibuka khusus)
+        const officialHolidaysToday = loadedHolidays.filter(
+          (h) => isOfficialHolidayEntry(h) && isHolidayRangeMatch(h, todayIso)
+        );
+        const holidayToday =
+          officialHolidaysToday.find((h) => h.allow_attendance === true) ||
+          officialHolidaysToday[0] ||
+          null;
+        setTodayHoliday(holidayToday);
 
         // Cari apakah ada Agenda Acara (Schedule) hari ini (Rapat, UTS/UAS, Upacara, dll)
-        const scheduleToday = loadedHolidays.find((h) => {
-          if (h.date !== todayIso) return false;
-          if (h.category_type === 'SCHEDULE' || h.is_holiday === false) return true;
-          if (
-            h.is_holiday === undefined &&
-            ['RAPAT', 'UJIAN', 'UPACARA', 'WORKSHOP'].includes(h.type)
-          ) {
-            return true;
-          }
-          return false;
-        });
-        setTodaySchedule(scheduleToday || null);
+        const scheduleToday =
+          loadedHolidays.find(
+            (h) => !isOfficialHolidayEntry(h) && isHolidayRangeMatch(h, todayIso)
+          ) || null;
+        setTodaySchedule(scheduleToday);
       } catch (err) {
         handleAppError(err, 'GuruDashboard.loadHolidays', 'Gagal memuat data hari libur & agenda', false);
       }
@@ -2189,30 +2188,25 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       }
     };
 
-    const refreshHolidaysSlice = async () => {
+    const refreshHolidaysSlice = async (forceRefresh = false) => {
       try {
-        const holidays = await ProviderFactory.getProvider().getHolidays(token || '');
+        const holidays = await ProviderFactory.getProvider().getHolidays(token || '', forceRefresh);
         const loadedHolidays = holidays || [];
         setAllHolidays(loadedHolidays);
-        const todayIso = new Date().toISOString().substring(0, 10);
-        const holidayToday = loadedHolidays.find((h) => {
-          if (h.date !== todayIso) return false;
-          if (h.category_type === 'SCHEDULE' || h.is_holiday === false) return false;
-          if (h.is_holiday === undefined && ['RAPAT', 'UJIAN', 'UPACARA', 'WORKSHOP'].includes(h.type)) {
-            return false;
-          }
-          return true;
-        });
-        setTodayHoliday(holidayToday || null);
-        const scheduleToday = loadedHolidays.find((h) => {
-          if (h.date !== todayIso) return false;
-          if (h.category_type === 'SCHEDULE' || h.is_holiday === false) return true;
-          if (h.is_holiday === undefined && ['RAPAT', 'UJIAN', 'UPACARA', 'WORKSHOP'].includes(h.type)) {
-            return true;
-          }
-          return false;
-        });
-        setTodaySchedule(scheduleToday || null);
+        const todayIso = getTodayDateInJakarta();
+        const officialHolidaysToday = loadedHolidays.filter(
+          (h) => isOfficialHolidayEntry(h) && isHolidayRangeMatch(h, todayIso)
+        );
+        const holidayToday =
+          officialHolidaysToday.find((h) => h.allow_attendance === true) ||
+          officialHolidaysToday[0] ||
+          null;
+        setTodayHoliday(holidayToday);
+        const scheduleToday =
+          loadedHolidays.find(
+            (h) => !isOfficialHolidayEntry(h) && isHolidayRangeMatch(h, todayIso)
+          ) || null;
+        setTodaySchedule(scheduleToday);
       } catch (err) {
         handleAppError(err, 'GuruDashboard.refreshHolidaysSlice', 'Gagal memperbarui agenda sekolah', false);
       }
@@ -2372,8 +2366,11 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     window.addEventListener('smart_absensi_notification_pushed', handleNotificationPushed);
     window.addEventListener('smart_absensi_notifications_updated', debouncedRefreshNotifications);
     window.addEventListener('smart_absensi_navigate_from_notification', handleNotificationNavigate);
+    const handleHolidaysUpdated = () => {
+      void refreshHolidaysSlice(true);
+    };
     window.addEventListener('smart_absensi_teachers_updated', handleTeachersInstantSync);
-    window.addEventListener('smart_absensi_holidays_updated', refreshHolidaysSlice);
+    window.addEventListener('smart_absensi_holidays_updated', handleHolidaysUpdated);
     window.addEventListener('smart_absensi_notifications_read_updated', handleNotificationsReadUpdated);
     window.addEventListener('smart_absensi_policy_updated', refreshSettingsOnPolicyUpdate);
     window.addEventListener('smart_absensi_leaves_updated', debouncedRefreshAttendanceSlice);
@@ -2395,7 +2392,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       window.removeEventListener('smart_absensi_notifications_updated', debouncedRefreshNotifications);
       window.removeEventListener('smart_absensi_navigate_from_notification', handleNotificationNavigate);
       window.removeEventListener('smart_absensi_teachers_updated', handleTeachersInstantSync);
-      window.removeEventListener('smart_absensi_holidays_updated', refreshHolidaysSlice);
+      window.removeEventListener('smart_absensi_holidays_updated', handleHolidaysUpdated);
       window.removeEventListener('smart_absensi_notifications_read_updated', handleNotificationsReadUpdated);
       window.removeEventListener('smart_absensi_policy_updated', refreshSettingsOnPolicyUpdate);
       window.removeEventListener('smart_absensi_leaves_updated', debouncedRefreshAttendanceSlice);
@@ -2749,18 +2746,42 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
   };
 
   const handleOpenScannerClick = () => {
+    if (isAttendanceBlockedHoliday) {
+      showToast(
+        'warning',
+        'Presensi Diliburkan',
+        isTodayOff.reason || 'Hari ini tercatat sebagai hari libur sekolah. Presensi masuk ditutup.'
+      );
+      return;
+    }
     executeWithPermissionGuard(() => {
       if (onOpenScanner) onOpenScanner();
     }, true);
   };
 
   const handleOpenAttendanceChoice = () => {
+    if (isAttendanceBlockedHoliday) {
+      showToast(
+        'warning',
+        'Presensi Diliburkan',
+        isTodayOff.reason || 'Hari ini tercatat sebagai hari libur sekolah. Presensi masuk ditutup.'
+      );
+      return;
+    }
     executeWithPermissionGuard(() => {
       setIsAttendanceChoiceModalOpen(true);
     }, false);
   };
 
   const handleOpenBiometricModal = () => {
+    if (isAttendanceBlockedHoliday) {
+      showToast(
+        'warning',
+        'Presensi Diliburkan',
+        isTodayOff.reason || 'Hari ini tercatat sebagai hari libur sekolah. Presensi masuk ditutup.'
+      );
+      return;
+    }
     executeWithPermissionGuard(() => {
       setIsBiometricModalOpen(true);
     }, false);
@@ -3878,6 +3899,8 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         onPressAbsen={handleOpenAttendanceChoice}
+        isAttendanceBlockedHoliday={isAttendanceBlockedHoliday}
+        holidayBlockReason={isTodayOff.reason}
       />
 
       <main className="w-full max-w-120 md:max-w-3xl mx-auto px-4 md:px-6 pt-4 space-y-5">
@@ -3915,7 +3938,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
               let statusHeadline = 'Belum Absen Masuk';
               let scheduleHint = `Batas tepat waktu ${checkinEnd.replace(':', '.')} WIB • Pulang ${checkoutStart.replace(':', '.')} WIB`;
 
-              if (isTodayOff.isOff) {
+              if (isTodayOff.isOff && !hasGenuineCheckInToday) {
                 statusVariant = 'HOLIDAY';
                 statusHeadline = 'Hari Libur Sekolah';
                 scheduleHint = isTodayOff.reason || 'Tidak ada kewajiban presensi hari ini';
@@ -3996,6 +4019,10 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                   isBiometricLocked={!myBiometricPointGate.isUnlocked}
                   biometricCurrentPoints={myBiometricPointGate.currentPoints}
                   biometricRequiredPoints={myBiometricPointGate.requiredPoints}
+                  isAttendanceBlockedHoliday={isAttendanceBlockedHoliday}
+                  holidayBlockReason={isTodayOff.reason}
+                  isHolidayAttendanceOpen={isTodayOff.isHolidayAttendanceOpen}
+                  holidayOpenName={isTodayOff.holidayName}
                 />
               );
             })()}
@@ -6090,6 +6117,8 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         onPressAbsen={handleOpenAttendanceChoice}
+        isAttendanceBlockedHoliday={isAttendanceBlockedHoliday}
+        holidayBlockReason={isTodayOff.reason}
       />
 
       {/* Leave Application Modal */}

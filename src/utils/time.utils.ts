@@ -549,52 +549,117 @@ export function getTomorrowDateInJakarta(timeZone: string = 'Asia/Jakarta'): str
   }
 }
 
+export interface HolidayEvaluationEntry {
+  id?: string;
+  date: string;
+  end_date?: string | null;
+  name: string;
+  is_holiday?: boolean;
+  category_type?: string;
+  type?: string;
+  allow_attendance?: boolean | null;
+}
+
+export interface DateOffDayResult {
+  isOff: boolean;
+  reason: string;
+  isHolidayAttendanceOpen?: boolean;
+  holidayName?: string;
+  matchedHoliday?: HolidayEvaluationEntry | null;
+}
+
+/**
+ * Mengembalikan true apabila entri kalender adalah Hari Libur resmi (bukan Jadwal Agenda sekolah).
+ */
+export function isOfficialHolidayEntry(h?: HolidayEvaluationEntry | null): boolean {
+  if (!h) return false;
+  if (h.is_holiday === false) return false;
+  if (h.category_type === 'SCHEDULE') return false;
+  if (
+    h.is_holiday === undefined &&
+    (h.type === 'RAPAT' ||
+      h.type === 'UJIAN' ||
+      h.type === 'UPACARA' ||
+      h.type === 'WORKSHOP' ||
+      h.type === 'OTHER')
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Mengevaluasi apakah targetDateIso (YYYY-MM-DD WIB) masuk ke dalam rentang
+ * `date <= targetDateIso <= COALESCE(end_date, date)`.
+ */
+export function isHolidayRangeMatch(
+  holiday: Pick<HolidayEvaluationEntry, 'date' | 'end_date'> | null | undefined,
+  targetDateIso: string
+): boolean {
+  if (!holiday || !holiday.date || !targetDateIso) return false;
+  const startDate = String(holiday.date).trim().slice(0, 10);
+  const rawEnd = holiday.end_date ? String(holiday.end_date).trim().slice(0, 10) : '';
+  const effectiveEnd = rawEnd && rawEnd >= startDate ? rawEnd : startDate;
+  return startDate <= targetDateIso && targetDateIso <= effectiveEnd;
+}
+
+/**
+ * Memformat rentang tanggal libur/agenda Indonesia singkat (mis. "23 Des 2026" atau "23 Des 2026 – 2 Jan 2027").
+ */
+export function formatHolidayDateRange(startDate: string, endDate?: string | null): string {
+  const shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const fmtOne = (iso: string): string => {
+    const clean = String(iso || '').trim().slice(0, 10);
+    const parts = clean.split('-');
+    if (parts.length !== 3) return clean;
+    const y = parts[0];
+    const m = parseInt(parts[1], 10);
+    const d = parseInt(parts[2], 10);
+    if (Number.isNaN(m) || Number.isNaN(d) || m < 1 || m > 12) return clean;
+    return `${d} ${shortMonths[m - 1]} ${y}`;
+  };
+  const cleanStart = String(startDate || '').trim().slice(0, 10);
+  const cleanEnd = endDate ? String(endDate).trim().slice(0, 10) : '';
+  if (!cleanEnd || cleanEnd <= cleanStart) {
+    return fmtOne(cleanStart);
+  }
+  return `${fmtOne(cleanStart)} – ${fmtOne(cleanEnd)}`;
+}
+
 /**
  * Checks if a given date (or date string YYYY-MM-DD / Date object) is a non-working day (Weekend or Holiday)
- * based on system settings and holiday records.
+ * strictly in Asia/Jakarta timezone (WIB), supporting multi-day `end_date` ranges and Admin's
+ * `allow_attendance` override toggle (ON takes top priority even over overlapping holidays or weekends).
  */
 export function isDateOffDay(
   targetDate: string | Date = new Date(),
   settings?: { saturday_is_holiday?: boolean; sunday_is_holiday?: boolean } | null,
-  holidays?: Array<{
-    date: string;
-    name: string;
-    is_holiday?: boolean;
-    category_type?: string;
-    type?: string;
-  }> | null
-): { isOff: boolean; reason: string } {
+  holidays?: HolidayEvaluationEntry[] | null
+): DateOffDayResult {
   let dateIso = '';
   let dayOfWeek = 0;
 
   if (typeof targetDate === 'string') {
     const cleanStr = targetDate.trim();
-    if (cleanStr.includes('T')) {
-      const d = new Date(cleanStr);
-      if (isNaN(d.getTime())) return { isOff: false, reason: '' };
-      dateIso = cleanStr.substring(0, 10);
-      dayOfWeek = d.getDay();
-    } else {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(cleanStr)) {
       const parts = cleanStr.split('-');
-      if (parts.length === 3) {
-        const y = parseInt(parts[0], 10);
-        const m = parseInt(parts[1], 10);
-        const d = parseInt(parts[2], 10);
-        const localDate = new Date(y, m - 1, d);
-        if (isNaN(localDate.getTime())) return { isOff: false, reason: '' };
-        dateIso = cleanStr;
-        dayOfWeek = localDate.getDay();
-      } else {
-        const d = new Date(cleanStr);
-        if (isNaN(d.getTime())) return { isOff: false, reason: '' };
-        dateIso = d.toISOString().substring(0, 10);
-        dayOfWeek = d.getDay();
-      }
+      const y = parseInt(parts[0], 10);
+      const m = parseInt(parts[1], 10);
+      const d = parseInt(parts[2], 10);
+      const utcCheck = new Date(Date.UTC(y, m - 1, d));
+      if (isNaN(utcCheck.getTime())) return { isOff: false, reason: '' };
+      dateIso = cleanStr;
+      dayOfWeek = utcCheck.getUTCDay();
+    } else {
+      const parsed = new Date(cleanStr);
+      if (isNaN(parsed.getTime())) return { isOff: false, reason: '' };
+      dateIso = getTodayDateInJakarta(parsed);
+      dayOfWeek = getJakartaDayOfWeek(parsed);
     }
   } else if (targetDate instanceof Date) {
     if (isNaN(targetDate.getTime())) return { isOff: false, reason: '' };
-    dateIso = targetDate.toISOString().substring(0, 10);
-    dayOfWeek = targetDate.getDay();
+    dateIso = getTodayDateInJakarta(targetDate);
+    dayOfWeek = getJakartaDayOfWeek(targetDate);
   }
 
   // Auto-resolve global holidays from LocalStorage if not explicitly passed
@@ -611,25 +676,34 @@ export function isDateOffDay(
     } catch {}
   }
 
-  // 1. Check explicit holiday record first
-  // HANYA record yang bertipe Hari Libur resmi yang membuat libur (is_holiday !== false && category_type !== 'SCHEDULE')
-  // Record yang bertipe 'SCHEDULE' (Rapat, UTS/UAS, Upacara, dll) adalah pengingat agenda dan TIDAK membuat guru libur.
+  // 1. Evaluasi seluruh entri Hari Libur resmi yang mencakup dateIso (date <= dateIso <= COALESCE(end_date, date)).
+  // Prioritas utama: apabila ada entri Hari Libur aktif dengan allow_attendance === true (ON),
+  // presensi tetap DIBUKA KHUSUS dan mengalahkan entri libur OFF lain maupun kunci akhir pekan bawaan.
   if (effectiveHolidays && effectiveHolidays.length > 0 && dateIso) {
-    const matchedHoliday = effectiveHolidays.find((h) => {
-      if (h.date !== dateIso) return false;
-      if (h.is_holiday === false) return false;
-      if (h.category_type === 'SCHEDULE') return false;
-      if (
-        h.is_holiday === undefined &&
-        (h.type === 'RAPAT' || h.type === 'UJIAN' || h.type === 'UPACARA' || h.type === 'WORKSHOP' || h.type === 'OTHER')
-      ) {
-        return false;
-      }
-      return true;
-    });
+    const matchingHolidays = effectiveHolidays.filter(
+      (h) => isOfficialHolidayEntry(h) && isHolidayRangeMatch(h, dateIso)
+    );
 
-    if (matchedHoliday) {
-      return { isOff: true, reason: `Hari Libur: ${matchedHoliday.name}` };
+    const openOverrideHoliday = matchingHolidays.find((h) => h.allow_attendance === true);
+    if (openOverrideHoliday) {
+      return {
+        isOff: false,
+        reason: `Presensi dibuka khusus pada Hari Libur: ${openOverrideHoliday.name}`,
+        isHolidayAttendanceOpen: true,
+        holidayName: openOverrideHoliday.name,
+        matchedHoliday: openOverrideHoliday,
+      };
+    }
+
+    const blockingHoliday = matchingHolidays[0];
+    if (blockingHoliday) {
+      return {
+        isOff: true,
+        reason: `Hari Libur: ${blockingHoliday.name}`,
+        isHolidayAttendanceOpen: false,
+        holidayName: blockingHoliday.name,
+        matchedHoliday: blockingHoliday,
+      };
     }
   }
 

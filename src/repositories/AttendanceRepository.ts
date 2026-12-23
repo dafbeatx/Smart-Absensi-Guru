@@ -7,7 +7,12 @@ import { useSyncQueueStore } from '../store/useSyncQueueStore';
 import { CONSTANTS } from '../config/constants';
 import { TelegramService } from '../services/telegram.service';
 import { WhatsAppNotificationService } from '../services/whatsapp-notification.service';
-import { getTodayDateInJakarta } from '../utils/time.utils';
+import {
+  getTodayDateInJakarta,
+  isAutoCheckInRecord,
+  isHolidayRangeMatch,
+  isOfficialHolidayEntry,
+} from '../utils/time.utils';
 import { getOrCreateDeviceUUID, isValidDeviceUUID } from '../utils/device.utils';
 
 export interface ScanAttendanceDTO {
@@ -120,8 +125,47 @@ export class AttendanceRepository {
     if (isOffline) {
       logger.info('AttendanceRepository', 'Device is offline. Enqueuing attendance to IndexedDB...');
       const userId = useAuthStore.getState().user?.id || 'usr_offline';
-      const recordId = 'att_offline_' + Date.now();
+      const todayWibStr = getTodayDateInJakarta(dto.timestamp);
       const isCheckoutOffline = resolveIsCheckoutAttempt();
+
+      // Offline Holiday Guard on CHECK_IN (allows CHECK_OUT if genuine check-in already cached locally)
+      if (!isCheckoutOffline) {
+        let hasCachedGenuineCheckIn = false;
+        try {
+          const rawToday =
+            localStorage.getItem(`smart_absensi_today_attendance_${userId}_${todayWibStr}`) ||
+            localStorage.getItem('smart_absensi_today_record') ||
+            localStorage.getItem('smart_absensi_my_today_record');
+          if (rawToday) {
+            const parsedToday = JSON.parse(rawToday);
+            hasCachedGenuineCheckIn = Boolean(parsedToday?.check_in_time && !isAutoCheckInRecord(parsedToday));
+          }
+        } catch {}
+
+        if (!hasCachedGenuineCheckIn) {
+          try {
+            const cachedHolidaysRaw = localStorage.getItem('smart_absensi_holidays');
+            const cachedHolidays = cachedHolidaysRaw ? JSON.parse(cachedHolidaysRaw) : [];
+            if (Array.isArray(cachedHolidays)) {
+              const matching = cachedHolidays.filter(
+                (h) => isOfficialHolidayEntry(h) && isHolidayRangeMatch(h, todayWibStr)
+              );
+              const hasOpenOverride = matching.some((h) => h.allow_attendance === true);
+              if (!hasOpenOverride && matching.length > 0) {
+                throw new Error(
+                  `Absensi Ditolak! Hari ini adalah Hari Libur: ${matching[0].name}. Presensi diliburkan. (Kode: HOLIDAY_ATTENDANCE_BLOCKED)`
+                );
+              }
+            }
+          } catch (holErr: any) {
+            if (holErr?.message?.includes('HOLIDAY_ATTENDANCE_BLOCKED')) {
+              throw holErr;
+            }
+          }
+        }
+      }
+
+      const recordId = 'att_offline_' + Date.now();
       const effAction: AttendanceAction = isCheckoutOffline ? 'CHECK_OUT' : 'CHECK_IN';
       const effStatus = isCheckoutOffline ? 'PULANG (MODE OFFLINE)' : 'HADIR (MODE OFFLINE)';
       
@@ -251,6 +295,7 @@ export class AttendanceRepository {
 
       const isBusinessValidationError =
         errMsg.includes('Absensi Ditolak!') ||
+        errMsg.includes('HOLIDAY_ATTENDANCE_BLOCKED') ||
         errMsg.includes('Akun guru tidak ditemukan') ||
         errMsg.includes('Sesi pengguna tidak valid');
 

@@ -353,7 +353,7 @@ export const runSecurityConsistencyTestSuite = async (): Promise<{
       user_lng: CONSTANTS.DEFAULTS.GEOFENCE_LNG,
       device_uuid: 'DEV_TEST_UUID',
       user_id: testUser,
-      timestamp: '2026-08-07T07:00:00Z',
+      timestamp: '2026-08-07T07:00:00+07:00',
     });
     assert('Check-Out Protection - Scan 1 is CHECK_IN', scan1.attendance_action === 'CHECK_IN');
 
@@ -365,7 +365,7 @@ export const runSecurityConsistencyTestSuite = async (): Promise<{
       user_lng: CONSTANTS.DEFAULTS.GEOFENCE_LNG,
       device_uuid: 'DEV_TEST_UUID',
       user_id: testUser,
-      timestamp: '2026-08-07T15:00:00Z',
+      timestamp: '2026-08-07T15:00:00+07:00',
     });
     assert('Check-Out Protection - Scan 2 is CHECK_OUT', scan2.attendance_action === 'CHECK_OUT');
 
@@ -377,7 +377,7 @@ export const runSecurityConsistencyTestSuite = async (): Promise<{
       user_lng: CONSTANTS.DEFAULTS.GEOFENCE_LNG,
       device_uuid: 'DEV_TEST_UUID',
       user_id: testUser,
-      timestamp: '2026-08-07T17:30:00Z',
+      timestamp: '2026-08-07T17:30:00+07:00',
     });
     assert('Check-Out Protection - 3rd Scan Returns ALREADY_COMPLETED', scan3.attendance_action === 'ALREADY_COMPLETED');
   } catch (e) {

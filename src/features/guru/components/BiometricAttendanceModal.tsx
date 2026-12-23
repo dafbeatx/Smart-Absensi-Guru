@@ -27,8 +27,12 @@ import type { BiometricPointsGateResult } from '../../../utils/biometric-gate.ut
 import { useAuthStore } from '../../../store/useAuthStore';
 import { logger } from '../../../utils/logger.utils';
 import { NotificationService } from '../../../services/notification-permission.service';
-import { getTodayDateInJakarta } from '../../../utils/time.utils';
-import type { SystemSettings, UserProfile } from '../../../types/database.types';
+import {
+  getTodayDateInJakarta,
+  isAutoCheckInRecord,
+  isDateOffDay,
+} from '../../../utils/time.utils';
+import type { HolidayRecord, SystemSettings, UserProfile } from '../../../types/database.types';
 import { RadarLocationVerificationModal } from '../../attendance/components/RadarLocationVerificationModal';
 
 export interface BiometricAttendanceModalProps {
@@ -290,7 +294,9 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
             localStorage.getItem('smart_absensi_my_today_record');
           if (raw) {
             const parsed = JSON.parse(raw);
-            if (parsed?.check_in_time && !parsed?.check_out_time) return true;
+            if (parsed?.check_in_time && !parsed?.check_out_time && !isAutoCheckInRecord(parsed)) {
+              return true;
+            }
           }
           // SDC-AIR: Check if there is an active morning correction for today
           if (user?.id) {
@@ -304,6 +310,22 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
         } catch {}
         return false;
       })();
+
+      if (!isAlreadyCheckedIn) {
+        try {
+          const cachedRaw = typeof window !== 'undefined' ? localStorage.getItem('smart_absensi_holidays') : null;
+          const cachedHolidays: HolidayRecord[] = cachedRaw ? JSON.parse(cachedRaw) : [];
+          const offCheck = isDateOffDay(todayStr, settings, Array.isArray(cachedHolidays) ? cachedHolidays : []);
+          if (offCheck.isOff) {
+            setBioError(
+              `Absensi Ditolak! Hari ini (${todayStr} WIB) adalah ${offCheck.reason || 'Hari Libur Sekolah'}. Presensi masuk ditutup sementara.`
+            );
+            SoundService.play('ERROR');
+            setIsVerifyingBio(false);
+            return;
+          }
+        } catch {}
+      }
 
       const scanRes = await AttendanceRepository.scanAttendance({
         token: activeToken,

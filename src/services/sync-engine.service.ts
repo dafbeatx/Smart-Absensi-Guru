@@ -5,6 +5,7 @@ import { useSyncQueueStore } from '../store/useSyncQueueStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { useToastStore } from '../store/useToastStore';
 import { getOrCreateDeviceUUID, isPermanentDeviceRejectionError, isValidDeviceUUID } from '../utils/device.utils';
+import { isPermanentOfflineSyncError } from './offline-sync.service';
 
 export class SyncEngine {
   private static isSyncing = false;
@@ -169,9 +170,9 @@ export class SyncEngine {
             continue;
           }
 
-          // Anti infinite-retry: penolakan perangkat permanen (1 Akun = 1 HP / 1 HP = 1 Akun / Desktop)
+          // Anti infinite-retry: penolakan permanen (perangkat atau hari libur aktif)
           // langsung ditandai FAILED agar tidak membebani kuota Supabase terus-menerus.
-          if (isPermanentDeviceRejectionError(errMsg)) {
+          if (isPermanentDeviceRejectionError(errMsg) || isPermanentOfflineSyncError(errMsg)) {
             item.sync_status = 'FAILED';
             item.failure_reason = errMsg;
             item.retry_count = (item.retry_count || 0) + 1;
@@ -180,7 +181,9 @@ export class SyncEngine {
               .getState()
               .showToast(
                 'error',
-                'Sinkronisasi Presensi Ditolak Perangkat',
+                errMsg.includes('HOLIDAY_ATTENDANCE_BLOCKED') || errMsg.toLowerCase().includes('hari libur')
+                  ? 'Sinkronisasi Ditolak (Hari Libur)'
+                  : 'Sinkronisasi Presensi Ditolak Perangkat',
                 errMsg.replace(/^Absensi Ditolak!\s*/i, '')
               );
             continue;
