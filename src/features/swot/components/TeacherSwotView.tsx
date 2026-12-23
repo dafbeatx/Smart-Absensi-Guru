@@ -289,7 +289,7 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
           onBack={() => setActiveResults(null)}
         />
       ) : (
-        <div className="fixed inset-0 z-40 w-full h-dvh bg-[#F4F6F8] flex flex-col overflow-hidden md:static md:inset-auto md:z-auto md:h-auto md:bg-transparent text-[#023246]">
+        <div className="fixed inset-0 z-[60] w-full h-dvh bg-[#F4F6F8] flex flex-col overflow-hidden md:static md:inset-auto md:z-auto md:h-auto md:bg-transparent text-[#023246]">
           {/* Header Ramping & Jelas */}
           <header className="min-h-13 px-3 sm:px-5 py-2 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0 md:rounded-2xl md:border md:max-w-5xl md:w-full md:mx-auto md:mt-5 pt-[max(8px,env(safe-area-inset-top))]">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -462,7 +462,7 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end md:items-center justify-center p-0 md:p-4"
+          className="fixed inset-0 z-[80] bg-slate-900/60 backdrop-blur-xs flex items-end md:items-center justify-center p-0 md:p-4"
         >
           <div className="w-full md:max-w-md bg-white rounded-t-3xl md:rounded-2xl p-4 sm:p-5 pb-[max(18px,env(safe-area-inset-bottom))] shadow-2xl space-y-3.5">
             <div className="flex items-start justify-between gap-3">
