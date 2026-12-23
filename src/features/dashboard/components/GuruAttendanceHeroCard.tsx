@@ -123,11 +123,11 @@ export const GuruAttendanceHeroCard: React.FC<GuruAttendanceHeroCardProps> = ({
       {isAttendanceBlockedHoliday ? (
         <div
           role="status"
-          className="rounded-xl bg-[#094736] border border-amber-300/35 px-3 py-2 flex items-start gap-2 text-xs text-amber-100 leading-relaxed"
+          className="rounded-xl bg-[#094736] border border-amber-300/35 px-3 py-2 flex items-center gap-2 text-xs text-amber-100 leading-relaxed"
         >
-          <CalendarOff className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" aria-hidden="true" />
+          <CalendarOff className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
           <span>
-            Presensi masuk ditutup: {holidayBlockReason || 'Hari libur sekolah / akhir pekan'}.
+            Presensi masuk hari ini ditutup sementara.
           </span>
         </div>
       ) : isHolidayAttendanceOpen ? (

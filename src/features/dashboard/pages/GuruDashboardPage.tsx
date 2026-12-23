@@ -50,6 +50,15 @@ import { PengimbasanPresentationModal } from '../../administration/components/Pe
 import { ExamScheduleAndProctorModal } from '../../administration/components/ExamScheduleAndProctorModal';
 import { MeetingMinutesView } from '../../meeting-minutes/components/MeetingMinutesView';
 import { TeacherSwotView } from '../../swot/components/TeacherSwotView';
+import { TeacherSwotFormModal } from '../../swot/components/TeacherSwotFormModal';
+import {
+  SWOT_UPDATED_EVENT,
+  TeacherSwotRepository,
+} from '../../../repositories/TeacherSwotRepository';
+import type {
+  SubmitSwotResponseDTO,
+  SwotCampaignSummary,
+} from '../../../types/teacher-swot.types';
 
 const OralExamAssessmentModal = React.lazy(() =>
   import('../../administration/components/OralExamAssessmentModal').then((m) => ({
@@ -67,7 +76,7 @@ import {
 } from '../../../services/research-survey.service';
 import { isUserSarprasOfficer } from '../../sarpras/utils/sarpras-access.utils';
 import { PermissionGuardService } from '../../../services/permission-guard.service';
-import { ArrowLeft, ArrowRight, ChevronRight, Compass, Lock } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, ChevronRight, ClipboardCheck, Compass, Lock } from 'lucide-react';
 import {
   SagaAdminHubIcon,
   SagaAppDownloadIcon,
@@ -558,6 +567,8 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     };
   }, [effectiveUser, token]);
   const [isExamScheduleModalOpen, setIsExamScheduleModalOpen] = useState(false);
+  const [swotCampaigns, setSwotCampaigns] = useState<SwotCampaignSummary[]>([]);
+  const [quickSwotCampaign, setQuickSwotCampaign] = useState<SwotCampaignSummary | null>(null);
   const [isExamScheduleReadOnly, setIsExamScheduleReadOnly] = useState(false);
   const [examScheduleInitialTab, setExamScheduleInitialTab] = useState<'proctors' | 'subjects' | 'my_schedule' | 'ai_prompt' | 'form'>('proctors');
   const [studentBehaviorInitialTab, setStudentBehaviorInitialTab] = useState<'KEBAIKAN' | 'KEDISIPLINAN'>('KEBAIKAN');
@@ -1226,6 +1237,31 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     todayAttendance?.check_in_time && !isAutoCheckInRecord(todayAttendance)
   );
   const isAttendanceBlockedHoliday = Boolean(isTodayOff.isOff && !hasGenuineCheckInToday);
+
+  const featuredSwotCampaign = useMemo(() => {
+    const activeList = swotCampaigns.filter((c) => c.status === 'ACTIVE');
+    if (activeList.length === 0) return null;
+    const posTxt = `${effectiveUser?.position || ''} ${
+      Array.isArray(effectiveUser?.teaching_assignment)
+        ? effectiveUser?.teaching_assignment.join(' ')
+        : effectiveUser?.teaching_assignment || ''
+    }`.toUpperCase();
+    const isSmaTeacher = posTxt.includes('SMA') || posTxt.includes('SALAAM');
+    const isSmpTeacher = posTxt.includes('SMP') || posTxt.includes('ITTIHADIYAH');
+    const isWaliTeacher = posTxt.includes('WALI');
+
+    const audienceMatches = activeList.filter((c) => {
+      if (c.targetAudience === 'ALL') return true;
+      if (c.targetAudience === 'GURU_SMA') return isSmaTeacher || !isSmpTeacher;
+      if (c.targetAudience === 'GURU_SMP') return isSmpTeacher || !isSmaTeacher;
+      if (c.targetAudience === 'WALI_KELAS') return isWaliTeacher;
+      return true;
+    });
+    const pool = audienceMatches;
+    if (pool.length === 0) return null;
+    const pending = pool.find((c) => !c.hasSubmitted);
+    return pending || pool[0] || null;
+  }, [swotCampaigns, effectiveUser?.position, effectiveUser?.teaching_assignment]);
 
   // Syarat keamanan & keadilan Sidik Jari: minimal 200 poin pada bulan berjalan (WIB) untuk semua role
   const myBiometricPointGate = useMemo(
@@ -2098,6 +2134,17 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     loadAllData();
     loadAllDataRef.current = loadAllData;
 
+    const refreshSwotSlice = async () => {
+      if (!effectiveUser?.id) return;
+      try {
+        const list = await TeacherSwotRepository.getCampaigns(token || undefined);
+        setSwotCampaigns(Array.isArray(list) ? list : []);
+      } catch {
+        // silent fail on Home so dashboard stays calm
+      }
+    };
+    void refreshSwotSlice();
+
     // Auto-ensure Web Push registration to cloud if permission is already granted
     if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
       NotificationService.subscribeUserToPush(effectiveUser.id).catch(() => {});
@@ -2371,6 +2418,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     };
     window.addEventListener('smart_absensi_teachers_updated', handleTeachersInstantSync);
     window.addEventListener('smart_absensi_holidays_updated', handleHolidaysUpdated);
+    window.addEventListener(SWOT_UPDATED_EVENT, refreshSwotSlice);
     window.addEventListener('smart_absensi_notifications_read_updated', handleNotificationsReadUpdated);
     window.addEventListener('smart_absensi_policy_updated', refreshSettingsOnPolicyUpdate);
     window.addEventListener('smart_absensi_leaves_updated', debouncedRefreshAttendanceSlice);
@@ -2393,6 +2441,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       window.removeEventListener('smart_absensi_navigate_from_notification', handleNotificationNavigate);
       window.removeEventListener('smart_absensi_teachers_updated', handleTeachersInstantSync);
       window.removeEventListener('smart_absensi_holidays_updated', handleHolidaysUpdated);
+      window.removeEventListener(SWOT_UPDATED_EVENT, refreshSwotSlice);
       window.removeEventListener('smart_absensi_notifications_read_updated', handleNotificationsReadUpdated);
       window.removeEventListener('smart_absensi_policy_updated', refreshSettingsOnPolicyUpdate);
       window.removeEventListener('smart_absensi_leaves_updated', debouncedRefreshAttendanceSlice);
@@ -3941,7 +3990,10 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
               if (isTodayOff.isOff && !hasGenuineCheckInToday) {
                 statusVariant = 'HOLIDAY';
                 statusHeadline = 'Hari Libur Sekolah';
-                scheduleHint = isTodayOff.reason || 'Tidak ada kewajiban presensi hari ini';
+                scheduleHint =
+                  isTodayOff.holidayName ||
+                  (isTodayOff.reason || '').replace(/^Hari Libur:\s*/i, '') ||
+                  'Tidak ada kewajiban presensi hari ini';
               } else if (isAutoCheckInToday) {
                 const isReadyToCheckout = nowTimeJakarta >= checkoutStart;
                 statusVariant = isReadyToCheckout ? 'READY_OUT' : 'WAITING';
@@ -4026,6 +4078,73 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                 />
               );
             })()}
+
+            {/* 1.35 Kartu Sorotan Survei SWOT Aktif (Ringkas & Ter-cache L1) */}
+            {featuredSwotCampaign && (
+              featuredSwotCampaign.hasSubmitted ? (
+                <section
+                  aria-label="Status Survei SWOT Guru"
+                  className="bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2.5"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <CheckCircle2 className="w-4 h-4 text-[#0D5C46] shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-slate-800">
+                        Survei SWOT sudah diisi
+                      </p>
+                      <p className="text-xs text-slate-500 truncate">
+                        {featuredSwotCampaign.title}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSwotReturnTarget('HOME');
+                      setActiveTab('BERANDA');
+                      setBerandaLayer('SWOT_SURVEY');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="min-h-9 px-2.5 rounded-lg text-xs font-semibold text-[#0D5C46] hover:bg-emerald-50 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Lihat Hasil
+                  </button>
+                </section>
+              ) : (
+                <section
+                  aria-label="Ajakan Mengisi Survei SWOT Aktif"
+                  className="bg-emerald-50/80 border border-emerald-200/90 rounded-2xl p-3.5 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                      <span className="inline-flex items-center gap-1 font-semibold text-[#0D5C46]">
+                        <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+                        <span>Survei SWOT Aktif</span>
+                      </span>
+                      <span className="text-slate-600">
+                        &middot;{' '}
+                        {featuredSwotCampaign.identityPolicy === 'NAMED_ONLY'
+                          ? 'Bernama'
+                          : featuredSwotCampaign.identityPolicy === 'ANONYMOUS_ONLY'
+                            ? 'Anonim'
+                            : 'Anonim / Nama'}
+                      </span>
+                    </div>
+                    <h3 className="text-sm font-semibold text-[#0F172A] leading-snug line-clamp-2">
+                      {featuredSwotCampaign.title}
+                    </h3>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setQuickSwotCampaign(featuredSwotCampaign)}
+                    className="min-h-10 px-3.5 rounded-xl bg-[#0D5C46] hover:bg-[#094736] text-white text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                  >
+                    Isi Survei
+                  </button>
+                </section>
+              )
+            )}
 
             {/* 1.4 & 1.5 Strip Catatan Survei Guru & Prakiraan Cuaca Area Sekolah */}
             <div className="space-y-3">
@@ -6721,6 +6840,46 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
 
       {/* Indikator Status Koneksi & Antrean Sinkronisasi Dexie.js */}
       <OfflineSyncIndicator />
+
+      {/* Formulir Cepat Survei SWOT Aktif dari Beranda Guru */}
+      {quickSwotCampaign && (
+        <TeacherSwotFormModal
+          campaign={quickSwotCampaign}
+          currentUser={effectiveUser}
+          teachers={[]}
+          authToken={token || undefined}
+          onSubmit={async (dto: SubmitSwotResponseDTO) => {
+            await TeacherSwotRepository.submitResponse(dto, token || undefined);
+            setSwotCampaigns((prev) =>
+              prev.map((c) =>
+                c.id === dto.campaignId
+                  ? {
+                      ...c,
+                      hasSubmitted: true,
+                      participantCount: c.participantCount + 1,
+                    }
+                  : c
+              )
+            );
+            setQuickSwotCampaign(null);
+            showToast(
+              'success',
+              'Analisis SWOT Terkirim',
+              'Terima kasih. Masukan Anda telah tersimpan.'
+            );
+          }}
+          onClose={(hadSavedDraft) => {
+            setQuickSwotCampaign(null);
+            if (hadSavedDraft) {
+              showToast(
+                'info',
+                'Draf Tersimpan Otomatis',
+                'Draf tersimpan otomatis di perangkat ini dan dapat dilanjutkan kapan saja.'
+              );
+            }
+          }}
+        />
+      )}
     </div>
   );
 };

@@ -26,6 +26,11 @@ import {
   saveSwotLocalDraft,
 } from '../../repositories/TeacherSwotRepository';
 import { buildTeacherSwotPrintHtml } from '../../utils/teacher-swot-print.utils';
+import {
+  evaluateSwotWizardSubmitGuard,
+  SWOT_STEP_TRANSITION_COOLDOWN_MS,
+  SWOT_TOTAL_STEPS,
+} from '../../utils/swot-wizard-guard.utils';
 import { ProviderFactory } from '../../providers/provider-factory';
 import { MockProvider } from '../../providers/mock-provider.service';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -1252,6 +1257,76 @@ export async function runTeacherSwotTestSuite(): Promise<TestSuiteResult> {
         mockGuruDetail!.responses.length === 0 &&
         mockKepsekDetail?.responses[0]?.coachingFeedback?.targetTeacherId === mockGuruB.id,
       'SWOT 14. Schema Resilience, Wizard Draft & MockProvider: Handles missing coaching_feedback (PGRST204), preserves 4-step draft & enforces MockProvider isolation'
+    );
+
+    // 15. Wizard Anti-Auto-Submit Step Guard & Zero-Emoji Verification
+    const baseTime = 1_798_000_000_000;
+    const step3AutoBlock = evaluateSwotWizardSubmitGuard({
+      currentStep: 3,
+      totalSteps: SWOT_TOTAL_STEPS,
+      explicitSubmitIntent: true,
+      enteredFinalStepAtMs: baseTime,
+      nowMs: baseTime + 1000,
+    });
+    const implicitStep4Block = evaluateSwotWizardSubmitGuard({
+      currentStep: 4,
+      totalSteps: SWOT_TOTAL_STEPS,
+      explicitSubmitIntent: false,
+      enteredFinalStepAtMs: baseTime,
+      nowMs: baseTime + 1000,
+    });
+    const fastDoubleTapBlock = evaluateSwotWizardSubmitGuard({
+      currentStep: 4,
+      totalSteps: SWOT_TOTAL_STEPS,
+      explicitSubmitIntent: true,
+      enteredFinalStepAtMs: baseTime,
+      nowMs: baseTime + 120,
+      cooldownMs: SWOT_STEP_TRANSITION_COOLDOWN_MS,
+    });
+    const validFinalSubmit = evaluateSwotWizardSubmitGuard({
+      currentStep: 4,
+      totalSteps: SWOT_TOTAL_STEPS,
+      explicitSubmitIntent: true,
+      enteredFinalStepAtMs: baseTime,
+      nowMs: baseTime + SWOT_STEP_TRANSITION_COOLDOWN_MS + 50,
+      cooldownMs: SWOT_STEP_TRANSITION_COOLDOWN_MS,
+    });
+
+    const swotFormSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/features/swot/components/TeacherSwotFormModal.tsx'),
+      'utf8'
+    );
+    const hasDistinctButtonKeys =
+      swotFormSrc.includes('key="btn-next-step"') &&
+      swotFormSrc.includes('key="btn-submit-swot"') &&
+      swotFormSrc.includes('key="footer-step-final"') &&
+      swotFormSrc.includes('e.preventDefault();') &&
+      swotFormSrc.includes('e.stopPropagation();');
+
+    const checkedUiFiles = [
+      'src/features/swot/components/TeacherSwotFormModal.tsx',
+      'src/features/dashboard/components/GuruDashboardHeader.tsx',
+      'src/features/dashboard/components/GuruSurveyNotesTicker.tsx',
+      'src/components/dashboard/SchoolWeatherStrip.tsx',
+      'src/components/ui/AIAssistantDrawer.tsx',
+      'src/features/dashboard/components/GuruAttendanceHeroCard.tsx',
+    ];
+    const hasAnyEmojiInTouchedUi = checkedUiFiles.some((rel) =>
+      emojiRegex.test(fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8'))
+    );
+
+    assert(
+      !step3AutoBlock.allowed &&
+        step3AutoBlock.action === 'ADVANCE_STEP' &&
+        !implicitStep4Block.allowed &&
+        implicitStep4Block.action === 'IMPLICIT_BLOCK' &&
+        !fastDoubleTapBlock.allowed &&
+        fastDoubleTapBlock.action === 'COOLDOWN_BLOCK' &&
+        validFinalSubmit.allowed &&
+        validFinalSubmit.action === 'SUBMIT' &&
+        hasDistinctButtonKeys &&
+        !hasAnyEmojiInTouchedUi,
+      'SWOT 15. Wizard Anti-Auto-Submit Guard & Clean Mobile UI: Blocks step<4, implicit submit, and <350ms double-tap while ensuring distinct button keys & 0 Unicode emojis'
     );
   } catch (err: any) {
     assert(false, 'Teacher SWOT Test Suite: Unexpected exception', err?.message || String(err));

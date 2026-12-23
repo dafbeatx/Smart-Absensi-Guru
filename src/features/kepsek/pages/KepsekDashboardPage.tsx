@@ -1326,7 +1326,10 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
     if (isTodayOff.isOff && !hasGenuineCheckInToday) {
       statusVariant = 'HOLIDAY';
       statusHeadline = 'Hari Libur Sekolah';
-      scheduleHint = isTodayOff.reason || 'Tidak ada kewajiban presensi hari ini';
+      scheduleHint =
+        isTodayOff.holidayName ||
+        (isTodayOff.reason || '').replace(/^Hari Libur:\s*/i, '') ||
+        'Tidak ada kewajiban presensi hari ini';
     } else if (isAutoIn) {
       const readyOut = nowTimeJakarta >= checkoutStart;
       statusVariant = readyOut ? 'READY_OUT' : 'WAITING';

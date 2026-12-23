@@ -20,11 +20,11 @@ import { isFeatureEnabled } from '../../config/feature-flags.config';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useBackHandler, BACK_PRIORITIES } from '../../hooks/useBackNavigation';
 
-const AI_LAUNCHER_POS_KEY = 'smart_absensi_ai_launcher_pos_v1';
+const AI_LAUNCHER_POS_KEY = 'smart_absensi_ai_launcher_pos_v2';
 const AI_LAUNCHER_DISMISSED_KEY = 'smart_absensi_ai_launcher_dismissed_session';
 const SAGA_VOICE_PREFS_KEY = 'smart_absensi_saga_voice_prefs_v1';
-const COMPACT_SIZE = 44;
-const EXPANDED_SIZE = 64;
+const COMPACT_SIZE = 38;
+const EXPANDED_SIZE = 58;
 const EDGE_MARGIN = 12;
 const DRAG_THRESHOLD_PX = 6;
 
@@ -103,8 +103,8 @@ const getDefaultLauncherPosition = (): LauncherPosition => {
   if (typeof window === 'undefined') return { x: 280, y: 520 };
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const rightGap = vw >= 640 ? 24 : 14;
-  const bottomGap = vw >= 640 ? 24 : 96;
+  const rightGap = vw >= 640 ? 24 : 12;
+  const bottomGap = vw >= 640 ? 24 : 84;
   return {
     x: Math.max(EDGE_MARGIN, vw - COMPACT_SIZE - rightGap),
     y: Math.max(EDGE_MARGIN, vh - COMPACT_SIZE - bottomGap),
@@ -563,7 +563,7 @@ export const AIAssistantDrawer: React.FC = () => {
             title={isLauncherExpanded ? 'Ketuk lagi untuk buka Tanya SAGA' : 'Tanya SAGA (geser untuk pindah posisi)'}
             className={`w-full h-full rounded-full bg-white hover:bg-[#F6F5F0] border flex items-center justify-center cursor-grab active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-[#0E5A42] transition-all duration-200 ${isLauncherExpanded ? 'border-[#0E5A42]/50 shadow-[0_10px_28px_rgba(15,37,48,0.22)] ring-4 ring-[#0E5A42]/10' : 'border-[#DCDAD0] shadow-lg active:scale-95'}`}
           >
-            <SagaEmblemIcon className={`transition-all duration-200 ${isLauncherExpanded ? 'w-10 h-10' : 'w-7 h-7'}`} />
+            <SagaEmblemIcon className={`transition-all duration-200 ${isLauncherExpanded ? 'w-9 h-9' : 'w-6 h-6'}`} />
           </button>
           {!isLauncherExpanded && (
             <span className="pointer-events-none absolute -top-2 -right-2 px-1.5 py-0.5 rounded-full bg-[#0E5A42] text-white text-[9px] font-extrabold tracking-tight shadow-xs border border-white">

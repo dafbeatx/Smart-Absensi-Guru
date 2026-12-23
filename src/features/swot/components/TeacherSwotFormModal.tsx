@@ -35,6 +35,11 @@ import {
   saveSwotLocalDraft,
   TeacherSwotRepository,
 } from '../../../repositories/TeacherSwotRepository';
+import {
+  evaluateSwotWizardSubmitGuard,
+  SWOT_STEP_TRANSITION_COOLDOWN_MS,
+  SWOT_TOTAL_STEPS,
+} from '../../../utils/swot-wizard-guard.utils';
 import { BACK_PRIORITIES, useBackHandler } from '../../../hooks/useBackNavigation';
 
 export interface TeacherSwotFormModalProps {
@@ -117,6 +122,8 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
   const userId = currentUser?.id || 'anon';
   const canSelectAnyUser = isSwotCampaignManagerRole(currentUser?.role);
   const scrollContainerRef = useRef<HTMLElement | null>(null);
+  const enteredFinalStepAtRef = useRef<number>(0);
+  const explicitSubmitIntentRef = useRef<boolean>(false);
 
   const forcedPolicy = campaign.identityPolicy;
   const defaultIdentity: SwotIdentityChoice =
@@ -172,6 +179,10 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
     if (!saved) return;
     if (saved.currentStep && [1, 2, 3, 4].includes(saved.currentStep)) {
       setCurrentStep(saved.currentStep);
+      if (saved.currentStep === SWOT_TOTAL_STEPS) {
+        enteredFinalStepAtRef.current = Date.now();
+        explicitSubmitIntentRef.current = false;
+      }
     }
     if (forcedPolicy === 'CHOICE') {
       setIdentityChoice(saved.identityChoice || 'ANONYMOUS');
@@ -384,6 +395,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
 
   const handleNextStep = () => {
     setFormError(null);
+    explicitSubmitIntentRef.current = false;
 
     if (currentStep === 1) {
       if (!respondentUnit) {
@@ -412,6 +424,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
         );
         return;
       }
+      enteredFinalStepAtRef.current = Date.now();
       setCurrentStep(4);
       scrollBodyTop();
     }
@@ -419,6 +432,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
 
   const handlePrevStep = () => {
     setFormError(null);
+    explicitSubmitIntentRef.current = false;
     if (currentStep > 1) {
       setCurrentStep((prev) => (prev - 1) as WizardStep);
       scrollBodyTop();
@@ -427,8 +441,21 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (currentStep < 4) {
-      handleNextStep();
+    const hadExplicitIntent = explicitSubmitIntentRef.current;
+    explicitSubmitIntentRef.current = false;
+
+    const decision = evaluateSwotWizardSubmitGuard({
+      currentStep,
+      totalSteps: SWOT_TOTAL_STEPS,
+      explicitSubmitIntent: hadExplicitIntent,
+      enteredFinalStepAtMs: enteredFinalStepAtRef.current,
+      cooldownMs: SWOT_STEP_TRANSITION_COOLDOWN_MS,
+    });
+
+    if (!decision.allowed) {
+      if (decision.action === 'ADVANCE_STEP') {
+        handleNextStep();
+      }
       return;
     }
 
@@ -510,6 +537,14 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
   const formContent = (
     <form
       onSubmit={handleFormSubmit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && e.target instanceof HTMLElement) {
+          const tag = e.target.tagName.toUpperCase();
+          if (tag !== 'TEXTAREA' && tag !== 'BUTTON') {
+            e.preventDefault();
+          }
+        }
+      }}
       className="fixed inset-0 z-80 w-full h-dvh bg-[#F4F6F8] flex flex-col overflow-hidden"
     >
       {/* ZONE 1: STICKY HEADER 1 BARIS RAMPING + PROGRES SINKRON */}
@@ -1024,27 +1059,44 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
       <footer className="sticky bottom-0 z-20 shrink-0 bg-white border-t border-slate-200 px-3.5 sm:px-5 py-2.5 pb-[max(10px,env(safe-area-inset-bottom))]">
         <div className="w-full max-w-xl mx-auto">
           {currentStep === 1 ? (
-            <button
-              type="button"
-              onClick={handleNextStep}
-              className="w-full min-h-11 px-4 rounded-xl bg-[#0D5C46] hover:bg-[#094333] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
-            >
-              <span>Lanjut ke Survei</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          ) : currentStep < 4 ? (
-            <div className="grid grid-cols-2 gap-2.5">
+            <div key="footer-step-1">
               <button
+                key="btn-start-step"
                 type="button"
-                onClick={handlePrevStep}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleNextStep();
+                }}
+                className="w-full min-h-11 px-4 rounded-xl bg-[#0D5C46] hover:bg-[#094333] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+              >
+                <span>Lanjut ke Survei</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          ) : currentStep < SWOT_TOTAL_STEPS ? (
+            <div key="footer-step-mid" className="grid grid-cols-2 gap-2.5">
+              <button
+                key="btn-prev-step"
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handlePrevStep();
+                }}
                 className="min-h-11 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Sebelumnya</span>
               </button>
               <button
+                key="btn-next-step"
                 type="button"
-                onClick={handleNextStep}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleNextStep();
+                }}
                 className="min-h-11 px-3 rounded-xl bg-[#0D5C46] hover:bg-[#094333] text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
               >
                 <span>Lanjut</span>
@@ -1052,10 +1104,15 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-2.5">
+            <div key="footer-step-final" className="flex items-center gap-2.5">
               <button
+                key="btn-prev-final"
                 type="button"
-                onClick={handlePrevStep}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handlePrevStep();
+                }}
                 disabled={isSubmitting}
                 className="min-h-11 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-60 text-slate-800 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors"
               >
@@ -1063,8 +1120,12 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                 <span>Sebelumnya</span>
               </button>
               <button
+                key="btn-submit-swot"
                 type="submit"
                 disabled={isSubmitting}
+                onClick={() => {
+                  explicitSubmitIntentRef.current = true;
+                }}
                 className="flex-1 min-h-11 px-3.5 rounded-xl bg-[#0D5C46] hover:bg-[#094333] disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
               >
                 {isSubmitting ? (
@@ -1077,8 +1138,8 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                     <Send className="w-4 h-4 shrink-0" />
                     <span className="truncate">
                       {identityChoice === 'ANONYMOUS'
-                        ? 'Kirim SWOT (Anonim)'
-                        : 'Kirim SWOT (Bernama)'}
+                        ? 'Kirim Analisis SWOT (Anonim)'
+                        : 'Kirim Analisis SWOT (Bernama)'}
                     </span>
                   </>
                 )}
