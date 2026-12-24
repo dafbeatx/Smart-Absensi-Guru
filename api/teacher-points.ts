@@ -195,7 +195,29 @@ export default async function handler(req: any, res: any) {
         });
       }
 
-      const cleanRows = (data || []).map((row: any) => ({
+      // Jika meminta seluruh data ('ALL'), saring BIOMETRIC_REDEEM agar saldo/penukaran antar guru tetap privat.
+      // Jika meminta data user spesifik, verifikasi sesi pemilik / Admin / Kepsek sebelum menyertakan BIOMETRIC_REDEEM.
+      const cleanReqUserId = typeof user_id === 'string' ? user_id.trim() : '';
+      let includePrivateRedemptions = false;
+      if (cleanReqUserId && cleanReqUserId !== 'ALL') {
+        const readAuth = await authenticateUser(req);
+        if (readAuth.ok) {
+          const readRole = String(readAuth.role || readAuth.user?.role || '').toUpperCase().trim();
+          const isPriv = ['ADMIN', 'OPERATOR', 'KEPSEK', 'KEPALA SEKOLAH', 'SUPERADMIN'].includes(readRole);
+          if (readAuth.userId === cleanReqUserId || isPriv) {
+            includePrivateRedemptions = true;
+          }
+        }
+      }
+
+      const visibleRows = (data || []).filter((row: any) => {
+        if (row?.activity_type === 'BIOMETRIC_REDEEM' && !includePrivateRedemptions) {
+          return false;
+        }
+        return true;
+      });
+
+      const cleanRows = visibleRows.map((row: any) => ({
         ...row,
         title: repairUtf8Mojibake(row.title),
         description: row.description ? repairUtf8Mojibake(row.description) : row.description,
@@ -328,6 +350,183 @@ export default async function handler(req: any, res: any) {
         return res.status(200).json({
           success: true,
           data: savedDec || decisionRecord,
+        });
+      }
+
+      // ── Sub-Aksi C: Tukar Kekurangan Poin dari Akumulasi untuk Akses Sidik Jari ────────
+      if (body.action === 'REDEEM_BIOMETRIC') {
+        const strictAuth = await authenticateUser(req);
+        if (!strictAuth.ok) {
+          return res.status(strictAuth.status).json({
+            success: false,
+            errorCode: strictAuth.errorCode,
+            errorMessage: strictAuth.errorMessage,
+          });
+        }
+
+        const isPrivManager = ['ADMIN', 'OPERATOR', 'KEPSEK', 'KEPALA SEKOLAH', 'SUPERADMIN'].includes(callerRole);
+        const requestedTarget = typeof body.user_id === 'string' && body.user_id.trim() ? body.user_id.trim() : '';
+        const targetUid = isPrivManager && requestedTarget ? requestedTarget : strictAuth.userId;
+
+        if (!targetUid) {
+          return res.status(400).json({
+            success: false,
+            errorCode: 'VALIDATION_ERROR',
+            errorMessage: 'User ID wajib tersedia untuk menukar poin.',
+          });
+        }
+
+        const todayWib = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Asia/Jakarta',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }).format(new Date());
+        const currentMonthWib = todayWib.slice(0, 7);
+
+        const { data: userRows, error: fetchPtsErr } = await serverSupabase
+          .from('teacher_point_history')
+          .select('id, user_id, date, points, activity_type, status, idempotency_key, source, occurred_at, created_at')
+          .eq('user_id', targetUid);
+
+        if (fetchPtsErr) {
+          return res.status(500).json({
+            success: false,
+            errorCode: 'DATABASE_ERROR',
+            errorMessage: 'Gagal memeriksa saldo akumulasi poin guru.',
+          });
+        }
+
+        let currentMonthNet = 0;
+        let previousMonthsNet = 0;
+        let monthlyRedeemedTopup = 0;
+        let totalRedeemedAllTime = 0;
+        const seenKeys = new Set<string>();
+
+        for (const r of userRows || []) {
+          if (!r || r.status === 'VOIDED') continue;
+          const k = r.id ? `id:${String(r.id)}` : r.idempotency_key ? `ik:${String(r.idempotency_key)}` : '';
+          if (k && seenKeys.has(k)) continue;
+          if (k) seenKeys.add(k);
+
+          const pts = Math.round(Number(r.points) || 0);
+          const rawD = String(r.date || r.created_at || '').trim();
+          if (r.activity_type === 'BIOMETRIC_REDEEM') {
+            const spent = Math.abs(pts);
+            const srcMatch = /^BIOMETRIC_MONTH:(\d{4}-\d{2})$/.exec(String(r.source || '').trim());
+            const idemMatch = /:(\d{4}-\d{2})(?::|$)/.exec(String(r.idempotency_key || '').trim());
+            const mTarget = srcMatch?.[1] || idemMatch?.[1] || rawD.slice(0, 7);
+            if (mTarget <= currentMonthWib) {
+              totalRedeemedAllTime += spent;
+              if (mTarget === currentMonthWib) monthlyRedeemedTopup += spent;
+            }
+            continue;
+          }
+
+          const logMonth = rawD.slice(0, 7);
+          if (logMonth > currentMonthWib) continue;
+          if (logMonth === currentMonthWib) currentMonthNet += pts;
+          else previousMonthsNet += pts;
+        }
+
+        const currentPoints = Math.max(0, currentMonthNet);
+        const previousClamped = Math.max(0, previousMonthsNet);
+        const totalEarned = previousClamped + currentPoints;
+        const accumulatedBalance = Math.max(0, totalEarned - totalRedeemedAllTime);
+        const previousAvailable = Math.max(0, previousClamped - totalRedeemedAllTime);
+        const effectiveMonthly = currentPoints + monthlyRedeemedTopup;
+        const shortfall = Math.max(0, 200 - effectiveMonthly);
+
+        if (shortfall === 0) {
+          return res.status(200).json({
+            success: true,
+            alreadyUnlocked: true,
+            redeemedPoints: 0,
+            currentMonthWib,
+            accumulatedBalance,
+          });
+        }
+
+        if (accumulatedBalance < 200 || previousAvailable < shortfall) {
+          return res.status(400).json({
+            success: false,
+            errorCode: 'INSUFFICIENT_ACCUMULATED_POINTS',
+            errorMessage: `Saldo akumulasi belum mencukupi untuk menutup kekurangan ${shortfall} poin bulan ini. Saldo akumulasi Anda saat ini: ${accumulatedBalance} poin (minimal total 200 poin).`,
+          });
+        }
+
+        const bioRedeemIdemKey = `bio_redeem:${targetUid}:${currentMonthWib}`;
+        const existingRedeem = (userRows || []).find(
+          (r: any) =>
+            r?.status !== 'VOIDED' &&
+            r?.activity_type === 'BIOMETRIC_REDEEM' &&
+            (r?.idempotency_key === bioRedeemIdemKey ||
+              String(r?.source || '').trim() === `BIOMETRIC_MONTH:${currentMonthWib}`)
+        );
+        if (existingRedeem) {
+          return res.status(200).json({
+            success: true,
+            alreadyUnlocked: true,
+            redeemedPoints: Math.abs(Number(existingRedeem.points) || 0),
+            data: existingRedeem,
+          });
+        }
+
+        const redeemId =
+          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `pt_bio_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+        const nowIso = new Date().toISOString();
+        const redeemPayload = {
+          id: redeemId,
+          user_id: targetUid,
+          teacher_name: strictAuth.user?.full_name || callerUser?.full_name || 'Guru',
+          date: todayWib,
+          points: -shortfall,
+          activity_type: 'BIOMETRIC_REDEEM',
+          title: `Tukar Saldo Akumulasi untuk Akses Sidik Jari (${currentMonthWib})`,
+          description: `Pemotongan kekurangan ${shortfall} poin dari saldo akumulasi untuk membuka akses Sidik Jari bulan ${currentMonthWib} WIB.`,
+          idempotency_key: bioRedeemIdemKey,
+          source: `BIOMETRIC_MONTH:${currentMonthWib}`,
+          occurred_at: nowIso,
+          status: 'VALID',
+          created_at: nowIso,
+        };
+
+        const { data: insertedRedeem, error: redErr } = await serverSupabase
+          .from('teacher_point_history')
+          .insert(redeemPayload)
+          .select('id, user_id, teacher_name, date, points, activity_type, title, description, created_at, idempotency_key, status, source, occurred_at')
+          .maybeSingle();
+
+        if (redErr) {
+          const isDup =
+            redErr.code === '23505' ||
+            String(redErr.message || '').toLowerCase().includes('duplicate') ||
+            String(redErr.message || '').toLowerCase().includes('unique');
+          if (isDup) {
+            return res.status(200).json({
+              success: true,
+              alreadyUnlocked: true,
+              redeemedPoints: shortfall,
+              data: redeemPayload,
+            });
+          }
+          return res.status(500).json({
+            success: false,
+            errorCode: 'DATABASE_INSERT_ERROR',
+            errorMessage: 'Gagal mencatat penukaran poin ke database: ' + redErr.message,
+          });
+        }
+
+        return res.status(200).json({
+          success: true,
+          alreadyUnlocked: false,
+          redeemedPoints: shortfall,
+          currentMonthWib,
+          accumulatedBalance: Math.max(0, accumulatedBalance - shortfall),
+          data: insertedRedeem || redeemPayload,
         });
       }
 

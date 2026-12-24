@@ -128,6 +128,7 @@ import { SurveyAnalyticsView } from '../../survey/components/SurveyAnalyticsView
 import { GamePidView } from '../../guru/components/GamePidView';
 import { AboutAppView } from '../../guru/components/AboutAppView';
 import { BiometricAttendanceModal } from '../../guru/components/BiometricAttendanceModal';
+import { AccountPointAccumulationCard } from '../../guru/components/AccountPointAccumulationCard';
 import { AttendanceMethodChoiceModal } from '../../guru/components/AttendanceMethodChoiceModal';
 import { AttendancePermissionBlockedModal } from '../../guru/components/AttendancePermissionBlockedModal';
 import { TeacherLocationModal } from '../../guru/components/TeacherLocationModal';
@@ -2252,6 +2253,16 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
                   </div>
                 );
               })()}
+
+              {/* Akumulasi Poin Bulanan & Penukaran Sidik Jari */}
+              {user?.id && (
+                <AccountPointAccumulationCard
+                  userId={user.id}
+                  token={token || undefined}
+                  gate={kepsekBiometricGate}
+                  onOpenBiometric={handleOpenBiometricModal}
+                />
+              )}
 
               {/* Biometric Fingerprint HP */}
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">

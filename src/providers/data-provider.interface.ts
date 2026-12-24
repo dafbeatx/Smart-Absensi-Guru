@@ -401,6 +401,10 @@ export interface IDataProvider {
     token?: string
   ): Promise<TeacherPointLog>;
   voidTeacherPointLog?(pointId: string, voidReason: string, actorId?: string, token?: string): Promise<boolean>;
+  redeemBiometricPoints?(
+    userId: string,
+    token?: string
+  ): Promise<{ success: boolean; redeemedPoints: number; alreadyUnlocked?: boolean; data?: TeacherPointLog }>;
   getTeacherRewardDecision?(period: string, token?: string): Promise<TeacherRewardDecision | null>;
   saveTeacherRewardDecision?(decision: TeacherRewardDecision, token?: string): Promise<TeacherRewardDecision>;
   invalidateTeacherPointCache?(userId?: string): void;

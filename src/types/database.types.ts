@@ -525,7 +525,8 @@ export type TeacherPointActivityType =
   | 'COMPLAINT_SUBMIT'
   | 'STUDENT_MERIT'
   | 'STUDENT_DEMERIT'
-  | 'SURVEY_PARTICIPATION';
+  | 'SURVEY_PARTICIPATION'
+  | 'BIOMETRIC_REDEEM';
 
 export type TeacherPointStatus = 'VALID' | 'VOIDED';
 

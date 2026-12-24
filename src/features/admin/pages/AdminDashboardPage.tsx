@@ -50,6 +50,7 @@ import { useLiveAttendanceSync } from '../../../hooks/useLiveAttendanceSync';
 import { CONSTANTS } from '../../../config/constants';
 import { useToastStore } from '../../../store/useToastStore';
 import { BiometricAttendanceModal } from '../../guru/components/BiometricAttendanceModal';
+import { AccountPointAccumulationCard } from '../../guru/components/AccountPointAccumulationCard';
 import { NotificationPermissionBanner } from '../../../components/dashboard/NotificationPermissionBanner';
 import { NotificationService } from '../../../services/notification-permission.service';
 import { PWAInstallPrompt } from '../../../components/ui/PWAInstallPrompt';
@@ -443,9 +444,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
             } catch {}
           }
           const ownLogs = user?.id
-            ? ptLogs.length > 0
-              ? ptLogs.filter((l) => l.user_id === user.id)
-              : await provider.getTeacherPointHistory(user.id, token)
+            ? await provider.getTeacherPointHistory(user.id, token)
             : [];
           if (ownLogs && ownLogs.length > 0) {
             setMyPointLogs(ownLogs);
@@ -511,9 +510,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
           } catch {}
         }
         const ownLogs = currentUserId
-          ? ptLogs.length > 0
-            ? ptLogs.filter((l) => l.user_id === currentUserId)
-            : await ProviderFactory.getProvider().getTeacherPointHistory(currentUserId, token)
+          ? await ProviderFactory.getProvider().getTeacherPointHistory(currentUserId, token)
           : [];
         if (ownLogs && ownLogs.length > 0) {
           setMyPointLogs(ownLogs);
@@ -1185,6 +1182,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
                         Verifikasi: {todayAttendance.verification_method === 'BIOMETRIC_GPS' ? 'Sidik Jari + GPS' : todayAttendance.verification_method === 'QR_GPS' ? 'QR + GPS' : todayAttendance.verification_method}
                       </span>
                     </div>
+                  )}
+
+                  {user?.id && (
+                    <AccountPointAccumulationCard
+                      userId={user.id}
+                      token={token || undefined}
+                      gate={adminBiometricGate}
+                      onOpenBiometric={() => setIsBiometricModalOpen(true)}
+                    />
                   )}
                 </>
               )}

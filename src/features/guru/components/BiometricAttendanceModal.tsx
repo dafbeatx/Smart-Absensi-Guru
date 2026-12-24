@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Lock } from 'lucide-react';
+import { ArrowRightLeft, CheckCircle2, Lock } from 'lucide-react';
 import { Modal } from '../../../components/ui/Modal';
 import { Button } from '../../../components/ui/Button';
 import {
@@ -23,7 +23,10 @@ import { SpeechService } from '../../../services/speech.service';
 import { CONSTANTS } from '../../../config/constants';
 import { getBiometricAllowedRadius, shouldReplaceWithBetterFix } from '../../../utils/geofence.utils';
 import { getOrCreateDeviceUUID } from '../../../utils/device.utils';
-import type { BiometricPointsGateResult } from '../../../utils/biometric-gate.utils';
+import {
+  formatIndonesianMonthLabel,
+  type BiometricPointsGateResult,
+} from '../../../utils/biometric-gate.utils';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { logger } from '../../../utils/logger.utils';
 import { NotificationService } from '../../../services/notification-permission.service';
@@ -45,6 +48,7 @@ export interface BiometricAttendanceModalProps {
   onSwitchToSchoolCode?: () => void;
   onSwitchToIncident?: () => void;
   biometricGate?: BiometricPointsGateResult;
+  onPointsRedeemed?: () => void | Promise<void>;
 }
 
 export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> = ({
@@ -57,6 +61,7 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
   onSwitchToSchoolCode,
   onSwitchToIncident,
   biometricGate,
+  onPointsRedeemed,
 }) => {
   const { token, deviceUUID } = useAuthStore();
 
@@ -77,6 +82,10 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
   const [bioError, setBioError] = useState<string | null>(null);
   const [deviceGateError, setDeviceGateError] = useState<string | null>(null);
   const [isCheckingDeviceGate, setIsCheckingDeviceGate] = useState<boolean>(false);
+  const [isRedeemingPoints, setIsRedeemingPoints] = useState<boolean>(false);
+  const [redeemError, setRedeemError] = useState<string | null>(null);
+  const [redeemSuccessNote, setRedeemSuccessNote] = useState<string | null>(null);
+  const [unlockedByRedeemInSession, setUnlockedByRedeemInSession] = useState<boolean>(false);
 
   const [attendanceSuccess, setAttendanceSuccess] = useState<{
     timestamp: string;
@@ -95,7 +104,9 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
     isCheckIn: boolean;
   } | null>(null);
 
-  const isBiometricLocked = Boolean(biometricGate && !biometricGate.isUnlocked);
+  const isBiometricLocked = Boolean(
+    biometricGate && !biometricGate.isUnlocked && !unlockedByRedeemInSession
+  );
   // Radius ketat 50-100m khusus Sidik Jari HP (tidak memakai buffer 500m poster pintu)
   const effectiveAllowedRadius = getBiometricAllowedRadius(settings.geofence_radius);
 
@@ -273,6 +284,10 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
       setDeviceGateError(null);
       setHasPlatformSensor(null);
       setBiometricHardwareReason(null);
+      setIsRedeemingPoints(false);
+      setRedeemError(null);
+      setRedeemSuccessNote(null);
+      setUnlockedByRedeemInSession(false);
       checkBiometrics();
       verifyDeviceForBiometric();
       checkGPSLocation();
@@ -302,8 +317,45 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
         isMounted = false;
         stopWatch();
       };
+    } else {
+      setUnlockedByRedeemInSession(false);
+      setRedeemError(null);
+      setRedeemSuccessNote(null);
     }
   }, [isOpen, checkBiometrics, verifyDeviceForBiometric, checkGPSLocation, evaluateAndApplyBiometricGPS]);
+
+  const handleRedeemForBiometric = useCallback(async () => {
+    if (!user?.id || !biometricGate?.canRedeemFromAccumulation || isRedeemingPoints) return;
+    setIsRedeemingPoints(true);
+    setRedeemError(null);
+    try {
+      const provider = ProviderFactory.getProvider();
+      if (!provider.redeemBiometricPoints) {
+        throw new Error('Layanan penukaran poin belum tersedia saat ini.');
+      }
+      const res = await provider.redeemBiometricPoints(user.id, token || undefined);
+      const monthLabel = formatIndonesianMonthLabel(biometricGate.currentMonthWib);
+      setUnlockedByRedeemInSession(true);
+      setRedeemSuccessNote(
+        res.alreadyUnlocked || res.redeemedPoints === 0
+          ? `Sidik Jari HP untuk bulan ${monthLabel} telah aktif.`
+          : `${res.redeemedPoints} poin akumulasi berhasil ditukar. Sidik Jari HP kini aktif untuk bulan ${monthLabel}.`
+      );
+      SoundService.play('SUCCESS');
+      if (onPointsRedeemed) {
+        await onPointsRedeemed();
+      }
+    } catch (err: unknown) {
+      SoundService.play('ERROR');
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Gagal menukar poin akumulasi. Periksa koneksi lalu coba kembali.';
+      setRedeemError(msg);
+    } finally {
+      setIsRedeemingPoints(false);
+    }
+  }, [user?.id, biometricGate, isRedeemingPoints, token, onPointsRedeemed]);
 
   /**
    * Helper inti untuk menyimpan transaksi absensi ke repository backend
@@ -631,9 +683,10 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
                     </span>
                   </div>
                   <p className="text-xs text-slate-600 leading-relaxed">
-                    Untuk menjaga ketertiban bersama, fitur Sidik Jari HP hanya terbuka setelah mencapai{' '}
-                    <strong className="text-slate-900">{biometricGate.requiredPoints} poin</strong> pada bulan ini ({biometricGate.currentMonthWib} WIB). Silakan lakukan{' '}
-                    <strong className="text-[#0D5C46]">Scan QR di sekolah</strong> untuk mengumpulkan poin.
+                    Untuk menjaga ketertiban bersama, fitur Sidik Jari HP memerlukan{' '}
+                    <strong className="text-slate-900">{biometricGate.requiredPoints} poin</strong> pada bulan{' '}
+                    {formatIndonesianMonthLabel(biometricGate.currentMonthWib)}. Anda dapat menukar poin dari saldo akumulasi atau melakukan{' '}
+                    <strong className="text-[#0D5C46]">Scan QR di sekolah</strong>.
                   </p>
                 </div>
               </div>
@@ -650,6 +703,45 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
                   />
                 </div>
               </div>
+
+              {biometricGate.canRedeemFromAccumulation && (
+                <div className="p-3 rounded-xl bg-emerald-50/80 border border-emerald-200 space-y-2.5">
+                  <p className="text-xs text-slate-800 leading-relaxed">
+                    Saldo akumulasi Anda{' '}
+                    <strong className="text-slate-900 tabular-nums">
+                      {biometricGate.accumulatedBalance} poin
+                    </strong>
+                    . Tukar{' '}
+                    <strong className="text-[#0D5C46] tabular-nums">
+                      -{biometricGate.shortfallPoints} poin
+                    </strong>{' '}
+                    (kekurangan bulan ini) untuk langsung membuka Sidik Jari HP bulan{' '}
+                    {formatIndonesianMonthLabel(biometricGate.currentMonthWib)}.
+                  </p>
+                  <Button
+                    variant="primary"
+                    disabled={isRedeemingPoints}
+                    onClick={() => void handleRedeemForBiometric()}
+                    className="w-full min-h-12 py-3 text-xs font-bold bg-[#0D5C46] hover:bg-[#094736] flex items-center justify-center gap-2"
+                  >
+                    <ArrowRightLeft className="w-4 h-4 shrink-0" />
+                    <span>
+                      {isRedeemingPoints
+                        ? 'Menukar Poin Akumulasi...'
+                        : `Tukar -${biometricGate.shortfallPoints} Poin & Buka Sidik Jari`}
+                    </span>
+                  </Button>
+                </div>
+              )}
+
+              {redeemError && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 leading-relaxed"
+                >
+                  {redeemError}
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -717,6 +809,12 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
           </div>
         ) : (
           <>
+            {redeemSuccessNote && (
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex items-start gap-2 leading-relaxed">
+                <CheckCircle2 className="w-4 h-4 text-[#0D5C46] shrink-0 mt-0.5" />
+                <span>{redeemSuccessNote}</span>
+              </div>
+            )}
             {/* Banner WhatsApp / WebView In-App Browser Warning */}
             {isWebView && (
               <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-xs flex items-start gap-2.5">

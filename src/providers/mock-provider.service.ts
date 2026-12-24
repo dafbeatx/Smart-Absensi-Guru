@@ -173,6 +173,7 @@ import { normalizeScoringConfig } from '../utils/scoring.utils';
 import { normalizeAcademicYearString } from '../utils/academic-year.utils';
 import { getInitialSeedTeacherPointLogs } from '../utils/teacher-point-seed.utils';
 import { OFFICIAL_STUDENTS_2026_2027 } from '../data/official-students-2026-2027';
+import { evaluateBiometricPointsGate, formatIndonesianMonthLabel } from '../utils/biometric-gate.utils';
 import {
   clearVerifiedDeviceCache,
   getClientDeviceMetadata,
@@ -3982,7 +3983,9 @@ export class MockProvider implements IDataProvider {
     }
 
     if (userId === 'ALL') {
-      return [...allLogs].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+      return allLogs
+        .filter((l) => l.activity_type !== 'BIOMETRIC_REDEEM')
+        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
     }
 
     return allLogs
@@ -4052,6 +4055,81 @@ export class MockProvider implements IDataProvider {
     }
 
     return newLog;
+  }
+
+  public async redeemBiometricPoints(
+    userId: string,
+    _token?: string
+  ): Promise<{ success: boolean; redeemedPoints: number; alreadyUnlocked?: boolean; data?: TeacherPointLog }> {
+    const cleanUserId = String(userId || '').trim();
+    if (!cleanUserId || cleanUserId === 'ALL') {
+      throw new Error('ID pengguna tidak valid untuk penukaran poin.');
+    }
+
+    const KEY = 'smart_absensi_teacher_point_history';
+    const ownLogs = await this.getTeacherPointHistory(cleanUserId);
+    const gate = evaluateBiometricPointsGate({
+      userId: cleanUserId,
+      pointLogs: ownLogs,
+    });
+
+    if (gate.isUnlocked) {
+      return { success: true, redeemedPoints: 0, alreadyUnlocked: true };
+    }
+
+    if (!gate.canRedeemFromAccumulation || gate.shortfallPoints <= 0) {
+      throw new Error(
+        `Akumulasi poin belum mencukupi (${gate.accumulatedBalance}/${gate.requiredPoints} poin).`
+      );
+    }
+
+    const targetSource = `BIOMETRIC_MONTH:${gate.currentMonthWib}`;
+    const idempotencyKey = `bio_redeem:${cleanUserId}:${gate.currentMonthWib}`;
+    const existing = ownLogs.find(
+      (l) =>
+        l.status !== 'VOIDED' &&
+        (l.idempotency_key === idempotencyKey ||
+          (l.activity_type === 'BIOMETRIC_REDEEM' && l.source === targetSource))
+    );
+    if (existing) {
+      return { success: true, redeemedPoints: 0, alreadyUnlocked: true, data: existing };
+    }
+
+    const allUsers = await this.getAllUsers('');
+    const matchedUser = allUsers.find((u) => u.id === cleanUserId);
+    const todayWib = getTodayDateInJakarta();
+    const nowIso = new Date().toISOString();
+    const monthLabel = formatIndonesianMonthLabel(gate.currentMonthWib);
+
+    const newLog = await this.recordTeacherPoint({
+      user_id: cleanUserId,
+      teacher_name: matchedUser?.full_name || ownLogs[0]?.teacher_name || 'Guru',
+      date: todayWib,
+      occurred_at: nowIso,
+      activity_type: 'BIOMETRIC_REDEEM',
+      points: -gate.shortfallPoints,
+      status: 'VALID',
+      source: targetSource,
+      idempotency_key: idempotencyKey,
+      title: `Penukaran Poin Sidik Jari (${monthLabel})`,
+      description: `Menukar ${gate.shortfallPoints} poin akumulasi untuk membuka akses presensi Sidik Jari HP bulan ${monthLabel}.`,
+    });
+
+    // Pastikan KEY ter-update bila sebelumnya kosong
+    try {
+      const saved = safeGetStorage(KEY);
+      if (!saved) {
+        const refreshed = await this.getTeacherPointHistory('ALL');
+        safeSetStorage(KEY, JSON.stringify([...refreshed, newLog]));
+      }
+    } catch {}
+
+    return {
+      success: true,
+      redeemedPoints: gate.shortfallPoints,
+      alreadyUnlocked: false,
+      data: newLog,
+    };
   }
 
   public async getRegisteredTeachers(token?: string): Promise<UserProfile[]> {

@@ -78,8 +78,10 @@ export function calculateTeacherAppreciationScore(
   );
 
   // Filter buku besar poin agar HANYA menghitung transaksi di bulan terpilih (reset ke 0 setiap tanggal 1 awal bulan)
+  // Poin penukaran akses Sidik Jari (BIOMETRIC_REDEEM) tidak mempengaruhi skor teladan bulanan.
   const monthlyPointLogs = (pointHistory || []).filter((p) => {
     if (p.status === 'VOIDED') return false;
+    if (p.activity_type === 'BIOMETRIC_REDEEM') return false;
     const d = p.date || p.created_at;
     return Boolean(d && d.startsWith(targetMonthPrefix));
   });
@@ -855,7 +857,7 @@ export function getTeacherDisciplineLeaderboard(
   // 3. Hitung Poin Berdasarkan Buku Besar (Ledger)
   if (allPointLogs && allPointLogs.length > 0) {
     const hasLogsForTargetMonth = allPointLogs.some((l) => {
-      if (l.status === 'VOIDED') return false;
+      if (l.status === 'VOIDED' || l.activity_type === 'BIOMETRIC_REDEEM') return false;
       const d = l.date || l.created_at;
       return d && d.startsWith(targetMonthPrefix);
     });
@@ -867,6 +869,7 @@ export function getTeacherDisciplineLeaderboard(
       const logs = allPointLogs.filter((l) => {
         if (l.user_id !== t.id) return false;
         if (l.status === 'VOIDED') return false;
+        if (l.activity_type === 'BIOMETRIC_REDEEM') return false;
         const d = l.date || l.created_at;
         return d && d.startsWith(targetMonthPrefix);
       });

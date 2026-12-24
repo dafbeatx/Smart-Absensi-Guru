@@ -144,6 +144,7 @@ import { findAssignmentsForTeacher } from '../../../data/oral-exam-groups';
 import { ORAL_EXAM_SCHEDULE_LABEL, type OralExamAssignment } from '../../../types/oral-exam.types';
 import { getOralExamPeriodStatus } from '../../../utils/oral-exam-scoring.utils';
 import { BiometricAttendanceModal } from '../../guru/components/BiometricAttendanceModal';
+import { AccountPointAccumulationCard } from '../../guru/components/AccountPointAccumulationCard';
 import { AttendanceMethodChoiceModal } from '../../guru/components/AttendanceMethodChoiceModal';
 import { BiometricService } from '../../../services/biometric.service';
 import { ExportReportModal } from '../../../components/dashboard/ExportReportModal';
@@ -5978,6 +5979,16 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                   </div>
                 );
               })()}
+
+              {/* Akumulasi Poin Bulanan & Penukaran Sidik Jari */}
+              {effectiveUser?.id && (
+                <AccountPointAccumulationCard
+                  userId={effectiveUser.id}
+                  token={token || undefined}
+                  gate={myBiometricPointGate}
+                  onOpenBiometric={handleOpenBiometricModal}
+                />
+              )}
 
               {/* Biometric Fingerprint HP Section */}
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">

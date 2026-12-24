@@ -8260,13 +8260,6 @@ export class SupabaseProvider implements IDataProvider {
       return cached.data;
     }
 
-    if (userId && userId !== 'ALL') {
-      const cachedAll = this.cachedTeacherPointHistory.get('ALL');
-      if (cachedAll && Date.now() - cachedAll.timestamp < 600000) {
-        return cachedAll.data.filter((l) => l.user_id === userId);
-      }
-    }
-
     return this.dedupeRequest(`getTeacherPointHistory_${userId}`, async () => {
       const activeToken =
         _token ||
@@ -8298,17 +8291,10 @@ export class SupabaseProvider implements IDataProvider {
         }
 
         const endpoint = `/api/teacher-points${queryParams.toString() ? '?' + queryParams.toString() : ''}`;
-        const headers: Record<string, string> = {
-          'Content-Type': 'application/json',
-        };
-        if (activeToken) {
-          headers['Authorization'] = `Bearer ${activeToken}`;
-        }
-
-        const response = await fetch(endpoint, {
-          method: 'GET',
-          headers,
-        });
+        const response = await fetch(
+          endpoint,
+          buildAuthenticatedFetchOptions('GET', undefined, activeToken || undefined)
+        );
 
         if (!response.ok) {
           const errBody = await response.json().catch(() => ({}));
@@ -8461,6 +8447,39 @@ export class SupabaseProvider implements IDataProvider {
 
   public async getRegisteredTeachers(token?: string): Promise<UserProfile[]> {
     return this.getAllUsers(token || '');
+  }
+
+  public async redeemBiometricPoints(
+    userId: string,
+    token?: string
+  ): Promise<{ success: boolean; redeemedPoints: number; alreadyUnlocked?: boolean; data?: TeacherPointLog }> {
+    const activeToken = token || resolveClientAuthToken() || '';
+    const response = await fetch(
+      '/api/teacher-points',
+      buildAuthenticatedFetchOptions(
+        'POST',
+        { action: 'REDEEM_BIOMETRIC', user_id: userId },
+        activeToken || undefined
+      )
+    );
+    const json = await response.json().catch(() => null);
+    if (!response.ok || !json?.success) {
+      throw new Error(json?.errorMessage || `Gagal menukar saldo poin (${response.status}).`);
+    }
+
+    this.cachedTeacherPointHistory.delete(userId);
+    this.cachedTeacherPointHistory.delete('ALL');
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('smart_absensi_points_updated', { detail: { userId, action: 'REDEEM_BIOMETRIC' } }));
+    }
+
+    return {
+      success: true,
+      redeemedPoints: Number(json.redeemedPoints) || 0,
+      alreadyUnlocked: Boolean(json.alreadyUnlocked),
+      data: json.data,
+    };
   }
 
   public async voidTeacherPointLogsBatch(
