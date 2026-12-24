@@ -90,6 +90,22 @@ const QRScannerOverlay = lazyRetry(
   'QRScannerOverlay'
 );
 
+const SchoolCodeAttendanceModal = lazyRetry(
+  () =>
+    import('./features/attendance/components/SchoolCodeAttendanceModal').then((m) => ({
+      default: m.SchoolCodeAttendanceModal,
+    })),
+  'SchoolCodeAttendanceModal'
+);
+
+const AttendanceIncidentModal = lazyRetry(
+  () =>
+    import('./features/attendance/components/AttendanceIncidentModal').then((m) => ({
+      default: m.AttendanceIncidentModal,
+    })),
+  'AttendanceIncidentModal'
+);
+
 const TestRunnerModal = lazyRetry(
   () =>
     import('./components/dev/TestRunnerModal').then((m) => ({
@@ -143,7 +159,28 @@ const isDualRoleEligible = (u?: { role?: string; full_name?: string; id?: string
 export const App: React.FC = () => {
   const { isAuthenticated, user, token } = useAuthStore();
   const [isScannerOpen, setIsScannerOpen] = useState(false);
+  const [isSchoolCodeOpen, setIsSchoolCodeOpen] = useState(false);
+  const [isIncidentOpen, setIsIncidentOpen] = useState(false);
   const [isSwitchRoleModalOpen, setIsSwitchRoleModalOpen] = useState(false);
+
+  useEffect(() => {
+    const handleOpenSchoolCode = () => {
+      setIsScannerOpen(false);
+      setIsIncidentOpen(false);
+      setIsSchoolCodeOpen(true);
+    };
+    const handleOpenIncident = () => {
+      setIsScannerOpen(false);
+      setIsSchoolCodeOpen(false);
+      setIsIncidentOpen(true);
+    };
+    window.addEventListener('smart_absensi_open_school_code', handleOpenSchoolCode);
+    window.addEventListener('smart_absensi_open_incident', handleOpenIncident);
+    return () => {
+      window.removeEventListener('smart_absensi_open_school_code', handleOpenSchoolCode);
+      window.removeEventListener('smart_absensi_open_incident', handleOpenIncident);
+    };
+  }, []);
   const [activeRoleMode, setActiveRoleMode] = useState<'GURU' | 'ADMIN' | 'OPERATOR' | 'KEPSEK'>(() => {
     if (typeof window !== 'undefined' && user?.id) {
       const saved = localStorage.getItem(`smart_absensi_active_role_mode_${user.id}`);
@@ -661,6 +698,34 @@ export const App: React.FC = () => {
             isOpen={isScannerOpen}
             onClose={() => setIsScannerOpen(false)}
             onSuccess={() => setIsScannerOpen(false)}
+            onSwitchToSchoolCode={() => {
+              setIsScannerOpen(false);
+              setIsSchoolCodeOpen(true);
+            }}
+            onSwitchToIncident={() => {
+              setIsScannerOpen(false);
+              setIsIncidentOpen(true);
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* Lazy-loaded Dynamic School Attendance Code Modal */}
+      {isSchoolCodeOpen && (
+        <Suspense fallback={null}>
+          <SchoolCodeAttendanceModal
+            isOpen={isSchoolCodeOpen}
+            onClose={() => setIsSchoolCodeOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {/* Lazy-loaded Attendance Incident Fallback Modal (100dvh Portal z-[80]) */}
+      {isIncidentOpen && (
+        <Suspense fallback={null}>
+          <AttendanceIncidentModal
+            isOpen={isIncidentOpen}
+            onClose={() => setIsIncidentOpen(false)}
           />
         </Suspense>
       )}

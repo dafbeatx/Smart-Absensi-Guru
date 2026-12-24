@@ -19,7 +19,10 @@ import { evaluateAttendanceStatus, isDateOffDay, resolveAutoCheckoutTimeHhMm } f
 import { CONSTANTS } from '../../../config/constants';
 import { ProviderFactory } from '../../../providers/provider-factory';
 import { AttendancePolicyService } from '../../../services/attendance-policy.service';
+import { FileWarning, KeyRound } from 'lucide-react';
 import { AttendanceResetModal } from './AttendanceResetModal';
+import { SchoolCodeManagerCard } from './SchoolCodeManagerCard';
+import { AttendanceIncidentReviewCard } from './AttendanceIncidentReviewCard';
 import { LocationAddressBadge } from '../../../components/ui/LocationAddressBadge';
 
 export interface DailyAttendanceTrackerProps {
@@ -53,6 +56,8 @@ export const DailyAttendanceTracker: React.FC<DailyAttendanceTrackerProps> = ({
 
   const [resetModalTeacher, setResetModalTeacher] = useState<UserProfile | null>(null);
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
+  const [isSchoolCodePanelOpen, setIsSchoolCodePanelOpen] = useState(false);
+  const [isIncidentReviewOpen, setIsIncidentReviewOpen] = useState(false);
   const [resetKeys, setResetKeys] = useState<Set<string>>(new Set());
 
   // Quick Review & Decision Modal for Pending Leave Requests
@@ -773,6 +778,26 @@ export const DailyAttendanceTracker: React.FC<DailyAttendanceTrackerProps> = ({
               </button>
             )}
 
+            <button
+              type="button"
+              onClick={() => setIsSchoolCodePanelOpen((prev) => !prev)}
+              className="min-h-11 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[#0D5C46] text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+              title="Kelola Kode Presensi Dinamis Sekolah"
+            >
+              <KeyRound className="w-4 h-4 shrink-0" />
+              <span>Kode Presensi</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsIncidentReviewOpen((prev) => !prev)}
+              className="min-h-11 px-3 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-800 text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+              title="Verifikasi Kendala Presensi Guru"
+            >
+              <FileWarning className="w-4 h-4 text-[#0D5C46] shrink-0" />
+              <span>Kendala Presensi</span>
+            </button>
+
             <div className="flex items-center gap-2 bg-slate-50 p-2 rounded-2xl border border-slate-200">
               <span className="text-xs font-bold text-slate-600 pl-1">📅 Tanggal:</span>
               <input
@@ -784,6 +809,14 @@ export const DailyAttendanceTracker: React.FC<DailyAttendanceTrackerProps> = ({
             </div>
           </div>
         </div>
+
+        {isSchoolCodePanelOpen && (
+          <SchoolCodeManagerCard />
+        )}
+
+        {isIncidentReviewOpen && (
+          <AttendanceIncidentReviewCard onReviewed={() => onRefreshAttendance?.()} />
+        )}
 
         {/* Attendance Rate & Progress Bar */}
         <div className="space-y-2">

@@ -51,6 +51,15 @@ import type {
   SyncBehaviorsToGradeMasterResult,
   SubmitWeeklySurveyDTO,
   WeeklySurveySummary,
+  SchoolAttendanceCodeInfo,
+  SchoolAttendanceCodeStatusResult,
+  IssueSchoolAttendanceCodeDTO,
+  SubmitSchoolAttendanceCodeDTO,
+  AttendanceIncidentItem,
+  AttendanceIncidentStatus,
+  SubmitAttendanceIncidentDTO,
+  ReviewAttendanceIncidentDTO,
+  IncidentPhotoUrlResult,
 } from '../types/database.types';
 import type { LoginDTO, LoginResponseDTO } from '../repositories/AuthRepository';
 import type { ScanAttendanceDTO, AttendanceResponseDTO, CorrectAttendanceDTO } from '../repositories/AttendanceRepository';
@@ -366,6 +375,23 @@ export interface IDataProvider {
   submitSwotResponse?(dto: SubmitSwotResponseDTO, token?: string): Promise<SwotResponseItem>;
   saveSwotAiMatrix?(campaignId: string, aiMatrix: SwotAiMatrix, token?: string): Promise<SwotAiMatrix>;
   getSwotTeacherDirectory?(token?: string): Promise<SwotTeacherDirectoryItem[]>;
+
+  // Dynamic School Attendance Code API (Universal Fallback via Service-Role Server Proxy)
+  getSchoolAttendanceCodeStatus?(token?: string): Promise<SchoolAttendanceCodeStatusResult>;
+  issueSchoolAttendanceCode?(dto: IssueSchoolAttendanceCodeDTO, token?: string): Promise<SchoolAttendanceCodeInfo>;
+  revokeSchoolAttendanceCode?(codeId?: string, token?: string): Promise<boolean>;
+  submitSchoolAttendanceCode?(dto: SubmitSchoolAttendanceCodeDTO, token?: string): Promise<AttendanceResponseDTO>;
+  invalidateSchoolCodeCache?(): void;
+
+  // Attendance Incidents Fallback & Review API (Private Bucket + Signed URL On-Demand)
+  submitAttendanceIncident?(dto: SubmitAttendanceIncidentDTO, token?: string): Promise<AttendanceIncidentItem>;
+  getAttendanceIncidents?(
+    filter?: { status?: AttendanceIncidentStatus | 'ALL'; date?: string; limit?: number },
+    token?: string
+  ): Promise<AttendanceIncidentItem[]>;
+  getAttendanceIncidentPhotoUrl?(incidentId: string, token?: string): Promise<IncidentPhotoUrlResult>;
+  reviewAttendanceIncident?(dto: ReviewAttendanceIncidentDTO, token?: string): Promise<AttendanceIncidentItem>;
+  invalidateAttendanceIncidentCache?(): void;
 
   // Teacher Discipline Point History & Recognition API (Single Official Ledger)
   getTeacherPointHistory(userId: string, token?: string): Promise<TeacherPointLog[]>;

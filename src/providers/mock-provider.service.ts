@@ -75,6 +75,16 @@ import type {
   SubmitWeeklySurveyDTO,
   WeeklySurveySummary,
   WeeklySurveyResponse,
+  SchoolAttendanceCodeInfo,
+  SchoolAttendanceCodeStatusResult,
+  SchoolAttendanceSessionType,
+  IssueSchoolAttendanceCodeDTO,
+  SubmitSchoolAttendanceCodeDTO,
+  AttendanceIncidentItem,
+  AttendanceIncidentStatus,
+  SubmitAttendanceIncidentDTO,
+  ReviewAttendanceIncidentDTO,
+  IncidentPhotoUrlResult,
 } from '../types/database.types';
 import { calculateSurveySummary } from '../services/research-survey.service';
 import type { LoginDTO, LoginResponseDTO } from '../repositories/AuthRepository';
@@ -6420,6 +6430,429 @@ export class MockProvider implements IDataProvider {
     list[index] = updatedRecord;
     safeSetStorage('smart_absensi_counseling_records', JSON.stringify(list));
     return updatedRecord;
+  }
+
+  // ── DYNAMIC SCHOOL ATTENDANCE CODE API (MOCK) ──────────────────────────────
+
+  private getStoredSchoolCodes(): Array<SchoolAttendanceCodeInfo & { revoked_at?: string | null }> {
+    const raw = safeGetStorage('smart_absensi_school_codes');
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private resolveMockActorRole(token?: string): string {
+    const authUser = useAuthStore.getState().user;
+    if (authUser?.role) return String(authUser.role).toUpperCase().trim();
+    const rawToken = String(token || '').toUpperCase();
+    if (rawToken.includes('ADMIN')) return 'ADMIN';
+    if (rawToken.includes('OPERATOR')) return 'OPERATOR';
+    if (rawToken.includes('KEPSEK')) return 'KEPSEK';
+    return 'GURU';
+  }
+
+  public async getSchoolAttendanceCodeStatus(token?: string): Promise<SchoolAttendanceCodeStatusResult> {
+    const todayWib = getTodayDateInJakarta();
+    const nowIso = new Date().toISOString();
+    const role = this.resolveMockActorRole(token);
+    const isManager = ['ADMIN', 'SUPERADMIN', 'OPERATOR', 'KEPSEK'].includes(role);
+    const list = this.getStoredSchoolCodes();
+    const active = list.find(
+      (c) =>
+        c.is_active &&
+        !c.revoked_at &&
+        c.valid_date === todayWib &&
+        c.expires_at > nowIso
+    );
+
+    return {
+      hasActiveCode: Boolean(active),
+      activeCode: active
+        ? {
+            id: active.id,
+            ...(isManager && active.code ? { code: active.code } : {}),
+            session_type: active.session_type,
+            valid_date: active.valid_date,
+            expires_at: active.expires_at,
+            is_active: active.is_active,
+            created_by_name: active.created_by_name,
+            notes: active.notes,
+            created_at: active.created_at,
+          }
+        : null,
+      serverDateWib: todayWib,
+    };
+  }
+
+  public async issueSchoolAttendanceCode(
+    dto: IssueSchoolAttendanceCodeDTO,
+    token?: string
+  ): Promise<SchoolAttendanceCodeInfo> {
+    const role = this.resolveMockActorRole(token);
+    if (!['ADMIN', 'SUPERADMIN', 'OPERATOR', 'KEPSEK'].includes(role)) {
+      throw new Error('Hanya Admin, Operator, atau Kepala Sekolah yang berwenang menerbitkan Kode Presensi Sekolah.');
+    }
+
+    const todayWib = getTodayDateInJakarta();
+    const nowMs = Date.now();
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = '';
+    for (let i = 0; i < 6; i++) {
+      code += alphabet[Math.floor(Math.random() * alphabet.length)];
+    }
+
+    const sessionType: SchoolAttendanceSessionType =
+      dto.session_type === 'MORNING' || dto.session_type === 'CHECKOUT' ? dto.session_type : 'DAILY';
+    const expiresAt =
+      typeof dto.duration_minutes === 'number' && Number.isFinite(dto.duration_minutes)
+        ? new Date(nowMs + Math.max(15, Math.min(720, Math.round(dto.duration_minutes))) * 60_000).toISOString()
+        : `${todayWib}T23:59:59+07:00`;
+
+    const existing = this.getStoredSchoolCodes().map((c) =>
+      c.valid_date === todayWib && c.is_active
+        ? { ...c, is_active: false, revoked_at: new Date(nowMs).toISOString() }
+        : c
+    );
+
+    const authUser = useAuthStore.getState().user;
+    const newCode: SchoolAttendanceCodeInfo = {
+      id: `scd_mock_${nowMs}`,
+      code,
+      session_type: sessionType,
+      valid_date: todayWib,
+      expires_at: expiresAt,
+      is_active: true,
+      created_by_name: authUser?.full_name || 'Admin / Operator',
+      notes: dto.notes?.trim() || null,
+      created_at: new Date(nowMs).toISOString(),
+    };
+
+    safeSetStorage('smart_absensi_school_codes', JSON.stringify([newCode, ...existing].slice(0, 30)));
+    return newCode;
+  }
+
+  public async revokeSchoolAttendanceCode(codeId?: string, token?: string): Promise<boolean> {
+    const role = this.resolveMockActorRole(token);
+    if (!['ADMIN', 'SUPERADMIN', 'OPERATOR', 'KEPSEK'].includes(role)) {
+      throw new Error('Hanya Admin, Operator, atau Kepala Sekolah yang berwenang mencabut Kode Presensi Sekolah.');
+    }
+
+    const todayWib = getTodayDateInJakarta();
+    const nowIso = new Date().toISOString();
+    const updated = this.getStoredSchoolCodes().map((c) => {
+      if ((codeId && c.id === codeId) || (!codeId && c.valid_date === todayWib && c.is_active)) {
+        return { ...c, is_active: false, revoked_at: nowIso };
+      }
+      return c;
+    });
+    safeSetStorage('smart_absensi_school_codes', JSON.stringify(updated));
+    return true;
+  }
+
+  public async submitSchoolAttendanceCode(
+    dto: SubmitSchoolAttendanceCodeDTO,
+    token?: string
+  ): Promise<AttendanceResponseDTO> {
+    const authUser = useAuthStore.getState().user;
+    const userId = dto.user_id || authUser?.id || 'usr_mock';
+    const todayWib = dto.timestamp ? getTodayDateInJakarta(dto.timestamp) : getTodayDateInJakarta();
+    const cleanInput = String(dto.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').trim();
+
+    if (cleanInput.length < 4) {
+      throw new Error('Masukkan Kode Presensi Sekolah yang valid (minimal 4 karakter). (INVALID_SCHOOL_CODE)');
+    }
+
+    // Rate-limit tracking in storage
+    const attemptsKey = 'smart_absensi_school_code_attempts';
+    let attemptsMap: Record<string, { count: number; lockedUntil: number | null }> = {};
+    try {
+      const rawAtt = safeGetStorage(attemptsKey);
+      if (rawAtt) attemptsMap = JSON.parse(rawAtt) || {};
+    } catch {}
+    const attemptEntry = attemptsMap[`${userId}_${todayWib}`] || { count: 0, lockedUntil: null };
+    if (attemptEntry.lockedUntil && attemptEntry.lockedUntil > Date.now()) {
+      throw new Error('Absensi Ditolak! Terlalu banyak percobaan kode salah. Silakan tunggu 15 menit. (RATE_LIMITED)');
+    }
+
+    if (dto.device_uuid) {
+      const devCheck = await this.checkDeviceBinding(userId, dto.device_uuid, token || '');
+      if (devCheck.status !== 'ACTIVE') {
+        throw new Error(`Absensi Ditolak! ${devCheck.message} (DEVICE_BINDING_ERROR)`);
+      }
+    }
+
+    const nowIso = dto.timestamp || new Date().toISOString();
+    const list = this.getStoredSchoolCodes();
+    const active = list.find(
+      (c) => c.is_active && !c.revoked_at && c.valid_date === todayWib && c.expires_at > nowIso
+    );
+
+    if (!active || String(active.code || '').toUpperCase() !== cleanInput) {
+      const nextCount = (attemptEntry.lockedUntil ? 0 : attemptEntry.count) + 1;
+      attemptsMap[`${userId}_${todayWib}`] = {
+        count: nextCount,
+        lockedUntil: nextCount >= 5 ? Date.now() + 15 * 60 * 1000 : null,
+      };
+      safeSetStorage(attemptsKey, JSON.stringify(attemptsMap));
+      if (nextCount >= 5) {
+        throw new Error('Kode salah 5 kali berturut-turut. Input kode dikunci 15 menit. (RATE_LIMITED)');
+      }
+      throw new Error(`Kode Presensi Sekolah salah atau kedaluwarsa. Sisa percobaan: ${5 - nextCount} kali. (INVALID_SCHOOL_CODE)`);
+    }
+
+    // Reset failed attempts on match
+    delete attemptsMap[`${userId}_${todayWib}`];
+    safeSetStorage(attemptsKey, JSON.stringify(attemptsMap));
+
+    const existingToday = await this.getTodayAttendance(userId, token || 'MOCK_TOKEN');
+    const intendedAction: 'CHECK_IN' | 'CHECK_OUT' =
+      existingToday?.check_in_time && !isAutoCheckInRecord(existingToday)
+        ? 'CHECK_OUT'
+        : 'CHECK_IN';
+
+    if (active.session_type === 'MORNING' && intendedAction === 'CHECK_OUT') {
+      throw new Error('Kode presensi sesi pagi hanya berlaku untuk presensi masuk. Minta Kode Sesi Pulang atau Harian dari Operator.');
+    }
+    if (active.session_type === 'CHECKOUT' && intendedAction === 'CHECK_IN') {
+      throw new Error('Kode presensi sesi pulang hanya berlaku untuk presensi pulang.');
+    }
+
+    return this.scanAttendance({
+      token: token || 'MOCK_TOKEN',
+      qr_seed: `SCHOOL_CODE_${active.id}`,
+      user_id: userId,
+      user_lat: dto.user_lat ?? CONSTANTS.DEFAULTS.GEOFENCE_LAT,
+      user_lng: dto.user_lng ?? CONSTANTS.DEFAULTS.GEOFENCE_LNG,
+      device_uuid: dto.device_uuid,
+      distance_meters: 0,
+      verification_method: 'SCHOOL_CODE',
+      attendance_source: 'SCHOOL_CODE',
+      attempt_action: dto.attempt_action,
+      timestamp: dto.timestamp,
+    });
+  }
+
+  // ── ATTENDANCE INCIDENTS FALLBACK (MOCK PROVIDER) ──────────────────────────
+
+  private getStoredAttendanceIncidents(): AttendanceIncidentItem[] {
+    const raw = safeGetStorage('smart_absensi_attendance_incidents');
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  public invalidateAttendanceIncidentCache(): void {
+    // No external network cache in MockProvider
+  }
+
+  public async submitAttendanceIncident(
+    dto: SubmitAttendanceIncidentDTO,
+    token?: string
+  ): Promise<AttendanceIncidentItem> {
+    const authUser = useAuthStore.getState().user;
+    const userId = authUser?.id || 'usr_mock';
+    const userName = authUser?.full_name || 'Guru';
+    const todayWib = dto.timestamp ? getTodayDateInJakarta(dto.timestamp) : getTodayDateInJakarta();
+
+    if (!dto.reason_detail || dto.reason_detail.trim().length < 8) {
+      throw new Error('Tuliskan keterangan kendala minimal 8 karakter.');
+    }
+
+    if (dto.photo_base64) {
+      const clean = dto.photo_base64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '').trim();
+      const approxBytes = Math.floor((clean.length * 3) / 4);
+      if (approxBytes > 65 * 1024) {
+        throw new Error('Ukuran foto bukti melebihi batas maksimal 65 KB.');
+      }
+      if (dto.photo_mime_type && dto.photo_mime_type !== 'image/webp' && dto.photo_mime_type !== 'image/jpeg') {
+        throw new Error('Format foto bukti harus WebP atau JPEG.');
+      }
+    }
+
+    if (dto.device_uuid) {
+      const devCheck = await this.checkDeviceBinding(userId, dto.device_uuid, token || '');
+      if (devCheck.status !== 'ACTIVE') {
+        throw new Error(`Pengajuan Ditolak! ${devCheck.message}`);
+      }
+    }
+
+    const existingToday = await this.getTodayAttendance(userId, token || 'MOCK_TOKEN');
+    const hasGenuineCheckIn = Boolean(existingToday?.check_in_time && !isAutoCheckInRecord(existingToday));
+    if (!hasGenuineCheckIn) {
+      const holidaysList = await this.getHolidays();
+      const matching = holidaysList.filter(
+        (h) => isOfficialHolidayEntry(h) && isHolidayRangeMatch(h, todayWib)
+      );
+      if (!matching.some((h) => h.allow_attendance === true) && matching.length > 0) {
+        throw new Error(
+          `Pengajuan Ditolak! Hari ini adalah Hari Libur: ${matching[0].name}. Presensi diliburkan. (Kode: HOLIDAY_ATTENDANCE_BLOCKED)`
+        );
+      }
+    }
+
+    const list = this.getStoredAttendanceIncidents();
+    const todayRows = list.filter((r) => r.user_id === userId && r.incident_date === todayWib);
+    const dup = todayRows.find(
+      (r) => r.attempt_action === dto.attempt_action && (r.status === 'PENDING' || r.status === 'APPROVED')
+    );
+    if (dup) {
+      throw new Error(`Anda sudah memiliki pengajuan kendala ${dto.attempt_action} hari ini.`);
+    }
+    if (todayRows.length >= 2) {
+      throw new Error('Batas maksimal pengajuan kendala adalah 2 kali per hari WIB (1 Masuk dan 1 Pulang).');
+    }
+
+    const id = `inc_mock_${Date.now()}`;
+    const hasPhoto = Boolean(dto.photo_base64);
+    if (hasPhoto && dto.photo_base64) {
+      let blobMap: Record<string, string> = {};
+      try {
+        blobMap = JSON.parse(safeGetStorage('smart_absensi_mock_incident_blobs') || '{}') || {};
+      } catch {}
+      const mime = dto.photo_mime_type || 'image/webp';
+      blobMap[id] = dto.photo_base64.startsWith('data:')
+        ? dto.photo_base64
+        : `data:${mime};base64,${dto.photo_base64}`;
+      safeSetStorage('smart_absensi_mock_incident_blobs', JSON.stringify(blobMap));
+    }
+
+    const item: AttendanceIncidentItem = {
+      id,
+      user_id: userId,
+      user_name: userName,
+      incident_date: todayWib,
+      attempt_action: dto.attempt_action,
+      reason_category: dto.reason_category,
+      reason_detail: dto.reason_detail.trim(),
+      device_uuid: dto.device_uuid || null,
+      has_photo: hasPhoto,
+      photo_purged_at: null,
+      status: 'PENDING',
+      reviewer_id: null,
+      reviewer_name: null,
+      reviewer_notes: null,
+      reviewed_at: null,
+      attendance_id: null,
+      created_at: dto.timestamp || new Date().toISOString(),
+    };
+
+    safeSetStorage('smart_absensi_attendance_incidents', JSON.stringify([item, ...list].slice(0, 100)));
+    return item;
+  }
+
+  public async getAttendanceIncidents(
+    filter?: { status?: AttendanceIncidentStatus | 'ALL'; date?: string; limit?: number },
+    token?: string
+  ): Promise<AttendanceIncidentItem[]> {
+    const role = this.resolveMockActorRole(token);
+    const isManager = ['ADMIN', 'SUPERADMIN', 'OPERATOR', 'KEPSEK'].includes(role);
+    const authUser = useAuthStore.getState().user;
+    let items = this.getStoredAttendanceIncidents();
+
+    if (!isManager && authUser?.id) {
+      items = items.filter((r) => r.user_id === authUser.id);
+    }
+    if (filter?.status && filter.status !== 'ALL') {
+      items = items.filter((r) => r.status === filter.status);
+    }
+    if (filter?.date) {
+      items = items.filter((r) => r.incident_date === filter.date);
+    }
+    return items.slice(0, filter?.limit || 30);
+  }
+
+  public async getAttendanceIncidentPhotoUrl(
+    incidentId: string,
+    token?: string
+  ): Promise<IncidentPhotoUrlResult> {
+    const role = this.resolveMockActorRole(token);
+    const isManager = ['ADMIN', 'SUPERADMIN', 'OPERATOR', 'KEPSEK'].includes(role);
+    const authUser = useAuthStore.getState().user;
+    const item = this.getStoredAttendanceIncidents().find((r) => r.id === incidentId);
+    if (!item) {
+      throw new Error('Pengajuan kendala tidak ditemukan.');
+    }
+    if (!isManager && item.user_id !== authUser?.id) {
+      throw new Error('Anda tidak berwenang mengakses foto pengajuan pengguna lain.');
+    }
+    if (!item.has_photo) {
+      throw new Error('Foto bukti tidak tersedia atau telah dibersihkan setelah 14 hari.');
+    }
+    let blobMap: Record<string, string> = {};
+    try {
+      blobMap = JSON.parse(safeGetStorage('smart_absensi_mock_incident_blobs') || '{}') || {};
+    } catch {}
+    return {
+      signedUrl: blobMap[incidentId] || '',
+      expiresInSeconds: 300,
+    };
+  }
+
+  public async reviewAttendanceIncident(
+    dto: ReviewAttendanceIncidentDTO,
+    token?: string
+  ): Promise<AttendanceIncidentItem> {
+    const role = this.resolveMockActorRole(token);
+    if (!['ADMIN', 'SUPERADMIN', 'OPERATOR', 'KEPSEK'].includes(role)) {
+      throw new Error('Hanya Admin, Operator, atau Kepala Sekolah yang berwenang memverifikasi kendala presensi.');
+    }
+
+    const list = this.getStoredAttendanceIncidents();
+    const idx = list.findIndex((r) => r.id === dto.incident_id);
+    if (idx < 0) {
+      throw new Error('Pengajuan kendala presensi tidak ditemukan.');
+    }
+    const target = list[idx];
+    if (target.status !== 'PENDING') {
+      throw new Error(`Pengajuan ini sudah diverifikasi sebelumnya (${target.status}).`);
+    }
+    if (dto.decision === 'REJECTED' && (!dto.reviewer_notes || dto.reviewer_notes.trim().length < 4)) {
+      throw new Error('Tuliskan alasan penolakan minimal 4 karakter.');
+    }
+
+    const authUser = useAuthStore.getState().user;
+    const nowIso = new Date().toISOString();
+    let attId: string | null = null;
+
+    if (dto.decision === 'APPROVED') {
+      const scanRes = await this.scanAttendance({
+        token: token || 'MOCK_ADMIN_TOKEN',
+        qr_seed: `VERIFIED_FALLBACK_${target.id}`,
+        user_id: target.user_id,
+        user_lat: CONSTANTS.DEFAULTS.GEOFENCE_LAT,
+        user_lng: CONSTANTS.DEFAULTS.GEOFENCE_LNG,
+        device_uuid: target.device_uuid || 'DEV_FALLBACK',
+        distance_meters: 0,
+        verification_method: 'VERIFIED_FALLBACK',
+        attendance_source: 'VERIFIED_FALLBACK',
+        attempt_action: target.attempt_action,
+        bypass_time_window: true,
+        timestamp: target.created_at,
+      });
+      attId = scanRes.attendance_id;
+    }
+
+    const updated: AttendanceIncidentItem = {
+      ...target,
+      status: dto.decision,
+      reviewer_id: authUser?.id || 'usr_admin',
+      reviewer_name: authUser?.full_name || 'Admin / Operator',
+      reviewer_notes: dto.reviewer_notes?.trim() || (dto.decision === 'APPROVED' ? 'Diverifikasi sah.' : ''),
+      reviewed_at: nowIso,
+      attendance_id: attId,
+    };
+
+    list[idx] = updated;
+    safeSetStorage('smart_absensi_attendance_incidents', JSON.stringify(list));
+    return updated;
   }
 
   public async deleteCounselingRecord(id: string, _token?: string): Promise<boolean> {

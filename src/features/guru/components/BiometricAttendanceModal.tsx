@@ -42,6 +42,8 @@ export interface BiometricAttendanceModalProps {
   settings: SystemSettings;
   user: UserProfile;
   onSwitchToQR?: () => void;
+  onSwitchToSchoolCode?: () => void;
+  onSwitchToIncident?: () => void;
   biometricGate?: BiometricPointsGateResult;
 }
 
@@ -52,6 +54,8 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
   settings,
   user,
   onSwitchToQR,
+  onSwitchToSchoolCode,
+  onSwitchToIncident,
   biometricGate,
 }) => {
   const { token, deviceUUID } = useAuthStore();
@@ -64,6 +68,9 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
   const gpsCoordsRef = useRef<GPSCoordinates | null>(null);
 
   const [isBiometricSupported, setIsBiometricSupported] = useState<boolean>(true);
+  const [isSecureCtx, setIsSecureCtx] = useState<boolean>(true);
+  const [hasPlatformSensor, setHasPlatformSensor] = useState<boolean | null>(null);
+  const [biometricHardwareReason, setBiometricHardwareReason] = useState<string | null>(null);
   const [isWebView, setIsWebView] = useState<boolean>(false);
   const [isEnrolled, setIsEnrolled] = useState<boolean>(false);
   const [isVerifyingBio, setIsVerifyingBio] = useState<boolean>(false);
@@ -187,14 +194,43 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
     }
   }, [settings.geofence_lat, settings.geofence_lng, evaluateAndApplyBiometricGPS]);
 
-  // Cek kapabilitas sensor biometrik WebAuthn & deteksi WebView di HP
+  // Cek kapabilitas sensor biometrik WebAuthn, SecureContext, & deteksi WebView di HP
   const checkBiometrics = useCallback(async () => {
+    const secureCtx = BiometricService.isSecureContext();
     const supported = BiometricService.isSupported();
+    const webView = BiometricService.isWebViewOrInAppBrowser();
+    setIsSecureCtx(secureCtx);
     setIsBiometricSupported(supported);
-    setIsWebView(BiometricService.isWebViewOrInAppBrowser());
-    if (supported && user?.id) {
-      const enrolled = BiometricService.isEnrolled(user.id);
-      setIsEnrolled(enrolled);
+    setIsWebView(webView);
+
+    if (!secureCtx) {
+      setHasPlatformSensor(false);
+      setBiometricHardwareReason(
+        'Koneksi browser tidak dalam konteks aman (HTTPS). Gunakan Chrome dengan tautan resmi atau beralih ke Scan QR / Kode Presensi Sekolah.'
+      );
+      return;
+    }
+
+    if (!supported) {
+      setHasPlatformSensor(false);
+      setBiometricHardwareReason(
+        'Browser HP ini belum mendukung WebAuthn/biometrik. Gunakan Google Chrome versi terbaru atau beralih ke Scan QR / Kode Presensi Sekolah.'
+      );
+      return;
+    }
+
+    const platformSensorAvailable = await BiometricService.isPlatformAuthenticatorAvailable();
+    setHasPlatformSensor(platformSensorAvailable);
+    if (!platformSensorAvailable) {
+      setBiometricHardwareReason(
+        'HP ini belum memiliki sensor sidik jari aktif atau kunci layar (PIN/Pola/Sidik Jari) belum diaktifkan di Pengaturan HP. Silakan gunakan Scan QR Sekolah atau Kode Presensi Sekolah.'
+      );
+    } else {
+      setBiometricHardwareReason(null);
+      if (user?.id) {
+        const enrolled = BiometricService.isEnrolled(user.id);
+        setIsEnrolled(enrolled);
+      }
     }
   }, [user?.id]);
 
@@ -235,6 +271,8 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
       setAttendanceSuccess(null);
       setBioError(null);
       setDeviceGateError(null);
+      setHasPlatformSensor(null);
+      setBiometricHardwareReason(null);
       checkBiometrics();
       verifyDeviceForBiometric();
       checkGPSLocation();
@@ -849,12 +887,17 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
               );
             })()}
 
-            {/* Peringatan jika browser tidak mendukung WebAuthn */}
-            {!isBiometricSupported && (
-              <div className="p-3 rounded-2xl bg-slate-100 border border-slate-200 text-slate-700 text-xs text-center space-y-1">
-                <p className="font-bold">Browser Tidak Mendukung Biometrik</p>
-                <p className="text-xs text-slate-500">
-                  Gunakan Google Chrome Android versi terbaru atau gunakan metode Pindai QR Code di bawah.
+            {/* Peringatan jika konteks tidak aman, browser tidak mendukung WebAuthn, atau HP tanpa sensor sidik jari */}
+            {(!isSecureCtx || !isBiometricSupported || hasPlatformSensor === false) && (
+              <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-xs text-left space-y-1.5">
+                <p className="font-bold text-amber-950">
+                  {!isSecureCtx || !isBiometricSupported
+                    ? 'Browser Tidak Mendukung Biometrik'
+                    : 'Sensor Sidik Jari HP Tidak Tersedia'}
+                </p>
+                <p className="text-xs text-amber-900 leading-relaxed">
+                  {biometricHardwareReason ||
+                    'Gunakan Google Chrome Android versi terbaru atau beralih ke metode Scan QR / Kode Presensi Sekolah di bawah.'}
                 </p>
               </div>
             )}
@@ -863,20 +906,22 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
             <div className="pt-2 border-t border-slate-100 space-y-2">
               <Button
                 variant="primary"
-                disabled={!isInsideGeofence || isVerifyingBio}
+                disabled={!isInsideGeofence || isVerifyingBio || !isSecureCtx || !isBiometricSupported || hasPlatformSensor === false}
                 onClick={isEnrolled ? handleTriggerBiometricAttendance : handleEnrollBiometric}
                 leftIcon={<SagaFingerprintIcon tone="dark" className="w-5 h-5 shrink-0" />}
                 className="w-full py-3.5 text-xs font-bold min-h-12 bg-[#0D5C46] hover:bg-[#094736] cursor-pointer"
               >
                 {isVerifyingBio
                   ? 'MEMPROSES SENSOR...'
+                  : hasPlatformSensor === false || !isBiometricSupported || !isSecureCtx
+                  ? 'SIDIK JARI TIDAK TERSEDIA DI HP INI'
                   : isEnrolled
                   ? 'ABSEN DENGAN SIDIK JARI'
                   : 'DAFTARKAN & ABSEN SEKARANG'}
               </Button>
 
               {/* Tombol Recovery */}
-              {(isEnrolled || bioError) && (
+              {hasPlatformSensor !== false && isBiometricSupported && isSecureCtx && (isEnrolled || bioError) && (
                 <button
                   type="button"
                   disabled={isVerifyingBio}
@@ -889,7 +934,7 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
                 </button>
               )}
 
-              {/* Fallback Instan: Pindai QR Code Sekolah */}
+              {/* Fallback Instan: Pindai QR Code Sekolah & Kode Presensi Sekolah */}
               <button
                 type="button"
                 onClick={() => {
@@ -900,6 +945,36 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
               >
                 <SagaScanQrIcon className="w-4 h-4 shrink-0" />
                 <span>Beralih ke Scan QR Code</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  if (onSwitchToSchoolCode) {
+                    onSwitchToSchoolCode();
+                  } else if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new Event('smart_absensi_open_school_code'));
+                  }
+                }}
+                className="w-full py-2.5 px-3 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 active:scale-[0.99] text-[#0D5C46] text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer min-h-11"
+              >
+                <span>Gunakan Kode Presensi Sekolah</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  if (onSwitchToIncident) {
+                    onSwitchToIncident();
+                  } else if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new Event('smart_absensi_open_incident'));
+                  }
+                }}
+                className="w-full py-2.5 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 active:scale-[0.99] text-slate-800 text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer min-h-11"
+              >
+                <span>Ajukan Kendala Presensi (dengan Bukti Foto)</span>
               </button>
 
               <button

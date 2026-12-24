@@ -34,8 +34,8 @@ export const ERROR_CODES: Record<string, ErrorDefinition> = {
   // GPS Geofence Errors (GPS_xxx)
   GPS_001: {
     code: 'GPS_001',
-    message: 'Akses lokasi GPS tidak diaktifkan pada HP Anda.',
-    solution: 'Aktifkan GPS / Lokasi pada pengaturan HP Anda lalu refresh halaman.',
+    message: 'Izin lokasi GPS ditolak atau belum diaktifkan pada HP Anda.',
+    solution: 'Aktifkan GPS dan izinkan akses lokasi di pengaturan browser/HP Anda lalu coba kembali.',
   },
   GPS_002: {
     code: 'GPS_002',
@@ -50,12 +50,17 @@ export const ERROR_CODES: Record<string, ErrorDefinition> = {
   GPS_004: {
     code: 'GPS_004',
     message: 'Sinyal GPS HP Anda belum cukup akurat (> 50 meter).',
-    solution: 'Pastikan Wi-Fi aktif, matikan mode Hemat Daya, dan bergeser sebentar ke dekat jendela atau area terbuka.',
+    solution: 'Bergeser sebentar ke dekat jendela atau area terbuka, lalu coba ukur ulang atau gunakan Kode Presensi Sekolah.',
   },
   GPS_005: {
     code: 'GPS_005',
     message: 'HP Anda sedang memakai Lokasi Perkiraan (akurasi > 250 meter).',
-    solution: 'Aktifkan opsi Lokasi Akurat (Precise) di pengaturan izin lokasi HP, matikan Hemat Daya, lalu pindah sebentar ke dekat jendela atau teras.',
+    solution: 'Aktifkan opsi Lokasi Akurat (Precise) di pengaturan izin lokasi HP, matikan Hemat Daya, lalu pindah sebentar ke dekat jendela atau gunakan Kode Presensi Sekolah.',
+  },
+  GPS_006: {
+    code: 'GPS_006',
+    message: 'Sinyal GPS di dalam gedung terlalu lemah untuk mengunci lokasi.',
+    solution: 'Bergeser sebentar ke dekat jendela atau teras sekolah untuk coba lagi, atau gunakan Kode Presensi Sekolah.',
   },
 
   // Attendance & QR Errors (ATT_xxx / QR_xxx)

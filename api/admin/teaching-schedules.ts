@@ -44,6 +44,16 @@ import {
   handleToggleHolidayAttendance,
   handleDeleteHoliday,
 } from '../_shared/holidays-cloud.js';
+import {
+  handleGetSchoolCodeStatus,
+  handleIssueSchoolCode,
+  handleRevokeSchoolCode,
+  handleSubmitSchoolCode,
+  handleSubmitAttendanceIncident,
+  handleListAttendanceIncidents,
+  handleGetIncidentPhotoUrl,
+  handleReviewAttendanceIncident,
+} from '../_shared/attendance-fallback-cloud.js';
 
 function normalizeDayOfWeek(day: any): number {
   if (typeof day === 'number' && day >= 1 && day <= 6) return day;
@@ -79,7 +89,10 @@ export default async function handler(req: any, res: any) {
     action === 'meeting_minutes_detail' ||
     action === 'swot_campaigns_list' ||
     action === 'swot_campaign_detail' ||
-    action === 'swot_teacher_directory';
+    action === 'swot_teacher_directory' ||
+    action === 'school_code_status' ||
+    action === 'incident_list' ||
+    action === 'incident_photo_url';
 
   // ── GET: Public Read Teaching Schedules OR Fail-Closed Document Verification ─
   if (req.method === 'GET' && !isAuthenticatedGetAction) {
@@ -211,6 +224,48 @@ export default async function handler(req: any, res: any) {
 
   if (action === 'holidays_delete' && ['POST', 'DELETE'].includes(req.method)) {
     const result = await handleDeleteHoliday(req, auth);
+    return res.status(result.status).json(result.body);
+  }
+
+  // Authenticated Dynamic School Attendance Code Actions (Zero-Anon RLS)
+  if (action === 'school_code_status' && req.method === 'GET') {
+    const result = await handleGetSchoolCodeStatus(req, auth);
+    return res.status(result.status).json(result.body);
+  }
+
+  if (action === 'school_code_issue' && req.method === 'POST') {
+    const result = await handleIssueSchoolCode(req, auth);
+    return res.status(result.status).json(result.body);
+  }
+
+  if (action === 'school_code_revoke' && req.method === 'POST') {
+    const result = await handleRevokeSchoolCode(req, auth);
+    return res.status(result.status).json(result.body);
+  }
+
+  if (action === 'school_code_submit' && req.method === 'POST') {
+    const result = await handleSubmitSchoolCode(req, auth);
+    return res.status(result.status).json(result.body);
+  }
+
+  // Authenticated Attendance Incident Fallback Actions (Private Bucket + RBAC Review)
+  if (action === 'incident_submit' && req.method === 'POST') {
+    const result = await handleSubmitAttendanceIncident(req, auth);
+    return res.status(result.status).json(result.body);
+  }
+
+  if (action === 'incident_list' && req.method === 'GET') {
+    const result = await handleListAttendanceIncidents(req, auth);
+    return res.status(result.status).json(result.body);
+  }
+
+  if (action === 'incident_photo_url' && req.method === 'GET') {
+    const result = await handleGetIncidentPhotoUrl(req, auth);
+    return res.status(result.status).json(result.body);
+  }
+
+  if (action === 'incident_review' && req.method === 'POST') {
+    const result = await handleReviewAttendanceIncident(req, auth);
     return res.status(result.status).json(result.body);
   }
 

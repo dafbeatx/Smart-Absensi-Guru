@@ -37,6 +37,7 @@ import { EarlyWarningSystemWidget } from '../../../components/dashboard/EarlyWar
 import { ExecutiveSurveySummaryWidget } from '../../../components/dashboard/ExecutiveSurveySummaryWidget';
 import { BurnoutEarlyWarningWidget } from './BurnoutEarlyWarningWidget';
 import { PendingApprovalWidget } from '../../leave/components/PendingApprovalWidget';
+import { AttendanceIncidentReviewCard } from '../../admin/components/AttendanceIncidentReviewCard';
 
 export type KepsekMonitoringSubTab = 'ANALYTICS' | 'UNABSENTED' | 'APPROVALS' | 'MY_ATTENDANCE';
 export type UnabsentedFilterScope = 'TODAY' | 'PAST_DAYS' | 'ALFA' | 'ALL_7_DAYS';
@@ -655,7 +656,10 @@ export const KepsekMonitoringView: React.FC<KepsekMonitoringViewProps> = ({
 
       {/* ── SUB-TAB 3: PERSETUJUAN IZIN & CUTI GURU ─────────────────────── */}
       {subTab === 'APPROVALS' && (
-        <div className="bg-white rounded-2xl p-4 border border-slate-200 space-y-4">
+        <div className="space-y-4">
+          <AttendanceIncidentReviewCard onReviewed={onManualRefresh} />
+
+          <div className="bg-white rounded-2xl p-4 border border-slate-200 space-y-4">
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0">
@@ -679,6 +683,7 @@ export const KepsekMonitoringView: React.FC<KepsekMonitoringViewProps> = ({
             teachers={teachers}
             onRefresh={onRefreshLeaves}
           />
+          </div>
         </div>
       )}
 

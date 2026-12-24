@@ -119,8 +119,7 @@ export class AttendanceEngine {
             typeof gpsErr === 'object' &&
             'code' in gpsErr &&
             'message' in gpsErr &&
-            'userMessage' in gpsErr &&
-            'solution' in gpsErr
+            ('solution' in gpsErr || 'userMessage' in gpsErr)
               ? (gpsErr as ErrorDefinition)
               : getErrorDefinition('GPS_001');
           return {

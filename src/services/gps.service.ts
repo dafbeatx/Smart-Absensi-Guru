@@ -72,6 +72,7 @@ export interface GetGPSPositionOptions {
   sampleIntervalMs?: number;
   hardTimeoutMs?: number;
   forceFresh?: boolean;
+  enableIndoorFallback?: boolean;
   geolocationProvider?: GeolocationLike;
   nowFn?: () => number;
 }
@@ -105,6 +106,7 @@ export class GPSService {
   private static cachedFix: CachedGPSFix | null = null;
   private static watchId: number | null = null;
   private static watchHasError = false;
+  private static watchIndoorFallbackMode = false;
   private static lastWatchErrorCode: number | null = null;
   private static backgroundWarmUpActive = false;
   private static pausedByVisibility = false;
@@ -144,6 +146,7 @@ export class GPSService {
     }
     this.watchId = null;
     this.watchHasError = false;
+    this.watchIndoorFallbackMode = false;
     this.lastWatchErrorCode = null;
     this.activeWatchProvider = null;
     this.cachedFix = null;
@@ -568,14 +571,24 @@ export class GPSService {
           );
         },
         (err) => {
-          logger.warn('GPSService', 'GPS watchPosition error:', err.message);
+          const code = typeof err?.code === 'number' ? err.code : null;
+          logger.warn('GPSService', 'GPS watchPosition error:', { message: err.message, code, fallback: this.watchIndoorFallbackMode });
+          if ((code === 2 || code === 3) && !this.watchIndoorFallbackMode) {
+            // Indoor GNSS stalled/timed out: fall back automatically to network/AGPS watch
+            this.watchIndoorFallbackMode = true;
+            this.watchHasError = true;
+            this.ensureSharedWatcherRunning(geo);
+            return;
+          }
           this.watchHasError = true;
-          this.lastWatchErrorCode = typeof err?.code === 'number' ? err.code : null;
-          this.liveSubscribers.forEach((sub) => sub.onError?.(err.message));
+          this.lastWatchErrorCode = code;
+          this.liveSubscribers.forEach((sub) =>
+            sub.onError?.(code === 1 ? getErrorDefinition('GPS_001') : err.message)
+          );
         },
         {
-          enableHighAccuracy: true,
-          maximumAge: 0,
+          enableHighAccuracy: !this.watchIndoorFallbackMode,
+          maximumAge: this.watchIndoorFallbackMode ? 20000 : 15000,
           timeout: CONSTANTS.DEFAULTS.GPS_HARD_TIMEOUT_MS || 10000,
         }
       );
@@ -652,6 +665,7 @@ export class GPSService {
     }
     this.watchId = null;
     this.watchHasError = false;
+    this.watchIndoorFallbackMode = false;
     this.lastWatchErrorCode = null;
     this.activeWatchProvider = null;
   }
@@ -822,19 +836,34 @@ export class GPSService {
     return this.getGeofenceSettings();
   }
 
+  private static resolveGeoErrorCode(err: unknown): number | null {
+    if (!err || typeof err !== 'object') return null;
+    if ('code' in err && typeof (err as { code?: unknown }).code === 'number') {
+      return (err as { code: number }).code;
+    }
+    if (err instanceof Error && err.message.toLowerCase().includes('timeout')) {
+      return 3;
+    }
+    return null;
+  }
+
   /**
-   * Captures a single high-accuracy position sample bounded by a hard timeout.
+   * Captures a single position sample bounded by a hard timeout.
+   * Allows a short warm cache (15s primary / 20s indoor fallback) so locked OS fixes return fast.
    */
   private static takeSingleRawPosition(
     geo: GeolocationLike,
-    timeoutMs: number
+    timeoutMs: number,
+    options?: { enableHighAccuracy?: boolean; maximumAgeMs?: number }
   ): Promise<GeolocationPosition> {
     return new Promise((resolve, reject) => {
       let settled = false;
       const timer = setTimeout(() => {
         if (!settled) {
           settled = true;
-          reject(new Error('GPS single sample timeout'));
+          const timeoutErr = new Error('GPS single sample timeout') as Error & { code?: number };
+          timeoutErr.code = 3;
+          reject(timeoutErr);
         }
       }, timeoutMs);
 
@@ -854,9 +883,9 @@ export class GPSService {
           }
         },
         {
-          enableHighAccuracy: true,
+          enableHighAccuracy: options?.enableHighAccuracy ?? true,
           timeout: timeoutMs,
-          maximumAge: 0,
+          maximumAge: options?.maximumAgeMs ?? 15000,
         }
       );
     });
@@ -949,6 +978,8 @@ export class GPSService {
     let confirmedMockCoords: GPSCoordinates | null = null;
     let pendingHighJump: { coords: GPSCoordinates; timestamp: number; baselineCount: number; jumpMeters: number } | null = null;
     let lastError: unknown = null;
+    let lastErrorCode: number | null = null;
+    let consecutiveStage1Failures = 0;
 
     if (useGlobalWatchPool) {
       // Ensure live watchPosition runs alongside one-shot sampling so GNSS hardware locks cleanly indoors
@@ -958,6 +989,107 @@ export class GPSService {
     const startTime = nowFn();
     const perSampleTimeoutMs = Math.max(50, Math.min(4500, Math.floor(hardTimeoutMs / 2)));
 
+    // Helper for processing one raw position sample cleanly across Stage 1 & Stage 2
+    const processRawSample = async (rawPos: GeolocationPosition, isLastAttempt: boolean): Promise<'ACCEPTED' | 'STALE' | 'OUTLIER' | 'MOCK'> => {
+      const receivedAt = nowFn();
+      const freshness = this.checkFreshnessWithClockSkew(rawPos, receivedAt, maxAgeMs, tracker);
+      const baseline = validSamples.length > 0 ? validSamples[validSamples.length - 1] : null;
+      const candidate = this.buildCoordsFromPosition(
+        rawPos,
+        schoolLat,
+        schoolLng,
+        bMax,
+        baseline && baseline.accuracy <= 35 ? { coords: baseline, timestamp: baseline.timestamp } : null,
+        receivedAt
+      );
+
+      if (candidate.isMock && candidate.mockReason && !candidate.mockReason.startsWith('IMPOSSIBLE_SPEED_JUMP')) {
+        confirmedMockCoords = candidate;
+        return 'MOCK';
+      }
+
+      if (freshness.isStale) {
+        staleFiltered += 1;
+        if (!isLastAttempt && sampleIntervalMs > 0) {
+          await new Promise((r) => setTimeout(r, Math.min(sampleIntervalMs, Math.max(0, hardTimeoutMs - (nowFn() - startTime)))));
+        }
+        return 'STALE';
+      }
+
+      // Physical speed jump / BTS outlier check
+      if (baseline) {
+        const jump = evaluateCoordinateJump(
+          { latitude: candidate.latitude, longitude: candidate.longitude, accuracy: candidate.accuracy, timestamp: receivedAt },
+          { latitude: baseline.latitude, longitude: baseline.longitude, accuracy: baseline.accuracy, timestamp: baseline.timestamp },
+          {
+            maxOutlierSpeedMps: CONSTANTS.DEFAULTS.GPS_OUTLIER_SPEED_MPS || 50,
+            windowMs: CONSTANTS.DEFAULTS.GPS_OUTLIER_WINDOW_MS || 2000,
+            coarseAccuracyThreshold: CONSTANTS.DEFAULTS.GPS_MAX_ALLOWED_ACCURACY_METERS || 50,
+          }
+        );
+
+        if (jump.isJump || candidate.isSignalOutlier) {
+          const spoofThreshold = CONSTANTS.DEFAULTS.GPS_HIGH_ACCURACY_SPOOF_THRESHOLD_METERS || 35;
+          const highAccPair = candidate.accuracy <= spoofThreshold && baseline.accuracy <= spoofThreshold;
+
+          if (jump.isCoarseJump || candidate.isSignalOutlier || !highAccPair) {
+            rejectedOutliers += 1;
+            if (!isLastAttempt && sampleIntervalMs > 0) {
+              await new Promise((r) => setTimeout(r, Math.min(sampleIntervalMs, Math.max(0, hardTimeoutMs - (nowFn() - startTime)))));
+            }
+            return 'OUTLIER';
+          }
+
+          if (!pendingHighJump) {
+            pendingHighJump = {
+              coords: candidate,
+              timestamp: receivedAt,
+              baselineCount: validSamples.length,
+              jumpMeters: jump.jumpMeters,
+            };
+            rejectedOutliers += 1;
+            if (!isLastAttempt && sampleIntervalMs > 0) {
+              await new Promise((r) => setTimeout(r, Math.min(sampleIntervalMs, Math.max(0, hardTimeoutMs - (nowFn() - startTime)))));
+            }
+            return 'OUTLIER';
+          }
+
+          const distToPending = calculateDistanceMeters(
+            candidate.latitude,
+            candidate.longitude,
+            pendingHighJump.coords.latitude,
+            pendingHighJump.coords.longitude
+          );
+          if (
+            pendingHighJump.baselineCount <= 1 &&
+            pendingHighJump.jumpMeters <= 2000 &&
+            distToPending <= 40
+          ) {
+            validSamples.splice(
+              0,
+              validSamples.length,
+              { ...pendingHighJump.coords, timestamp: pendingHighJump.timestamp },
+              { ...candidate, timestamp: receivedAt }
+            );
+            pendingHighJump = null;
+            return 'ACCEPTED';
+          }
+
+          confirmedMockCoords = {
+            ...candidate,
+            isMock: true,
+            mockReason: 'SUSTAINED_HIGH_ACCURACY_JUMP',
+          };
+          return 'MOCK';
+        }
+      }
+
+      pendingHighJump = null;
+      validSamples.push({ ...candidate, timestamp: receivedAt });
+      return 'ACCEPTED';
+    };
+
+    // Stage 1: Primary High-Accuracy Acquisition (enableHighAccuracy: true, maximumAge: 15s)
     for (let i = 0; i < maxSamples; i++) {
       const elapsed = nowFn() - startTime;
       if (elapsed >= hardTimeoutMs) break;
@@ -965,126 +1097,21 @@ export class GPSService {
 
       try {
         const remainingBudget = Math.max(50, hardTimeoutMs - elapsed);
-        const rawPos = await this.takeSingleRawPosition(geo, Math.min(perSampleTimeoutMs, remainingBudget));
-        const receivedAt = nowFn();
+        const rawPos = await this.takeSingleRawPosition(geo, Math.min(perSampleTimeoutMs, remainingBudget), {
+          enableHighAccuracy: true,
+          maximumAgeMs: 15000,
+        });
+        consecutiveStage1Failures = 0;
 
-        const freshness = this.checkFreshnessWithClockSkew(rawPos, receivedAt, maxAgeMs, tracker);
-        const baseline = validSamples.length > 0 ? validSamples[validSamples.length - 1] : null;
-        const candidate = this.buildCoordsFromPosition(
-          rawPos,
-          schoolLat,
-          schoolLng,
-          bMax,
-          baseline && baseline.accuracy <= 35 ? { coords: baseline, timestamp: baseline.timestamp } : null,
-          receivedAt
-        );
+        const outcome = await processRawSample(rawPos, i >= maxSamples - 1);
+        if (outcome === 'MOCK' || confirmedMockCoords) break;
+        if (outcome !== 'ACCEPTED') continue;
 
-        if (candidate.isMock && candidate.mockReason && !candidate.mockReason.startsWith('IMPOSSIBLE_SPEED_JUMP')) {
-          confirmedMockCoords = candidate;
-          break;
-        }
-
-        if (freshness.isStale) {
-          staleFiltered += 1;
-          if (i < maxSamples - 1 && sampleIntervalMs > 0) {
-            await new Promise((r) => setTimeout(r, Math.min(sampleIntervalMs, Math.max(0, hardTimeoutMs - (nowFn() - startTime)))));
-          }
-          continue;
-        }
-
-        // Physical speed jump / BTS outlier check
-        if (baseline) {
-          const jump = evaluateCoordinateJump(
-            { latitude: candidate.latitude, longitude: candidate.longitude, accuracy: candidate.accuracy, timestamp: receivedAt },
-            { latitude: baseline.latitude, longitude: baseline.longitude, accuracy: baseline.accuracy, timestamp: baseline.timestamp },
-            {
-              maxOutlierSpeedMps: CONSTANTS.DEFAULTS.GPS_OUTLIER_SPEED_MPS || 50,
-              windowMs: CONSTANTS.DEFAULTS.GPS_OUTLIER_WINDOW_MS || 2000,
-              coarseAccuracyThreshold: CONSTANTS.DEFAULTS.GPS_MAX_ALLOWED_ACCURACY_METERS || 50,
-            }
-          );
-
-          if (jump.isJump || candidate.isSignalOutlier) {
-            const spoofThreshold = CONSTANTS.DEFAULTS.GPS_HIGH_ACCURACY_SPOOF_THRESHOLD_METERS || 35;
-            const highAccPair = candidate.accuracy <= spoofThreshold && baseline.accuracy <= spoofThreshold;
-
-            if (jump.isCoarseJump || candidate.isSignalOutlier || !highAccPair) {
-              rejectedOutliers += 1;
-              if (i < maxSamples - 1 && sampleIntervalMs > 0) {
-                await new Promise((r) => setTimeout(r, Math.min(sampleIntervalMs, Math.max(0, hardTimeoutMs - (nowFn() - startTime)))));
-              }
-              continue;
-            }
-
-            if (!pendingHighJump) {
-              // Single momentary jump held out; let next sample verify whether it returns or stays spoofed
-              pendingHighJump = {
-                coords: candidate,
-                timestamp: receivedAt,
-                baselineCount: validSamples.length,
-                jumpMeters: jump.jumpMeters,
-              };
-              rejectedOutliers += 1;
-              if (i < maxSamples - 1 && sampleIntervalMs > 0) {
-                await new Promise((r) => setTimeout(r, Math.min(sampleIntervalMs, Math.max(0, hardTimeoutMs - (nowFn() - startTime)))));
-              }
-              continue;
-            }
-
-            // Cold-start transition guard: if validSamples only held 1 initial offset (<= 2km) and
-            // candidate + pendingHighJump agree within 40m, promote the locked GNSS pair instead of false GPS_003.
-            const distToPending = calculateDistanceMeters(
-              candidate.latitude,
-              candidate.longitude,
-              pendingHighJump.coords.latitude,
-              pendingHighJump.coords.longitude
-            );
-            if (
-              pendingHighJump.baselineCount <= 1 &&
-              pendingHighJump.jumpMeters <= 2000 &&
-              distToPending <= 40
-            ) {
-              validSamples.splice(
-                0,
-                validSamples.length,
-                { ...pendingHighJump.coords, timestamp: pendingHighJump.timestamp },
-                { ...candidate, timestamp: receivedAt }
-              );
-              pendingHighJump = null;
-              const preciseCount = validSamples.filter((s) => s.accuracy <= 25).length;
-              if (preciseCount >= 2 && validSamples.length >= Math.min(minSamples, 3)) {
-                break;
-              }
-              if (i < maxSamples - 1 && sampleIntervalMs > 0) {
-                const remainingForWait = hardTimeoutMs - (nowFn() - startTime);
-                if (remainingForWait > 0) {
-                  await new Promise((r) => setTimeout(r, Math.min(sampleIntervalMs, remainingForWait)));
-                }
-              }
-              continue;
-            }
-
-            // Two consecutive high-accuracy teleport samples confirm Fake GPS GPS_003
-            confirmedMockCoords = {
-              ...candidate,
-              isMock: true,
-              mockReason: 'SUSTAINED_HIGH_ACCURACY_JUMP',
-            };
-            break;
-          }
-        }
-
-        pendingHighJump = null;
-
-        validSamples.push({ ...candidate, timestamp: receivedAt });
-
-        // Early convergence when >= 2 consistent samples achieved high precision
         const preciseCount = validSamples.filter((s) => s.accuracy <= 25).length;
         if (preciseCount >= 2 && validSamples.length >= Math.min(minSamples, 3)) {
           break;
         }
 
-        // If real GNSS watchPosition already emitted crisp fixes during this acquisition window, merge & converge
         if (useGlobalWatchPool) {
           const freshLiveAccurate = this.recentWatchPool.filter(
             (s) => s.timestamp >= startTime && !s.isMock && s.accuracy <= modeMaxAccuracy
@@ -1102,7 +1129,59 @@ export class GPSService {
         }
       } catch (err) {
         lastError = err;
-        logger.warn('GPSService', `GPS sample ${i + 1} failed:`, err);
+        const code = this.resolveGeoErrorCode(err);
+        if (code !== null) lastErrorCode = code;
+        logger.warn('GPSService', `GPS Stage-1 sample ${i + 1} failed:`, err);
+
+        // Permission explicitly denied by user/OS: fail fast, do not retry or fall back
+        if (code === 1) {
+          break;
+        }
+
+        consecutiveStage1Failures += 1;
+        // If Stage-1 indoor GNSS unavailable/timed out repeatedly with 0 fixes, switch promptly to Stage-2
+        if (
+          validSamples.length === 0 &&
+          (code === 2 || code === 3) &&
+          consecutiveStage1Failures >= 2 &&
+          options?.enableIndoorFallback !== false
+        ) {
+          break;
+        }
+      }
+    }
+
+    // Stage 2: Automatic Indoor Network/AGPS Fallback (enableHighAccuracy: false, maximumAge: 20s)
+    // Triggered ONLY when Stage 1 gathered 0 fixes due to indoor unavailability/timeout (code 2/3), NEVER on code 1 (permission denied).
+    if (
+      validSamples.length === 0 &&
+      !confirmedMockCoords &&
+      lastErrorCode !== 1 &&
+      (lastErrorCode === 2 || lastErrorCode === 3) &&
+      options?.enableIndoorFallback !== false
+    ) {
+      logger.info('GPSService', 'Stage-1 indoor GNSS unavailable/timeout; activating Stage-2 network/AGPS fallback...');
+      for (let j = 0; j < 2; j++) {
+        const elapsed = nowFn() - startTime;
+        const remaining = hardTimeoutMs - elapsed;
+        if (remaining <= 40) break;
+        try {
+          const rawPos = await this.takeSingleRawPosition(geo, Math.min(3500, remaining), {
+            enableHighAccuracy: false,
+            maximumAgeMs: 20000,
+          });
+          const outcome = await processRawSample(rawPos, j >= 1);
+          if (outcome === 'MOCK' || confirmedMockCoords) break;
+          if (outcome === 'ACCEPTED' && validSamples.length >= 1) {
+            if (j >= 1 || validSamples[0].accuracy <= modeMaxAccuracy) break;
+          }
+        } catch (stage2Err) {
+          lastError = stage2Err;
+          const code2 = this.resolveGeoErrorCode(stage2Err);
+          if (code2 !== null) lastErrorCode = code2;
+          logger.warn('GPSService', `GPS Stage-2 indoor fallback attempt ${j + 1} failed:`, stage2Err);
+          if (code2 === 1) break;
+        }
       }
     }
 
@@ -1147,6 +1226,9 @@ export class GPSService {
         }
       }
       logger.error('GPSService', 'All GPS samples failed, last error:', lastError);
+      if (lastErrorCode === 2 || lastErrorCode === 3) {
+        throw getErrorDefinition('GPS_006');
+      }
       throw getErrorDefinition('GPS_001');
     }
 

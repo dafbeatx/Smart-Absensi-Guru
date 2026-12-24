@@ -52,13 +52,33 @@ export interface QRScannerOverlayProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: (data: { timestamp: string; distance: number; status: string }) => void;
+  onSwitchToSchoolCode?: () => void;
+  onSwitchToIncident?: () => void;
 }
 
 export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
   isOpen,
   onClose,
   onSuccess,
+  onSwitchToSchoolCode,
+  onSwitchToIncident,
 }) => {
+  const triggerSchoolCodeFallback = () => {
+    onClose();
+    if (onSwitchToSchoolCode) {
+      onSwitchToSchoolCode();
+    } else if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('smart_absensi_open_school_code'));
+    }
+  };
+  const triggerIncidentFallback = () => {
+    onClose();
+    if (onSwitchToIncident) {
+      onSwitchToIncident();
+    } else if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('smart_absensi_open_incident'));
+    }
+  };
   const currentUser = useAuthStore((state) => state.user);
   const [gpsCoords, setGpsCoords] = useState<GPSCoordinates | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
@@ -125,22 +145,59 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
     if (scannerRef.current?.isScanning) return;
 
     const config = { fps: 10, qrbox: { width: 250, height: 250 } };
-    const startWithInstance = (instance: Html5Qrcode) => {
+    const formatCameraFailureMessage = (err: unknown): string => {
+      const raw = err instanceof Error ? err.message : String(err || '');
+      const lower = raw.toLowerCase();
+      if (lower.includes('notallowed') || lower.includes('permission') || lower.includes('denied')) {
+        return 'Izin kamera ditolak oleh browser HP Anda. Aktifkan izin kamera pada pengaturan browser atau gunakan Kode Presensi Sekolah.';
+      }
+      if (lower.includes('notfound') || lower.includes('no camera') || lower.includes('device not found')) {
+        return 'Kamera belakang tidak ditemukan pada perangkat ini. Silakan gunakan Kode Presensi Sekolah.';
+      }
+      if (lower.includes('notreadable') || lower.includes('in use') || lower.includes('constraint') || lower.includes('overconstrained')) {
+        return 'Kamera HP sedang dipakai aplikasi lain atau tidak kompatibel dengan pemindai web. Gunakan Kode Presensi Sekolah agar tetap bisa absen.';
+      }
+      return 'Kamera tidak dapat diakses. Pastikan izin kamera aktif atau gunakan Kode Presensi Sekolah.';
+    };
+
+    const startWithInstance = (instance: Html5Qrcode, getCamerasFn?: () => Promise<Array<{ id: string; label?: string }>>) => {
       if (!isMountedRef.current || instance.isScanning) return;
       setCameraError(null);
       instance
         .start(
-          { facingMode: 'environment' },
+          { facingMode: { ideal: 'environment' } },
           config,
           (decodedText) => {
             handleScanSuccessRef.current(decodedText);
           },
           () => {}
         )
-        .catch((err) => {
-          logger.error('QRScannerOverlay', 'Camera access error:', err);
+        .catch(async (primaryErr) => {
+          logger.warn('QRScannerOverlay', 'Ideal rear camera constraint failed, attempting camera enumeration fallback:', primaryErr);
+          if (!isMountedRef.current) return;
+          try {
+            const listCameras = getCamerasFn || (await import('html5-qrcode')).Html5Qrcode.getCameras;
+            const cameras = await listCameras();
+            if (Array.isArray(cameras) && cameras.length > 0 && isMountedRef.current && !instance.isScanning) {
+              const backCam =
+                cameras.find((cam) => /back|rear|belakang|environment/i.test(cam.label || '')) ||
+                cameras[0];
+              await instance.start(
+                backCam.id,
+                config,
+                (decodedText) => {
+                  handleScanSuccessRef.current(decodedText);
+                },
+                () => {}
+              );
+              return;
+            }
+          } catch (fallbackErr) {
+            logger.error('QRScannerOverlay', 'Camera fallback enumeration also failed:', fallbackErr);
+          }
+
           if (isMountedRef.current) {
-            setCameraError('Kamera tidak dapat diakses. Pastikan Anda telah memberikan izin kamera di browser HP.');
+            setCameraError(formatCameraFailureMessage(primaryErr));
           }
         });
     };
@@ -156,7 +213,7 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
         logger.info('QRScannerOverlay', 'Starting camera scanner engine...');
         const html5QrCode = new Html5Qrcode('reader');
         scannerRef.current = html5QrCode;
-        startWithInstance(html5QrCode);
+        startWithInstance(html5QrCode, () => Html5Qrcode.getCameras());
       })
       .catch((err) => {
         logger.error('QRScannerOverlay', 'Failed to load QR engine chunk:', err);
@@ -220,11 +277,17 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
       if (!gpsCoordsRef.current) {
         setGpsCoords(null);
       }
+      const errCode = err && typeof err === 'object' && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
       const msg = err && typeof err === 'object' && 'message' in err
         ? String((err as { message: string }).message)
         : 'Perizinan lokasi GPS belum diberikan. Harap aktifkan izin lokasi di browser HP Anda.';
-      logger.error('QRScannerOverlay', 'GPS location error:', msg);
-      setGpsError(msg);
+      const sol = err && typeof err === 'object' && 'solution' in err
+        ? String((err as { solution?: unknown }).solution || '')
+        : '';
+      logger.error('QRScannerOverlay', 'GPS location error:', { errCode, msg });
+      setGpsError(sol && errCode === 'GPS_006' ? `${msg} ${sol}` : msg);
       return gpsCoordsRef.current;
     }
   };
@@ -824,37 +887,83 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
           </div>
 
           {/* GPS error */}
-          {gpsError && (
-            <div className="mx-4 mb-2 bg-rose-950/80 border border-rose-500/30 text-rose-100 text-xs p-3 rounded-xl text-center space-y-2">
-              <p className="font-bold text-rose-200 flex items-center justify-center gap-1.5">
-                <SagaMapPinIcon tone="dark" className="w-4 h-4 shrink-0" />
-                Perizinan Lokasi Diperlukan
-              </p>
-              <p>{gpsError}</p>
-              <button
-                type="button"
-                onClick={() => fetchGPSLocation(true)}
-                className="w-full h-11 px-4 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold rounded-xl text-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5"
-              >
-                <SagaMapPinIcon className="w-4 h-4 shrink-0" />
-                Aktifkan &amp; Izinkan Lokasi GPS
-              </button>
-            </div>
-          )}
+          {gpsError && (() => {
+            const isIndoorWeakSignal =
+              gpsError.toLowerCase().includes('dalam gedung') ||
+              gpsError.toLowerCase().includes('lemah');
+            return (
+              <div className="mx-4 mb-2 bg-rose-950/90 border border-rose-500/35 text-rose-100 text-xs p-3 rounded-xl text-center space-y-2">
+                <p className="font-bold text-rose-200 flex items-center justify-center gap-1.5">
+                  <SagaMapPinIcon tone="dark" className="w-4 h-4 shrink-0" />
+                  <span>{isIndoorWeakSignal ? 'Sinyal GPS Lemah di Dalam Gedung' : 'Perizinan Lokasi Diperlukan'}</span>
+                </p>
+                <p className="leading-relaxed">{gpsError}</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => fetchGPSLocation(true)}
+                    className="w-full min-h-11 px-4 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold rounded-xl text-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    <SagaMapPinIcon className="w-4 h-4 shrink-0" />
+                    <span>{isIndoorWeakSignal ? 'Coba Ukur GPS Lagi' : 'Aktifkan & Izinkan Lokasi GPS'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={triggerSchoolCodeFallback}
+                    className="w-full min-h-11 px-4 bg-[#0D5C46] hover:bg-[#094736] text-white font-bold rounded-xl text-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    <SagaKeyboardIcon tone="dark" className="w-4 h-4 shrink-0" />
+                    <span>Gunakan Kode Presensi Sekolah</span>
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={triggerIncidentFallback}
+                  className="w-full min-h-11 px-4 bg-white/10 hover:bg-white/20 text-white font-semibold rounded-xl text-xs transition-colors cursor-pointer"
+                >
+                  Ajukan Kendala Presensi (dengan Bukti Foto)
+                </button>
+              </div>
+            );
+          })()}
 
           {/* Camera error */}
           {cameraError && (
-            <div className="mx-4 mb-2 bg-rose-950/80 border border-rose-500/30 text-rose-100 text-xs p-3 rounded-xl text-center space-y-2">
+            <div className="mx-4 mb-2 bg-rose-950/90 border border-rose-500/35 text-rose-100 text-xs p-3 rounded-xl text-center space-y-2">
               <p className="font-bold flex items-center justify-center gap-1.5">
                 <SagaEmergencySosIcon tone="dark" className="w-4 h-4 shrink-0" />
-                Kendala Akses Kamera
+                <span>Kendala Akses Kamera</span>
               </p>
-              <p>{cameraError}</p>
+              <p className="leading-relaxed">{cameraError}</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => startCameraScanner()}
+                  className="w-full min-h-11 px-4 bg-white/15 hover:bg-white/25 text-white rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  Coba Buka Kamera Lagi
+                </button>
+                <button
+                  type="button"
+                  onClick={triggerSchoolCodeFallback}
+                  className="w-full min-h-11 px-4 bg-[#0D5C46] hover:bg-[#094736] text-white rounded-xl text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5"
+                >
+                  <SagaKeyboardIcon tone="dark" className="w-4 h-4 shrink-0" />
+                  <span>Gunakan Kode Presensi Sekolah</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={triggerIncidentFallback}
+                className="w-full min-h-11 px-4 bg-white/10 hover:bg-white/20 text-white font-semibold rounded-xl text-xs cursor-pointer"
+              >
+                Ajukan Kendala Presensi (dengan Bukti Foto)
+              </button>
               {import.meta.env.DEV && (
                 <button
                   type="button"
                   onClick={() => handleScanSuccess('MOCK_QR')}
-                  className="h-10 px-4 bg-[#0D5C46] text-white rounded-xl text-xs font-bold cursor-pointer"
+                  className="h-10 px-4 bg-slate-800 text-white rounded-xl text-xs font-bold cursor-pointer"
                 >
                   Simulasi Absen (Dev Mode)
                 </button>
@@ -1333,12 +1442,35 @@ export const QRScannerOverlay: React.FC<QRScannerOverlayProps> = ({
                       type="button"
                       onClick={() => {
                         setIsRejectionModalOpen(false);
-                        setIsCorrectionModalOpen(true);
+                        triggerSchoolCodeFallback();
                       }}
                       className="min-h-11 py-2.5 px-2 bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5 active:scale-95"
                     >
-                      <SagaSparkAiIcon tone="dark" className="w-4 h-4 shrink-0" />
-                      <span>Koreksi AI</span>
+                      <SagaKeyboardIcon tone="dark" className="w-4 h-4 shrink-0" />
+                      <span>Kode Sekolah</span>
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsRejectionModalOpen(false);
+                        triggerIncidentFallback();
+                      }}
+                      className="w-full min-h-11 py-2.5 px-3 bg-emerald-50 hover:bg-emerald-100 text-[#0D5C46] font-bold text-xs rounded-xl border border-emerald-200 transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                    >
+                      <span>Ajukan Kendala Presensi</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsRejectionModalOpen(false);
+                        setIsCorrectionModalOpen(true);
+                      }}
+                      className="w-full min-h-11 py-2.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl border border-slate-200 transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                    >
+                      <SagaSparkAiIcon className="w-4 h-4 shrink-0" />
+                      <span>Ajukan Koreksi Absen Manual</span>
                     </button>
                   </div>
                 </div>

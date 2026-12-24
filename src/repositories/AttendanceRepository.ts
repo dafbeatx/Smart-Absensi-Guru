@@ -1,5 +1,19 @@
 import { ProviderFactory } from '../providers/provider-factory';
-import type { AttendanceRecord, AttendanceAction, VerificationMethod, AttendanceSource } from '../types/database.types';
+import type {
+  AttendanceRecord,
+  AttendanceAction,
+  VerificationMethod,
+  AttendanceSource,
+  SchoolAttendanceCodeInfo,
+  SchoolAttendanceCodeStatusResult,
+  IssueSchoolAttendanceCodeDTO,
+  SubmitSchoolAttendanceCodeDTO,
+  AttendanceIncidentItem,
+  AttendanceIncidentStatus,
+  SubmitAttendanceIncidentDTO,
+  ReviewAttendanceIncidentDTO,
+  IncidentPhotoUrlResult,
+} from '../types/database.types';
 import { useAuthStore } from '../store/useAuthStore';
 import { logger } from '../utils/logger.utils';
 import { indexedDBService } from '../services/indexed-db.service';
@@ -93,6 +107,72 @@ export function isNetworkOrTimeoutError(err: unknown): boolean {
   }
 
   return false;
+}
+
+export const MAX_TRANSIENT_SCAN_RETRIES = 2;
+
+export function isPermanentAttendanceRejection(err: unknown): boolean {
+  const errMsg =
+    err && typeof err === 'object' && 'message' in err
+      ? String((err as { message: string }).message)
+      : String(err || '');
+  return (
+    errMsg.includes('Absensi Ditolak!') ||
+    errMsg.includes('HOLIDAY_ATTENDANCE_BLOCKED') ||
+    errMsg.includes('Akun guru tidak ditemukan') ||
+    errMsg.includes('Sesi pengguna tidak valid') ||
+    errMsg.includes('INVALID_SCHOOL_CODE') ||
+    errMsg.includes('RATE_LIMITED') ||
+    errMsg.includes('DEVICE_BINDING_ERROR')
+  );
+}
+
+/**
+ * Bounded idempotent retry helper for transient network/cold-start hiccups.
+ * Never retries permanent business/holiday/RBAC rejections, and caps at max 2 retries
+ * to avoid flooding Supabase Log Ingestion.
+ */
+export async function executeBoundedAttendanceRequest<T>(
+  operation: () => Promise<T>,
+  options?: {
+    maxRetries?: number;
+    retryDelaysMs?: number[];
+    timeoutMs?: number;
+  }
+): Promise<T> {
+  const maxRetries = Math.min(MAX_TRANSIENT_SCAN_RETRIES, Math.max(0, options?.maxRetries ?? MAX_TRANSIENT_SCAN_RETRIES));
+  const retryDelaysMs = options?.retryDelaysMs ?? [450, 900];
+  const timeoutMs = options?.timeoutMs ?? 8000;
+
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+    try {
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timeoutHandle = setTimeout(
+          () => reject(new Error('Koneksi internet lambat / sinyal lemah (Timeout 8s).')),
+          timeoutMs
+        );
+      });
+      const result = await Promise.race([operation(), timeoutPromise]);
+      if (timeoutHandle) clearTimeout(timeoutHandle);
+      return result;
+    } catch (err) {
+      if (timeoutHandle) clearTimeout(timeoutHandle);
+      lastError = err;
+
+      if (isPermanentAttendanceRejection(err) || !isNetworkOrTimeoutError(err) || attempt >= maxRetries) {
+        throw err;
+      }
+
+      const delay = retryDelaysMs[attempt] ?? 450;
+      if (delay > 0) {
+        await new Promise((r) => setTimeout(r, delay));
+      }
+    }
+  }
+
+  throw lastError;
 }
 
 export class AttendanceRepository {
@@ -232,15 +312,11 @@ export class AttendanceRepository {
     }
 
     try {
-      // Race online provider scan vs 8000ms timeout for weak/slow 2G/3G/4G connections
-      const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('Koneksi internet lambat / sinyal lemah (Timeout 8s). Mengalihkan ke simpan offline...')), 8000)
+      // Bounded idempotent online retry (max 2 retries) for cellular cold-starts/DNS blips;
+      // permanent business/holiday errors are rethrown immediately without retry.
+      const result = await executeBoundedAttendanceRequest(
+        () => ProviderFactory.getProvider().scanAttendance(dto)
       );
-
-      const result = await Promise.race([
-        ProviderFactory.getProvider().scanAttendance(dto),
-        timeoutPromise,
-      ]);
 
       logger.info('AttendanceRepository', 'scanAttendance success:', result);
 
@@ -293,11 +369,7 @@ export class AttendanceRepository {
         ? String((err as { message: string }).message)
         : String(err);
 
-      const isBusinessValidationError =
-        errMsg.includes('Absensi Ditolak!') ||
-        errMsg.includes('HOLIDAY_ATTENDANCE_BLOCKED') ||
-        errMsg.includes('Akun guru tidak ditemukan') ||
-        errMsg.includes('Sesi pengguna tidak valid');
+      const isBusinessValidationError = isPermanentAttendanceRejection(err);
 
       const isDatabaseStorageFailure =
         errMsg.includes('Gagal menyimpan data absensi') ||
@@ -404,6 +476,118 @@ export class AttendanceRepository {
         throw err;
       }
     }
+  }
+
+  public static async getSchoolAttendanceCodeStatus(token?: string): Promise<SchoolAttendanceCodeStatusResult> {
+    const provider = ProviderFactory.getProvider();
+    if (provider.getSchoolAttendanceCodeStatus) {
+      return provider.getSchoolAttendanceCodeStatus(token);
+    }
+    return {
+      hasActiveCode: false,
+      activeCode: null,
+      serverDateWib: getTodayDateInJakarta(),
+    };
+  }
+
+  public static async issueSchoolAttendanceCode(
+    dto: IssueSchoolAttendanceCodeDTO,
+    token?: string
+  ): Promise<SchoolAttendanceCodeInfo> {
+    const provider = ProviderFactory.getProvider();
+    if (!provider.issueSchoolAttendanceCode) {
+      throw new Error('Provider aktif belum mendukung penerbitan kode presensi sekolah.');
+    }
+    return provider.issueSchoolAttendanceCode(dto, token);
+  }
+
+  public static async revokeSchoolAttendanceCode(codeId?: string, token?: string): Promise<boolean> {
+    const provider = ProviderFactory.getProvider();
+    if (!provider.revokeSchoolAttendanceCode) {
+      throw new Error('Provider aktif belum mendukung pencabutan kode presensi sekolah.');
+    }
+    return provider.revokeSchoolAttendanceCode(codeId, token);
+  }
+
+  public static async submitSchoolAttendanceCode(
+    dto: SubmitSchoolAttendanceCodeDTO,
+    token?: string
+  ): Promise<AttendanceResponseDTO> {
+    const provider = ProviderFactory.getProvider();
+    if (!provider.submitSchoolAttendanceCode) {
+      throw new Error('Provider aktif belum mendukung verifikasi kode presensi sekolah.');
+    }
+    const res = await executeBoundedAttendanceRequest(
+      () => provider.submitSchoolAttendanceCode!(dto, token),
+      { maxRetries: 1, retryDelaysMs: [400], timeoutMs: 10000 }
+    );
+    const currentUser = useAuthStore.getState().user;
+    if (res && res.attendance_action !== 'ALREADY_COMPLETED') {
+      TelegramService.sendAttendanceNotification({
+        teacherName: currentUser?.full_name || dto.user_id || 'Guru',
+        nip: currentUser?.nip || undefined,
+        role: currentUser?.role || 'GURU',
+        type: res.attendance_action || 'CHECK_IN',
+        timeStr: res.timestamp,
+        dateStr: getTodayDateInJakarta(),
+        method: 'SCHOOL_CODE',
+        distanceMeters: res.distance_meters ?? 0,
+        status: res.status,
+      }).catch(() => {});
+    }
+    return res;
+  }
+
+  public static async submitAttendanceIncident(
+    dto: SubmitAttendanceIncidentDTO,
+    token?: string
+  ): Promise<AttendanceIncidentItem> {
+    const provider = ProviderFactory.getProvider();
+    if (!provider.submitAttendanceIncident) {
+      throw new Error('Provider aktif belum mendukung pengajuan kendala presensi.');
+    }
+    const result = await provider.submitAttendanceIncident(dto, token);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('smart_absensi_incidents_updated'));
+    }
+    return result;
+  }
+
+  public static async getAttendanceIncidents(
+    filter?: { status?: AttendanceIncidentStatus | 'ALL'; date?: string; limit?: number },
+    token?: string
+  ): Promise<AttendanceIncidentItem[]> {
+    const provider = ProviderFactory.getProvider();
+    if (!provider.getAttendanceIncidents) {
+      return [];
+    }
+    return provider.getAttendanceIncidents(filter, token);
+  }
+
+  public static async getAttendanceIncidentPhotoUrl(
+    incidentId: string,
+    token?: string
+  ): Promise<IncidentPhotoUrlResult> {
+    const provider = ProviderFactory.getProvider();
+    if (!provider.getAttendanceIncidentPhotoUrl) {
+      throw new Error('Provider aktif belum mendukung pembacaan foto kendala presensi.');
+    }
+    return provider.getAttendanceIncidentPhotoUrl(incidentId, token);
+  }
+
+  public static async reviewAttendanceIncident(
+    dto: ReviewAttendanceIncidentDTO,
+    token?: string
+  ): Promise<AttendanceIncidentItem> {
+    const provider = ProviderFactory.getProvider();
+    if (!provider.reviewAttendanceIncident) {
+      throw new Error('Provider aktif belum mendukung verifikasi kendala presensi.');
+    }
+    const updated = await provider.reviewAttendanceIncident(dto, token);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('smart_absensi_incidents_updated'));
+    }
+    return updated;
   }
 
   public static async getTodayAttendance(userId: string, token: string): Promise<AttendanceRecord | null> {

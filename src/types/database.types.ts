@@ -17,9 +17,95 @@ export type LeaveType = 'SAKIT' | 'IZIN' | 'DINAS_LUAR' | 'CUTI' | 'KOREKSI_ABSE
 
 export type ApprovalStatus = 'DRAFT' | 'SUBMITTED' | 'UNDER_REVIEW' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'CLOSED';
 
-export type VerificationMethod = 'QR_GPS' | 'MANUAL_OPERATOR' | 'SYSTEM_AUTO' | 'BIOMETRIC_GPS';
+export type VerificationMethod = 'QR_GPS' | 'MANUAL_OPERATOR' | 'SYSTEM_AUTO' | 'BIOMETRIC_GPS' | 'SCHOOL_CODE' | 'VERIFIED_FALLBACK';
 
-export type AttendanceSource = 'QR' | 'MANUAL' | 'OFFLINE_SYNC' | 'BIOMETRIC' | 'SYSTEM_AUTO';
+export type AttendanceSource = 'QR' | 'MANUAL' | 'OFFLINE_SYNC' | 'BIOMETRIC' | 'SYSTEM_AUTO' | 'SCHOOL_CODE' | 'VERIFIED_FALLBACK';
+
+export type SchoolAttendanceSessionType = 'DAILY' | 'MORNING' | 'CHECKOUT';
+
+export interface SchoolAttendanceCodeInfo {
+  id: string;
+  code?: string;
+  session_type: SchoolAttendanceSessionType;
+  valid_date: string;
+  expires_at: string;
+  is_active: boolean;
+  created_by_name?: string;
+  notes?: string | null;
+  created_at?: string;
+}
+
+export interface SchoolAttendanceCodeStatusResult {
+  hasActiveCode: boolean;
+  activeCode: SchoolAttendanceCodeInfo | null;
+  serverDateWib: string;
+}
+
+export interface IssueSchoolAttendanceCodeDTO {
+  session_type?: SchoolAttendanceSessionType;
+  duration_minutes?: number;
+  notes?: string;
+}
+
+export interface SubmitSchoolAttendanceCodeDTO {
+  code: string;
+  device_uuid: string;
+  user_id?: string;
+  user_lat?: number;
+  user_lng?: number;
+  gps_accuracy?: number;
+  attempt_action?: 'CHECK_IN' | 'CHECK_OUT';
+  timestamp?: string;
+}
+
+export type AttendanceIncidentCategory =
+  | 'NO_BIOMETRIC_SENSOR'
+  | 'CAMERA_QR_ERROR'
+  | 'GPS_INDOOR_WEAK'
+  | 'NETWORK_ERROR';
+
+export type AttendanceIncidentStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface AttendanceIncidentItem {
+  id: string;
+  user_id: string;
+  user_name: string;
+  incident_date: string;
+  attempt_action: 'CHECK_IN' | 'CHECK_OUT';
+  reason_category: AttendanceIncidentCategory;
+  reason_detail: string;
+  device_uuid?: string | null;
+  has_photo: boolean;
+  photo_purged_at?: string | null;
+  status: AttendanceIncidentStatus;
+  reviewer_id?: string | null;
+  reviewer_name?: string | null;
+  reviewer_notes?: string | null;
+  reviewed_at?: string | null;
+  attendance_id?: string | null;
+  created_at: string;
+}
+
+export interface SubmitAttendanceIncidentDTO {
+  attempt_action: 'CHECK_IN' | 'CHECK_OUT';
+  reason_category: AttendanceIncidentCategory;
+  reason_detail: string;
+  device_uuid: string;
+  photo_base64?: string;
+  photo_mime_type?: 'image/webp' | 'image/jpeg';
+  timestamp?: string;
+}
+
+export interface ReviewAttendanceIncidentDTO {
+  incident_id: string;
+  decision: 'APPROVED' | 'REJECTED';
+  reviewer_notes?: string;
+}
+
+export interface IncidentPhotoUrlResult {
+  signedUrl: string;
+  expiresInSeconds: number;
+}
 
 export type AutoAttendMode = 'CHECK_IN' | 'CHECK_OUT' | 'BOTH';
 

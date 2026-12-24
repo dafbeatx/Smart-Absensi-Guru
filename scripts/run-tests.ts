@@ -11,6 +11,8 @@ import { runDeviceBindingSecurityTestSuite } from '../src/services/__tests__/dev
 import { runTeacherSwotTestSuite } from '../src/services/__tests__/teacher-swot.test';
 import { runThemeDarkModeTestSuite } from '../src/services/__tests__/theme-dark-mode.test';
 import { runHolidayAttendanceGuardTestSuite } from '../src/services/__tests__/holiday-attendance-guard.test';
+import { runAttendanceReliabilitySchoolCodeTestSuite } from '../src/services/__tests__/attendance-reliability-school-code.test';
+import { runAttendanceIncidentsWave2TestSuite } from '../src/services/__tests__/attendance-incidents-wave2.test';
 
 async function main() {
   console.log('\n============================================================');
@@ -93,6 +95,28 @@ async function main() {
   });
   summary.totalPassed += holidayGuardSuite.passed;
   summary.totalFailed += holidayGuardSuite.failed;
+  summary.totalSuites += 1;
+
+  const schoolCodeSuite = await runAttendanceReliabilitySchoolCodeTestSuite();
+  summary.suites.push({
+    suiteName: schoolCodeSuite.suiteName,
+    passed: schoolCodeSuite.passed,
+    failed: schoolCodeSuite.failed,
+    results: schoolCodeSuite.results,
+  });
+  summary.totalPassed += schoolCodeSuite.passed;
+  summary.totalFailed += schoolCodeSuite.failed;
+  summary.totalSuites += 1;
+
+  const incidentsWave2Suite = await runAttendanceIncidentsWave2TestSuite();
+  summary.suites.push({
+    suiteName: incidentsWave2Suite.suiteName,
+    passed: incidentsWave2Suite.passed,
+    failed: incidentsWave2Suite.failed,
+    results: incidentsWave2Suite.results,
+  });
+  summary.totalPassed += incidentsWave2Suite.passed;
+  summary.totalFailed += incidentsWave2Suite.failed;
   summary.totalSuites += 1;
 
   summary.suites.forEach((suite, idx) => {

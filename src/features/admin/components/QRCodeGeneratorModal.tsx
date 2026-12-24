@@ -6,6 +6,7 @@ import { APP_CONFIG } from '../../../config/app.config';
 import { CONSTANTS } from '../../../config/constants';
 import { ProviderFactory } from '../../../providers/provider-factory';
 import { useSettingsStore } from '../../../store/useSettingsStore';
+import { SchoolCodeManagerCard } from './SchoolCodeManagerCard';
 
 export interface QRCodeGeneratorModalProps {
   isOpen: boolean;
@@ -252,6 +253,10 @@ export const QRCodeGeneratorModal: React.FC<QRCodeGeneratorModalProps> = ({
             <li><strong>Jam Pulang:</strong> Mulai {settings.work_checkout_start} WIB (Jumat {settings.friday_checkout_start} WIB).</li>
             <li><strong>Kendala Scan:</strong> Disediakan Kode Manual <code>{qrPayload}</code> dan Absen GPS Mandiri.</li>
           </ul>
+        </div>
+
+        <div className="max-w-md mx-auto">
+          <SchoolCodeManagerCard />
         </div>
 
         <div className="pt-2 flex justify-center gap-3">

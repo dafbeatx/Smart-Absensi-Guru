@@ -73,6 +73,15 @@ import type {
   SubmitWeeklySurveyDTO,
   WeeklySurveySummary,
   WeeklySurveyResponse,
+  SchoolAttendanceCodeInfo,
+  SchoolAttendanceCodeStatusResult,
+  IssueSchoolAttendanceCodeDTO,
+  SubmitSchoolAttendanceCodeDTO,
+  AttendanceIncidentItem,
+  AttendanceIncidentStatus,
+  SubmitAttendanceIncidentDTO,
+  ReviewAttendanceIncidentDTO,
+  IncidentPhotoUrlResult,
 } from '../types/database.types';
 import type {
   SaveSwotCampaignDTO,
@@ -207,6 +216,11 @@ export class SupabaseProvider implements IDataProvider {
 
   private cachedAllComplaints: TeacherComplaint[] | null = null;
   private cachedAllComplaintsTimestamp: number = 0;
+
+  private cachedSchoolCodeStatus: SchoolAttendanceCodeStatusResult | null = null;
+  private cachedSchoolCodeStatusTimestamp: number = 0;
+
+  private cachedAttendanceIncidents = new Map<string, { data: AttendanceIncidentItem[]; timestamp: number }>();
 
   private cachedMeetingMinuteSummaries: MeetingMinuteSummary[] | null = null;
   private cachedMeetingMinuteSummariesTimestamp: number = 0;
@@ -11656,6 +11670,192 @@ export class SupabaseProvider implements IDataProvider {
       const mockProv = new (await import('./mock-provider.service')).MockProvider();
       return mockProv.updateCounselingRecord(id, dto);
     }
+  }
+
+  // ── DYNAMIC SCHOOL ATTENDANCE CODE (ZERO-ANON PROXY + L1 CACHE) ────────
+
+  public invalidateSchoolCodeCache(): void {
+    this.cachedSchoolCodeStatus = null;
+    this.cachedSchoolCodeStatusTimestamp = 0;
+  }
+
+  public async getSchoolAttendanceCodeStatus(token?: string): Promise<SchoolAttendanceCodeStatusResult> {
+    const now = Date.now();
+    if (this.cachedSchoolCodeStatus && now - this.cachedSchoolCodeStatusTimestamp < 60000) {
+      return this.cachedSchoolCodeStatus;
+    }
+
+    return this.dedupeRequest('getSchoolAttendanceCodeStatus', async () => {
+      const resp = await fetch(
+        '/api/admin/teaching-schedules?action=school_code_status',
+        buildAuthenticatedFetchOptions('GET', undefined, token)
+      );
+      const json = await resp.json().catch(() => null);
+      if (!resp.ok || !json?.success || !json.data) {
+        throw new Error(json?.errorMessage || `HTTP ${resp.status}: Gagal memuat status kode presensi sekolah.`);
+      }
+      const result = json.data as SchoolAttendanceCodeStatusResult;
+      this.cachedSchoolCodeStatus = result;
+      this.cachedSchoolCodeStatusTimestamp = Date.now();
+      return result;
+    });
+  }
+
+  public async issueSchoolAttendanceCode(
+    dto: IssueSchoolAttendanceCodeDTO,
+    token?: string
+  ): Promise<SchoolAttendanceCodeInfo> {
+    this.invalidateSchoolCodeCache();
+    const resp = await fetch(
+      '/api/admin/teaching-schedules?action=school_code_issue',
+      buildAuthenticatedFetchOptions('POST', dto, token)
+    );
+    const json = await resp.json().catch(() => null);
+    if (!resp.ok || !json?.success || !json.data) {
+      throw new Error(json?.errorMessage || `HTTP ${resp.status}: Gagal menerbitkan kode presensi sekolah.`);
+    }
+    return json.data as SchoolAttendanceCodeInfo;
+  }
+
+  public async revokeSchoolAttendanceCode(codeId?: string, token?: string): Promise<boolean> {
+    this.invalidateSchoolCodeCache();
+    const resp = await fetch(
+      '/api/admin/teaching-schedules?action=school_code_revoke',
+      buildAuthenticatedFetchOptions('POST', codeId ? { id: codeId } : {}, token)
+    );
+    const json = await resp.json().catch(() => null);
+    if (!resp.ok || !json?.success) {
+      throw new Error(json?.errorMessage || `HTTP ${resp.status}: Gagal mencabut kode presensi sekolah.`);
+    }
+    return true;
+  }
+
+  public async submitSchoolAttendanceCode(
+    dto: SubmitSchoolAttendanceCodeDTO,
+    token?: string
+  ): Promise<AttendanceResponseDTO> {
+    const resp = await fetch(
+      '/api/admin/teaching-schedules?action=school_code_submit',
+      buildAuthenticatedFetchOptions('POST', dto, token)
+    );
+    const json = await resp.json().catch(() => null);
+    if (!resp.ok || !json?.success || !json.data) {
+      const codePrefix = json?.errorCode ? ` (${json.errorCode})` : '';
+      const err = new Error((json?.errorMessage || `HTTP ${resp.status}: Gagal memverifikasi kode presensi sekolah.`) + (json?.errorMessage?.includes(json?.errorCode) ? '' : codePrefix));
+      (err as any).status = resp.status;
+      (err as any).errorCode = json?.errorCode;
+      throw err;
+    }
+    this.invalidateAttendanceCaches();
+    this.invalidateSchoolCodeCache();
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('smart_absensi_scanned'));
+      window.dispatchEvent(new Event('smart_absensi_records_updated'));
+    }
+    return json.data as AttendanceResponseDTO;
+  }
+
+  // ── ATTENDANCE INCIDENTS FALLBACK (PRIVATE BUCKET + SIGNED URL ON-DEMAND) ─
+
+  public invalidateAttendanceIncidentCache(): void {
+    this.cachedAttendanceIncidents.clear();
+  }
+
+  public async submitAttendanceIncident(
+    dto: SubmitAttendanceIncidentDTO,
+    token?: string
+  ): Promise<AttendanceIncidentItem> {
+    this.invalidateAttendanceIncidentCache();
+    const resp = await fetch(
+      '/api/admin/teaching-schedules?action=incident_submit',
+      buildAuthenticatedFetchOptions('POST', dto, token)
+    );
+    const json = await resp.json().catch(() => null);
+    if (!resp.ok || !json?.success || !json.data) {
+      const codeSuffix = json?.errorCode ? ` (${json.errorCode})` : '';
+      const err = new Error(
+        (json?.errorMessage || `HTTP ${resp.status}: Gagal mengirim pengajuan kendala presensi.`) +
+          (json?.errorMessage?.includes(json?.errorCode) ? '' : codeSuffix)
+      );
+      (err as any).status = resp.status;
+      (err as any).errorCode = json?.errorCode;
+      throw err;
+    }
+    return json.data as AttendanceIncidentItem;
+  }
+
+  public async getAttendanceIncidents(
+    filter?: { status?: AttendanceIncidentStatus | 'ALL'; date?: string; limit?: number },
+    token?: string
+  ): Promise<AttendanceIncidentItem[]> {
+    const statusKey = filter?.status || 'ALL';
+    const dateKey = filter?.date || '';
+    const limitVal = filter?.limit || 30;
+    const cacheKey = `${statusKey}_${dateKey}_${limitVal}`;
+    const now = Date.now();
+    const cached = this.cachedAttendanceIncidents.get(cacheKey);
+    if (cached && now - cached.timestamp < 60000) {
+      return cached.data;
+    }
+
+    return this.dedupeRequest(`getAttendanceIncidents_${cacheKey}`, async () => {
+      const params = new URLSearchParams({ action: 'incident_list', limit: String(limitVal) });
+      if (statusKey !== 'ALL') params.set('status', statusKey);
+      if (dateKey) params.set('date', dateKey);
+
+      const resp = await fetch(
+        `/api/admin/teaching-schedules?${params.toString()}`,
+        buildAuthenticatedFetchOptions('GET', undefined, token)
+      );
+      const json = await resp.json().catch(() => null);
+      if (!resp.ok || !json?.success || !Array.isArray(json.data)) {
+        throw new Error(json?.errorMessage || `HTTP ${resp.status}: Gagal memuat daftar kendala presensi.`);
+      }
+      const list = json.data as AttendanceIncidentItem[];
+      this.cachedAttendanceIncidents.set(cacheKey, { data: list, timestamp: Date.now() });
+      return list;
+    });
+  }
+
+  public async getAttendanceIncidentPhotoUrl(
+    incidentId: string,
+    token?: string
+  ): Promise<IncidentPhotoUrlResult> {
+    if (!incidentId) {
+      throw new Error('ID pengajuan wajib diisi.');
+    }
+    const resp = await fetch(
+      `/api/admin/teaching-schedules?action=incident_photo_url&id=${encodeURIComponent(incidentId)}`,
+      buildAuthenticatedFetchOptions('GET', undefined, token)
+    );
+    const json = await resp.json().catch(() => null);
+    if (!resp.ok || !json?.success || !json.data?.signedUrl) {
+      throw new Error(json?.errorMessage || `HTTP ${resp.status}: Foto bukti tidak dapat dimuat.`);
+    }
+    return json.data as IncidentPhotoUrlResult;
+  }
+
+  public async reviewAttendanceIncident(
+    dto: ReviewAttendanceIncidentDTO,
+    token?: string
+  ): Promise<AttendanceIncidentItem> {
+    this.invalidateAttendanceIncidentCache();
+    const resp = await fetch(
+      '/api/admin/teaching-schedules?action=incident_review',
+      buildAuthenticatedFetchOptions('POST', dto, token)
+    );
+    const json = await resp.json().catch(() => null);
+    if (!resp.ok || !json?.success || !json.data) {
+      throw new Error(json?.errorMessage || `HTTP ${resp.status}: Gagal memverifikasi kendala presensi.`);
+    }
+    if (dto.decision === 'APPROVED') {
+      this.invalidateAttendanceCaches();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('smart_absensi_scanned'));
+        window.dispatchEvent(new Event('smart_absensi_records_updated'));
+      }
+    }
+    return json.data as AttendanceIncidentItem;
   }
 
   public async deleteCounselingRecord(id: string, _token?: string): Promise<boolean> {

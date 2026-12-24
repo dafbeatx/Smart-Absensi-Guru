@@ -10,6 +10,7 @@ import {
   timingSafeSecretEquals,
 } from './_shared/session-auth.js';
 import { runAutoCheckout } from './_shared/auto-checkout.js';
+import { purgeExpiredIncidentPhotos } from './_shared/attendance-fallback-cloud.js';
 import { fetchServerSchoolWeather, formatWeatherPushNote } from './_shared/weather.js';
 
 const safeEnv: Record<string, string | undefined> =
@@ -95,8 +96,14 @@ export default async function handler(req: any, res: any) {
         targetDateStr: typeof targetDateParam === 'string' ? targetDateParam : undefined,
         forceRun: isAdminTriggered,
       });
+      // Auto-purge verified/rejected attendance incident photos older than 14 days (keeps text history intact)
+      const purgeResult = await purgeExpiredIncidentPhotos(serverSupabase).catch(() => ({
+        purgedCount: 0,
+        errors: [],
+      }));
       return res.status(200).json({
         ...result,
+        incidentPhotosPurged: purgeResult.purgedCount,
         type: 'auto-checkout',
         triggeredBy: gate.via,
       });
