@@ -1,11 +1,11 @@
 import React from 'react';
+import { BookOpenText, CalendarDays, Gift, LayoutGrid } from 'lucide-react';
 import {
   SagaAdminHubIcon,
   SagaAspirationIcon,
   SagaBellIcon,
   SagaBimtekIcon,
   SagaBookMaterialIcon,
-  SagaCalendarAgendaIcon,
   SagaClassroomIcon,
   SagaClockStatusIcon,
   SagaCounselingIcon,
@@ -30,7 +30,6 @@ import {
   SagaSarprasIcon,
   SagaScheduleIcon,
   SagaStudentsIcon,
-  SagaSwotQuadrantIcon,
 } from '../../../components/ui/SagaServiceIcons';
 
 interface QuickMenuVisualMeta {
@@ -40,10 +39,24 @@ interface QuickMenuVisualMeta {
   icon: React.ReactNode;
 }
 
-const WHITE_DOODLE_TILE = 'bg-white border-slate-200 hover:border-slate-300 shadow-2xs';
+const WHITE_DOODLE_TILE = 'bg-white border-[#D1E7DD] hover:border-[#0D5C46]/40 shadow-2xs';
 
 function resolveQuickMenuVisual(id: string): QuickMenuVisualMeta {
   switch (id) {
+    case 'jurnal':
+      return {
+        id,
+        label: 'Jurnal',
+        tileClass: WHITE_DOODLE_TILE,
+        icon: <BookOpenText className="w-6 h-6 text-[#0D5C46]" strokeWidth={2} />,
+      };
+    case 'tukar_poin':
+      return {
+        id,
+        label: 'Tukar Poin',
+        tileClass: WHITE_DOODLE_TILE,
+        icon: <Gift className="w-6 h-6 text-[#0D5C46]" strokeWidth={2} />,
+      };
     case 'jadwal':
       return {
         id,
@@ -147,7 +160,7 @@ function resolveQuickMenuVisual(id: string): QuickMenuVisualMeta {
         id,
         label: 'Kalender',
         tileClass: WHITE_DOODLE_TILE,
-        icon: <SagaCalendarAgendaIcon className="w-8 h-8" />,
+        icon: <CalendarDays className="w-6 h-6 text-[#0D5C46]" strokeWidth={2} />,
       };
     case 'materials':
       return {
@@ -251,9 +264,9 @@ function resolveQuickMenuVisual(id: string): QuickMenuVisualMeta {
     case 'swot_survey':
       return {
         id,
-        label: 'Survei SWOT',
+        label: 'SWOT',
         tileClass: WHITE_DOODLE_TILE,
-        icon: <SagaSwotQuadrantIcon className="w-8 h-8" />,
+        icon: <LayoutGrid className="w-6 h-6 text-[#0D5C46]" strokeWidth={2} />,
       };
     case 'sarpras_inventory':
     case 'sarpras':
@@ -356,23 +369,24 @@ export const GuruQuickMenuGrid: React.FC<GuruQuickMenuGridProps> = ({
   return (
     <section aria-label={title} className="pt-1">
       <div className="flex items-center justify-between px-0.5 mb-3">
-        <h2 className="text-sm sm:text-base font-bold text-[#0F172A]">
+        <h2 className="text-sm font-bold text-[#0D5C46]">
           {title}
         </h2>
         <button
           type="button"
           onClick={onOpenCustomize}
-          className="min-h-9 px-2.5 rounded-lg text-xs font-semibold text-[#0D5C46] hover:bg-emerald-50 active:bg-emerald-100 transition-colors cursor-pointer"
+          className="min-h-9 px-2.5 rounded-lg text-xs font-medium text-[#0D5C46] hover:bg-[#EEF9F4] active:bg-[#D1E7DD]/40 transition-colors cursor-pointer"
         >
           {rightActionLabel}
         </button>
       </div>
 
-      <div className="grid grid-cols-4 gap-x-2 gap-y-4 sm:gap-x-3 sm:gap-y-5">
+      <div className="grid grid-cols-4 gap-2.5 sm:gap-3">
         {Array.from(new Set(menuIds)).slice(0, 8).map((id) => {
           const item = resolveQuickMenuVisual(id);
           const hasSosAlert = id === 'emergency' && activeEmergenciesCount > 0;
           const hasOralBadge = id === 'oral_exam' && oralAssignmentsCount > 0;
+          const hasPointHighlight = id === 'tukar_poin';
           const genericBadgeCount = badgeCounts?.[id] ?? 0;
 
           return (
@@ -380,16 +394,20 @@ export const GuruQuickMenuGrid: React.FC<GuruQuickMenuGridProps> = ({
               key={id}
               type="button"
               onClick={() => onSelectMenu(id)}
-              className="group min-w-0 flex flex-col items-center text-center cursor-pointer py-1 rounded-xl focus-visible:outline-2 focus-visible:outline-[#0D5C46]"
+              className="group min-w-0 bg-white border border-[#D1E7DD] hover:border-[#0D5C46]/40 rounded-2xl p-3 flex flex-col items-center justify-center gap-1.5 text-center cursor-pointer active:scale-[0.98] transition-all focus-visible:outline-2 focus-visible:outline-[#0D5C46]"
             >
-              <div
-                className={`relative w-13 h-13 sm:w-14 sm:h-14 rounded-2xl border flex items-center justify-center transition-colors group-active:scale-95 ${item.tileClass}`}
-              >
+              <div className="relative w-10 h-10 rounded-xl bg-[#F4FBF7] border border-[#D1E7DD]/80 flex items-center justify-center">
                 {item.icon}
+                {hasPointHighlight && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#DEF022] ring-2 ring-white"
+                  />
+                )}
                 {hasSosAlert && (
                   <span
                     aria-label={`${activeEmergenciesCount} panggilan darurat aktif`}
-                    className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-[#DC2626] ring-2 ring-[#F8FAFC]"
+                    className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-[#DEF022] ring-2 ring-white"
                   />
                 )}
                 {hasOralBadge && (
@@ -403,13 +421,13 @@ export const GuruQuickMenuGrid: React.FC<GuruQuickMenuGridProps> = ({
                 {!hasOralBadge && genericBadgeCount > 0 && (
                   <span
                     aria-label={`${genericBadgeCount} item perlu tindakan`}
-                    className="absolute -top-1 -right-1 min-w-4.5 h-4.5 px-1 text-[9px] font-bold bg-[#DC2626] text-white rounded-full ring-2 ring-white flex items-center justify-center leading-none"
+                    className="absolute -top-1 -right-1 min-w-4.5 h-4.5 px-1 text-[9px] font-bold bg-[#DEF022] text-[#0B291F] rounded-full ring-2 ring-white flex items-center justify-center leading-none tabular-nums"
                   >
                     {genericBadgeCount > 99 ? '99+' : genericBadgeCount}
                   </span>
                 )}
               </div>
-              <span className="mt-1.5 text-[11px] min-[360px]:text-[12px] sm:text-[13px] font-semibold text-[#0F172A] leading-tight line-clamp-2 max-w-full px-0.5">
+              <span className="text-[11px] sm:text-xs font-semibold text-[#0B291F] leading-tight whitespace-nowrap truncate max-w-full">
                 {labelOverrides?.[id] || item.label}
               </span>
             </button>

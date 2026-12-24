@@ -1,10 +1,10 @@
 import React from 'react';
+import { QrCode } from 'lucide-react';
 import {
   SagaNavAccountIcon,
   SagaNavAdminIcon,
   SagaNavHistoryIcon,
   SagaNavHomeIcon,
-  SagaScanQrIcon,
 } from '../../../components/ui/SagaServiceIcons';
 import { useThemeStore } from '../../../store/useThemeStore';
 
@@ -66,10 +66,10 @@ export const GuruDesktopNavBar: React.FC<GuruBottomNavBarProps> = ({
   return (
     <nav
       aria-label="Navigasi Utama Desktop"
-      className="hidden md:block bg-white border-b border-slate-200 sticky top-17.25 z-20"
+      className="hidden md:block bg-white border-b border-[#D1E7DD] sticky top-17.25 z-20"
     >
       <div className="max-w-3xl mx-auto px-6 h-13 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
           {navItems.map((item) => {
             const isActive = activeTab === item.id;
             return (
@@ -77,10 +77,10 @@ export const GuruDesktopNavBar: React.FC<GuruBottomNavBarProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectTab(item.id)}
-                className={`min-h-10 px-3.5 rounded-xl text-sm flex items-center gap-2 transition-colors cursor-pointer ${
+                className={`min-h-10 px-3.5 rounded-full text-sm flex items-center gap-2 transition-colors cursor-pointer ${
                   isActive
-                    ? 'bg-emerald-50 text-[#0D5C46] font-bold'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-[#0F172A] font-medium'
+                    ? 'bg-[#EBF9C5] text-[#0D5C46] font-bold'
+                    : 'text-[#4A7364] hover:bg-[#F4FBF7] hover:text-[#0D5C46] font-medium'
                 }`}
               >
                 {item.renderIcon(isActive)}
@@ -99,13 +99,13 @@ export const GuruDesktopNavBar: React.FC<GuruBottomNavBarProps> = ({
               ? holidayBlockReason || 'Presensi diliburkan'
               : 'Absen Sekarang'
           }
-          className={`h-10 px-4 rounded-xl saga-btn-primary text-sm font-bold flex items-center gap-2 transition-colors shrink-0 ${
+          className={`h-10 px-4 rounded-xl bg-[#0D5C46] hover:bg-[#0A4333] text-white text-sm font-bold flex items-center gap-2 transition-colors shrink-0 ${
             isAttendanceBlockedHoliday
               ? 'opacity-45 cursor-not-allowed'
               : 'cursor-pointer'
           }`}
         >
-          <SagaScanQrIcon tone="dark" className="w-5 h-5" />
+          <QrCode className="w-4.5 h-4.5 text-[#DEF022]" />
           <span>{isAttendanceBlockedHoliday ? 'Libur' : 'Absen Sekarang'}</span>
         </button>
       </div>
@@ -130,34 +130,38 @@ export const GuruBottomNavBar: React.FC<GuruBottomNavBarProps> = ({
     <nav
       id="app-bottom-nav"
       aria-label="Bilah Navigasi Bawah"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 pb-[max(8px,env(safe-area-inset-bottom))]"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-[#D1E7DD] px-3 py-2 pb-[max(8px,env(safe-area-inset-bottom))]"
     >
-      <div className="w-full max-w-120 mx-auto grid grid-cols-5 items-end px-1 pt-1.5">
+      <div className="w-full max-w-120 mx-auto flex items-center justify-between gap-1">
         <button
           type="button"
           onClick={() => onSelectTab('BERANDA')}
           aria-current={activeTab === 'BERANDA' ? 'page' : undefined}
-          className={`min-h-11 min-w-0 flex flex-col items-center justify-center gap-1 py-1 cursor-pointer transition-colors ${
-            activeTab === 'BERANDA' ? 'text-[#0D5C46] font-semibold' : 'text-slate-600 font-medium'
+          className={`min-h-10 flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+            activeTab === 'BERANDA'
+              ? 'bg-[#EBF9C5] text-[#0D5C46] px-3 py-1.5 rounded-full text-xs font-bold'
+              : 'text-[#4A7364] px-2 py-1.5 rounded-full text-xs font-medium'
           }`}
         >
-          <SagaNavHomeIcon active={activeTab === 'BERANDA'} tone={iconTone} className="w-6 h-6" />
-          <span className="text-[11px] leading-none whitespace-nowrap">Beranda</span>
+          <SagaNavHomeIcon active={activeTab === 'BERANDA'} tone={iconTone} className="w-4.5 h-4.5 shrink-0" />
+          <span className="whitespace-nowrap">Beranda</span>
         </button>
 
         <button
           type="button"
           onClick={() => onSelectTab('RIWAYAT')}
           aria-current={activeTab === 'RIWAYAT' ? 'page' : undefined}
-          className={`min-h-11 min-w-0 flex flex-col items-center justify-center gap-1 py-1 cursor-pointer transition-colors ${
-            activeTab === 'RIWAYAT' ? 'text-[#0D5C46] font-semibold' : 'text-slate-600 font-medium'
+          className={`min-h-10 flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+            activeTab === 'RIWAYAT'
+              ? 'bg-[#EBF9C5] text-[#0D5C46] px-3 py-1.5 rounded-full text-xs font-bold'
+              : 'text-[#4A7364] px-2 py-1.5 rounded-full text-xs font-medium'
           }`}
         >
-          <SagaNavHistoryIcon active={activeTab === 'RIWAYAT'} tone={iconTone} className="w-6 h-6" />
-          <span className="text-[11px] leading-none whitespace-nowrap">{secondLabel}</span>
+          <SagaNavHistoryIcon active={activeTab === 'RIWAYAT'} tone={iconTone} className="w-4.5 h-4.5 shrink-0" />
+          <span className="whitespace-nowrap">{secondLabel}</span>
         </button>
 
-        <div className="min-w-0 flex flex-col items-center justify-end pb-1">
+        <div className="flex flex-col items-center justify-center shrink-0">
           <button
             type="button"
             onClick={onPressAbsen}
@@ -172,17 +176,17 @@ export const GuruBottomNavBar: React.FC<GuruBottomNavBarProps> = ({
                 ? `Presensi ditutup (${holidayBlockReason || 'Hari libur'})`
                 : 'Absen Sekarang (Pindai QR atau Sidik Jari)'
             }
-            className={`w-14 h-14 -mt-5 rounded-full saga-btn-primary flex items-center justify-center ring-4 ring-white shadow-md transition-colors ${
+            className={`w-12 h-12 -mt-4 rounded-full bg-[#0D5C46] hover:bg-[#0A4333] text-white flex items-center justify-center ring-4 ring-white shadow-md transition-colors ${
               isAttendanceBlockedHoliday
                 ? 'opacity-45 cursor-not-allowed'
                 : 'cursor-pointer'
             }`}
           >
-            <SagaScanQrIcon tone="dark" className="w-7.5 h-7.5" />
+            <QrCode className="w-5.5 h-5.5 text-[#DEF022]" strokeWidth={2.2} />
           </button>
           <span
-            className={`text-[11px] font-semibold mt-1 leading-none whitespace-nowrap ${
-              isAttendanceBlockedHoliday ? 'text-slate-400' : 'text-[#0D5C46]'
+            className={`text-[10px] font-bold mt-0.5 leading-none whitespace-nowrap ${
+              isAttendanceBlockedHoliday ? 'text-[#4A7364]' : 'text-[#0D5C46]'
             }`}
           >
             {isAttendanceBlockedHoliday ? 'Libur' : 'Absen'}
@@ -193,24 +197,28 @@ export const GuruBottomNavBar: React.FC<GuruBottomNavBarProps> = ({
           type="button"
           onClick={() => onSelectTab('ADMIN')}
           aria-current={activeTab === 'ADMIN' ? 'page' : undefined}
-          className={`min-h-11 min-w-0 flex flex-col items-center justify-center gap-1 py-1 cursor-pointer transition-colors ${
-            activeTab === 'ADMIN' ? 'text-[#0D5C46] font-semibold' : 'text-slate-600 font-medium'
+          className={`min-h-10 flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+            activeTab === 'ADMIN'
+              ? 'bg-[#EBF9C5] text-[#0D5C46] px-3 py-1.5 rounded-full text-xs font-bold'
+              : 'text-[#4A7364] px-2 py-1.5 rounded-full text-xs font-medium'
           }`}
         >
-          <SagaNavAdminIcon active={activeTab === 'ADMIN'} tone={iconTone} className="w-6 h-6" />
-          <span className="text-[11px] leading-none whitespace-nowrap">{thirdLabel}</span>
+          <SagaNavAdminIcon active={activeTab === 'ADMIN'} tone={iconTone} className="w-4.5 h-4.5 shrink-0" />
+          <span className="whitespace-nowrap">{thirdLabel}</span>
         </button>
 
         <button
           type="button"
           onClick={() => onSelectTab('AKUN')}
           aria-current={activeTab === 'AKUN' ? 'page' : undefined}
-          className={`min-h-11 min-w-0 flex flex-col items-center justify-center gap-1 py-1 cursor-pointer transition-colors ${
-            activeTab === 'AKUN' ? 'text-[#0D5C46] font-semibold' : 'text-slate-600 font-medium'
+          className={`min-h-10 flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+            activeTab === 'AKUN'
+              ? 'bg-[#EBF9C5] text-[#0D5C46] px-3 py-1.5 rounded-full text-xs font-bold'
+              : 'text-[#4A7364] px-2 py-1.5 rounded-full text-xs font-medium'
           }`}
         >
-          <SagaNavAccountIcon active={activeTab === 'AKUN'} tone={iconTone} className="w-6 h-6" />
-          <span className="text-[11px] leading-none whitespace-nowrap">Akun</span>
+          <SagaNavAccountIcon active={activeTab === 'AKUN'} tone={iconTone} className="w-4.5 h-4.5 shrink-0" />
+          <span className="whitespace-nowrap">Akun</span>
         </button>
       </div>
     </nav>

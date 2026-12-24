@@ -76,7 +76,7 @@ import {
 } from '../../../services/research-survey.service';
 import { isUserSarprasOfficer } from '../../sarpras/utils/sarpras-access.utils';
 import { PermissionGuardService } from '../../../services/permission-guard.service';
-import { ArrowLeft, ArrowRight, CheckCircle2, ChevronRight, ClipboardCheck, Compass, Lock } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, ChevronRight, Compass, Lock } from 'lucide-react';
 import {
   SagaAdminHubIcon,
   SagaAppDownloadIcon,
@@ -767,54 +767,31 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
 
   // 8 Quick Icons Customization State & Hak Akses Wakasek Sarpras
   const isSarprasOfficer = isUserSarprasOfficer(effectiveUser);
-  const isHomeroomTeacher =
-    effectiveUser?.role !== 'GURU' ||
-    /wali\s*kelas|walas|homeroom/i.test(effectiveUser?.position || '');
   const defaultHomeQuickIcons = useMemo(
     () => [
-      'jadwal',
-      'oral_exam',
+      'kalender',
+      'jurnal',
+      'swot_survey',
+      'tukar_poin',
       'administrasi',
-      isHomeroomTeacher ? 'homeroom_plan' : 'riwayat',
       'buat_soal_ai',
       'koreksi_soal',
-      'direktori_siswa',
       'lainnya',
     ],
-    [isHomeroomTeacher]
+    []
   );
 
   const [isSarprasModalOpen, setIsSarprasModalOpen] = useState(false);
   const [isCustomizeIconsModalOpen, setIsCustomizeIconsModalOpen] = useState(false);
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
   const [quickIconIds, setQuickIconIds] = useState<string[]>(() => {
     const allowSarpras = isUserSarprasOfficer(effectiveUser);
     try {
-      const storedV3 = localStorage.getItem(`smart_absensi_quick_icons_v3_${effectiveUser?.id || 'default'}`);
-      if (storedV3) {
-        const parsed = JSON.parse(storedV3);
+      const storedV4 = localStorage.getItem(`smart_absensi_quick_icons_v4_${effectiveUser?.id || 'default'}`);
+      if (storedV4) {
+        const parsed = JSON.parse(storedV4);
         if (Array.isArray(parsed) && parsed.length > 0) {
           return sanitizeQuickIconIds(parsed, allowSarpras, defaultHomeQuickIcons);
-        }
-      }
-
-      const storedV2 = localStorage.getItem(`smart_absensi_quick_icons_v2_${effectiveUser?.id || 'default'}`);
-      if (storedV2) {
-        const parsedV2 = JSON.parse(storedV2);
-        if (Array.isArray(parsedV2) && parsedV2.length > 0) {
-          const list = [...parsedV2];
-          if (!list.includes('oral_exam')) {
-            const replaceIdx = list.indexOf('riwayat');
-            if (replaceIdx !== -1) {
-              list[replaceIdx] = 'oral_exam';
-            } else {
-              list.splice(1, 0, 'oral_exam');
-            }
-          }
-          const sanitized = sanitizeQuickIconIds(list, allowSarpras, defaultHomeQuickIcons);
-          try {
-            localStorage.setItem(`smart_absensi_quick_icons_v3_${effectiveUser?.id || 'default'}`, JSON.stringify(sanitized));
-          } catch {}
-          return sanitized;
         }
       }
     } catch {
@@ -826,33 +803,11 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
   useEffect(() => {
     if (!effectiveUser?.id) return;
     try {
-      const storedV3 = localStorage.getItem(`smart_absensi_quick_icons_v3_${effectiveUser.id}`);
-      if (storedV3) {
-        const parsed = JSON.parse(storedV3);
+      const storedV4 = localStorage.getItem(`smart_absensi_quick_icons_v4_${effectiveUser.id}`);
+      if (storedV4) {
+        const parsed = JSON.parse(storedV4);
         if (Array.isArray(parsed) && parsed.length > 0) {
           setQuickIconIds(sanitizeQuickIconIds(parsed, isSarprasOfficer, defaultHomeQuickIcons));
-          return;
-        }
-      }
-
-      const storedV2 = localStorage.getItem(`smart_absensi_quick_icons_v2_${effectiveUser.id}`);
-      if (storedV2) {
-        const parsedV2 = JSON.parse(storedV2);
-        if (Array.isArray(parsedV2) && parsedV2.length > 0) {
-          const list = [...parsedV2];
-          if (!list.includes('oral_exam')) {
-            const replaceIdx = list.indexOf('riwayat');
-            if (replaceIdx !== -1) {
-              list[replaceIdx] = 'oral_exam';
-            } else {
-              list.splice(1, 0, 'oral_exam');
-            }
-          }
-          const sanitized = sanitizeQuickIconIds(list, isSarprasOfficer, defaultHomeQuickIcons);
-          try {
-            localStorage.setItem(`smart_absensi_quick_icons_v3_${effectiveUser.id}`, JSON.stringify(sanitized));
-          } catch {}
-          setQuickIconIds(sanitized);
           return;
         }
       }
@@ -862,7 +817,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     const sanitizedDefault = sanitizeQuickIconIds(defaultHomeQuickIcons, isSarprasOfficer, defaultHomeQuickIcons);
     setQuickIconIds(sanitizedDefault);
     try {
-      localStorage.setItem(`smart_absensi_quick_icons_v3_${effectiveUser.id}`, JSON.stringify(sanitizedDefault));
+      localStorage.setItem(`smart_absensi_quick_icons_v4_${effectiveUser.id}`, JSON.stringify(sanitizedDefault));
     } catch {}
   }, [effectiveUser?.id, isSarprasOfficer, defaultHomeQuickIcons]);
 
@@ -870,8 +825,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     const sanitized = sanitizeQuickIconIds(newIds, isSarprasOfficer, defaultHomeQuickIcons);
     setQuickIconIds(sanitized);
     try {
-      localStorage.setItem(`smart_absensi_quick_icons_v3_${effectiveUser?.id || 'default'}`, JSON.stringify(sanitized));
-      localStorage.setItem(`smart_absensi_quick_icons_v2_${effectiveUser?.id || 'default'}`, JSON.stringify(sanitized));
+      localStorage.setItem(`smart_absensi_quick_icons_v4_${effectiveUser?.id || 'default'}`, JSON.stringify(sanitized));
     } catch {
       // ignore
     }
@@ -1010,8 +964,14 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       case 'izin_cuti':
         handleOpenLeaveModal();
         break;
+      case 'jurnal':
       case 'jadwal':
         setIsScheduleModalOpen(true);
+        break;
+      case 'tukar_poin':
+        setActiveTab('AKUN');
+        setProfilSubView('MAIN');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
         break;
       case 'rekap':
         setIsRecapModalOpen(true);
@@ -3906,10 +3866,10 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
   })();
 
   return (
-    <div className="min-h-dvh bg-[#F8FAFC] text-[#0F172A] pb-28 md:pb-12">
+    <div className="min-h-dvh bg-[#F4FBF7] text-[#0B291F] pb-28 md:pb-12">
       {/* ── PREVIEW MODE WARNING BANNER ───────────────────────────────────── */}
       {isPreviewMode && !isDualRoleUser && (
-        <div className="bg-slate-800 text-slate-100 px-4 py-2 text-xs font-semibold text-center border-b border-slate-700">
+        <div className="bg-[#0D5C46] text-white px-4 py-2 text-xs font-semibold text-center border-b border-[#0A4333]">
           MODE PREVIEW GURU (ADMIN / KEPSEK) — Menggunakan data simulasi guru.
         </div>
       )}
@@ -3929,6 +3889,13 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
         })}
         unreadCount={unreadCount}
         isDualRoleUser={isDualRoleUser}
+        isRefreshing={isManualRefreshing}
+        onRefresh={() => {
+          if (isManualRefreshing) return;
+          setIsManualRefreshing(true);
+          loadAllDataRef.current?.();
+          setTimeout(() => setIsManualRefreshing(false), 700);
+        }}
         onSwitchRoleMode={onSwitchRoleMode}
         onOpenNotifications={() => {
           if (activeTab !== 'NOTIFIKASI') {
@@ -4064,11 +4031,18 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                   isOnline={isOnline}
                   gpsStatus={gpsHealth.status}
                   gpsText={cleanGpsText || 'Mengukur lokasi GPS'}
+                  currentPoints={myBiometricPointGate.accumulatedBalance}
+                  thirdActionLabel="Kode / Izin"
                   onScanQr={handleOpenScannerClick}
                   onBiometric={handleOpenBiometricModal}
-                  onLeave={handleOpenLeaveModal}
+                  onLeave={handleOpenAttendanceChoice}
                   onOpenLocation={() => setIsLocationModalOpen(true)}
                   onOpenTeacherBoard={() => setIsTeacherBoardOpen(true)}
+                  onOpenPoints={() => {
+                    setActiveTab('AKUN');
+                    setProfilSubView('MAIN');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
                   isBiometricLocked={!myBiometricPointGate.isUnlocked}
                   biometricCurrentPoints={myBiometricPointGate.currentPoints}
                   biometricRequiredPoints={myBiometricPointGate.requiredPoints}
@@ -4080,21 +4054,23 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
               );
             })()}
 
-            {/* 1.35 Kartu Sorotan Survei SWOT Aktif (Ringkas & Ter-cache L1) */}
+            {/* 1.35 Kartu Sorotan Survei SWOT Aktif (Pale Mint-White) */}
             {featuredSwotCampaign && (
               featuredSwotCampaign.hasSubmitted ? (
                 <section
                   aria-label="Status Survei SWOT Guru"
-                  className="bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2.5"
+                  className="bg-[#EEF9F4] border border-[#A3D9C3] rounded-2xl p-3.5 flex items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <CheckCircle2 className="w-4 h-4 text-[#0D5C46] shrink-0" />
+                    <div className="w-9 h-9 rounded-xl bg-white border border-[#D1E7DD] flex items-center justify-center shrink-0">
+                      <CheckCircle2 className="w-5 h-5 text-[#0D5C46]" />
+                    </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-slate-800">
-                        Survei SWOT sudah diisi
-                      </p>
-                      <p className="text-xs text-slate-500 truncate">
+                      <p className="text-sm font-bold text-[#0D5C46] leading-snug truncate">
                         {featuredSwotCampaign.title}
+                      </p>
+                      <p className="text-xs text-[#3A6655] leading-snug">
+                        Sudah diisi &middot; Lihat hasil evaluasi
                       </p>
                     </div>
                   </div>
@@ -4106,7 +4082,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                       setBerandaLayer('SWOT_SURVEY');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className="min-h-9 px-2.5 rounded-lg text-xs font-semibold text-[#0D5C46] hover:bg-emerald-50 whitespace-nowrap shrink-0 cursor-pointer"
+                    className="min-h-10 px-3 py-2 rounded-xl bg-white border border-[#A3D9C3] hover:bg-[#F4FBF7] text-[#0D5C46] text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                   >
                     Lihat Hasil
                   </button>
@@ -4114,32 +4090,31 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
               ) : (
                 <section
                   aria-label="Ajakan Mengisi Survei SWOT Aktif"
-                  className="bg-emerald-50/80 border border-emerald-200/90 rounded-2xl p-3.5 flex items-center justify-between gap-3"
+                  className="bg-[#EEF9F4] border border-[#A3D9C3] rounded-2xl p-3.5 flex items-center justify-between gap-3"
                 >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                      <span className="inline-flex items-center gap-1 font-semibold text-[#0D5C46]">
-                        <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
-                        <span>Survei SWOT Aktif</span>
-                      </span>
-                      <span className="text-slate-600">
-                        &middot;{' '}
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <div className="w-10 h-10 rounded-xl bg-white border border-[#D1E7DD] flex items-center justify-center shrink-0">
+                      <SagaSwotQuadrantIcon className="w-6 h-6" />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <h3 className="text-sm font-bold text-[#0D5C46] leading-snug line-clamp-2">
+                        {featuredSwotCampaign.title}
+                      </h3>
+                      <p className="text-xs text-[#3A6655] leading-snug">
+                        Aktif &middot;{' '}
                         {featuredSwotCampaign.identityPolicy === 'NAMED_ONLY'
                           ? 'Bernama'
                           : featuredSwotCampaign.identityPolicy === 'ANONYMOUS_ONLY'
                             ? 'Anonim'
-                            : 'Anonim / Nama'}
-                      </span>
+                            : 'Anonim / Bernama'}
+                      </p>
                     </div>
-                    <h3 className="text-sm font-semibold text-[#0F172A] leading-snug line-clamp-2">
-                      {featuredSwotCampaign.title}
-                    </h3>
                   </div>
 
                   <button
                     type="button"
                     onClick={() => setQuickSwotCampaign(featuredSwotCampaign)}
-                    className="min-h-10 px-3.5 rounded-xl bg-[#0D5C46] hover:bg-[#094736] text-white text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                    className="min-h-10 px-3 py-2 rounded-xl bg-[#0D5C46] hover:bg-[#0A4333] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                   >
                     Isi Survei
                   </button>
@@ -4147,8 +4122,13 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
               )
             )}
 
-            {/* 1.4 & 1.5 Strip Catatan Survei Guru & Prakiraan Cuaca Area Sekolah */}
+            {/* 1.4 & 1.5 Kartu Prakiraan Cuaca Area Sekolah & Ticker Catatan Survei Guru */}
             <div className="space-y-3">
+              <SchoolWeatherStrip
+                geofenceLat={settings.geofence_lat}
+                geofenceLng={settings.geofence_lng}
+                institutionName={settings.institution_name}
+              />
               <GuruSurveyNotesTicker
                 onOpenFeedback={(month, year) => {
                   setSurveyAnalyticsInitial({ tab: 'FEEDBACK', month, year });
@@ -4157,11 +4137,6 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                   setBerandaLayer('SURVEY_ANALYTICS');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-              />
-              <SchoolWeatherStrip
-                geofenceLat={settings.geofence_lat}
-                geofenceLng={settings.geofence_lng}
-                institutionName={settings.institution_name}
               />
             </div>
 
@@ -6684,12 +6659,13 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
         onClose={() => setIsPresentationModalOpen(false)}
       />
 
-      {/* Modal Pilihan Metode Presensi (Scan Barcode / QR vs Sidik Jari HP) */}
+      {/* Modal Pilihan Metode Presensi (Scan Barcode / QR vs Sidik Jari HP vs Kode / Kendala / Izin) */}
       <AttendanceMethodChoiceModal
         isOpen={isAttendanceChoiceModalOpen}
         onClose={() => setIsAttendanceChoiceModalOpen(false)}
         onSelectBiometric={handleOpenBiometricModal}
         onSelectQrScan={handleOpenScannerClick}
+        onSelectLeave={handleOpenLeaveModal}
         biometricGate={myBiometricPointGate}
       />
 

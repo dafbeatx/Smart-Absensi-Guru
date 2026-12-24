@@ -20,11 +20,11 @@ import { isFeatureEnabled } from '../../config/feature-flags.config';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useBackHandler, BACK_PRIORITIES } from '../../hooks/useBackNavigation';
 
-const AI_LAUNCHER_POS_KEY = 'smart_absensi_ai_launcher_pos_v2';
+const AI_LAUNCHER_POS_KEY = 'smart_absensi_ai_launcher_pos_v3';
 const AI_LAUNCHER_DISMISSED_KEY = 'smart_absensi_ai_launcher_dismissed_session';
 const SAGA_VOICE_PREFS_KEY = 'smart_absensi_saga_voice_prefs_v1';
-const COMPACT_SIZE = 38;
-const EXPANDED_SIZE = 58;
+const COMPACT_SIZE = 40;
+const EXPANDED_SIZE = 54;
 const EDGE_MARGIN = 12;
 const DRAG_THRESHOLD_PX = 6;
 
@@ -104,7 +104,7 @@ const getDefaultLauncherPosition = (): LauncherPosition => {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const rightGap = vw >= 640 ? 24 : 12;
-  const bottomGap = vw >= 640 ? 24 : 84;
+  const bottomGap = vw >= 640 ? 24 : 80;
   return {
     x: Math.max(EDGE_MARGIN, vw - COMPACT_SIZE - rightGap),
     y: Math.max(EDGE_MARGIN, vh - COMPACT_SIZE - bottomGap),
@@ -157,9 +157,9 @@ const loadVoicePrefs = (): SagaVoicePrefs => {
 
 const SagaEmblemIcon: React.FC<{ className?: string }> = ({ className = 'w-6 h-6' }) => (
   <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
-    <circle cx="12" cy="12" r="10" fill="#0E5A42" />
-    <circle cx="12" cy="12" r="7.5" stroke="#B86B11" strokeWidth="1.25" strokeDasharray="3 2" />
-    <path d="M12 6.5C12.55 9.65 14.35 11.45 17.5 12C14.35 12.55 12.55 14.35 12 17.5C11.45 14.35 9.65 12.55 6.5 12C9.65 11.45 11.45 9.65 12 6.5Z" fill="#FFFFFF" />
+    <circle cx="12" cy="12" r="10" fill="#0D5C46" />
+    <circle cx="12" cy="12" r="7.5" stroke="#DEF022" strokeWidth="1.25" strokeDasharray="3 2" />
+    <path d="M12 6.5C12.55 9.65 14.35 11.45 17.5 12C14.35 12.55 12.55 14.35 12 17.5C11.45 14.35 9.65 12.55 6.5 12C9.65 11.45 11.45 9.65 12 6.5Z" fill="#DEF022" />
   </svg>
 );
 
@@ -530,11 +530,11 @@ export const AIAssistantDrawer: React.FC = () => {
 
   const renderSuggestionIcon = (icon: SuggestedPromptItem['icon']) => {
     switch (icon) {
-      case 'qr': return <HelpCircle className="w-3.5 h-3.5 text-[#0E5A42] shrink-0" />;
-      case 'clock': return <Clock className="w-3.5 h-3.5 text-[#0E5A42] shrink-0" />;
-      case 'shield': return <ShieldCheck className="w-3.5 h-3.5 text-[#0E5A42] shrink-0" />;
-      case 'offline': return <WifiOff className="w-3.5 h-3.5 text-[#B86B11] shrink-0" />;
-      default: return <FileText className="w-3.5 h-3.5 text-[#123344] shrink-0" />;
+      case 'qr': return <HelpCircle className="w-3.5 h-3.5 text-[#0D5C46] shrink-0" />;
+      case 'clock': return <Clock className="w-3.5 h-3.5 text-[#0D5C46] shrink-0" />;
+      case 'shield': return <ShieldCheck className="w-3.5 h-3.5 text-[#0D5C46] shrink-0" />;
+      case 'offline': return <WifiOff className="w-3.5 h-3.5 text-[#4A7364] shrink-0" />;
+      default: return <FileText className="w-3.5 h-3.5 text-[#0D5C46] shrink-0" />;
     }
   };
 
@@ -561,12 +561,12 @@ export const AIAssistantDrawer: React.FC = () => {
             aria-expanded={isLauncherExpanded}
             aria-label={isLauncherExpanded ? 'Buka Tanya SAGA' : 'Perbesar ikon Tanya SAGA'}
             title={isLauncherExpanded ? 'Ketuk lagi untuk buka Tanya SAGA' : 'Tanya SAGA (geser untuk pindah posisi)'}
-            className={`w-full h-full rounded-full bg-white hover:bg-[#F6F5F0] border flex items-center justify-center cursor-grab active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-[#0E5A42] transition-all duration-200 ${isLauncherExpanded ? 'border-[#0E5A42]/50 shadow-[0_10px_28px_rgba(15,37,48,0.22)] ring-4 ring-[#0E5A42]/10' : 'border-[#DCDAD0] shadow-lg active:scale-95'}`}
+            className={`w-full h-full rounded-full bg-[#0D5C46] hover:bg-[#0A4333] border flex items-center justify-center cursor-grab active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-[#DEF022] transition-all duration-200 ${isLauncherExpanded ? 'border-[#DEF022] shadow-lg ring-4 ring-[#DEF022]/25' : 'border-[#DEF022]/60 shadow-md active:scale-95'}`}
           >
-            <SagaEmblemIcon className={`transition-all duration-200 ${isLauncherExpanded ? 'w-9 h-9' : 'w-6 h-6'}`} />
+            <Sparkles className={`text-[#DEF022] transition-all duration-200 ${isLauncherExpanded ? 'w-6 h-6' : 'w-5 h-5'}`} strokeWidth={2.2} />
           </button>
           {!isLauncherExpanded && (
-            <span className="pointer-events-none absolute -top-2 -right-2 px-1.5 py-0.5 rounded-full bg-[#0E5A42] text-white text-[9px] font-extrabold tracking-tight shadow-xs border border-white">
+            <span className="pointer-events-none absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded-full bg-[#DEF022] text-[#0B291F] text-[9px] font-extrabold tracking-tight shadow-xs border border-[#0D5C46]">
               SAGA
             </span>
           )}
@@ -577,7 +577,7 @@ export const AIAssistantDrawer: React.FC = () => {
               onClick={handleDismissLauncher}
               aria-label="Hilangkan ikon Tanya SAGA"
               title="Hilangkan ikon"
-              className={`absolute ${dismissPosClass} w-7 h-7 rounded-full bg-[#0F2530] hover:bg-rose-600 active:scale-90 text-white border-2 border-white shadow-md flex items-center justify-center cursor-pointer transition-colors`}
+              className={`absolute ${dismissPosClass} w-7 h-7 rounded-full bg-[#0B291F] hover:bg-[#0D5C46] active:scale-90 text-white border-2 border-white shadow-md flex items-center justify-center cursor-pointer transition-colors`}
             >
               <X className="w-3.5 h-3.5" strokeWidth={2.5} aria-hidden="true" />
             </button>
@@ -588,7 +588,7 @@ export const AIAssistantDrawer: React.FC = () => {
       {isOpen && (
         <div onClick={() => setIsOpen(false)} className="fixed inset-0 z-50 flex justify-end bg-slate-950/60 md:backdrop-blur-xs">
           <div onClick={(e) => e.stopPropagation()} className="bg-white w-full md:max-w-md h-dvh rounded-none md:rounded-l-2xl shadow-2xl flex flex-col justify-between md:border-l border-slate-200 overflow-hidden">
-            <div className="bg-[#0E5A42] text-white px-4 py-3 pt-[max(12px,env(safe-area-inset-top))] flex items-center justify-between gap-2 shadow-sm shrink-0">
+            <div className="bg-[#0D5C46] text-white px-4 py-3 pt-[max(12px,env(safe-area-inset-top))] flex items-center justify-between gap-2 shadow-sm shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-9 h-9 rounded-full bg-white flex items-center justify-center shadow-xs shrink-0">
                   <SagaEmblemIcon className="w-6 h-6" />

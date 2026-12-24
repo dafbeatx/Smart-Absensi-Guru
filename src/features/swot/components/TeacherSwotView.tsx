@@ -334,23 +334,23 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
     <div
       className={
         isMobileViewport
-          ? 'fixed inset-0 z-60 w-full h-dvh bg-slate-50 flex flex-col overflow-hidden text-slate-900'
-          : 'w-full flex flex-col bg-transparent text-slate-900'
+          ? 'fixed inset-0 z-60 w-full h-dvh bg-[#F4FBF7] flex flex-col overflow-hidden text-[#0B291F]'
+          : 'w-full flex flex-col bg-transparent text-[#0B291F]'
       }
     >
       {/* Header 1 Baris Rapi & Seimbang */}
-      <header className="bg-white border-b border-slate-200/80 shrink-0 pt-[env(safe-area-inset-top)] sm:rounded-2xl sm:border sm:max-w-5xl sm:w-full sm:mx-auto sm:mt-5">
+      <header className="bg-white border-b border-[#D1E7DD] shrink-0 pt-[env(safe-area-inset-top)] sm:rounded-2xl sm:border sm:max-w-5xl sm:w-full sm:mx-auto sm:mt-5">
         <div className="h-14 px-3.5 sm:px-5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={onBack}
               aria-label="Kembali"
-              className="h-10 w-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+              className="h-10 w-10 rounded-xl bg-[#F4FBF7] hover:bg-[#EEF9F4] border border-[#D1E7DD] text-[#0D5C46] inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
-            <h1 className="text-base sm:text-lg font-semibold text-slate-900 whitespace-nowrap leading-snug">
+            <h1 className="text-base sm:text-lg font-semibold text-[#0D5C46] whitespace-nowrap leading-snug">
               Analisis SWOT
             </h1>
           </div>
@@ -361,7 +361,7 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
               onClick={() => void loadCampaigns(false)}
               disabled={isLoading}
               aria-label="Segarkan Daftar Survei SWOT"
-              className="h-10 w-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 inline-flex items-center justify-center cursor-pointer disabled:opacity-60 transition-colors"
+              className="h-10 w-10 rounded-xl border border-[#D1E7DD] bg-white hover:bg-[#F4FBF7] text-[#0D5C46] inline-flex items-center justify-center cursor-pointer disabled:opacity-60 transition-colors"
             >
               <RefreshCw className={`w-4 h-4 text-[#0D5C46] ${isLoading ? 'animate-spin' : ''}`} />
             </button>
@@ -373,9 +373,9 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
                   setEditingCampaign(null);
                   setCampaignFormOpen(true);
                 }}
-                className="h-10 px-3 sm:px-3.5 rounded-xl bg-[#0D5C46] hover:bg-[#094333] text-white text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+                className="h-10 px-3 sm:px-3.5 rounded-xl bg-[#0D5C46] hover:bg-[#0A4333] text-white text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
               >
-                <Plus className="w-4 h-4 shrink-0" />
+                <Plus className="w-4 h-4 text-[#DEF022] shrink-0" />
                 <span className="sm:hidden">Buat</span>
                 <span className="hidden sm:inline">Buat Survei</span>
               </button>
@@ -387,16 +387,16 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
       <main className="flex-1 overflow-y-auto px-3.5 sm:px-5 py-4 sm:py-5 sm:overflow-visible">
         <div className="w-full max-w-5xl mx-auto space-y-3.5 pb-12 sm:pb-10">
               {isLoading ? (
-                <div className="p-6 text-center bg-white rounded-2xl border border-slate-200/80 text-sm text-slate-600 font-medium">
+                <div className="p-6 text-center bg-white rounded-2xl border border-[#D1E7DD] text-sm text-[#4A7364] font-medium">
                   Memuat daftar survei SWOT...
                 </div>
               ) : campaigns.length === 0 ? (
-                <div className="p-7 sm:p-10 text-center bg-white rounded-2xl border border-slate-200/80 space-y-2.5">
-                  <ClipboardCheck className="w-9 h-9 text-slate-400 mx-auto" />
-                  <h2 className="text-sm font-semibold text-slate-900">
+                <div className="p-7 sm:p-10 text-center bg-white rounded-2xl border border-[#D1E7DD] space-y-2.5">
+                  <ClipboardCheck className="w-9 h-9 text-[#0D5C46] mx-auto" />
+                  <h2 className="text-sm font-semibold text-[#0B291F]">
                     Belum Ada Siklus Survei SWOT
                   </h2>
-                  <p className="text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
+                  <p className="text-sm text-[#4A7364] max-w-md mx-auto leading-relaxed">
                     {canManageCampaigns
                       ? 'Pemetaan kekuatan, kendala, peluang, dan tantangan sekolah bersama dewan guru. Tekan tombol Buat di kanan atas untuk memulai siklus pertama.'
                       : 'Admin belum membuka siklus survei Analisis SWOT sekolah untuk periode ini.'}
@@ -419,7 +419,7 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
                     return (
                       <article
                         key={cmp.id}
-                        className="rounded-2xl bg-white border border-slate-200/80 p-4 flex flex-col justify-between gap-3.5"
+                        className="rounded-2xl bg-white border border-[#D1E7DD] p-4 flex flex-col justify-between gap-3.5"
                       >
                         <div className="space-y-3">
                           {/* ZONA 1: BARIS META ATAS + IKON KELOLA HALUS */}
@@ -428,15 +428,15 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
                               <span
                                 className={`px-2.5 py-0.5 rounded-full text-xs font-semibold shrink-0 ${
                                   isClosed
-                                    ? 'bg-slate-100 text-slate-600'
+                                    ? 'bg-[#F4FBF7] border border-[#D1E7DD] text-[#4A7364]'
                                     : isDraft
-                                      ? 'bg-amber-50 text-amber-800'
-                                      : 'bg-emerald-50 text-[#0D5C46]'
+                                      ? 'bg-[#F2FBC2] text-[#0B291F]'
+                                      : 'bg-[#DEF022] text-[#0B291F]'
                                 }`}
                               >
                                 {statusLabel}
                               </span>
-                              <span className="text-xs text-slate-500 font-medium whitespace-nowrap">
+                              <span className="text-xs text-[#4A7364] font-medium whitespace-nowrap">
                                 TA {cmp.academicYear} · {cmp.semester}
                               </span>
                             </div>
@@ -450,7 +450,7 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
                                     setCampaignFormOpen(true);
                                   }}
                                   aria-label={`Sunting ${cmp.title}`}
-                                  className="h-9 w-9 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 inline-flex items-center justify-center cursor-pointer transition-colors"
+                                  className="h-9 w-9 rounded-lg text-[#4A7364] hover:text-[#0D5C46] hover:bg-[#F4FBF7] inline-flex items-center justify-center cursor-pointer transition-colors"
                                 >
                                   <Edit3 className="w-4 h-4" />
                                 </button>
@@ -458,7 +458,7 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
                                   type="button"
                                   onClick={() => setConfirmDeleteCampaign(cmp)}
                                   aria-label={`Hapus ${cmp.title}`}
-                                  className="h-9 w-9 rounded-lg text-slate-500 hover:text-rose-700 hover:bg-rose-50 inline-flex items-center justify-center cursor-pointer transition-colors"
+                                  className="h-9 w-9 rounded-lg text-[#4A7364] hover:text-[#0B291F] hover:bg-[#F2FBC2] inline-flex items-center justify-center cursor-pointer transition-colors"
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>
@@ -468,12 +468,12 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
 
                           {/* ZONA 2: JUDUL & PROGRES PARTISIPASI */}
                           <div className="space-y-2.5">
-                            <h2 className="text-[15px] sm:text-base font-semibold text-slate-900 leading-snug">
+                            <h2 className="text-[15px] sm:text-base font-semibold text-[#0B291F] leading-snug">
                               {cmp.title}
                             </h2>
 
-                            <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                              <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <div className="flex items-center gap-1.5 text-xs text-[#4A7364]">
+                              <Calendar className="w-3.5 h-3.5 text-[#0D5C46] shrink-0" />
                               <span>
                                 {formatMeetingDateWib(cmp.startDate)}
                                 {cmp.endDate ? ` — ${formatMeetingDateWib(cmp.endDate)}` : ''}
@@ -482,16 +482,16 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
 
                             <div className="space-y-1.5 pt-0.5">
                               <div className="flex items-center justify-between gap-2 text-xs">
-                                <span className="font-medium text-slate-600 tabular-nums">
+                                <span className="font-medium text-[#4A7364] tabular-nums">
                                   {cmp.participantCount}
                                   {cmp.targetTeacherCount > 0 ? ` / ${cmp.targetTeacherCount}` : ''}{' '}
                                   guru mengisi
                                 </span>
-                                <span className="font-semibold text-slate-700 tabular-nums">
+                                <span className="px-2 py-0.5 rounded-full bg-[#EBF9C5] text-[#0B291F] font-bold tabular-nums">
                                   {pct}%
                                 </span>
                               </div>
-                              <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                              <div className="h-2 w-full rounded-full bg-[#EEF9F4] overflow-hidden">
                                 <div
                                   className="h-full rounded-full bg-[#0D5C46] transition-all"
                                   style={{ width: `${pct}%` }}
@@ -502,9 +502,9 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
                         </div>
 
                         {/* ZONA 3: BARIS AKSI UTAMA 50:50 LURUS 1 BARIS */}
-                        <div className="grid grid-cols-2 gap-2.5 pt-3 border-t border-slate-100">
+                        <div className="grid grid-cols-2 gap-2.5 pt-3 border-t border-[#D1E7DD]/60">
                           {cmp.hasSubmitted ? (
-                            <span className="min-h-11 px-3 rounded-xl bg-emerald-50 border border-emerald-200 text-[#0D5C46] text-sm font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+                            <span className="min-h-11 px-3 rounded-xl bg-[#EEF9F4] border border-[#A3D9C3] text-[#0D5C46] text-sm font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
                               <CheckCircle2 className="w-4 h-4 shrink-0" />
                               <span>Sudah Mengisi</span>
                             </span>
@@ -512,13 +512,13 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
                             <button
                               type="button"
                               onClick={() => setActiveFormCampaign(cmp)}
-                              className="min-h-11 px-3 rounded-xl bg-[#0D5C46] hover:bg-[#094333] text-white text-sm font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+                              className="min-h-11 px-3 rounded-xl bg-[#0D5C46] hover:bg-[#0A4333] text-white text-sm font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
                             >
-                              <ClipboardCheck className="w-4 h-4 shrink-0" />
+                              <ClipboardCheck className="w-4 h-4 text-[#DEF022] shrink-0" />
                               <span>Isi Survei</span>
                             </button>
                           ) : (
-                            <span className="min-h-11 px-3 rounded-xl bg-slate-100 text-slate-500 text-sm font-medium inline-flex items-center justify-center whitespace-nowrap">
+                            <span className="min-h-11 px-3 rounded-xl bg-[#F4FBF7] border border-[#D1E7DD] text-[#4A7364] text-sm font-medium inline-flex items-center justify-center whitespace-nowrap">
                               {isDraft ? 'Belum Dibuka' : 'Survei Selesai'}
                             </span>
                           )}
@@ -526,9 +526,9 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
                           <button
                             type="button"
                             onClick={() => void handleOpenResults(cmp)}
-                            className="min-h-11 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-sm font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+                            className="min-h-11 px-3 rounded-xl bg-[#F4FBF7] hover:bg-[#EEF9F4] border border-[#D1E7DD] text-[#0D5C46] text-sm font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
                           >
-                            <BarChart3 className="w-4 h-4 shrink-0 text-slate-600" />
+                            <BarChart3 className="w-4 h-4 shrink-0 text-[#0D5C46]" />
                             <span>Lihat Hasil</span>
                           </button>
                         </div>
@@ -547,46 +547,46 @@ export const TeacherSwotView: React.FC<TeacherSwotViewProps> = ({
       role="dialog"
       aria-modal="true"
       onClick={() => setConfirmDeleteCampaign(null)}
-      className="fixed inset-0 z-95 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-95 bg-[#0B291F]/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl p-4 sm:p-5 pb-[max(18px,env(safe-area-inset-bottom))] shadow-2xl space-y-3.5"
+        className="w-full sm:max-w-md bg-white border border-[#D1E7DD] rounded-t-3xl sm:rounded-2xl p-4 sm:p-5 pb-[max(18px,env(safe-area-inset-bottom))] shadow-2xl space-y-3.5"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-rose-50 flex items-center justify-center shrink-0">
-              <Trash2 className="w-4 h-4 text-rose-700" />
+            <div className="w-10 h-10 rounded-xl bg-[#F2FBC2] border border-[#A3D9C3] flex items-center justify-center shrink-0">
+              <Trash2 className="w-4 h-4 text-[#0B291F]" />
             </div>
             <div>
-              <h3 className="text-base font-semibold text-slate-900">Hapus Siklus SWOT?</h3>
-              <p className="text-xs text-slate-600">Data survei akan diarsipkan secara aman.</p>
+              <h3 className="text-base font-semibold text-[#0B291F]">Hapus Siklus SWOT?</h3>
+              <p className="text-xs text-[#4A7364]">Data survei akan diarsipkan secara aman.</p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => setConfirmDeleteCampaign(null)}
             aria-label="Tutup Konfirmasi"
-            className="min-h-10 min-w-10 rounded-xl bg-slate-100 text-slate-700 inline-flex items-center justify-center cursor-pointer"
+            className="min-h-10 min-w-10 rounded-xl bg-[#F4FBF7] border border-[#D1E7DD] text-[#0D5C46] inline-flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
-        <p className="text-sm text-slate-800 bg-slate-50 px-3.5 py-2.5 rounded-xl font-medium leading-relaxed">
+        <p className="text-sm text-[#0B291F] bg-[#F4FBF7] border border-[#D1E7DD] px-3.5 py-2.5 rounded-xl font-medium leading-relaxed">
           {confirmDeleteCampaign.title}
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <button
             type="button"
             onClick={() => setConfirmDeleteCampaign(null)}
-            className="min-h-11 w-full rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-sm font-semibold cursor-pointer"
+            className="min-h-11 w-full rounded-xl bg-[#F4FBF7] border border-[#D1E7DD] hover:bg-[#EEF9F4] text-[#0D5C46] text-sm font-semibold cursor-pointer"
           >
             Batal
           </button>
           <button
             type="button"
             onClick={handleConfirmDeleteCampaign}
-            className="min-h-11 w-full rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold cursor-pointer"
+            className="min-h-11 w-full rounded-xl bg-[#0D5C46] hover:bg-[#0A4333] text-white text-sm font-semibold cursor-pointer"
           >
             Ya, Hapus Siklus
           </button>

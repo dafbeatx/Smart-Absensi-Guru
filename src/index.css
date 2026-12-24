@@ -816,4 +816,44 @@ html.dark .exam-paper-times-new-roman * {
   color: #000000 !important;
 }
 
+/* 15. Green-White-Lemon Theme Tokens in Black Dark Mode */
+html.dark .bg-\[\#F4FBF7\] {
+  background-color: #000000 !important;
+}
+
+html.dark .bg-\[\#EEF9F4\],
+html.dark .bg-\[\#EEF9F3\] {
+  background-color: #0B1410 !important;
+}
+
+html.dark .border-\[\#D1E7DD\],
+html.dark .border-\[\#A3D9C3\] {
+  border-color: rgba(52, 211, 153, 0.25) !important;
+}
+
+html.dark .text-\[\#0B291F\],
+html.dark .text-\[\#2D4F42\] {
+  color: #F8FAFC !important;
+}
+
+html.dark .text-\[\#4A7364\],
+html.dark .text-\[\#3A6655\] {
+  color: #A7F3D0 !important;
+}
+
+html.dark .bg-\[\#DEF022\],
+html.dark .bg-\[\#EBF53B\],
+html.dark .bg-\[\#EBF9C5\],
+html.dark .bg-\[\#F2FBC2\] {
+  color: #0B291F !important;
+}
+
+html.dark .bg-\[\#DEF022\] *,
+html.dark .bg-\[\#EBF53B\] *,
+html.dark .bg-\[\#EBF9C5\] *,
+html.dark .bg-\[\#F2FBC2\] * {
+  color: #0B291F !important;
+}
+
+
 

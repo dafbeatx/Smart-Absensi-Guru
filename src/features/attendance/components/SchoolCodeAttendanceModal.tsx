@@ -180,24 +180,24 @@ export const SchoolCodeAttendanceModal: React.FC<SchoolCodeAttendanceModalProps>
       {successData ? (
         <div className="flex flex-col justify-between min-h-full gap-4 py-2">
           <div className="space-y-4">
-            <div className="p-5 rounded-2xl bg-emerald-50 border border-emerald-200 text-center space-y-2.5">
-              <div className="w-14 h-14 mx-auto rounded-full bg-[#0D5C46] text-white flex items-center justify-center">
+            <div className="p-5 rounded-2xl bg-[#EEF9F4] border border-[#A3D9C3] text-center space-y-2.5">
+              <div className="w-14 h-14 mx-auto rounded-full bg-[#0D5C46] text-[#DEF022] flex items-center justify-center">
                 <CheckCircle2 className="w-8 h-8" />
               </div>
-              <h4 className="text-base font-bold text-slate-900">{successData.action}</h4>
-              <p className="text-sm text-slate-700 leading-relaxed">
+              <h4 className="text-base font-bold text-[#0B291F]">{successData.action}</h4>
+              <p className="text-sm text-[#2D4F42] leading-relaxed">
                 Kehadiran Anda tercatat sah pada <strong>{successData.timestamp}</strong> dengan status{' '}
                 <strong>{successData.status}</strong> melalui metode <strong>Kode Presensi Sekolah</strong>.
               </p>
             </div>
           </div>
 
-          <div className="sticky bottom-0 bg-white pt-3 pb-[max(4px,env(safe-area-inset-bottom))] border-t border-slate-100">
+          <div className="sticky bottom-0 bg-white pt-3 pb-[max(4px,env(safe-area-inset-bottom))] border-t border-[#D1E7DD]">
             <Button
               type="button"
               variant="primary"
               onClick={onClose}
-              className="w-full min-h-12 bg-[#0D5C46] hover:bg-[#094736] text-sm font-bold"
+              className="w-full min-h-12 bg-[#0D5C46] hover:bg-[#0A4333] text-white text-sm font-bold"
             >
               Selesai &amp; Tutup
             </Button>
@@ -206,14 +206,14 @@ export const SchoolCodeAttendanceModal: React.FC<SchoolCodeAttendanceModalProps>
       ) : (
         <form onSubmit={handleSubmit} className="flex flex-col justify-between min-h-full gap-4 py-2">
           <div className="space-y-4">
-            <p className="text-sm text-slate-600 leading-relaxed">
+            <p className="text-sm text-[#4A7364] leading-relaxed">
               Gunakan jalur resmi ini apabila kamera pemindai QR, sensor sidik jari, atau sinyal GPS di dalam ruang kelas mengalami kendala.
             </p>
 
             {/* Active Status Card */}
-            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+            <div className="p-3.5 rounded-2xl bg-[#F4FBF7] border border-[#D1E7DD] space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <span className="text-xs font-bold text-[#0B291F] flex items-center gap-1.5">
                   <Clock className="w-4 h-4 text-[#0D5C46] shrink-0" />
                   <span>Status Kode Hari Ini</span>
                 </span>
@@ -229,18 +229,18 @@ export const SchoolCodeAttendanceModal: React.FC<SchoolCodeAttendanceModalProps>
               </div>
 
               {isLoadingStatus ? (
-                <p className="text-xs text-slate-500">Memeriksa status kode dari server...</p>
+                <p className="text-xs text-[#4A7364]">Memeriksa status kode dari server...</p>
               ) : statusData?.hasActiveCode && statusData.activeCode ? (
-                <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-0.5">
+                <div className="p-2.5 rounded-xl bg-[#EEF9F4] border border-[#A3D9C3] text-xs text-[#0B291F] space-y-0.5">
                   <p className="font-bold text-[#0D5C46]">Kode Presensi Aktif Tersedia</p>
-                  <p className="text-slate-700">
+                  <p className="text-[#2D4F42]">
                     {sessionLabel} (s.d. {formatWibExpiry(statusData.activeCode.expires_at)})
                   </p>
                 </div>
               ) : (
-                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-0.5">
-                  <p className="font-bold text-amber-900">Belum Ada Kode Aktif Saat Ini</p>
-                  <p className="text-amber-900 leading-relaxed">
+                <div className="p-2.5 rounded-xl bg-[#F2FBC2] border border-[#A3D9C3] text-xs text-[#0B291F] space-y-0.5">
+                  <p className="font-bold text-[#0B291F]">Belum Ada Kode Aktif Saat Ini</p>
+                  <p className="text-[#2D4F42] leading-relaxed">
                     Minta Operator, Admin, atau Kepala Sekolah untuk menerbitkan Kode Presensi Sekolah hari ini.
                   </p>
                 </div>
@@ -248,14 +248,14 @@ export const SchoolCodeAttendanceModal: React.FC<SchoolCodeAttendanceModalProps>
             </div>
 
             {errorMsg && (
-              <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs flex items-start gap-2.5">
-                <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                <p className="leading-relaxed font-medium">{errorMsg}</p>
+              <div className="p-3.5 rounded-2xl bg-[#F2FBC2] border border-[#0D5C46] text-[#0B291F] text-xs flex items-start gap-2.5">
+                <ShieldAlert className="w-4 h-4 text-[#0D5C46] shrink-0 mt-0.5" />
+                <p className="leading-relaxed font-semibold">{errorMsg}</p>
               </div>
             )}
 
             <div className="space-y-1.5">
-              <label htmlFor="school-attendance-code-input" className="block text-sm font-bold text-slate-800">
+              <label htmlFor="school-attendance-code-input" className="block text-sm font-bold text-[#0B291F]">
                 Masukkan Kode Presensi (6 Karakter)
               </label>
               <input
@@ -267,22 +267,22 @@ export const SchoolCodeAttendanceModal: React.FC<SchoolCodeAttendanceModalProps>
                 value={codeInput}
                 onChange={(e) => setCodeInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
                 placeholder="CONTOH: K7M9P2"
-                className="w-full min-h-12 px-4 py-3 bg-white border border-slate-300 rounded-xl text-base sm:text-sm font-mono font-bold text-center tracking-[0.25em] text-slate-900 uppercase focus:outline-none focus:ring-2 focus:ring-[#0D5C46] focus:border-[#0D5C46]"
+                className="w-full min-h-12 px-4 py-3 bg-white border border-[#D1E7DD] rounded-xl text-base sm:text-sm font-mono font-bold text-center tracking-[0.25em] text-[#0B291F] uppercase focus:outline-none focus:ring-2 focus:ring-[#0D5C46] focus:border-[#0D5C46]"
                 required
               />
-              <p className="text-xs text-slate-500 leading-relaxed">
+              <p className="text-xs text-[#4A7364] leading-relaxed">
                 Kode bersifat dinamis dan terikat dengan perangkat HP Anda yang terdaftar serta ketentuan hari kerja sekolah.
               </p>
             </div>
           </div>
 
-          <div className="sticky bottom-0 bg-white pt-3 pb-[max(4px,env(safe-area-inset-bottom))] border-t border-slate-100 flex flex-col sm:flex-row gap-2.5">
+          <div className="sticky bottom-0 bg-white pt-3 pb-[max(4px,env(safe-area-inset-bottom))] border-t border-[#D1E7DD] flex flex-col sm:flex-row gap-2.5">
             <Button
               type="button"
               variant="secondary"
               onClick={onClose}
               disabled={isSubmitting}
-              className="w-full sm:w-auto min-h-12 text-sm font-bold"
+              className="w-full sm:w-auto min-h-12 bg-white border border-[#D1E7DD] text-[#0D5C46] hover:bg-[#F4FBF7] text-sm font-bold"
             >
               Batal
             </Button>
@@ -291,8 +291,8 @@ export const SchoolCodeAttendanceModal: React.FC<SchoolCodeAttendanceModalProps>
               variant="primary"
               isLoading={isSubmitting}
               disabled={isSubmitting || codeInput.trim().length < 4}
-              leftIcon={<KeyRound className="w-4 h-4 shrink-0" />}
-              className="w-full sm:flex-1 min-h-12 bg-[#0D5C46] hover:bg-[#094736] text-sm font-bold"
+              leftIcon={<KeyRound className="w-4 h-4 text-[#0B291F] shrink-0" />}
+              className="w-full sm:flex-1 min-h-12 bg-[#DEF022] hover:bg-[#EBF53B] text-[#0B291F] text-sm font-bold"
             >
               Verifikasi &amp; Catat Presensi
             </Button>

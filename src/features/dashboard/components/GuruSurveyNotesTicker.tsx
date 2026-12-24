@@ -176,16 +176,16 @@ export const GuruSurveyNotesTicker: React.FC<GuruSurveyNotesTickerProps> = ({
               aria-hidden={isDuplicate || undefined}
               onClick={() => onOpenFeedback(period.month, period.year)}
               title="Ketuk untuk membaca seluruh catatan survei di Kotak Aspirasi"
-              className={`saga-survey-note-slip shrink-0 min-h-10 px-3.5 py-2 rounded-xl bg-[#FDFCFA] border border-[#E5E0D5] inline-flex items-baseline gap-2 text-left transition-colors active:scale-[0.99] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0D5C46]${!isCloneHalf && copyIdx > 0 ? ' saga-survey-marquee-clone' : ''}`}
+              className={`saga-survey-note-slip shrink-0 min-h-10 px-3.5 py-2 rounded-xl bg-[#F4FBF7] border border-[#D1E7DD] inline-flex items-baseline gap-2 text-left transition-colors active:scale-[0.99] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0D5C46]${!isCloneHalf && copyIdx > 0 ? ' saga-survey-marquee-clone' : ''}`}
             >
               <span className="text-xs font-bold text-[#0D5C46] tabular-nums shrink-0">
                 {String(idx + 1).padStart(2, '0')}
               </span>
-              <span className="text-[13px] font-medium text-[#18181B] whitespace-nowrap leading-snug">
+              <span className="text-xs font-medium text-[#2D4F42] whitespace-nowrap leading-relaxed">
                 &ldquo;{note.text}&rdquo;
               </span>
               {note.shortDate && (
-                <span className="text-xs font-medium text-[#5C574F] tabular-nums shrink-0 whitespace-nowrap">
+                <span className="text-xs font-medium text-[#4A7364] tabular-nums shrink-0 whitespace-nowrap">
                   {note.shortDate}
                 </span>
               )}
@@ -204,34 +204,26 @@ export const GuruSurveyNotesTicker: React.FC<GuruSurveyNotesTickerProps> = ({
     <section
       id="guru-survey-notes-ticker"
       aria-label="Catatan masukan guru dari survei"
-      className="w-full bg-[#F5F3EE] border border-[#E5E0D5] rounded-2xl overflow-hidden"
+      className="w-full bg-white border border-[#D1E7DD] rounded-2xl overflow-hidden"
     >
-      <div className="px-3.5 pt-2.5 pb-1.5 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-          <svg
-            viewBox="0 0 16 16"
-            fill="currentColor"
-            className="w-3.5 h-3.5 text-[#0D5C46] shrink-0"
-            aria-hidden="true"
-          >
-            <path d="M6.4 3.2C4.1 4.4 2.8 6.3 2.8 8.9c0 2 1.2 3.4 2.8 3.4 1.4 0 2.4-1 2.4-2.3 0-1.3-.9-2.2-2.1-2.2-.3 0-.6.1-.8.2.2-1.4 1-2.5 2.2-3.2L6.4 3.2Zm6.5 0C10.6 4.4 9.3 6.3 9.3 8.9c0 2 1.2 3.4 2.8 3.4 1.4 0 2.4-1 2.4-2.3 0-1.3-.9-2.2-2.1-2.2-.3 0-.6.1-.8.2.2-1.4 1-2.5 2.2-3.2l-.9-1.6Z" />
-          </svg>
-          <span className="text-xs font-bold text-[#0F172A] tracking-tight whitespace-nowrap shrink-0">
+      <div className="px-3.5 pt-3 pb-1.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0 flex-wrap">
+          <span className="text-sm font-bold text-[#0D5C46] tracking-tight whitespace-nowrap shrink-0">
             Catatan Survei
           </span>
-          <span className="px-2 py-0.5 rounded-full bg-[#EAE5DA] text-[#0F172A] text-xs font-semibold tabular-nums whitespace-nowrap shrink-0">
+          <span className="px-2 py-0.5 rounded-full bg-[#DEF022] text-[#0B291F] text-[11px] font-bold tabular-nums whitespace-nowrap shrink-0">
             {notes.length} masukan{isPreviousMonth && periodHint ? ` · ${periodHint}` : ''}
           </span>
         </div>
 
-        <div className="flex items-center gap-0.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={() => setIsPaused((prev) => !prev)}
             aria-pressed={isPaused}
             aria-label={isPaused ? 'Lanjutkan gulir catatan survei' : 'Jeda gulir catatan survei'}
             title={isPaused ? 'Lanjutkan gulir' : 'Jeda gulir'}
-            className="w-9 h-9 inline-flex items-center justify-center rounded-lg text-[#4B463F] hover:text-[#0F172A] hover:bg-[#EAE5DA] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0D5C46]"
+            className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-[#4A7364] hover:text-[#0D5C46] hover:bg-[#F4FBF7] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0D5C46]"
           >
             {isPaused ? (
               <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
@@ -243,7 +235,7 @@ export const GuruSurveyNotesTicker: React.FC<GuruSurveyNotesTickerProps> = ({
           <button
             type="button"
             onClick={() => onOpenFeedback(period.month, period.year)}
-            className="min-h-9 px-2 inline-flex items-center gap-0.5 rounded-lg text-xs font-semibold text-[#0D5C46] hover:bg-[#EAE5DA] transition-colors cursor-pointer shrink-0 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0D5C46]"
+            className="min-h-8 px-2 inline-flex items-center gap-0.5 rounded-lg text-xs font-medium text-[#0D5C46] hover:bg-[#F4FBF7] transition-colors cursor-pointer shrink-0 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0D5C46]"
           >
             <span>Semua</span>
             <ChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -252,7 +244,7 @@ export const GuruSurveyNotesTicker: React.FC<GuruSurveyNotesTickerProps> = ({
       </div>
 
       <div
-        className="saga-survey-marquee-viewport pb-3 pt-0.5"
+        className="saga-survey-marquee-viewport px-3.5 pb-3 pt-0.5"
         onPointerDown={(e) => {
           if (e.pointerType !== 'mouse') setIsHolding(true);
         }}

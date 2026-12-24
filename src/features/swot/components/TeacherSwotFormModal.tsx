@@ -570,21 +570,21 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
           }
         }
       }}
-      className="fixed inset-0 z-80 w-full h-dvh bg-[#F4F6F8] flex flex-col overflow-hidden"
+      className="fixed inset-0 z-80 w-full h-dvh bg-[#F4FBF7] flex flex-col overflow-hidden"
     >
-      {/* ZONE 1: STICKY HEADER 1 BARIS RAMPING + PROGRES SINKRON */}
-      <header className="bg-white border-b border-slate-200 shrink-0 sticky top-0 z-20 pt-[env(safe-area-inset-top)]">
+      {/* ZONE 1: STICKY HEADER 1 BARIS RAMPING + PROGRES LEMON SINKRON */}
+      <header className="bg-white border-b border-[#D1E7DD] shrink-0 sticky top-0 z-20 pt-[env(safe-area-inset-top)]">
         <div className="h-14 px-3.5 sm:px-5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={handleHeaderOrAndroidBack}
               aria-label={currentStep > 1 ? 'Kembali ke Langkah Sebelumnya' : 'Tutup Formulir Survei'}
-              className="h-10 w-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+              className="h-10 w-10 rounded-xl bg-[#F4FBF7] hover:bg-[#EEF9F4] border border-[#D1E7DD] text-[#0D5C46] inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
-            <h1 className="text-base font-semibold text-slate-900 whitespace-nowrap leading-snug">
+            <h1 className="text-base font-semibold text-[#0D5C46] whitespace-nowrap leading-snug">
               Isi Survei SWOT
             </h1>
           </div>
@@ -595,7 +595,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                 type="button"
                 onClick={handleDiscardDraft}
                 aria-label="Hapus Draf Tersimpan"
-                className="h-9 w-9 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 inline-flex items-center justify-center cursor-pointer transition-colors"
+                className="h-9 w-9 rounded-xl bg-[#F4FBF7] hover:bg-[#EEF9F4] border border-[#D1E7DD] text-[#0D5C46] inline-flex items-center justify-center cursor-pointer transition-colors"
               >
                 <Trash2 className="w-4 h-4" />
               </button>
@@ -603,18 +603,18 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
             <button
               type="button"
               onClick={handleFillSampleGuide}
-              className="h-9 px-3 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+              className="h-9 px-3 rounded-xl bg-[#F2FBC2] hover:bg-[#EBF9C5] text-[#0B291F] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
             >
-              <Lightbulb className="w-3.5 h-3.5 shrink-0" />
+              <Lightbulb className="w-3.5 h-3.5 text-[#0D5C46] shrink-0" />
               <span>Contoh</span>
             </button>
           </div>
         </div>
 
-        {/* Bilah Progres Mengikuti Langkah Aktif 1..4 */}
+        {/* Bilah Progres Lemon Mengikuti Langkah Aktif 1..4 */}
         <div className="px-3.5 sm:px-5 pb-2.5 space-y-1.5">
           <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-slate-800 whitespace-nowrap">
+            <span className="font-semibold text-[#0B291F] whitespace-nowrap">
               Langkah {currentStep} dari 4 · {STEP_LABELS[currentStep]}
             </span>
             {autosavedLabel && (
@@ -623,9 +623,9 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
               </span>
             )}
           </div>
-          <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+          <div className="h-2 w-full rounded-full bg-[#EEF9F4] overflow-hidden border border-[#D1E7DD]/60">
             <div
-              className="h-full rounded-full bg-[#0D5C46] transition-all duration-300"
+              className="h-full rounded-full bg-[#DEF022] transition-all duration-300"
               style={{ width: `${stepProgressPct}%` }}
             />
           </div>
@@ -638,9 +638,9 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
           {formError && (
             <div
               role="alert"
-              className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-sm font-medium flex items-start gap-2.5 leading-relaxed"
+              className="p-3.5 rounded-xl bg-[#F2FBC2] border border-[#0D5C46] text-[#0B291F] text-sm font-medium flex items-start gap-2.5 leading-relaxed"
             >
-              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-4 h-4 text-[#0D5C46] shrink-0 mt-0.5" />
               <span>{formError}</span>
             </div>
           )}
@@ -650,23 +650,23 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
             <>
               {/* Info Siklus Ringkas Tanpa Kotak Tebal & Tanpa Tahun Terjatuh */}
               <div className="px-0.5 space-y-1.5">
-                <h2 className="text-sm font-semibold text-slate-900 leading-snug">
+                <h2 className="text-sm font-semibold text-[#0B291F] leading-snug">
                   {campaign.title}
                 </h2>
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="px-2.5 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700 font-medium whitespace-nowrap">
+                  <span className="px-2.5 py-0.5 rounded-md bg-white border border-[#D1E7DD] text-[#0D5C46] font-medium whitespace-nowrap">
                     TA {campaign.academicYear} · {campaign.semester}
                   </span>
-                  <span className="px-2.5 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700 font-medium whitespace-nowrap">
+                  <span className="px-2.5 py-0.5 rounded-md bg-white border border-[#D1E7DD] text-[#4A7364] font-medium whitespace-nowrap">
                     Mulai {formatShortDateWib(campaign.startDate)}
                   </span>
                 </div>
               </div>
 
-              <section className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 space-y-4">
+              <section className="bg-white rounded-2xl p-4 sm:p-5 border border-[#D1E7DD] space-y-4">
                 <div className="space-y-1">
-                  <h3 className="text-sm font-semibold text-slate-900">Mode Identitas Pengirim</h3>
-                  <p className="text-xs text-slate-600 leading-relaxed">
+                  <h3 className="text-sm font-semibold text-[#0D5C46]">Mode Identitas Pengirim</h3>
+                  <p className="text-xs text-[#4A7364] leading-relaxed">
                     Pilih cara pengiriman masukan Anda sebelum masuk ke pertanyaan survei.
                   </p>
                 </div>
@@ -679,17 +679,17 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                       className={`min-h-12 px-3.5 py-3 rounded-xl text-left cursor-pointer transition-colors flex items-center gap-3 ${
                         identityChoice === 'ANONYMOUS'
                           ? 'bg-[#0D5C46] text-white'
-                          : 'bg-slate-50 text-slate-800 hover:bg-slate-100'
+                          : 'bg-[#F4FBF7] border border-[#D1E7DD] text-[#0B291F] hover:bg-[#EEF9F4]'
                       }`}
                     >
-                      <EyeOff className="w-4 h-4 shrink-0" />
+                      <EyeOff className={`w-4 h-4 shrink-0 ${identityChoice === 'ANONYMOUS' ? 'text-[#DEF022]' : 'text-[#0D5C46]'}`} />
                       <div>
                         <span className="text-sm font-semibold block leading-tight">
                           Mode Anonim
                         </span>
                         <span
                           className={`text-xs block mt-0.5 ${
-                            identityChoice === 'ANONYMOUS' ? 'text-emerald-100' : 'text-slate-600'
+                            identityChoice === 'ANONYMOUS' ? 'text-[#EAF89B]' : 'text-[#4A7364]'
                           }`}
                         >
                           Nama dirahasiakan penuh
@@ -707,18 +707,18 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                       }}
                       className={`min-h-12 px-3.5 py-3 rounded-xl text-left cursor-pointer transition-colors flex items-center gap-3 ${
                         identityChoice === 'NAMED'
-                          ? 'bg-[#023246] text-white'
-                          : 'bg-slate-50 text-slate-800 hover:bg-slate-100'
+                          ? 'bg-[#0D5C46] text-white'
+                          : 'bg-[#F4FBF7] border border-[#D1E7DD] text-[#0B291F] hover:bg-[#EEF9F4]'
                       }`}
                     >
-                      <UserCheck className="w-4 h-4 shrink-0" />
+                      <UserCheck className={`w-4 h-4 shrink-0 ${identityChoice === 'NAMED' ? 'text-[#DEF022]' : 'text-[#0D5C46]'}`} />
                       <div>
                         <span className="text-sm font-semibold block leading-tight">
                           Cantumkan Nama
                         </span>
                         <span
                           className={`text-xs block mt-0.5 ${
-                            identityChoice === 'NAMED' ? 'text-sky-100' : 'text-slate-600'
+                            identityChoice === 'NAMED' ? 'text-[#EAF89B]' : 'text-[#4A7364]'
                           }`}
                         >
                           Pilih nama guru pengisi
@@ -727,7 +727,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                     </button>
                   </div>
                 ) : (
-                  <p className="text-sm text-slate-700 bg-slate-50 px-3.5 py-3 rounded-xl leading-relaxed">
+                  <p className="text-sm text-[#0B291F] bg-[#F4FBF7] border border-[#D1E7DD] px-3.5 py-3 rounded-xl leading-relaxed">
                     {campaign.identityPolicy === 'ANONYMOUS_ONLY'
                       ? 'Survei periode ini bersifat anonim penuh.'
                       : 'Survei periode ini mewajibkan pencantuman nama guru.'}
@@ -736,12 +736,12 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
 
                 {identityChoice === 'NAMED' && (
                   <div className="space-y-1.5">
-                    <label className="text-sm font-semibold text-slate-800 block">Nama Guru</label>
+                    <label className="text-sm font-semibold text-[#0B291F] block">Nama Guru</label>
                     <select
                       value={selectedUserId || currentUser?.id || ''}
                       disabled={!canSelectAnyUser && Boolean(currentUser?.id)}
                       onChange={(e) => setSelectedUserId(e.target.value)}
-                      className="w-full min-h-11 px-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D5C46] disabled:opacity-80"
+                      className="w-full min-h-11 px-3 rounded-xl bg-white border border-[#D1E7DD] text-base sm:text-sm font-medium text-[#0B291F] focus:outline-none focus:ring-2 focus:ring-[#0D5C46] disabled:opacity-80"
                     >
                       {selectableTeachers.map((t) => (
                         <option key={t.id} value={t.id}>
@@ -750,15 +750,15 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                       ))}
                     </select>
                     {!canSelectAnyUser && (
-                      <p className="text-xs text-slate-600">
+                      <p className="text-xs text-[#4A7364]">
                         Nama otomatis mengikuti akun Anda agar tidak tertukar.
                       </p>
                     )}
                   </div>
                 )}
 
-                <div className="space-y-2 pt-2 border-t border-slate-100">
-                  <label className="text-sm font-semibold text-slate-900 block">Unit Tugas</label>
+                <div className="space-y-2 pt-2 border-t border-[#D1E7DD]/60">
+                  <label className="text-sm font-semibold text-[#0B291F] block">Unit Tugas</label>
                   <div className="grid grid-cols-3 gap-2">
                     {UNIT_SEGMENTS.map((seg) => (
                       <button
@@ -767,8 +767,8 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                         onClick={() => setRespondentUnit(seg.value)}
                         className={`min-h-11 rounded-xl text-sm font-semibold cursor-pointer transition-colors ${
                           respondentUnit === seg.value
-                            ? 'bg-[#023246] text-white'
-                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                            ? 'bg-[#EBF9C5] border border-[#0D5C46] text-[#0B291F]'
+                            : 'bg-[#F4FBF7] border border-[#D1E7DD] text-[#4A7364] hover:bg-[#EEF9F4]'
                         }`}
                       >
                         {seg.label}
@@ -782,12 +782,12 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
 
           {/* ── LANGKAH 2: BIDANG SOROTAN ── */}
           {currentStep === 2 && (
-            <section className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 space-y-3.5">
+            <section className="bg-white rounded-2xl p-4 sm:p-5 border border-[#D1E7DD] space-y-3.5">
               <div className="space-y-1">
-                <h2 className="text-sm font-semibold text-slate-900">
-                  Bidang yang Ingin Disorot <span className="text-rose-600">*</span>
+                <h2 className="text-sm font-semibold text-[#0D5C46]">
+                  Bidang yang Ingin Disorot *
                 </h2>
-                <p className="text-sm text-slate-600 leading-relaxed">
+                <p className="text-sm text-[#4A7364] leading-relaxed">
                   Pilih minimal satu aspek yang paling relevan dengan kondisi sekolah saat ini
                   sebelum melanjutkan ke langkah berikutnya.
                 </p>
@@ -803,7 +803,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                       className={`min-h-11 px-3.5 py-2 rounded-xl text-sm font-medium transition-colors cursor-pointer text-left ${
                         selected
                           ? 'bg-[#0D5C46] text-white'
-                          : 'bg-slate-100 text-slate-800 hover:bg-slate-200'
+                          : 'bg-[#F4FBF7] border border-[#D1E7DD] text-[#0B291F] hover:bg-[#EEF9F4]'
                       }`}
                     >
                       {tag}
@@ -817,26 +817,26 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
           {/* ── LANGKAH 3: PENILAIAN & ANALISIS SWOT ── */}
           {currentStep === 3 && (
             <>
-              <section className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200">
+              <section className="bg-white rounded-2xl p-4 sm:p-5 border border-[#D1E7DD]">
                 <div className="pb-2 space-y-0.5">
-                  <h2 className="text-sm font-semibold text-slate-900">
+                  <h2 className="text-sm font-semibold text-[#0D5C46]">
                     Penilaian Kondisi Sekolah
                   </h2>
-                  <p className="text-xs text-slate-600">
+                  <p className="text-xs text-[#4A7364]">
                     Ketuk angka 1 (Sangat Kurang) sampai 5 (Sangat Baik).
                   </p>
                 </div>
 
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-[#D1E7DD]/60">
                   {SWOT_RATING_DIMENSIONS.map((dim) => {
                     const activeVal = ratings[dim.key];
                     return (
                       <div key={dim.key} className="py-3 first:pt-1 last:pb-0 space-y-2">
                         <div className="space-y-0.5">
-                          <p className="text-sm font-semibold text-slate-900 leading-snug">
+                          <p className="text-sm font-semibold text-[#0B291F] leading-snug">
                             {dim.label}
                           </p>
-                          <p className="text-xs text-slate-600 leading-relaxed">{dim.hint}</p>
+                          <p className="text-xs text-[#4A7364] leading-relaxed">{dim.hint}</p>
                         </div>
 
                         <div className="grid grid-cols-5 gap-1.5">
@@ -845,10 +845,10 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                               key={num}
                               type="button"
                               onClick={() => handleSetScore(dim.key, num)}
-                              className={`min-h-11 rounded-xl text-sm font-semibold cursor-pointer transition-colors ${
+                              className={`min-h-11 rounded-xl text-sm font-bold cursor-pointer transition-colors border ${
                                 activeVal === num
-                                  ? 'bg-[#023246] text-white'
-                                  : 'bg-slate-100 text-slate-800 hover:bg-slate-200'
+                                  ? 'bg-[#DEF022] border-[#0D5C46] text-[#0B291F]'
+                                  : 'bg-[#F4FBF7] border-[#D1E7DD] text-[#0D5C46] hover:bg-[#EEF9F4]'
                               }`}
                             >
                               {num}
@@ -856,7 +856,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                           ))}
                         </div>
 
-                        <div className="flex items-center justify-between gap-2 text-xs text-slate-600">
+                        <div className="flex items-center justify-between gap-2 text-xs text-[#4A7364]">
                           <span>1 Sangat Kurang</span>
                           <span className="font-semibold text-[#0D5C46]">
                             {activeVal
@@ -871,16 +871,16 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                 </div>
               </section>
 
-              <section className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 divide-y divide-slate-100">
+              <section className="bg-white rounded-2xl p-4 sm:p-5 border border-[#D1E7DD] divide-y divide-[#D1E7DD]/60">
                 <div className="pb-3 space-y-1">
-                  <h2 className="text-sm font-semibold text-slate-900">Uraian Analisis SWOT</h2>
-                  <p className="text-xs text-slate-600 leading-relaxed">
+                  <h2 className="text-sm font-semibold text-[#0D5C46]">Uraian Analisis SWOT</h2>
+                  <p className="text-xs text-[#4A7364] leading-relaxed">
                     Tuliskan poin singkat dengan bahasa sehari-hari (wajib isi minimal 1 kolom).
                   </p>
                 </div>
 
                 <div className="py-3 space-y-1.5">
-                  <label className="text-sm font-semibold text-emerald-900 block">
+                  <label className="text-sm font-semibold text-[#0D5C46] block">
                     S — Kekuatan Internal
                   </label>
                   <textarea
@@ -888,12 +888,12 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                     value={strengths}
                     onChange={(e) => setStrengths(e.target.value)}
                     placeholder="Hal baik di sekolah atau rekan guru yang patut dipertahankan..."
-                    className="w-full p-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                    className="w-full p-3 rounded-xl bg-white border border-[#D1E7DD] text-base sm:text-sm text-[#0B291F] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                   />
                 </div>
 
                 <div className="py-3 space-y-1.5">
-                  <label className="text-sm font-semibold text-amber-900 block">
+                  <label className="text-sm font-semibold text-[#0D5C46] block">
                     W — Kelemahan / Kendala Internal
                   </label>
                   <textarea
@@ -901,12 +901,12 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                     value={weaknesses}
                     onChange={(e) => setWeaknesses(e.target.value)}
                     placeholder="Kendala KBM, fasilitas, aturan, atau beban administrasi yang perlu dibenahi..."
-                    className="w-full p-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#023246]"
+                    className="w-full p-3 rounded-xl bg-white border border-[#D1E7DD] text-base sm:text-sm text-[#0B291F] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                   />
                 </div>
 
                 <div className="py-3 space-y-1.5">
-                  <label className="text-sm font-semibold text-sky-900 block">
+                  <label className="text-sm font-semibold text-[#0D5C46] block">
                     O — Peluang Pengembangan
                   </label>
                   <textarea
@@ -914,12 +914,12 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                     value={opportunities}
                     onChange={(e) => setOpportunities(e.target.value)}
                     placeholder="Pelatihan, teknologi, atau dukungan orang tua yang bisa dimanfaatkan..."
-                    className="w-full p-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#023246]"
+                    className="w-full p-3 rounded-xl bg-white border border-[#D1E7DD] text-base sm:text-sm text-[#0B291F] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                   />
                 </div>
 
                 <div className="py-3 space-y-1.5">
-                  <label className="text-sm font-semibold text-rose-900 block">
+                  <label className="text-sm font-semibold text-[#0D5C46] block">
                     T — Ancaman / Tantangan Eksternal
                   </label>
                   <textarea
@@ -927,12 +927,12 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                     value={threats}
                     onChange={(e) => setThreats(e.target.value)}
                     placeholder="Tantangan dari luar sekolah (gawai siswa, lingkungan, cuaca) yang perlu diwaspadai..."
-                    className="w-full p-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-rose-600"
+                    className="w-full p-3 rounded-xl bg-white border border-[#D1E7DD] text-base sm:text-sm text-[#0B291F] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                   />
                 </div>
 
                 <div className="pt-3 space-y-1.5">
-                  <label className="text-sm font-semibold text-slate-900 block">
+                  <label className="text-sm font-semibold text-[#0B291F] block">
                     Saran Umum untuk Sekolah (Opsional)
                   </label>
                   <textarea
@@ -940,7 +940,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                     value={suggestion}
                     onChange={(e) => setSuggestion(e.target.value)}
                     placeholder="Usulan tindakan cepat yang paling Anda harapkan..."
-                    className="w-full p-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                    className="w-full p-3 rounded-xl bg-white border border-[#D1E7DD] text-base sm:text-sm text-[#0B291F] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                   />
                 </div>
               </section>
@@ -951,36 +951,36 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
           {currentStep === 4 && (
             <>
               {/* Kartu Ringkasan Kesiapan Kirim */}
-              <section className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 space-y-3">
+              <section className="bg-white rounded-2xl p-4 sm:p-5 border border-[#D1E7DD] space-y-3">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-[#0D5C46] shrink-0" />
-                  <h2 className="text-sm font-semibold text-slate-900">
+                  <h2 className="text-sm font-semibold text-[#0D5C46]">
                     Ringkasan Kesiapan Kirim
                   </h2>
                 </div>
 
-                <div className="divide-y divide-slate-100 text-sm">
+                <div className="divide-y divide-[#D1E7DD]/60 text-sm">
                   <div className="py-2 flex items-center justify-between gap-2">
-                    <span className="text-slate-600">Mode Identitas</span>
-                    <span className="font-semibold text-slate-900">
+                    <span className="text-[#4A7364]">Mode Identitas</span>
+                    <span className="font-semibold text-[#0B291F]">
                       {identityChoice === 'ANONYMOUS' ? 'Anonim (Rahasia)' : 'Dengan Nama'}
                     </span>
                   </div>
                   <div className="py-2 flex items-center justify-between gap-2">
-                    <span className="text-slate-600">Unit Tugas</span>
-                    <span className="font-semibold text-slate-900">
+                    <span className="text-[#4A7364]">Unit Tugas</span>
+                    <span className="font-semibold text-[#0B291F]">
                       {respondentUnit === 'UMUM' ? 'Umum / Lintas Unit' : respondentUnit}
                     </span>
                   </div>
                   <div className="py-2 flex items-center justify-between gap-2">
-                    <span className="text-slate-600">Aspek Sorotan</span>
-                    <span className="font-semibold text-slate-900 tabular-nums">
+                    <span className="text-[#4A7364]">Aspek Sorotan</span>
+                    <span className="font-semibold text-[#0B291F] tabular-nums">
                       {topicTags.length} dipilih
                     </span>
                   </div>
                   <div className="py-2 flex items-center justify-between gap-2">
-                    <span className="text-slate-600">Penilaian &amp; Uraian SWOT</span>
-                    <span className="font-semibold text-slate-900 tabular-nums">
+                    <span className="text-[#4A7364]">Penilaian &amp; Uraian SWOT</span>
+                    <span className="font-semibold text-[#0B291F] tabular-nums">
                       {filledRatingsCount}/4 nilai · {filledSwotQuadrants}/4 kuadran
                     </span>
                   </div>
@@ -988,7 +988,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
               </section>
 
               {/* Opsi Tertutup Bawaan: Catatan Pembinaan Guru (Khusus Pimpinan) */}
-              <section className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+              <section className="bg-white rounded-2xl border border-[#D1E7DD] overflow-hidden">
                 <button
                   type="button"
                   onClick={() => {
@@ -996,37 +996,37 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                     setFormError(null);
                   }}
                   aria-expanded={coachingEnabled}
-                  className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors cursor-pointer"
+                  className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-3 hover:bg-[#F4FBF7] transition-colors cursor-pointer"
                 >
                   <div className="flex items-start gap-2.5 min-w-0">
-                    <Lock className="w-4 h-4 text-[#023246] shrink-0 mt-0.5" />
+                    <Lock className="w-4 h-4 text-[#0D5C46] shrink-0 mt-0.5" />
                     <div className="space-y-0.5">
-                      <span className="text-sm font-semibold text-slate-900 block leading-snug">
+                      <span className="text-sm font-semibold text-[#0B291F] block leading-snug">
                         Tambahkan Catatan Pembinaan untuk Rekan Guru
                       </span>
-                      <span className="text-xs text-slate-600 block">
+                      <span className="text-xs text-[#4A7364] block">
                         Opsional · Khusus Kepala Sekolah &amp; Admin
                       </span>
                     </div>
                   </div>
                   <ChevronDown
-                    className={`w-4 h-4 text-slate-500 shrink-0 transition-transform ${
+                    className={`w-4 h-4 text-[#0D5C46] shrink-0 transition-transform ${
                       coachingEnabled ? 'rotate-180' : ''
                     }`}
                   />
                 </button>
 
                 {coachingEnabled && (
-                  <div className="px-4 sm:px-5 pb-4 sm:pb-5 pt-2 border-t border-slate-100 space-y-3.5">
+                  <div className="px-4 sm:px-5 pb-4 sm:pb-5 pt-2 border-t border-[#D1E7DD]/60 space-y-3.5">
                     <div className="space-y-1.5">
-                      <label className="text-sm font-semibold text-slate-900 block">
-                        Nama Guru yang Dituju <span className="text-rose-600">*</span>
+                      <label className="text-sm font-semibold text-[#0B291F] block">
+                        Nama Guru yang Dituju *
                       </label>
                       <select
                         value={coachingTargetTeacherId}
                         onChange={(e) => setCoachingTargetTeacherId(e.target.value)}
                         disabled={isLoadingDirectory}
-                        className="w-full min-h-11 px-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                        className="w-full min-h-11 px-3 rounded-xl bg-white border border-[#D1E7DD] text-base sm:text-sm font-medium text-[#0B291F] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                       >
                         <option value="">
                           {isLoadingDirectory
@@ -1042,32 +1042,32 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="text-sm font-semibold text-emerald-900 block">
-                        Hal Baik yang Patut Dipertahankan <span className="text-rose-600">*</span>
+                      <label className="text-sm font-semibold text-[#0D5C46] block">
+                        Hal Baik yang Patut Dipertahankan *
                       </label>
                       <textarea
                         rows={3}
                         value={coachingStrengthsToKeep}
                         onChange={(e) => setCoachingStrengthsToKeep(e.target.value)}
                         placeholder="Tuliskan hal positif atau teladan baik dari rekan guru tersebut..."
-                        className="w-full p-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
+                        className="w-full p-3 rounded-xl bg-white border border-[#D1E7DD] text-base sm:text-sm text-[#0B291F] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                       />
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="text-sm font-semibold text-slate-900 block">
-                        Saran Perbaikan yang Membangun <span className="text-rose-600">*</span>
+                      <label className="text-sm font-semibold text-[#0B291F] block">
+                        Saran Perbaikan yang Membangun *
                       </label>
                       <textarea
                         rows={3}
                         value={coachingConstructiveSuggestion}
                         onChange={(e) => setCoachingConstructiveSuggestion(e.target.value)}
                         placeholder="Sampaikan masukan konkret secara santun untuk pembinaan empat mata..."
-                        className="w-full p-3 rounded-xl bg-white border border-slate-300 text-base sm:text-sm text-slate-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#023246]"
+                        className="w-full p-3 rounded-xl bg-white border border-[#D1E7DD] text-base sm:text-sm text-[#0B291F] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                       />
                     </div>
 
-                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 leading-relaxed">
+                    <div className="p-3 rounded-xl bg-[#F4FBF7] border border-[#D1E7DD] text-xs text-[#4A7364] leading-relaxed">
                       Catatan ini bersifat rahasia, hanya dapat dibaca oleh Kepala Sekolah/Admin
                       sebagai bahan pembinaan empat mata, tidak memengaruhi skor SWOT sekolah, dan
                       tidak ditampilkan langsung ke guru terkait.
@@ -1081,7 +1081,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
       </main>
 
       {/* ZONE 3: STICKY BOTTOM BAR SESUAI LANGKAH */}
-      <footer className="sticky bottom-0 z-20 shrink-0 bg-white border-t border-slate-200 px-3.5 sm:px-5 py-2.5 pb-[max(10px,env(safe-area-inset-bottom))]">
+      <footer className="sticky bottom-0 z-20 shrink-0 bg-white border-t border-[#D1E7DD] px-3.5 sm:px-5 py-2.5 pb-[max(10px,env(safe-area-inset-bottom))]">
         <div className="w-full max-w-xl mx-auto">
           {currentStep === 1 ? (
             <div key="footer-step-1">
@@ -1093,10 +1093,10 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                   e.stopPropagation();
                   handleNextStep();
                 }}
-                className="w-full min-h-11 px-4 rounded-xl bg-[#0D5C46] hover:bg-[#094333] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                className="w-full min-h-11 px-4 rounded-xl bg-[#0D5C46] hover:bg-[#0A4333] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
               >
                 <span>Lanjut ke Survei</span>
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-4 h-4 text-[#DEF022]" />
               </button>
             </div>
           ) : currentStep < SWOT_TOTAL_STEPS ? (
@@ -1109,7 +1109,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                   e.stopPropagation();
                   handlePrevStep();
                 }}
-                className="min-h-11 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                className="min-h-11 px-3 rounded-xl bg-[#F4FBF7] border border-[#D1E7DD] hover:bg-[#EEF9F4] text-[#0D5C46] text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Sebelumnya</span>
@@ -1125,12 +1125,12 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                 }}
                 className={`min-h-11 px-3 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                   currentStep === 2 && topicTags.length === 0
-                    ? 'bg-slate-200 text-slate-600 hover:bg-slate-300'
-                    : 'bg-[#0D5C46] hover:bg-[#094333] text-white'
+                    ? 'bg-[#EEF9F4] border border-[#D1E7DD] text-[#4A7364] hover:bg-[#EBF9C5]'
+                    : 'bg-[#0D5C46] hover:bg-[#0A4333] text-white'
                 }`}
               >
                 <span>Lanjut</span>
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-4 h-4 text-[#DEF022]" />
               </button>
             </div>
           ) : (
@@ -1144,7 +1144,7 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                   handlePrevStep();
                 }}
                 disabled={isSubmitting}
-                className="min-h-11 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-60 text-slate-800 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+                className="min-h-11 px-3.5 rounded-xl bg-[#F4FBF7] border border-[#D1E7DD] hover:bg-[#EEF9F4] disabled:opacity-60 text-[#0D5C46] text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Sebelumnya</span>
@@ -1156,16 +1156,16 @@ export const TeacherSwotFormModal: React.FC<TeacherSwotFormModalProps> = ({
                 onClick={() => {
                   explicitSubmitIntentRef.current = true;
                 }}
-                className="flex-1 min-h-11 px-3.5 rounded-xl bg-[#0D5C46] hover:bg-[#094333] disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                className="flex-1 min-h-11 px-3.5 rounded-xl bg-[#0D5C46] hover:bg-[#0A4333] disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
               >
                 {isSubmitting ? (
                   <>
-                    <CheckCircle2 className="w-4 h-4 animate-pulse shrink-0" />
+                    <CheckCircle2 className="w-4 h-4 animate-pulse shrink-0 text-[#DEF022]" />
                     <span>Mengirim...</span>
                   </>
                 ) : (
                   <>
-                    <Send className="w-4 h-4 shrink-0" />
+                    <Send className="w-4 h-4 shrink-0 text-[#DEF022]" />
                     <span className="truncate">
                       {identityChoice === 'ANONYMOUS'
                         ? 'Kirim Analisis SWOT (Anonim)'

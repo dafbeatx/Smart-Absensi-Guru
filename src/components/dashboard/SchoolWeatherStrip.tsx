@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
-  ChevronRight,
   Droplets,
   Navigation,
   RefreshCw,
@@ -35,8 +34,8 @@ const WeatherVectorIcon: React.FC<{
       <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
         {isDay ? (
           <>
-            <circle cx="16" cy="16" r="6.5" fill="#F59E0B" />
-            <g stroke="#D97706" strokeWidth="2" strokeLinecap="round">
+            <circle cx="16" cy="16" r="6.5" fill="#DEF022" stroke="#0D5C46" strokeWidth="1.5" />
+            <g stroke="#0D5C46" strokeWidth="2" strokeLinecap="round">
               <line x1="16" y1="3.5" x2="16" y2="6.2" />
               <line x1="16" y1="25.8" x2="16" y2="28.5" />
               <line x1="3.5" y1="16" x2="6.2" y2="16" />
@@ -50,8 +49,8 @@ const WeatherVectorIcon: React.FC<{
         ) : (
           <path
             d="M21.5 20.5A8 8 0 0 1 11.5 10.5a8.5 8.5 0 1 0 10 10Z"
-            fill="#64748B"
-            stroke="#475569"
+            fill="#EBF9C5"
+            stroke="#0D5C46"
             strokeWidth="1.5"
           />
         )}
@@ -62,11 +61,11 @@ const WeatherVectorIcon: React.FC<{
   if (category === 'PARTLY_CLOUDY') {
     return (
       <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
-        <circle cx="11.5" cy="12" r="5" fill="#F59E0B" />
+        <circle cx="11.5" cy="12" r="5" fill="#DEF022" stroke="#0D5C46" strokeWidth="1.3" />
         <path
           d="M10.5 24.5h12.2a4.3 4.3 0 0 0 .4-8.6 6 6 0 0 0-11.5-1.5A4.8 4.8 0 0 0 10.5 24.5Z"
-          fill="#E2E8F0"
-          stroke="#64748B"
+          fill="#EEF9F4"
+          stroke="#0D5C46"
           strokeWidth="1.7"
           strokeLinejoin="round"
         />
@@ -79,12 +78,12 @@ const WeatherVectorIcon: React.FC<{
       <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
         <path
           d="M8.8 20.5h14.4a4.5 4.5 0 0 0 .5-9A6.4 6.4 0 0 0 11.3 9.8a5 5 0 0 0-2.5 10.7Z"
-          fill="#CBD5E1"
-          stroke="#475569"
+          fill="#EEF9F4"
+          stroke="#0D5C46"
           strokeWidth="1.7"
           strokeLinejoin="round"
         />
-        <g stroke="#0284C7" strokeWidth="2" strokeLinecap="round">
+        <g stroke="#0D5C46" strokeWidth="2" strokeLinecap="round">
           <line x1="11" y1="23.5" x2="9.5" y2="27" />
           <line x1="16.5" y1="23.5" x2="15" y2="27" />
           {category === 'RAIN' && <line x1="22" y1="23.5" x2="20.5" y2="27" />}
@@ -98,12 +97,12 @@ const WeatherVectorIcon: React.FC<{
       <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
         <path
           d="M8.8 19.5h14.4a4.5 4.5 0 0 0 .5-9A6.4 6.4 0 0 0 11.3 8.8a5 5 0 0 0-2.5 10.7Z"
-          fill="#94A3B8"
-          stroke="#334155"
+          fill="#D1E7DD"
+          stroke="#0D5C46"
           strokeWidth="1.7"
           strokeLinejoin="round"
         />
-        <path d="M16.8 20.5 13.5 25h3.2l-1 4 4.3-5.2h-3.1l1-3.3Z" fill="#D97706" />
+        <path d="M16.8 20.5 13.5 25h3.2l-1 4 4.3-5.2h-3.1l1-3.3Z" fill="#DEF022" stroke="#0D5C46" strokeWidth="1.2" strokeLinejoin="round" />
       </svg>
     );
   }
@@ -112,13 +111,13 @@ const WeatherVectorIcon: React.FC<{
     <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
       <path
         d="M8.8 23h14.4a4.5 4.5 0 0 0 .5-9A6.4 6.4 0 0 0 11.3 12.3 5 5 0 0 0 8.8 23Z"
-        fill="#E2E8F0"
-        stroke="#64748B"
+        fill="#EEF9F4"
+        stroke="#0D5C46"
         strokeWidth="1.7"
         strokeLinejoin="round"
       />
       {category === 'FOG' && (
-        <g stroke="#94A3B8" strokeWidth="1.7" strokeLinecap="round">
+        <g stroke="#4A7364" strokeWidth="1.7" strokeLinecap="round">
           <line x1="7" y1="26" x2="25" y2="26" />
         </g>
       )}
@@ -201,16 +200,16 @@ export const SchoolWeatherStrip: React.FC<SchoolWeatherStripProps> = ({
       <div
         aria-busy="true"
         aria-label="Memuat prakiraan cuaca sekolah"
-        className="w-full bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 sm:px-4 flex items-center justify-between gap-3"
+        className="w-full bg-white border border-[#D1E7DD] rounded-2xl p-3.5 flex items-center justify-between gap-3"
       >
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-slate-100 animate-pulse shrink-0" />
+          <div className="w-9 h-9 rounded-xl bg-[#F4FBF7] animate-pulse shrink-0" />
           <div className="space-y-1.5">
-            <div className="w-32 h-3.5 rounded bg-slate-100 animate-pulse" />
-            <div className="w-24 h-2.5 rounded bg-slate-100 animate-pulse" />
+            <div className="w-32 h-3.5 rounded bg-[#F4FBF7] animate-pulse" />
+            <div className="w-24 h-2.5 rounded bg-[#F4FBF7] animate-pulse" />
           </div>
         </div>
-        <div className="w-24 h-7 rounded-lg bg-slate-100 animate-pulse shrink-0" />
+        <div className="w-24 h-7 rounded-full bg-[#F4FBF7] animate-pulse shrink-0" />
       </div>
     );
   }
@@ -222,13 +221,13 @@ export const SchoolWeatherStrip: React.FC<SchoolWeatherStripProps> = ({
         type="button"
         onClick={() => loadWeather(true)}
         disabled={isRefreshing}
-        className="w-full min-h-11 bg-white hover:bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+        className="w-full min-h-11 bg-white hover:bg-[#F4FBF7] border border-[#D1E7DD] rounded-2xl p-3.5 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
       >
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center shrink-0">
-            <WeatherVectorIcon category="PARTLY_CLOUDY" className="w-5 h-5" />
+          <div className="w-9 h-9 rounded-xl bg-[#F4FBF7] border border-[#D1E7DD] flex items-center justify-center shrink-0">
+            <WeatherVectorIcon category="PARTLY_CLOUDY" className="w-5.5 h-5.5" />
           </div>
-          <span className="text-xs font-medium text-slate-600 truncate">
+          <span className="text-xs font-medium text-[#4A7364] truncate">
             Prakiraan cuaca area sekolah sedang offline
           </span>
         </div>
@@ -271,54 +270,41 @@ export const SchoolWeatherStrip: React.FC<SchoolWeatherStripProps> = ({
 
   return (
     <>
-      {/* ── COMPACT INLINE WEATHER STRIP ───────────────────────────────────────── */}
+      {/* ── COMPACT INLINE WEATHER STRIP (STRICT GREEN-WHITE-LEMON) ───────────── */}
       <button
         type="button"
         onClick={() => setIsDetailOpen(true)}
         aria-label={`Cuaca area sekolah ${weather.current.conditionLabel} ${weather.current.temperatureC} derajat Celsius. Ketuk untuk detail prakiraan per jam.`}
-        className="w-full bg-white hover:bg-slate-50/70 border border-slate-200 hover:border-slate-300 rounded-2xl px-3.5 py-3 sm:px-4 space-y-2 text-left transition-colors active:scale-[0.995] cursor-pointer"
+        className="w-full bg-white hover:bg-[#F4FBF7] border border-[#D1E7DD] hover:border-[#A3D9C3] rounded-2xl p-3.5 flex items-center justify-between gap-2.5 text-left transition-colors active:scale-[0.995] cursor-pointer"
       >
-        <div className="flex items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <div className="w-9 h-9 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-center shrink-0">
-              <WeatherVectorIcon
-                category={weather.current.category}
-                isDay={weather.current.isDay}
-                className="w-6.5 h-6.5"
-              />
-            </div>
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <div className="w-9 h-9 rounded-xl bg-[#F4FBF7] border border-[#D1E7DD] flex items-center justify-center shrink-0">
+            <WeatherVectorIcon
+              category={weather.current.category}
+              isDay={weather.current.isDay}
+              className="w-6 h-6"
+            />
+          </div>
 
-            <div className="min-w-0 flex items-baseline gap-2 flex-wrap">
-              <span className="text-base sm:text-lg font-bold text-[#0F172A] tabular-nums leading-none shrink-0">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline gap-1.5 flex-wrap">
+              <span className="text-base font-bold text-[#0D5C46] tabular-nums leading-none shrink-0">
                 {weather.current.temperatureC}&deg;C
               </span>
-              <span className="text-sm font-bold text-[#0F172A] leading-snug">
+              <span className="text-xs font-semibold text-[#0B291F] leading-snug truncate">
                 {weather.current.conditionLabel}
               </span>
             </div>
+            <p className="text-xs text-[#4A7364] font-medium leading-snug truncate mt-0.5">
+              {weather.current.conditionLabel} &middot; {resolvedInstitution}
+            </p>
           </div>
-
-          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-          <p className="text-xs text-slate-600 font-medium leading-snug min-w-0">
-            {isRainAlert
-              ? weather.advisoryHeadline
-              : `Terasa ${weather.current.feelsLikeC}° • Kelembapan ${weather.current.humidityPct}%`}
-          </p>
-
-          <span
-            className={`px-2 py-0.5 rounded-lg text-xs font-semibold tabular-nums border inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
-              isRainAlert
-                ? 'bg-sky-50 text-sky-900 border-sky-200'
-                : 'bg-slate-50 text-slate-700 border-slate-200'
-            }`}
-          >
-            {isRainAlert && <Umbrella className="w-3 h-3 text-sky-700 shrink-0" />}
-            <span>{statusPillText}</span>
-          </span>
-        </div>
+        <span className="px-2.5 py-1 rounded-full bg-[#F2FBC2] text-[#0D5C46] text-xs font-medium tabular-nums inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+          {isRainAlert && <Umbrella className="w-3 h-3 text-[#0D5C46] shrink-0" />}
+          <span>{statusPillText}</span>
+        </span>
       </button>
 
       {/* ── FULL-SCREEN MOBILE (100dvh) / DESKTOP WEATHER DETAIL SHEET ────────── */}
@@ -335,15 +321,15 @@ export const SchoolWeatherStrip: React.FC<SchoolWeatherStripProps> = ({
             aria-hidden="true"
           />
 
-          <div className="relative w-full h-dvh md:h-auto md:max-h-[90dvh] md:max-w-lg bg-[#F8FAFC] rounded-none md:rounded-2xl border-0 md:border md:border-slate-200 shadow-2xl flex flex-col overflow-hidden z-10">
+          <div className="relative w-full h-dvh md:h-auto md:max-h-[90dvh] md:max-w-lg bg-[#F4FBF7] rounded-none md:rounded-2xl border-0 md:border md:border-[#D1E7DD] shadow-2xl flex flex-col overflow-hidden z-10">
             {/* 1. STICKY HEADER */}
-            <header className="h-14 sm:h-16 px-4 bg-white border-b border-slate-200 flex items-center justify-between shrink-0 sticky top-0 z-20 pt-[env(safe-area-inset-top)]">
+            <header className="h-14 sm:h-16 px-4 bg-white border-b border-[#D1E7DD] flex items-center justify-between shrink-0 sticky top-0 z-20 pt-[env(safe-area-inset-top)]">
               <div className="flex items-center gap-2.5 min-w-0">
                 <button
                   type="button"
                   onClick={() => setIsDetailOpen(false)}
                   aria-label="Kembali ke dashboard"
-                  className="w-11 h-11 -ml-1.5 rounded-xl flex items-center justify-center text-slate-700 hover:bg-slate-100 active:scale-95 transition-all cursor-pointer shrink-0"
+                  className="w-11 h-11 -ml-1.5 rounded-xl flex items-center justify-center text-[#0D5C46] hover:bg-[#F4FBF7] active:scale-95 transition-all cursor-pointer shrink-0"
                 >
                   <ArrowLeft className="w-5 h-5 md:hidden" />
                   <X className="w-5 h-5 hidden md:block" />
@@ -351,11 +337,11 @@ export const SchoolWeatherStrip: React.FC<SchoolWeatherStripProps> = ({
                 <div className="min-w-0">
                   <h3
                     id="school-weather-sheet-title"
-                    className="text-sm sm:text-base font-bold text-[#0F172A] truncate leading-tight"
+                    className="text-sm sm:text-base font-bold text-[#0D5C46] truncate leading-tight"
                   >
                     Prakiraan Cuaca Sekolah
                   </h3>
-                  <p className="text-[11px] text-slate-500 font-medium truncate">
+                  <p className="text-[11px] text-[#4A7364] font-medium truncate">
                     {resolvedInstitution} &bull; Update {updatedWibLabel}
                   </p>
                 </div>
@@ -442,25 +428,21 @@ export const SchoolWeatherStrip: React.FC<SchoolWeatherStripProps> = ({
                       key={win.label}
                       className={`p-3.5 rounded-2xl border space-y-1.5 ${
                         win.isRainExpected
-                          ? 'bg-sky-50/70 border-sky-200'
-                          : 'bg-white border-slate-200'
+                          ? 'bg-[#EEF9F4] border-[#A3D9C3]'
+                          : 'bg-white border-[#D1E7DD]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-[#0F172A]">{win.label}</span>
+                        <span className="text-xs font-bold text-[#0B291F]">{win.label}</span>
                         <WeatherVectorIcon category={win.dominantCategory} className="w-5 h-5 shrink-0" />
                       </div>
-                      <p className="text-[11px] font-medium text-slate-500 tabular-nums">
+                      <p className="text-[11px] font-medium text-[#4A7364] tabular-nums">
                         {win.windowLabel}
                       </p>
-                      <p className="text-xs font-bold text-[#0F172A] pt-0.5">
+                      <p className="text-xs font-bold text-[#0B291F] pt-0.5">
                         {win.dominantLabel} &bull; {win.avgTemperatureC}&deg;
                       </p>
-                      <p
-                        className={`text-[11px] font-semibold tabular-nums ${
-                          win.isRainExpected ? 'text-sky-800' : 'text-slate-600'
-                        }`}
-                      >
+                      <p className="text-[11px] font-semibold tabular-nums text-[#0D5C46]">
                         Peluang hujan {win.maxRainProbability}%
                       </p>
                     </div>
@@ -471,23 +453,23 @@ export const SchoolWeatherStrip: React.FC<SchoolWeatherStripProps> = ({
                 <section
                   className={`p-3.5 rounded-2xl border space-y-1 ${
                     isRainAlert
-                      ? 'bg-amber-50 border-amber-200 text-amber-950'
-                      : 'bg-white border-slate-200 text-[#0F172A]'
+                      ? 'bg-[#F2FBC2] border-[#A3D9C3] text-[#0B291F]'
+                      : 'bg-white border-[#D1E7DD] text-[#0B291F]'
                   }`}
                 >
                   <h4 className="text-xs font-bold">{weather.advisoryHeadline}</h4>
-                  <p className="text-xs text-slate-600 leading-relaxed font-normal">
+                  <p className="text-xs text-[#2D4F42] leading-relaxed font-normal">
                     {weather.advisoryDetail}
                   </p>
                 </section>
 
                 {/* Hourly Forecast Strip */}
-                <section className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
+                <section className="bg-white border border-[#D1E7DD] rounded-2xl p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-bold text-[#0F172A]">
+                    <h4 className="text-xs font-bold text-[#0D5C46]">
                       Prakiraan Per Jam Hari Ini
                     </h4>
-                    <span className="text-[11px] text-slate-500 font-medium">Geser &rarr;</span>
+                    <span className="text-[11px] text-[#4A7364] font-medium">Geser &rarr;</span>
                   </div>
 
                   <div className="flex gap-2 overflow-x-auto pb-1 snap-x">
@@ -496,15 +478,15 @@ export const SchoolWeatherStrip: React.FC<SchoolWeatherStripProps> = ({
                         key={pt.hour}
                         className={`snap-start shrink-0 w-16 rounded-xl p-2 border flex flex-col items-center gap-1.5 text-center ${
                           pt.isCurrentHour
-                            ? 'bg-emerald-50 border-[#0D5C46]'
+                            ? 'bg-[#EBF9C5] border-[#0D5C46]'
                             : pt.isCheckoutWindow || pt.isArrivalWindow
-                            ? 'bg-slate-50 border-slate-200'
-                            : 'bg-white border-slate-200/80'
+                            ? 'bg-[#F4FBF7] border-[#D1E7DD]'
+                            : 'bg-white border-[#D1E7DD]'
                         }`}
                       >
                         <span
                           className={`text-[11px] tabular-nums font-bold ${
-                            pt.isCurrentHour ? 'text-[#0D5C46]' : 'text-slate-600'
+                            pt.isCurrentHour ? 'text-[#0B291F]' : 'text-[#4A7364]'
                           }`}
                         >
                           {pt.isCurrentHour ? 'Kini' : pt.timeLabel}
@@ -514,14 +496,10 @@ export const SchoolWeatherStrip: React.FC<SchoolWeatherStripProps> = ({
                           isDay={pt.hour >= 6 && pt.hour < 18}
                           className="w-6 h-6"
                         />
-                        <span className="text-xs font-bold text-[#0F172A] tabular-nums">
+                        <span className="text-xs font-bold text-[#0B291F] tabular-nums">
                           {pt.temperatureC}&deg;
                         </span>
-                        <span
-                          className={`text-[10px] font-semibold tabular-nums ${
-                            pt.rainProbability >= 60 ? 'text-sky-700' : 'text-slate-400'
-                          }`}
-                        >
+                        <span className="text-[10px] font-semibold tabular-nums text-[#0D5C46]">
                           {pt.rainProbability}%
                         </span>
                       </div>
@@ -529,20 +507,20 @@ export const SchoolWeatherStrip: React.FC<SchoolWeatherStripProps> = ({
                   </div>
                 </section>
 
-                <p className="text-[11px] text-slate-500 text-center leading-relaxed px-2">
+                <p className="text-[11px] text-[#4A7364] text-center leading-relaxed px-2">
                   Sumber Open-Meteo (gratis &amp; diperbarui otomatis tiap 20 menit di perangkat tanpa membebani kuota database).
                 </p>
               </div>
             </main>
 
             {/* 3. STICKY BOTTOM ACTION BAR (THUMB ZONE) */}
-            <footer className="bg-white border-t border-slate-200 px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] shrink-0">
+            <footer className="bg-white border-t border-[#D1E7DD] px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] shrink-0">
               <div className="w-full max-w-lg mx-auto grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => loadWeather(true)}
                   disabled={isRefreshing}
-                  className="min-h-11 px-4 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[#0F172A] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                  className="min-h-11 px-4 rounded-xl border border-[#D1E7DD] bg-[#F4FBF7] hover:bg-[#EEF9F4] text-[#0D5C46] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
                   <span>{isRefreshing ? 'Memuat...' : 'Segarkan'}</span>
@@ -550,7 +528,7 @@ export const SchoolWeatherStrip: React.FC<SchoolWeatherStripProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsDetailOpen(false)}
-                  className="min-h-11 px-4 rounded-xl bg-[#0D5C46] hover:bg-[#094736] text-white text-xs font-bold transition-colors cursor-pointer"
+                  className="min-h-11 px-4 rounded-xl bg-[#0D5C46] hover:bg-[#0A4333] text-white text-xs font-bold transition-colors cursor-pointer"
                 >
                   Tutup
                 </button>

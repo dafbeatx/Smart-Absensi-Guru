@@ -64,6 +64,22 @@ export const ALL_QUICK_ICONS: QuickIconItem[] = [
     colorClass: 'bg-white border-slate-200',
   },
   {
+    id: 'jurnal',
+    title: 'Jurnal',
+    category: 'Presensi & Waktu',
+    description: 'Jadwal KBM harian dan jurnal pengajaran guru',
+    icon: SagaScheduleIcon,
+    colorClass: 'bg-white border-slate-200',
+  },
+  {
+    id: 'tukar_poin',
+    title: 'Tukar Poin',
+    category: 'Presensi & Waktu',
+    description: 'Lihat akumulasi poin bulanan dan penukaran Sidik Jari HP',
+    icon: SagaCheckBadgeIcon,
+    colorClass: 'bg-white border-slate-200',
+  },
+  {
     id: 'jadwal',
     title: 'Jadwal KBM',
     category: 'Presensi & Waktu',
@@ -342,7 +358,7 @@ export const QUICK_ICON_STEPS: QuickIconStep[] = [
     id: 1,
     title: 'Presensi Inti',
     category: 'Presensi & Waktu',
-    itemIds: ['presensi', 'izin_cuti', 'jadwal', 'rekap', 'riwayat'],
+    itemIds: ['presensi', 'izin_cuti', 'jurnal', 'jadwal', 'tukar_poin', 'rekap', 'riwayat'],
   },
   {
     id: 2,
