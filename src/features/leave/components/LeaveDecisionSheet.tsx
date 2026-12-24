@@ -295,7 +295,7 @@ export const LeaveDecisionSheet: React.FC<LeaveDecisionSheetProps> = ({
                   ? 'Contoh: Hati-hati di jalan / semoga lekas sembuh...'
                   : 'Sentuh salah satu alasan cepat di atas atau tulis alasan di sini...'
               }
-              className="w-full bg-white border border-slate-300 rounded-xl p-3 text-base sm:text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]/30 focus:border-[#0D5C46]"
+              className="w-full bg-white border border-slate-300 rounded-xl p-3 text-base sm:text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]/30"
             />
           </div>
         </div>

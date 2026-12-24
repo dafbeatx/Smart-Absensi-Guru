@@ -267,7 +267,7 @@ export const SchoolCodeAttendanceModal: React.FC<SchoolCodeAttendanceModalProps>
                 value={codeInput}
                 onChange={(e) => setCodeInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
                 placeholder="CONTOH: K7M9P2"
-                className="w-full min-h-12 px-4 py-3 bg-white border border-[#D1E7DD] rounded-xl text-base sm:text-sm font-mono font-bold text-center tracking-[0.25em] text-[#0B291F] uppercase focus:outline-none focus:ring-2 focus:ring-[#0D5C46] focus:border-[#0D5C46]"
+                className="w-full min-h-12 px-4 py-3 bg-white border border-[#D1E7DD] rounded-xl text-base sm:text-sm font-mono font-bold text-center tracking-[0.25em] text-[#0B291F] uppercase focus:outline-none focus:ring-2 focus:ring-[#0D5C46]"
                 required
               />
               <p className="text-xs text-[#4A7364] leading-relaxed">

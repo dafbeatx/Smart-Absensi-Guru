@@ -364,7 +364,7 @@ export const StudentRoomModal: React.FC<StudentRoomModalProps> = ({
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Ketik nama anak atau kelas..."
-                    className="w-full min-h-12 pl-10 pr-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#0D5C46] focus:outline-none text-base text-slate-900"
+                    className="w-full min-h-12 pl-10 pr-3.5 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#0D5C46]/30 text-base text-slate-900"
                   />
                 </div>
               </div>

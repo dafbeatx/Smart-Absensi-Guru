@@ -188,7 +188,7 @@ export const PendingApprovalWidget: React.FC<PendingApprovalWidgetProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari nama guru atau alasan izin..."
-              className="w-full min-h-11 pl-10 pr-10 py-2 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]/30 focus:border-[#0D5C46]"
+              className="w-full min-h-11 pl-10 pr-10 py-2 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D5C46]/30"
             />
             {searchQuery && (
               <button

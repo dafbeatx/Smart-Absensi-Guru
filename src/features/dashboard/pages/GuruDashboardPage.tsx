@@ -5859,7 +5859,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
               placeholder="Masukkan 6 Digit Angka Baru"
               value={newPin}
               onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
-              className="text-base sm:text-sm border-[#D1E7DD] focus:border-[#0D5C46]"
+              className="text-base sm:text-sm border-[#D1E7DD] focus:ring-2 focus:ring-[#0D5C46]"
               required
             />
           </div>
@@ -5873,7 +5873,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
               placeholder="Ulangi 6 Digit Angka Baru"
               value={confirmPin}
               onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, ''))}
-              className="text-base sm:text-sm border-[#D1E7DD] focus:border-[#0D5C46]"
+              className="text-base sm:text-sm border-[#D1E7DD] focus:ring-2 focus:ring-[#0D5C46]"
               required
             />
           </div>
