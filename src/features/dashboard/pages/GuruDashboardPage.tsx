@@ -8,7 +8,7 @@ import {
   BACK_PRIORITIES,
 } from '../../../hooks/useBackNavigation';
 import { useAuthStore } from '../../../store/useAuthStore';
-import { getOrCreateDeviceUUID, resolveDeviceBindingDisplay } from '../../../utils/device.utils';
+import { getOrCreateDeviceUUID } from '../../../utils/device.utils';
 import { useToastStore } from '../../../store/useToastStore';
 import { Badge } from '../../../components/ui/Badge';
 import { Modal } from '../../../components/ui/Modal';
@@ -76,10 +76,9 @@ import {
 } from '../../../services/research-survey.service';
 import { isUserSarprasOfficer } from '../../sarpras/utils/sarpras-access.utils';
 import { PermissionGuardService } from '../../../services/permission-guard.service';
-import { ArrowLeft, ArrowRight, CheckCircle2, ChevronRight, Compass, Lock } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, ChevronRight, Lock } from 'lucide-react';
 import {
   SagaAdminHubIcon,
-  SagaAppDownloadIcon,
   SagaAspirationIcon,
   SagaAttachmentClipIcon,
   SagaBellIcon,
@@ -106,7 +105,6 @@ import {
   SagaInfoCircleIcon,
   SagaKeyPinIcon,
   SagaLeavePermitIcon,
-  SagaLogoutDoorIcon,
   SagaMapPinIcon,
   SagaMedalRankIcon,
   SagaMoodFaceIcon,
@@ -115,7 +113,6 @@ import {
   SagaOralExamIcon,
   SagaPrinterIcon,
   SagaRfidKioskIcon,
-  SagaRoleSwitchIcon,
   SagaScanQrIcon,
   SagaScheduleIcon,
   SagaStudentsIcon,
@@ -130,6 +127,7 @@ import { GuruQuickMenuGrid } from '../components/GuruQuickMenuGrid';
 import { GuruTodayScheduleCard } from '../components/GuruTodayScheduleCard';
 import { GuruTopRankWidget } from '../components/GuruTopRankWidget';
 import { GuruAdminHubTabView } from '../components/GuruAdminHubTabView';
+import { GuruAccountTabView } from '../components/GuruAccountTabView';
 import {
   GuruBottomNavBar,
   GuruDesktopNavBar,
@@ -271,39 +269,6 @@ export interface GuruDashboardPageProps {
   currentRoleMode?: 'GURU' | 'ADMIN' | 'OPERATOR' | 'KEPSEK';
   onSwitchRoleMode?: () => void;
 }
-
-// Robust Avatar Component with graceful image onError fallback for mobile devices
-const UserAvatar: React.FC<{
-  avatarUrl?: string | null;
-  name: string;
-  className?: string;
-  textClassName?: string;
-}> = ({ avatarUrl, name, className = 'w-12 h-12 rounded-2xl', textClassName = 'text-xl font-black' }) => {
-  const [imgError, setImgError] = useState(false);
-
-  useEffect(() => {
-    setImgError(false);
-  }, [avatarUrl]);
-
-  const initial = name ? name.trim().charAt(0).toUpperCase() : 'G';
-
-  if (avatarUrl && !imgError) {
-    return (
-      <img
-        src={avatarUrl}
-        alt={name}
-        onError={() => setImgError(true)}
-        className={`object-cover ${className}`}
-      />
-    );
-  }
-
-  return (
-    <div className={`bg-slate-800 text-white flex items-center justify-center font-black ${className} ${textClassName}`}>
-      {initial}
-    </div>
-  );
-};
 
 // Helper: Real-time Live Status for Teaching Slot
 const getSlotLiveStatus = (
@@ -5776,445 +5741,57 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
               isBioEnrolled={isBioEnrolled}
             />
           ) : (
-          <section className="space-y-4">
-            <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-4">
-              <div className="text-center space-y-2 pb-4 border-b border-slate-100">
-                <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-emerald-50 text-[#0D5C46] font-bold text-3xl flex items-center justify-center mx-auto border-2 border-emerald-200 overflow-hidden shrink-0">
-                  <UserAvatar
-                    avatarUrl={effectiveUser.avatar_url}
-                    name={effectiveUser.full_name}
-                    className="w-full h-full rounded-full"
-                    textClassName="text-3xl"
+            <GuruAccountTabView
+              user={effectiveUser}
+              institutionName={settings.institution_name}
+              committeeInfo={committeeInfo}
+              isExamPeriodActive={isExamPeriodActive}
+              isDualRoleUser={isDualRoleUser}
+              onSwitchRoleMode={onSwitchRoleMode}
+              deviceBindingStatus={deviceBindingStatus}
+              deviceUUID={deviceUUID}
+              biometricGate={myBiometricPointGate}
+              isBioEnrolled={isBioEnrolled}
+              totalPoints={effectiveTotalPoints}
+              appreciationScore={appreciationScore}
+              accountPointSection={
+                effectiveUser?.id ? (
+                  <AccountPointAccumulationCard
+                    userId={effectiveUser.id}
+                    token={token || undefined}
+                    gate={myBiometricPointGate}
+                    onOpenBiometric={handleOpenBiometricModal}
                   />
-                </div>
-
-                <div>
-                  <h2 className="font-bold text-[#0F172A] text-base sm:text-lg">{effectiveUser.full_name}</h2>
-                  <p className="text-xs text-slate-600 font-medium">{effectiveUser.position || 'Guru Pengajar'}</p>
-                  {committeeInfo?.isCommittee && isExamPeriodActive && (
-                    <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-100 border border-slate-200 text-[#0F172A] font-bold text-xs">
-                      <SagaMedalRankIcon className="w-4 h-4 shrink-0" />
-                      <span>{committeeInfo.roleLabel}</span>
-                      <span className="text-[11px] text-slate-500 font-mono">• SK Kepala Sekolah</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Dual-Role Account Switcher Card */}
-              {isDualRoleUser && onSwitchRoleMode && (
-                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center shrink-0">
-                        <SagaRoleSwitchIcon className="w-5 h-5 text-[#0D5C46]" />
-                      </div>
-                      <div>
-                        <h3 className="font-bold text-xs sm:text-sm text-[#0F172A]">Akses Peran Ganda</h3>
-                        <p className="text-xs text-slate-600">
-                          Sedang aktif: <strong className="text-[#0D5C46]">Mode Guru Pendidik</strong>
-                        </p>
-                      </div>
-                    </div>
-                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-[#0D5C46] border border-emerald-200 shrink-0">
-                      Dual-Role
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Akun Anda memiliki hak akses administratif sekolah. Anda dapat beralih ke panel pengelolaan kapan saja.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={onSwitchRoleMode}
-                    className="w-full min-h-12 py-2.5 px-4 bg-[#0D5C46] hover:bg-[#094736] text-white font-bold rounded-xl text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <SagaRoleSwitchIcon tone="dark" className="w-4 h-4 shrink-0" />
-                    <span>Beralih ke Mode Admin / Operator</span>
-                  </button>
-                </div>
-              )}
-
-              {/* Teacher Education & Guidance Card */}
-              <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-white border border-emerald-200 flex items-center justify-center shrink-0">
-                      <SagaBookMaterialIcon className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h3 className="font-bold text-xs sm:text-sm text-[#0F172A]">Pusat Edukasi &amp; Panduan Presensi</h3>
-                      <p className="text-xs text-slate-600">Tips GPS, sidik jari HP, dan perolehan poin disiplin</p>
-                    </div>
-                  </div>
-                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-[#0D5C46] border border-emerald-200 shrink-0">
-                    Panduan
-                  </span>
-                </div>
-
-                {/* Quick 4-Card Shortcut */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenEducationLayer('QR', 'AKUN')}
-                    className="min-h-20 p-2.5 rounded-xl bg-white hover:bg-emerald-50 border border-emerald-200 transition-colors cursor-pointer flex flex-col items-center justify-center gap-1.5 text-center"
-                  >
-                    <SagaScanQrIcon className="w-6 h-6 text-[#0D5C46]" />
-                    <span className="text-xs font-bold text-[#0F172A] leading-tight block">Scan QR &amp; GPS</span>
-                    <span className="text-[11px] text-[#0D5C46] font-medium block leading-tight">Tips Akurasi</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleOpenEducationLayer('BIOMETRIC', 'AKUN')}
-                    className="min-h-20 p-2.5 rounded-xl bg-white hover:bg-emerald-50 border border-emerald-200 transition-colors cursor-pointer flex flex-col items-center justify-center gap-1.5 text-center"
-                  >
-                    <SagaFingerprintIcon className="w-6 h-6 text-[#0D5C46]" />
-                    <span className="text-xs font-bold text-[#0F172A] leading-tight block">Sidik Jari HP</span>
-                    <span className="text-[11px] text-[#0D5C46] font-medium block leading-tight">Privasi Aman</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleOpenEducationLayer('POINTS', 'AKUN')}
-                    className="min-h-20 p-2.5 rounded-xl bg-white hover:bg-emerald-50 border border-emerald-200 transition-colors cursor-pointer flex flex-col items-center justify-center gap-1.5 text-center"
-                  >
-                    <SagaChallengeTrophyIcon className="w-6 h-6" />
-                    <span className="text-xs font-bold text-[#0F172A] leading-tight block">Poin Disiplin</span>
-                    <span className="text-[11px] text-[#0D5C46] font-medium block leading-tight">Lencana Guru</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleOpenEducationLayer('SECURITY', 'AKUN')}
-                    className="min-h-20 p-2.5 rounded-xl bg-white hover:bg-emerald-50 border border-emerald-200 transition-colors cursor-pointer flex flex-col items-center justify-center gap-1.5 text-center"
-                  >
-                    <SagaDeviceShieldIcon className="w-6 h-6" />
-                    <span className="text-xs font-bold text-[#0F172A] leading-tight block">Privasi &amp; Aman</span>
-                    <span className="text-[11px] text-[#0D5C46] font-medium block leading-tight">Perlindungan Data</span>
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => handleOpenEducationLayer('QR', 'AKUN')}
-                  className="w-full min-h-11 py-2.5 px-4 bg-[#0D5C46] hover:bg-[#094736] text-white text-xs sm:text-sm font-bold rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <SagaBookMaterialIcon tone="dark" className="w-4 h-4 shrink-0" />
-                  <span>Buka Panduan Lengkap &amp; Solusi Kendala</span>
-                </button>
-              </div>
-
-              {/* Device Binding Status Section */}
-              {(() => {
-                const display = resolveDeviceBindingDisplay(deviceBindingStatus, deviceUUID);
-                return (
-                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between text-xs gap-2">
-                      <span className="font-bold text-[#0F172A] text-xs sm:text-sm flex items-center gap-2">
-                        <SagaDeviceShieldIcon className="w-5 h-5 shrink-0" />
-                        <span>Keamanan Perangkat (1 Akun = 1 HP)</span>
-                      </span>
-                      <span className={`px-2.5 py-0.5 text-[11px] font-bold rounded-full border shrink-0 ${display.badgeClassName}`}>
-                        {display.badgeText}
-                      </span>
-                    </div>
-
-                    <p className="text-xs text-slate-700 font-medium leading-relaxed bg-white p-3 rounded-xl border border-slate-200">
-                      {deviceBindingStatus.message}
-                    </p>
-
-                    {display.desktopSiteWarning && (
-                      <p className="text-xs text-amber-900 font-semibold leading-relaxed bg-amber-50 p-3 rounded-xl border border-amber-200">
-                        {display.desktopSiteWarning}
-                      </p>
-                    )}
-
-                    {display.inAppBrowserWarning && (
-                      <div className="flex items-start gap-2 text-xs text-sky-900 font-semibold leading-relaxed bg-sky-50 p-3 rounded-xl border border-sky-200">
-                        <Compass className="w-4 h-4 shrink-0 text-sky-700 mt-0.5" aria-hidden="true" />
-                        <span>{display.inAppBrowserWarning}</span>
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-slate-600 pt-0.5 bg-white/70 p-2.5 rounded-xl border border-slate-200/80">
-                      <div className="truncate">
-                        Perangkat Saat Ini: <strong className="text-slate-900">{display.currentDeviceLabel}</strong>
-                      </div>
-                      <div className="truncate sm:text-right">
-                        HP Terdaftar: <strong className="text-slate-900">{display.registeredDeviceLabel}</strong>
-                      </div>
-                    </div>
-
-                    <div className="flex justify-end gap-2 pt-0.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          checkDeviceStatus();
-                          showToast('success', 'Status Perangkat Diperbarui', 'Pengecekan ulang ikatan HP selesai.');
-                        }}
-                        className="min-h-11 px-3.5 bg-white hover:bg-slate-100 text-[#0F172A] font-bold text-xs rounded-xl border border-slate-300 transition-colors cursor-pointer flex items-center gap-1.5"
-                      >
-                        <SagaRoleSwitchIcon className="w-4 h-4 text-[#0D5C46] shrink-0" />
-                        <span>Sinkron Ulang HP</span>
-                      </button>
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {/* Akumulasi Poin Bulanan & Penukaran Sidik Jari */}
-              {effectiveUser?.id && (
-                <AccountPointAccumulationCard
-                  userId={effectiveUser.id}
-                  token={token || undefined}
-                  gate={myBiometricPointGate}
-                  onOpenBiometric={handleOpenBiometricModal}
+                ) : null
+              }
+              voiceSettingsSection={
+                <VoiceSettingsCard
+                  teacherName={effectiveUser.full_name}
+                  institutionName={settings.institution_name}
                 />
-              )}
-
-              {/* Biometric Fingerprint HP Section */}
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between text-xs gap-2">
-                  <span className="font-bold text-[#0F172A] text-xs sm:text-sm flex items-center gap-2">
-                    <SagaFingerprintIcon className="w-5 h-5 text-[#0D5C46] shrink-0" />
-                    <span>Sidik Jari HP Guru (Biometrik)</span>
-                  </span>
-                  <span
-                    className={`px-2.5 py-0.5 text-[11px] font-bold rounded-full border shrink-0 inline-flex items-center gap-1 ${
-                      !myBiometricPointGate.isUnlocked
-                        ? 'bg-amber-50 text-amber-900 border-amber-300'
-                        : isBioEnrolled
-                          ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                          : 'bg-slate-200 text-slate-700 border-slate-300'
-                    }`}
-                  >
-                    {!myBiometricPointGate.isUnlocked ? (
-                      <Lock className="w-3.5 h-3.5 shrink-0" />
-                    ) : (
-                      isBioEnrolled && <SagaCheckBadgeIcon className="w-3.5 h-3.5 shrink-0" />
-                    )}
-                    <span>
-                      {!myBiometricPointGate.isUnlocked
-                        ? `TERKUNCI (${myBiometricPointGate.currentPoints}/${myBiometricPointGate.requiredPoints} POIN)`
-                        : isBioEnrolled
-                          ? 'TERDAFTAR DI HP INI'
-                          : 'BELUM TERDAFTAR'}
-                    </span>
-                  </span>
-                </div>
-
-                <p className="text-xs text-slate-600 font-medium leading-relaxed bg-white p-3 rounded-xl border border-slate-200">
-                  {!myBiometricPointGate.isUnlocked
-                    ? myBiometricPointGate.lockReason
-                    : isBioEnrolled
-                      ? 'Sensor sidik jari HP Anda aktif dan siap digunakan untuk presensi masuk & pulang saat berada di area sekolah (maksimal 100m).'
-                      : 'Daftarkan sidik jari HP ini agar Anda bisa langsung absen dengan menyentuh sensor fingerprint HP saat berada di area sekolah.'}
-                </p>
-
-                <div className="flex justify-end gap-2 pt-0.5">
-                  <button
-                    type="button"
-                    onClick={handleOpenBiometricModal}
-                    className={`min-h-11 px-3.5 font-bold text-xs rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 ${
-                      myBiometricPointGate.isUnlocked
-                        ? 'bg-[#0D5C46] hover:bg-[#094736] text-white'
-                        : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300'
-                    }`}
-                  >
-                    {myBiometricPointGate.isUnlocked ? (
-                      <SagaFingerprintIcon tone="dark" className="w-4 h-4 shrink-0" />
-                    ) : (
-                      <Lock className="w-4 h-4 shrink-0 text-amber-700" />
-                    )}
-                    <span>
-                      {!myBiometricPointGate.isUnlocked
-                        ? `Terkunci (${myBiometricPointGate.currentPoints}/${myBiometricPointGate.requiredPoints} Poin)`
-                        : isBioEnrolled
-                          ? 'Uji Coba Sidik Jari'
-                          : 'Daftarkan Sidik Jari'}
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Unduh Aplikasi Native / PWA Section */}
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <SagaAppDownloadIcon className="w-5 h-5 shrink-0" />
-                    <div>
-                      <h3 className="font-bold text-xs sm:text-sm text-[#0F172A]">Unduh Aplikasi SAGA</h3>
-                      <p className="text-xs text-slate-600">Versi Android APK &amp; Windows PC (.exe)</p>
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => window.dispatchEvent(new CustomEvent('smart_absensi_open_app_install'))}
-                  className="w-full min-h-11 py-2.5 px-4 bg-white hover:bg-slate-100 text-[#0F172A] border border-slate-300 text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <SagaAppDownloadIcon className="w-4 h-4 shrink-0" />
-                  <span>Pasang atau Unduh Aplikasi</span>
-                </button>
-              </div>
-
-              {/* Teacher Appreciation Badge Showcase Section */}
-              <div className="p-4 rounded-2xl bg-amber-50/40 border border-amber-200 space-y-3">
-                <div className="flex items-center justify-between gap-2 border-b border-amber-200/70 pb-2.5">
-                  <div className="flex items-center gap-2.5">
-                    <SagaMedalRankIcon className="w-6 h-6 shrink-0" />
-                    <div>
-                      <h3 className="font-bold text-xs sm:text-sm text-[#0F172A]">Lencana Penghargaan &amp; Apresiasi</h3>
-                      <p className="text-xs text-slate-600">Monitoring performa disiplin internal sekolah</p>
-                    </div>
-                  </div>
-                  <span className="px-2.5 py-1 bg-amber-600 text-white text-xs font-bold rounded-xl shrink-0">
-                    {effectiveTotalPoints} Poin
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5 text-xs">
-                  {appreciationScore.badges.map((badge) => (
-                    <div
-                      key={badge.id}
-                      className={`p-3 rounded-2xl border space-y-1.5 ${
-                        badge.isUnlocked
-                          ? 'bg-white border-amber-300 text-[#0F172A]'
-                          : 'bg-slate-50 border-slate-200 text-slate-500'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        {badge.isUnlocked ? (
-                          <SagaMedalRankIcon className="w-6 h-6 shrink-0" />
-                        ) : (
-                          <SagaChallengeTrophyIcon className="w-6 h-6 opacity-45 shrink-0" />
-                        )}
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border ${
-                          badge.isUnlocked
-                            ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                            : 'bg-slate-100 text-slate-600 border-slate-200'
-                        }`}>
-                          {badge.isUnlocked ? 'TERBUKA' : `${badge.progressPercent}%`}
-                        </span>
-                      </div>
-                      <h4 className="font-bold text-xs text-[#0F172A] leading-tight pt-0.5">{badge.title}</h4>
-                      <p className="text-[11px] text-slate-600 leading-relaxed">{badge.description}</p>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="p-3 bg-white rounded-xl border border-amber-200 text-xs text-slate-600 leading-relaxed flex items-start gap-2">
-                  <SagaInfoCircleIcon className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>
-                    <b>Catatan Kepala Sekolah:</b> Poin dan lencana kehadiran dihitung otomatis untuk pertimbangan apresiasi periodik guru teladan sekolah.
-                  </span>
-                </div>
-              </div>
-
-              {/* Voice Announcement Audio & Customization Card */}
-              <VoiceSettingsCard teacherName={effectiveUser.full_name} institutionName={settings.institution_name} />
-
-              {/* Syarat & Ketentuan Section */}
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <SagaBookMaterialIcon className="w-5 h-5 shrink-0" />
-                    <span className="font-bold text-xs sm:text-sm text-[#0F172A]">Syarat &amp; Ketentuan Presensi</span>
-                  </div>
-                  <span className="text-[11px] font-bold text-[#0D5C46] bg-emerald-100 px-2.5 py-0.5 rounded-full">
-                    Resmi
-                  </span>
-                </div>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Aturan penggunaan presensi digital, geofence GPS, binding HP, serta tata cara pengajuan izin &amp; koreksi absen.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setIsTermsModalOpen(true)}
-                  className="w-full min-h-11 py-2.5 px-4 bg-[#0D5C46] hover:bg-[#094736] text-white text-xs sm:text-sm font-bold rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <SagaBookMaterialIcon tone="dark" className="w-4 h-4 shrink-0" />
-                  <span>Lihat Syarat &amp; Ketentuan Lengkap</span>
-                </button>
-              </div>
-
-              {/* Hasil Survei & Suara Guru Section */}
-              <div className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <SagaAspirationIcon className="w-5 h-5 shrink-0" />
-                    <span className="font-bold text-xs sm:text-sm text-[#0F172A]">Suara Guru &amp; Solusi Sekolah</span>
-                  </div>
-                  <span className="text-[11px] font-bold text-[#0D5C46] bg-emerald-100 px-2.5 py-0.5 rounded-full shrink-0">
-                    100% Anonim
-                  </span>
-                </div>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Evaluasi bersama seluruh pendidik, grafik tingkat kepuasan guru, serta langkah perbaikan nyata dari sekolah.
-                </p>
-                <button
-                  type="button"
-                  id="btn-guru-open-survey-analytics"
-                  onClick={() => {
-                    setSurveyAnalyticsInitial({ tab: 'CHARTS' });
-                    setSurveyAnalyticsReturnTarget('AKUN');
-                    setActiveTab('BERANDA');
-                    setBerandaLayer('SURVEY_ANALYTICS');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className="w-full min-h-11 py-2.5 px-4 bg-[#0D5C46] hover:bg-[#094736] text-white text-xs sm:text-sm font-bold rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <SagaAspirationIcon tone="dark" className="w-4 h-4 shrink-0" />
-                  <span>Buka Suara Guru &amp; Solusi Sekolah</span>
-                </button>
-              </div>
-
-              {/* Tentang Aplikasi & Pengembang Section */}
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <SagaInfoCircleIcon className="w-5 h-5 shrink-0" />
-                    <span className="font-bold text-xs sm:text-sm text-[#0F172A]">Tentang Aplikasi &amp; Pengembang</span>
-                  </div>
-                  <span className="text-[11px] font-bold text-[#0F172A] bg-slate-200 px-2.5 py-0.5 rounded-full shrink-0">
-                    Dafa Maulana, S.Pd
-                  </span>
-                </div>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Inovasi mandiri Guru Informatika bersama AI Agent Google Gemini / Antigravity. Dari scan barcode hingga biometrik sidik jari.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => handleOpenAboutLayer('AKUN')}
-                  className="w-full min-h-11 py-2.5 px-4 bg-white hover:bg-slate-100 text-[#0F172A] border border-slate-300 text-xs sm:text-sm font-bold rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <SagaInfoCircleIcon className="w-4 h-4 shrink-0" />
-                  <span>Lihat Informasi &amp; Kisah Pengembang</span>
-                </button>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="space-y-2.5 pt-1">
-                <Button
-                  variant="secondary"
-                  onClick={() => setIsChangePinOpen(true)}
-                  leftIcon={<SagaKeyPinIcon className="w-4 h-4 text-[#0F172A]" />}
-                  className="w-full text-xs sm:text-sm font-bold py-3 flex items-center justify-center gap-2 cursor-pointer rounded-xl min-h-12"
-                >
-                  Ubah PIN Keamanan 6-Digit
-                </Button>
-
-                <Button
-                  variant="danger"
-                  onClick={logout}
-                  leftIcon={<SagaLogoutDoorIcon tone="dark" className="w-4 h-4" />}
-                  className="w-full text-xs sm:text-sm font-bold py-3 flex items-center justify-center gap-2 cursor-pointer rounded-xl min-h-12"
-                >
-                  Keluar dari Akun
-                </Button>
-              </div>
-            </div>
-          </section>
+              }
+              onCheckDeviceStatus={() => {
+                checkDeviceStatus();
+                showToast('success', 'Status Perangkat Diperbarui', 'Pengecekan ulang ikatan HP selesai.');
+              }}
+              onOpenBiometricModal={handleOpenBiometricModal}
+              onOpenChangePin={() => setIsChangePinOpen(true)}
+              onOpenNotificationPreferences={() => setIsPreferencesModalOpen(true)}
+              onOpenAppInstall={() => window.dispatchEvent(new CustomEvent('smart_absensi_open_app_install'))}
+              onOpenEducation={(tab) => handleOpenEducationLayer(tab, 'AKUN')}
+              onOpenTerms={() => setIsTermsModalOpen(true)}
+              onOpenSurveyAnalytics={() => {
+                setSurveyAnalyticsInitial({ tab: 'CHARTS' });
+                setSurveyAnalyticsReturnTarget('AKUN');
+                setActiveTab('BERANDA');
+                setBerandaLayer('SURVEY_ANALYTICS');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onOpenAbout={() => handleOpenAboutLayer('AKUN')}
+              onOpenPointHistory={() => setIsPointHistoryModalOpen(true)}
+              onOpenDisciplineBadge={() => setIsDisciplineBadgeModalOpen(true)}
+              onLogout={logout}
+            />
           )
         )}
       </main>
@@ -6257,36 +5834,55 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
 
       {/* Change PIN Modal */}
       <Modal isOpen={isChangePinOpen} onClose={() => setIsChangePinOpen(false)} title="Ubah PIN Keamanan 6-Digit">
-        <form onSubmit={handleChangePinSubmit} className="space-y-4 py-1">
-          <div className="space-y-1">
-            <label className="block text-xs font-semibold text-slate-700">PIN Baru (6 Angka)</label>
+        <form onSubmit={handleChangePinSubmit} className="space-y-4 pt-3 pb-1">
+          <div className="p-3 rounded-xl bg-[#F4FBF7] border border-[#D1E7DD] text-xs text-[#4A7364] leading-relaxed">
+            Gunakan kombinasi 6 angka yang mudah Anda ingat namun sulit ditebak orang lain untuk menjaga keamanan akun presensi.
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-[#0B291F]">PIN Baru (6 Angka)</label>
             <Input
               type="password"
+              inputMode="numeric"
               maxLength={6}
               placeholder="Masukkan 6 Digit Angka Baru"
               value={newPin}
               onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
+              className="text-base sm:text-sm border-[#D1E7DD] focus:border-[#0D5C46]"
               required
             />
           </div>
 
-          <div className="space-y-1">
-            <label className="block text-xs font-semibold text-slate-700">Konfirmasi PIN Baru</label>
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-[#0B291F]">Konfirmasi PIN Baru</label>
             <Input
               type="password"
+              inputMode="numeric"
               maxLength={6}
               placeholder="Ulangi 6 Digit Angka Baru"
               value={confirmPin}
               onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, ''))}
+              className="text-base sm:text-sm border-[#D1E7DD] focus:border-[#0D5C46]"
               required
             />
           </div>
 
-          <div className="pt-2 flex justify-end gap-2">
-            <Button variant="secondary" type="button" onClick={() => setIsChangePinOpen(false)} disabled={isChangingPin}>
+          <div className="pt-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+            <Button
+              variant="secondary"
+              type="button"
+              onClick={() => setIsChangePinOpen(false)}
+              disabled={isChangingPin}
+              className="min-h-11 rounded-xl border-[#D1E7DD] text-[#0B291F]"
+            >
               Batal
             </Button>
-            <Button variant="primary" type="submit" isLoading={isChangingPin}>
+            <Button
+              variant="primary"
+              type="submit"
+              isLoading={isChangingPin}
+              className="min-h-11 rounded-xl bg-[#0D5C46] hover:bg-[#0A4333] text-white"
+            >
               Simpan PIN Baru
             </Button>
           </div>

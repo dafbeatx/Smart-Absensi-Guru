@@ -1,5 +1,6 @@
 import React, { useEffect, useId } from 'react';
 import { createPortal } from 'react-dom';
+import { X } from 'lucide-react';
 import { useBackHandler, BACK_PRIORITIES } from '../../hooks/useBackNavigation';
 
 export interface ModalProps {
@@ -62,7 +63,7 @@ export const Modal: React.FC<ModalProps> = ({
 
   return createPortal(
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm animate-fade-in ${
+      className={`fixed inset-0 z-[80] flex items-center justify-center bg-[#0B291F]/60 backdrop-blur-sm animate-fade-in ${
         mobileFullscreen ? 'p-0 sm:p-4' : 'p-3 sm:p-4'
       }`}
     >
@@ -72,20 +73,22 @@ export const Modal: React.FC<ModalProps> = ({
         aria-hidden="true"
       />
       <div
-        className={`relative w-full ${widthClasses[maxWidth]} flex flex-col bg-white shadow-2xl border-slate-100 z-10 animate-scale-up overflow-hidden ${
+        className={`relative w-full ${widthClasses[maxWidth]} flex flex-col bg-white shadow-2xl border-[#D1E7DD] z-10 animate-scale-up overflow-hidden ${
           mobileFullscreen
             ? 'h-dvh sm:h-auto sm:max-h-[90dvh] rounded-none sm:rounded-3xl p-4 pt-[max(16px,env(safe-area-inset-top))] pb-[max(16px,env(safe-area-inset-bottom))] sm:p-6 border-0 sm:border'
             : 'max-h-[90dvh] rounded-3xl p-5 sm:p-6 border'
         }`}
       >
         {title && (
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3 shrink-0">
-            <h3 className="text-base font-extrabold text-slate-900 truncate pr-2">{title}</h3>
+          <div className="flex items-center justify-between border-b border-[#E6F2EC] pb-3 shrink-0">
+            <h3 className="text-base font-extrabold text-[#0B291F] truncate pr-2">{title}</h3>
             <button
+              type="button"
               onClick={onClose}
-              className="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 w-10 h-10 sm:w-8 sm:h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 font-bold transition-colors cursor-pointer shrink-0"
+              aria-label="Tutup Jendela"
+              className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 rounded-full bg-[#F4FBF7] hover:bg-[#EEF9F4] border border-[#D1E7DD] flex items-center justify-center text-[#0D5C46] transition-colors cursor-pointer shrink-0"
             >
-              ✕
+              <X className="w-4 h-4" />
             </button>
           </div>
         )}

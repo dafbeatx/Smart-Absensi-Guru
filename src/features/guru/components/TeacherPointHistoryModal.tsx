@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import type { TeacherPointLog, UserProfile, TeacherPointActivityType } from '../../../types/database.types';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { getInitialSeedLeaderboardOctober } from '../../../utils/teacher-appreciation.utils';
@@ -9,6 +10,7 @@ import {
   ShieldCheck,
   Sparkles,
   AlertCircle,
+  AlertTriangle,
   HelpCircle,
   ChevronDown,
   ChevronUp,
@@ -17,6 +19,11 @@ import {
   Calendar,
   Sunrise,
   Flame,
+  Crown,
+  DoorOpen,
+  Ban,
+  Scale,
+  Lock,
 } from 'lucide-react';
 
 function parseDateParts(dateStr: string): { dayName: string; dayNum: string; monthShort: string; fullYear: string } {
@@ -259,11 +266,11 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
 
   // Evaluasi Tier / Level Disiplin berdasarkan saldo periode terpilih
   const teacherLevel = useMemo(() => {
-    if (calculatedTotal >= 150) return '🏆 Level 4: Pendidik Teladan Utama';
-    if (calculatedTotal >= 100) return '🥇 Level 3: Pendidik Disiplin Emas';
-    if (calculatedTotal >= 50) return '🥈 Level 2: Pendidik Berdedikasi';
-    if (calculatedTotal > 0) return '🥉 Level 1: Pendidik Berkomitmen';
-    return '🌱 Level 0: Awal Periode (0 Poin)';
+    if (calculatedTotal >= 150) return 'Level 4: Pendidik Teladan Utama';
+    if (calculatedTotal >= 100) return 'Level 3: Pendidik Disiplin Emas';
+    if (calculatedTotal >= 50) return 'Level 2: Pendidik Berdedikasi';
+    if (calculatedTotal > 0) return 'Level 1: Pendidik Berkomitmen';
+    return 'Level 0: Awal Periode (0 Poin)';
   }, [calculatedTotal]);
 
   const levelProgress = useMemo(() => {
@@ -338,57 +345,57 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
     switch (type) {
       case 'CHECK_IN_ON_TIME':
         return {
-          icon: <Clock className="w-3.5 h-3.5 text-emerald-600" />,
+          icon: <Clock className="w-3.5 h-3.5 text-[#0D5C46]" />,
           categoryLabel: 'Presensi Tepat Waktu',
           defaultTitle: 'Presensi Masuk Tepat Waktu',
-          badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200/80',
+          badgeClass: 'bg-[#EEF9F4] text-[#0D5C46] border-[#D1E7DD]',
           pointsText,
-          pointsClass: 'bg-emerald-50 text-emerald-900 border-emerald-300 ring-1 ring-emerald-400/30',
+          pointsClass: 'bg-[#EBF9C5] text-[#0B291F] border-[#DEF022]',
         };
       case 'CHECK_IN_LATE':
         return {
-          icon: <Clock className="w-3.5 h-3.5 text-amber-600" />,
+          icon: <Clock className="w-3.5 h-3.5 text-[#4A7364]" />,
           categoryLabel: 'Presensi Terlambat',
           defaultTitle: 'Presensi Masuk Terlambat',
-          badgeClass: 'bg-amber-50 text-amber-800 border-amber-200/80',
+          badgeClass: 'bg-[#F2FBC2] text-[#0B291F] border-[#DEF022]',
           pointsText,
-          pointsClass: 'bg-amber-50 text-amber-900 border-amber-300 ring-1 ring-amber-400/30',
+          pointsClass: 'bg-[#F2FBC2] text-[#0B291F] border-[#DEF022]',
         };
       case 'CHECK_OUT':
         return {
-          icon: <CheckCircle2 className="w-3.5 h-3.5 text-blue-600" />,
+          icon: <CheckCircle2 className="w-3.5 h-3.5 text-[#0D5C46]" />,
           categoryLabel: 'Presensi Pulang',
           defaultTitle: 'Presensi Pulang Tuntas Bertugas',
-          badgeClass: 'bg-blue-50 text-blue-800 border-blue-200/80',
+          badgeClass: 'bg-[#EEF9F4] text-[#0B291F] border-[#D1E7DD]',
           pointsText,
-          pointsClass: 'bg-blue-50 text-blue-900 border-blue-300 ring-1 ring-blue-400/30',
+          pointsClass: 'bg-[#EEF9F4] text-[#0D5C46] border-[#D1E7DD]',
         };
       case 'DUTY_PIKET':
         return {
-          icon: <ShieldCheck className="w-3.5 h-3.5 text-[#18536B]" />,
+          icon: <ShieldCheck className="w-3.5 h-3.5 text-[#0D5C46]" />,
           categoryLabel: 'Tugas Piket Harian',
           defaultTitle: 'Tugas Piket Sekolah Terlaksana',
-          badgeClass: 'bg-cyan-50 text-[#18536B] border-cyan-200/80',
+          badgeClass: 'bg-[#EBF9C5] text-[#0B291F] border-[#DEF022]',
           pointsText,
-          pointsClass: 'bg-cyan-50 text-[#023246] border-cyan-300 ring-1 ring-cyan-400/30',
+          pointsClass: 'bg-[#EBF9C5] text-[#0B291F] border-[#DEF022]',
         };
       case 'EARLY_BIRD_BONUS':
         return {
-          icon: <Sunrise className="w-3.5 h-3.5 text-amber-500" />,
-          categoryLabel: '🌅 Teladan Fajar',
-          defaultTitle: 'Hadir Sangat Awal (≤ 07:00 WIB)',
-          badgeClass: 'bg-amber-50 text-amber-800 border-amber-200/80',
+          icon: <Sunrise className="w-3.5 h-3.5 text-[#0D5C46]" />,
+          categoryLabel: 'Teladan Fajar',
+          defaultTitle: 'Hadir Sangat Awal (<= 07:00 WIB)',
+          badgeClass: 'bg-[#F2FBC2] text-[#0B291F] border-[#DEF022]',
           pointsText,
-          pointsClass: 'bg-amber-50 text-amber-900 border-amber-300 ring-1 ring-amber-400/30',
+          pointsClass: 'bg-[#DEF022] text-[#0B291F] border-[#DEF022]',
         };
       case 'STREAK_MILESTONE':
         return {
-          icon: <Flame className="w-3.5 h-3.5 text-orange-600" />,
-          categoryLabel: '🔥 Rekor 5 Hari',
+          icon: <Flame className="w-3.5 h-3.5 text-[#0D5C46]" />,
+          categoryLabel: 'Rekor 5 Hari',
           defaultTitle: 'Bonus Konsistensi Kehadiran',
-          badgeClass: 'bg-orange-50 text-orange-800 border-orange-200/80',
+          badgeClass: 'bg-[#EBF9C5] text-[#0B291F] border-[#DEF022]',
           pointsText,
-          pointsClass: 'bg-orange-50 text-orange-900 border-orange-300 ring-1 ring-orange-400/30',
+          pointsClass: 'bg-[#DEF022] text-[#0B291F] border-[#DEF022]',
         };
       case 'PENALTY_ALFA': {
         const isTap = title?.includes('TAP') || title?.toLowerCase().includes('pulang');
@@ -398,7 +405,7 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
           defaultTitle: isTap ? 'Penalti Tidak Absen Pulang (TAP)' : 'Penalti Ketidakhadiran (ALFA)',
           badgeClass: 'bg-rose-50 text-rose-800 border-rose-200/80',
           pointsText,
-          pointsClass: 'bg-rose-50 text-rose-900 border-rose-300 ring-1 ring-rose-400/30',
+          pointsClass: 'bg-rose-50 text-rose-900 border-rose-300',
         };
       }
       default:
@@ -406,7 +413,7 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
           icon: isNegative ? (
             <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
           ) : (
-            <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+            <Sparkles className="w-3.5 h-3.5 text-[#0D5C46]" />
           ),
           categoryLabel: isNegative ? 'Penalti Disiplin' : 'Apresiasi Khusus',
           defaultTitle: isNegative ? 'Penalti Kedisiplinan' : 'Penyesuaian Poin Disiplin',
@@ -429,39 +436,41 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
     return null;
   }
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/70 backdrop-blur-xs transition-opacity duration-200 overflow-hidden">
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[#0B291F]/65 backdrop-blur-xs transition-opacity duration-200 overflow-hidden">
       {/* Layer 0: Backdrop Click to Dismiss */}
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
 
       {/* Layer 1: Main Sheet / Mobile-Optimized Modal Container */}
       <div
-        className="relative w-full max-w-125 bg-[#F8FAFC] rounded-t-[30px] sm:rounded-[28px] shadow-2xl border-t sm:border border-slate-200/80 flex flex-col max-h-[92vh] sm:max-h-[88vh] z-10 overflow-hidden transition-all duration-300"
+        className="relative w-full max-w-125 bg-[#F4FBF7] rounded-t-[30px] sm:rounded-[28px] shadow-2xl border-t sm:border border-[#D1E7DD] flex flex-col max-h-[92vh] sm:max-h-[88vh] z-10 overflow-hidden transition-all duration-300"
         role="dialog"
         aria-modal="true"
         aria-labelledby="point-history-title"
       >
         {/* Mobile Pull-down Pill Handle (Spesifik Infinix Note 8 Touch Ergonomics) */}
         <div className="pt-2.5 pb-1 flex justify-center sm:hidden shrink-0 bg-white">
-          <div className="w-12 h-1.5 rounded-full bg-slate-300" />
+          <div className="w-12 h-1.5 rounded-full bg-[#D1E7DD]" />
         </div>
 
         {/* Layer 2: Elevated Sticky Header */}
-        <div className="px-4 sm:px-5 py-3 sm:py-3.5 bg-white border-b border-slate-200/80 shrink-0">
+        <div className="px-4 sm:px-5 py-3 sm:py-3.5 bg-white border-b border-[#E6F2EC] shrink-0">
           <div className="flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 min-w-0 flex-1">
-              <div className="w-10 h-10 rounded-2xl bg-linear-to-br from-[#023246] to-[#18536B] text-white flex items-center justify-center shadow-xs shrink-0 ring-2 ring-slate-100">
-                <Sparkles className="w-5 h-5 text-amber-300" />
+              <div className="w-10 h-10 rounded-2xl bg-[#0D5C46] text-white flex items-center justify-center shadow-xs shrink-0 ring-2 ring-[#DEF022]">
+                <Sparkles className="w-5 h-5 text-[#DEF022]" />
               </div>
               <div className="min-w-0 flex-1">
                 <h3
                   id="point-history-title"
-                  className="text-sm sm:text-base font-black text-[#023246] tracking-tight truncate leading-tight"
+                  className="text-sm sm:text-base font-black text-[#0B291F] tracking-tight truncate leading-tight"
                 >
                   Riwayat Pendapatan Poin
                 </h3>
-                <p className="text-[11px] text-slate-500 font-medium truncate">
-                  Buku Catatan Ledger Disiplin &amp; Apresiasi Guru
+                <p className="text-[11px] text-[#4A7364] font-medium truncate">
+                  Buku Catatan Disiplin &amp; Apresiasi Guru
                 </p>
               </div>
             </div>
@@ -469,7 +478,7 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
             <button
               type="button"
               onClick={onClose}
-              className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-all cursor-pointer shrink-0"
+              className="w-11 h-11 rounded-xl bg-[#F4FBF7] hover:bg-[#EEF9F4] border border-[#D1E7DD] active:scale-95 text-[#0D5C46] flex items-center justify-center transition-all cursor-pointer shrink-0"
               aria-label="Tutup Riwayat Poin"
             >
               <X className="w-5 h-5" />
@@ -479,8 +488,8 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
 
         {/* Scrollable Multi-Layer Content Stage */}
         <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-3.5 overscroll-contain">
-          {/* Layer 3: The Teacher Identity & Vault Hero Card (Multi-level Depth) */}
-          <div className="rounded-2xl sm:rounded-3xl bg-linear-to-br from-[#023246] via-[#0A4158] to-[#012230] text-white p-4 sm:p-4.5 border border-[#18536B]/60 shadow-md relative overflow-hidden space-y-3.5">
+          {/* Layer 3: The Teacher Identity & Vault Hero Card */}
+          <div className="rounded-2xl sm:rounded-3xl bg-[#0D5C46] text-white p-4 sm:p-4.5 border border-[#0A4333] shadow-md relative overflow-hidden space-y-3.5">
             {/* Background Accent Lines */}
             <div className="absolute -right-8 -top-8 w-36 h-36 rounded-full bg-white/5 blur-2xl pointer-events-none" />
             <div className="absolute right-4 bottom-2 opacity-10 pointer-events-none text-white">
@@ -490,7 +499,7 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
             {/* Level 3A: Top Identity Row */}
             <div className="relative flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0 flex-1">
-                <div className="w-12 h-12 rounded-2xl bg-white/10 ring-2 ring-amber-400/40 border border-white/20 text-white flex items-center justify-center font-black text-lg shrink-0 overflow-hidden shadow-xs">
+                <div className="w-12 h-12 rounded-2xl bg-[#0A4333] ring-2 ring-[#DEF022] border border-white/20 text-white flex items-center justify-center font-black text-lg shrink-0 overflow-hidden shadow-xs">
                   {teacher?.avatar_url ? (
                     <img src={teacher.avatar_url} alt={teacherName} className="w-full h-full object-cover" />
                   ) : (
@@ -499,31 +508,31 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
-                    <span className="px-2 py-0.5 rounded-md bg-white/15 text-[9.5px] font-extrabold tracking-wide uppercase text-cyan-200">
+                    <span className="px-2 py-0.5 rounded-md bg-[#0A4333] text-[10px] font-bold text-[#EAF89B]">
                       Pendidik Resmi
                     </span>
-                    <span className="inline-flex items-center gap-0.5 text-[9px] text-emerald-300 font-bold">
-                      <CheckCircle2 className="w-2.5 h-2.5" />
+                    <span className="inline-flex items-center gap-0.5 text-[10px] text-[#DEF022] font-bold">
+                      <CheckCircle2 className="w-3 h-3" />
                       Aktif
                     </span>
                   </div>
                   <h4 className="text-sm sm:text-base font-black text-white truncate leading-tight mt-1">
                     {teacherName}
                   </h4>
-                  <div className="flex items-center gap-2 text-[10.5px] text-slate-300 font-mono mt-0.5 truncate">
+                  <div className="flex items-center gap-2 text-[11px] text-white/80 font-mono mt-0.5 truncate">
                     <span>NPP: {teacherNpp || '-'}</span>
                     <span>•</span>
-                    <span className="text-cyan-200 font-sans truncate">{teacherPosition}</span>
+                    <span className="text-[#EAF89B] font-sans truncate">{teacherPosition}</span>
                   </div>
                 </div>
               </div>
             </div>
 
             {/* Level 3B: Inner Recessed Point Vault Chamber */}
-            <div className="relative bg-black/25 backdrop-blur-md rounded-2xl p-3 sm:p-3.5 border border-white/10 flex items-center justify-between gap-3 shadow-inner">
+            <div className="relative bg-[#0A4333] rounded-2xl p-3 sm:p-3.5 border border-white/15 flex items-center justify-between gap-3 shadow-inner">
               <div className="min-w-0 flex-1">
-                <span className="text-[9.5px] font-extrabold tracking-wider uppercase text-amber-300 flex items-center gap-1">
-                  <span>👑</span>
+                <span className="text-[10px] font-bold text-[#DEF022] flex items-center gap-1">
+                  <Crown className="w-3.5 h-3.5 shrink-0" />
                   <span>Peringkat Disiplin</span>
                 </span>
                 <p className="text-xs sm:text-[13px] font-black text-white truncate mt-0.5">
@@ -533,47 +542,47 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
                 <div className="flex items-center gap-2 mt-1.5">
                   <div className="flex-1 h-1.5 rounded-full bg-white/20 overflow-hidden">
                     <div
-                      className="h-full bg-linear-to-r from-amber-400 to-amber-300 rounded-full transition-all duration-500"
+                      className="h-full bg-[#DEF022] rounded-full transition-all duration-500"
                       style={{ width: `${levelProgress.percent}%` }}
                     />
                   </div>
-                  <span className="text-[9px] font-mono text-amber-200 font-bold shrink-0">
+                  <span className="text-[10px] font-mono text-[#EAF89B] font-bold shrink-0">
                     {levelProgress.label}
                   </span>
                 </div>
               </div>
 
-              <div className="text-right shrink-0 pl-3 border-l border-white/10">
-                <span className="text-[9px] font-bold text-slate-300 block uppercase tracking-wide">
+              <div className="text-right shrink-0 pl-3 border-l border-white/15">
+                <span className="text-[10px] font-bold text-[#EAF89B] block">
                   Total Saldo
                 </span>
-                <div className="text-2xl sm:text-3xl font-black text-amber-300 tracking-tight flex items-baseline justify-end gap-1">
+                <div className="text-2xl sm:text-3xl font-black text-[#DEF022] tracking-tight flex items-baseline justify-end gap-1">
                   <span>{calculatedTotal}</span>
-                  <span className="text-xs text-amber-200 font-bold">PTS</span>
+                  <span className="text-xs text-[#EAF89B] font-bold">PTS</span>
                 </div>
               </div>
             </div>
           </div>
 
           {/* Layer 3.5: Monthly Cycle Switcher & Reset Transparency Banner */}
-          <div className="bg-white rounded-2xl p-3 sm:p-3.5 border border-slate-200/90 shadow-2xs space-y-2.5">
+          <div className="bg-white rounded-2xl p-3 sm:p-3.5 border border-[#D1E7DD] shadow-2xs space-y-2.5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 flex items-center justify-center text-xs shrink-0">
-                  <Calendar className="w-4 h-4 text-amber-700" />
+                <div className="w-8 h-8 rounded-xl bg-[#EBF9C5] text-[#0D5C46] border border-[#DEF022] flex items-center justify-center text-xs shrink-0">
+                  <Calendar className="w-4 h-4" />
                 </div>
                 <div>
-                  <span className="text-xs font-black text-slate-900 block leading-tight">
+                  <span className="text-xs font-black text-[#0B291F] block leading-tight">
                     Periode Evaluasi Poin
                   </span>
-                  <span className="text-[10px] text-slate-500">
+                  <span className="text-[10px] text-[#4A7364]">
                     Siklus bulanan • Reset ke 0 tiap tgl 1
                   </span>
                 </div>
               </div>
 
               {/* Segmented Period Tabs */}
-              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl shrink-0 overflow-x-auto scrollbar-none">
+              <div className="flex items-center gap-1 bg-[#F4FBF7] border border-[#D1E7DD] p-1 rounded-xl shrink-0 overflow-x-auto scrollbar-none">
                 {availablePeriods.map((p) => {
                   const [yr, mo] = p.split('-');
                   const label = `${MONTH_NAMES_ID[mo] || mo} ${yr}`;
@@ -587,13 +596,13 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
                         setSelectedPeriod(p);
                         setFilterType('ALL');
                       }}
-                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all shrink-0 cursor-pointer ${
+                      className={`px-2.5 py-1.5 min-h-9 rounded-lg text-[11px] font-bold transition-all shrink-0 cursor-pointer ${
                         isSelected
-                          ? 'bg-[#023246] text-white shadow-xs font-black'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/70'
+                          ? 'bg-[#0D5C46] text-white shadow-xs font-black'
+                          : 'text-[#4A7364] hover:text-[#0B291F] hover:bg-[#EEF9F4]'
                       }`}
                     >
-                      {label} {isCurrent && '🌟'}
+                      {label} {isCurrent ? '• Aktif' : ''}
                     </button>
                   );
                 })}
@@ -603,10 +612,10 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
                     setSelectedPeriod('ALL');
                     setFilterType('ALL');
                   }}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all shrink-0 cursor-pointer ${
+                  className={`px-2.5 py-1.5 min-h-9 rounded-lg text-[11px] font-bold transition-all shrink-0 cursor-pointer ${
                     selectedPeriod === 'ALL'
-                      ? 'bg-[#023246] text-white shadow-xs font-black'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/70'
+                      ? 'bg-[#0D5C46] text-white shadow-xs font-black'
+                      : 'text-[#4A7364] hover:text-[#0B291F] hover:bg-[#EEF9F4]'
                   }`}
                 >
                   Semua
@@ -630,173 +639,173 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
           {/* Layer 4: 4-Tier Multi-Depth Metric Inset Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
             {/* On-Time Tile */}
-            <div className="bg-white rounded-2xl p-2.5 sm:p-3 border border-emerald-200/90 shadow-2xs flex flex-col justify-between space-y-1">
+            <div className="bg-white rounded-2xl p-2.5 sm:p-3 border border-[#D1E7DD] shadow-2xs flex flex-col justify-between space-y-1">
               <div className="flex items-center justify-between">
-                <span className="text-[9.5px] font-black uppercase text-emerald-800 tracking-wide">
+                <span className="text-[10px] font-bold text-[#0D5C46]">
                   On-Time
                 </span>
-                <span className="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-900 text-[9px] font-black">
+                <span className="px-1.5 py-0.5 rounded-md bg-[#EBF9C5] text-[#0B291F] text-[9px] font-black">
                   +15
                 </span>
               </div>
-              <div className="text-base sm:text-lg font-black text-slate-900 leading-tight pt-0.5">
+              <div className="text-base sm:text-lg font-black text-[#0B291F] leading-tight pt-0.5">
                 {stats.onTime.count}
-                <span className="text-[10px] font-bold text-slate-500 ml-0.5">x</span>
+                <span className="text-[10px] font-bold text-[#4A7364] ml-0.5">x</span>
               </div>
-              <span className="text-[9.5px] font-bold text-emerald-700">
+              <span className="text-[10px] font-bold text-[#0D5C46]">
                 +{stats.onTime.points} Poin
               </span>
             </div>
 
             {/* Late Tile */}
-            <div className="bg-white rounded-2xl p-2.5 sm:p-3 border border-amber-200/90 shadow-2xs flex flex-col justify-between space-y-1">
+            <div className="bg-white rounded-2xl p-2.5 sm:p-3 border border-[#DEF022] shadow-2xs flex flex-col justify-between space-y-1">
               <div className="flex items-center justify-between">
-                <span className="text-[9.5px] font-black uppercase text-amber-800 tracking-wide">
+                <span className="text-[10px] font-bold text-[#0B291F]">
                   Telat
                 </span>
-                <span className="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 text-[9px] font-black">
+                <span className="px-1.5 py-0.5 rounded-md bg-[#F2FBC2] text-[#0B291F] text-[9px] font-black">
                   +5
                 </span>
               </div>
-              <div className="text-base sm:text-lg font-black text-slate-900 leading-tight pt-0.5">
+              <div className="text-base sm:text-lg font-black text-[#0B291F] leading-tight pt-0.5">
                 {stats.late.count}
-                <span className="text-[10px] font-bold text-slate-500 ml-0.5">x</span>
+                <span className="text-[10px] font-bold text-[#4A7364] ml-0.5">x</span>
               </div>
-              <span className="text-[9.5px] font-bold text-amber-700">
+              <span className="text-[10px] font-bold text-[#4A7364]">
                 +{stats.late.points} Poin
               </span>
             </div>
 
             {/* Check-Out Pulang Tile */}
-            <div className="bg-white rounded-2xl p-2.5 sm:p-3 border border-blue-200/90 shadow-2xs flex flex-col justify-between space-y-1">
+            <div className="bg-white rounded-2xl p-2.5 sm:p-3 border border-[#D1E7DD] shadow-2xs flex flex-col justify-between space-y-1">
               <div className="flex items-center justify-between">
-                <span className="text-[9.5px] font-black uppercase text-blue-800 tracking-wide">
+                <span className="text-[10px] font-bold text-[#0D5C46]">
                   Pulang
                 </span>
-                <span className="px-1.5 py-0.5 rounded-md bg-blue-100 text-blue-900 text-[9px] font-black">
+                <span className="px-1.5 py-0.5 rounded-md bg-[#EEF9F4] text-[#0D5C46] text-[9px] font-black">
                   +10
                 </span>
               </div>
-              <div className="text-base sm:text-lg font-black text-slate-900 leading-tight pt-0.5">
+              <div className="text-base sm:text-lg font-black text-[#0B291F] leading-tight pt-0.5">
                 {stats.checkOut.count}
-                <span className="text-[10px] font-bold text-slate-500 ml-0.5">x</span>
+                <span className="text-[10px] font-bold text-[#4A7364] ml-0.5">x</span>
               </div>
-              <span className="text-[9.5px] font-bold text-blue-700">
+              <span className="text-[10px] font-bold text-[#0D5C46]">
                 +{stats.checkOut.points} Poin
               </span>
             </div>
 
             {/* Duty Tile */}
-            <div className="bg-white rounded-2xl p-2.5 sm:p-3 border border-cyan-200/90 shadow-2xs flex flex-col justify-between space-y-1">
+            <div className="bg-white rounded-2xl p-2.5 sm:p-3 border border-[#D1E7DD] shadow-2xs flex flex-col justify-between space-y-1">
               <div className="flex items-center justify-between">
-                <span className="text-[9.5px] font-black uppercase text-[#18536B] tracking-wide">
+                <span className="text-[10px] font-bold text-[#0D5C46]">
                   Piket
                 </span>
-                <span className="px-1.5 py-0.5 rounded-md bg-cyan-100 text-[#023246] text-[9px] font-black">
+                <span className="px-1.5 py-0.5 rounded-md bg-[#EEF9F4] text-[#0D5C46] text-[9px] font-black">
                   +10
                 </span>
               </div>
-              <div className="text-base sm:text-lg font-black text-slate-900 leading-tight pt-0.5">
+              <div className="text-base sm:text-lg font-black text-[#0B291F] leading-tight pt-0.5">
                 {stats.duty.count}
-                <span className="text-[10px] font-bold text-slate-500 ml-0.5">x</span>
+                <span className="text-[10px] font-bold text-[#4A7364] ml-0.5">x</span>
               </div>
-              <span className="text-[9.5px] font-bold text-[#18536B]">
+              <span className="text-[10px] font-bold text-[#0D5C46]">
                 +{stats.duty.points} Poin
               </span>
             </div>
           </div>
 
           {/* Layer 5: Interactive Rules Drawer Accordion */}
-          <div className="rounded-2xl bg-white border border-slate-200/85 overflow-hidden shadow-2xs">
+          <div className="rounded-2xl bg-white border border-[#D1E7DD] overflow-hidden shadow-2xs">
             <button
               type="button"
               onClick={() => setIsRulesExpanded(!isRulesExpanded)}
-              className="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-slate-50 active:bg-slate-100 transition-colors cursor-pointer"
+              className="w-full px-3.5 py-2.5 min-h-11 flex items-center justify-between text-left hover:bg-[#F4FBF7] active:bg-[#EEF9F4] transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-2">
-                <HelpCircle className="w-4 h-4 text-cyan-700" />
-                <span className="text-xs font-bold text-[#023246]">
+                <HelpCircle className="w-4 h-4 text-[#0D5C46]" />
+                <span className="text-xs font-bold text-[#0B291F]">
                   Bagaimana Cara Memperoleh Poin Disiplin?
                 </span>
               </div>
               {isRulesExpanded ? (
-                <ChevronUp className="w-4 h-4 text-slate-400" />
+                <ChevronUp className="w-4 h-4 text-[#4A7364]" />
               ) : (
-                <ChevronDown className="w-4 h-4 text-slate-400" />
+                <ChevronDown className="w-4 h-4 text-[#4A7364]" />
               )}
             </button>
 
             {isRulesExpanded && (
-              <div className="px-3.5 pb-3.5 pt-1 text-[11px] text-slate-600 space-y-2 border-t border-slate-100 bg-slate-50/50">
+              <div className="px-3.5 pb-3.5 pt-2 text-[11px] text-[#4A7364] space-y-2 border-t border-[#E6F2EC] bg-[#F4FBF7]">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                  <div className="p-2 rounded-xl bg-white border border-slate-200 flex items-start gap-2">
-                    <span className="text-base">⏰</span>
+                  <div className="p-2.5 rounded-xl bg-white border border-[#D1E7DD] flex items-start gap-2">
+                    <Clock className="w-4 h-4 text-[#0D5C46] shrink-0 mt-0.5" />
                     <div>
-                      <strong className="text-slate-800 block">Presensi On-Time (+15 Poin)</strong>
-                      <span className="text-[10px] text-slate-500">
+                      <strong className="text-[#0B291F] block">Presensi On-Time (+15 Poin)</strong>
+                      <span className="text-[10px] text-[#4A7364]">
                         Scan QR masuk sebelum/pada 07:30 WIB di radius sekolah.
                       </span>
                     </div>
                   </div>
-                  <div className="p-2 rounded-xl bg-white border border-slate-200 flex items-start gap-2">
-                    <span className="text-base">⚠️</span>
+                  <div className="p-2.5 rounded-xl bg-white border border-[#D1E7DD] flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-[#0D5C46] shrink-0 mt-0.5" />
                     <div>
-                      <strong className="text-slate-800 block">Presensi Terlambat (+5 Poin)</strong>
-                      <span className="text-[10px] text-slate-500">
+                      <strong className="text-[#0B291F] block">Presensi Terlambat (+5 Poin)</strong>
+                      <span className="text-[10px] text-[#4A7364]">
                         Scan QR setelah 07:30 WIB. Tetap dihargai atas dedikasi hadir.
                       </span>
                     </div>
                   </div>
-                  <div className="p-2 rounded-xl bg-white border border-slate-200 flex items-start gap-2">
-                    <span className="text-base">🚪</span>
+                  <div className="p-2.5 rounded-xl bg-white border border-[#D1E7DD] flex items-start gap-2">
+                    <DoorOpen className="w-4 h-4 text-[#0D5C46] shrink-0 mt-0.5" />
                     <div>
-                      <strong className="text-slate-800 block">Presensi Pulang (+10 Poin)</strong>
-                      <span className="text-[10px] text-slate-500">
+                      <strong className="text-[#0B291F] block">Presensi Pulang (+10 Poin)</strong>
+                      <span className="text-[10px] text-[#4A7364]">
                         Scan QR kepulangan sesuai jam dinas untuk kepatuhan tuntas jam kerja.
                       </span>
                     </div>
                   </div>
-                  <div className="p-2 rounded-xl bg-white border border-slate-200 flex items-start gap-2">
-                    <span className="text-base">🛡️</span>
+                  <div className="p-2.5 rounded-xl bg-white border border-[#D1E7DD] flex items-start gap-2">
+                    <ShieldCheck className="w-4 h-4 text-[#0D5C46] shrink-0 mt-0.5" />
                     <div>
-                      <strong className="text-slate-800 block">Tugas Piket Harian (+10 Poin)</strong>
-                      <span className="text-[10px] text-slate-500">
+                      <strong className="text-[#0B291F] block">Tugas Piket Harian (+10 Poin)</strong>
+                      <span className="text-[10px] text-[#4A7364]">
                         Hadir bertugas sesuai jadwal piket hari Senin s/d Jumat.
                       </span>
                     </div>
                   </div>
-                  <div className="p-2 rounded-xl bg-white border border-slate-200 flex items-start gap-2">
-                    <span className="text-base">🌅</span>
+                  <div className="p-2.5 rounded-xl bg-white border border-[#D1E7DD] flex items-start gap-2">
+                    <Sunrise className="w-4 h-4 text-[#0D5C46] shrink-0 mt-0.5" />
                     <div>
-                      <strong className="text-slate-800 block">Teladan Fajar (+5 Poin)</strong>
-                      <span className="text-[10px] text-slate-500">
+                      <strong className="text-[#0B291F] block">Teladan Fajar (+5 Poin)</strong>
+                      <span className="text-[10px] text-[#4A7364]">
                         Scan QR masuk sebelum/pada 07:00 WIB menyambut siswa di gerbang.
                       </span>
                     </div>
                   </div>
-                  <div className="p-2 rounded-xl bg-white border border-slate-200 flex items-start gap-2">
-                    <span className="text-base">🔥</span>
+                  <div className="p-2.5 rounded-xl bg-white border border-[#D1E7DD] flex items-start gap-2">
+                    <Flame className="w-4 h-4 text-[#0D5C46] shrink-0 mt-0.5" />
                     <div>
-                      <strong className="text-slate-800 block">Konsistensi Streak (+10 Poin)</strong>
-                      <span className="text-[10px] text-slate-500">
+                      <strong className="text-[#0B291F] block">Konsistensi Streak (+10 Poin)</strong>
+                      <span className="text-[10px] text-[#4A7364]">
                         Bonus tiap 5 hari berturut-turut hadir tepat waktu.
                       </span>
                     </div>
                   </div>
-                  <div className="p-2 rounded-xl bg-white border border-slate-200 flex items-start gap-2 sm:col-span-2">
-                    <span className="text-base">🚫</span>
+                  <div className="p-2.5 rounded-xl bg-white border border-rose-200 flex items-start gap-2 sm:col-span-2">
+                    <Ban className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                     <div>
-                      <strong className="text-slate-800 block">Penalti Kelalaian Pulang / ALFA (-10 Poin)</strong>
-                      <span className="text-[10px] text-slate-500">
+                      <strong className="text-[#0B291F] block">Penalti Kelalaian Pulang / ALFA (-10 Poin)</strong>
+                      <span className="text-[10px] text-[#4A7364]">
                         Tidak absen pulang (TAP) atau tidak hadir tanpa surat izin/sakit yang sah.
                       </span>
                     </div>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-amber-50/80 border border-amber-200/80 flex items-start gap-2 sm:col-span-2 text-amber-950">
-                    <span className="text-base">⚖️</span>
+                  <div className="p-2.5 rounded-xl bg-[#F2FBC2] border border-[#DEF022] flex items-start gap-2 sm:col-span-2 text-[#0B291F]">
+                    <Scale className="w-4 h-4 text-[#0D5C46] shrink-0 mt-0.5" />
                     <div>
-                      <strong className="text-amber-900 block text-[11px]">Sistem Adil Penentu Peringkat (Tie-Breaker)</strong>
-                      <span className="text-[10px] text-amber-800 leading-relaxed block mt-0.5">
+                      <strong className="text-[#0B291F] block text-[11px]">Sistem Adil Penentu Peringkat (Tie-Breaker)</strong>
+                      <span className="text-[10px] text-[#4A7364] leading-relaxed block mt-0.5">
                         Jika terdapat guru dengan total poin sama, peringkat ditentukan secara objektif: (1) Total poin tertinggi, (2) Hadir tepat waktu terbanyak, (3) Teladan Fajar (≤ 07:00) terbanyak, (4) Pelanggaran terlambat terminim, (5) Urutan alfabetis nama.
                       </span>
                     </div>
@@ -807,14 +816,14 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
           </div>
 
           {/* Layer 6: Segmented Filter Control Bar (Island Architecture) */}
-          <div className="bg-slate-200/70 p-1 rounded-2xl flex items-center gap-1 overflow-x-auto scrollbar-none">
+          <div className="bg-[#EEF9F4] border border-[#D1E7DD] p-1 rounded-2xl flex items-center gap-1 overflow-x-auto scrollbar-none">
             <button
               type="button"
               onClick={() => setFilterType('ALL')}
-              className={`px-3 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-bold transition-all cursor-pointer shrink-0 ${
+              className={`px-3 py-1.5 min-h-9 rounded-xl text-[10.5px] sm:text-[11px] font-bold transition-all cursor-pointer shrink-0 ${
                 filterType === 'ALL'
-                  ? 'bg-white text-[#023246] shadow-xs font-black border border-slate-300/60'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#0D5C46] text-white shadow-xs font-black'
+                  : 'text-[#4A7364] hover:text-[#0B291F]'
               }`}
             >
               Semua ({periodFilteredLogs.length})
@@ -822,10 +831,10 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
             <button
               type="button"
               onClick={() => setFilterType('ON_TIME')}
-              className={`px-3 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-bold transition-all cursor-pointer shrink-0 ${
+              className={`px-3 py-1.5 min-h-9 rounded-xl text-[10.5px] sm:text-[11px] font-bold transition-all cursor-pointer shrink-0 ${
                 filterType === 'ON_TIME'
-                  ? 'bg-emerald-600 text-white shadow-xs font-black'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#0D5C46] text-white shadow-xs font-black'
+                  : 'text-[#4A7364] hover:text-[#0B291F]'
               }`}
             >
               On-Time ({stats.onTime.count})
@@ -833,10 +842,10 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
             <button
               type="button"
               onClick={() => setFilterType('LATE')}
-              className={`px-3 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-bold transition-all cursor-pointer shrink-0 ${
+              className={`px-3 py-1.5 min-h-9 rounded-xl text-[10.5px] sm:text-[11px] font-bold transition-all cursor-pointer shrink-0 ${
                 filterType === 'LATE'
-                  ? 'bg-amber-600 text-white shadow-xs font-black'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#DEF022] text-[#0B291F] shadow-xs font-black'
+                  : 'text-[#4A7364] hover:text-[#0B291F]'
               }`}
             >
               Terlambat ({stats.late.count})
@@ -844,10 +853,10 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
             <button
               type="button"
               onClick={() => setFilterType('CHECK_OUT')}
-              className={`px-3 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-bold transition-all cursor-pointer shrink-0 ${
+              className={`px-3 py-1.5 min-h-9 rounded-xl text-[10.5px] sm:text-[11px] font-bold transition-all cursor-pointer shrink-0 ${
                 filterType === 'CHECK_OUT'
-                  ? 'bg-blue-600 text-white shadow-xs font-black'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#0D5C46] text-white shadow-xs font-black'
+                  : 'text-[#4A7364] hover:text-[#0B291F]'
               }`}
             >
               Pulang ({stats.checkOut.count})
@@ -855,10 +864,10 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
             <button
               type="button"
               onClick={() => setFilterType('DUTY')}
-              className={`px-3 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-bold transition-all cursor-pointer shrink-0 ${
+              className={`px-3 py-1.5 min-h-9 rounded-xl text-[10.5px] sm:text-[11px] font-bold transition-all cursor-pointer shrink-0 ${
                 filterType === 'DUTY'
-                  ? 'bg-[#18536B] text-white shadow-xs font-black'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#0D5C46] text-white shadow-xs font-black'
+                  : 'text-[#4A7364] hover:text-[#0B291F]'
               }`}
             >
               Piket ({stats.duty.count})
@@ -867,10 +876,10 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
               <button
                 type="button"
                 onClick={() => setFilterType('PENALTY')}
-                className={`px-3 py-1.5 rounded-xl text-[10.5px] sm:text-[11px] font-bold transition-all cursor-pointer shrink-0 ${
+                className={`px-3 py-1.5 min-h-9 rounded-xl text-[10.5px] sm:text-[11px] font-bold transition-all cursor-pointer shrink-0 ${
                   filterType === 'PENALTY'
                     ? 'bg-rose-600 text-white shadow-xs font-black'
-                    : 'text-rose-600 hover:text-rose-800'
+                    : 'text-rose-700 hover:text-rose-900'
                 }`}
               >
                 Penalti ({stats.penalty.count})
@@ -878,24 +887,23 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
             )}
           </div>
 
-
           {/* Layer 7: The Ledger Transaction Feed (Multi-Tier Individual Cards) */}
           <div className="space-y-2">
             <div className="flex items-center justify-between px-1">
-              <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">
+              <span className="text-[11px] font-extrabold text-[#4A7364]">
                 Daftar Riwayat Transaksi
               </span>
-              <span className="text-[10.5px] font-mono text-slate-400">
+              <span className="text-[10.5px] font-mono text-[#4A7364]">
                 {filteredLogs.length} Catatan
               </span>
             </div>
 
             {effectiveLoading ? (
-              <div className="p-6 text-center space-y-4 bg-linear-to-b from-white to-slate-50 rounded-2xl border border-slate-200/90 shadow-2xs animate-fadeIn">
+              <div className="p-6 text-center space-y-4 bg-white rounded-2xl border border-[#D1E7DD] shadow-2xs animate-fadeIn">
                 <div className="relative w-14 h-14 mx-auto flex items-center justify-center">
-                  <div className="absolute inset-0 rounded-full bg-[#023246]/10 animate-ping" />
-                  <div className="relative w-11 h-11 rounded-2xl bg-linear-to-br from-[#023246] to-[#0D7A5F] text-amber-300 flex items-center justify-center shadow-md">
-                    <Sparkles className="w-5 h-5 text-amber-300 animate-pulse" />
+                  <div className="absolute inset-0 rounded-full bg-[#0D5C46]/10 animate-ping" />
+                  <div className="relative w-11 h-11 rounded-2xl bg-[#0D5C46] text-[#DEF022] flex items-center justify-center shadow-md">
+                    <Sparkles className="w-5 h-5 text-[#DEF022] animate-pulse" />
                   </div>
                 </div>
                 <div>
@@ -1004,21 +1012,22 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
         </div>
 
         {/* Layer 8: Fixed Elevated Footer (Thumb Ergonomic for Mobile HP) */}
-        <div className="p-3.5 sm:p-4 bg-white border-t border-slate-200/80 shrink-0 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 text-[10px] text-slate-500 min-w-0 flex-1">
-            <span className="text-emerald-600 text-xs shrink-0">🔒</span>
+        <div className="p-3.5 sm:p-4 bg-white border-t border-[#D1E7DD] shrink-0 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 text-[10px] text-[#4A7364] min-w-0 flex-1">
+            <Lock className="w-3.5 h-3.5 text-[#0D5C46] shrink-0" />
             <span className="truncate">Sistem Buku Besar Poin Otomatis &amp; Terenkripsi</span>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            className="min-h-11 sm:min-h-11.5 px-6 rounded-2xl bg-[#023246] hover:bg-[#03445e] active:scale-[0.98] text-white font-black text-xs transition-all cursor-pointer shadow-xs shrink-0"
+            className="min-h-11 px-6 rounded-2xl bg-[#0D5C46] hover:bg-[#0A4333] active:scale-[0.98] text-white font-black text-xs transition-all cursor-pointer shadow-xs shrink-0"
           >
             Tutup
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

@@ -205,30 +205,30 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
   };
 
   return (
-    <div className="p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl bg-linear-to-br from-emerald-50/90 via-teal-50/40 to-[#023246]/5 border border-emerald-200/80 shadow-sm hover:shadow-md transition-all space-y-3.5">
+    <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[#D1E7DD] shadow-xs transition-all space-y-3.5">
       {/* Top Header & Master Quick Toggle */}
       <div className="flex items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
           <div
-            className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl flex items-center justify-center shrink-0 transition-all ${
+            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-all border ${
               config.isEnabled
-                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/25 ring-2 ring-emerald-500/20'
-                : 'bg-slate-200 text-slate-500'
+                ? 'bg-[#0D5C46] text-[#DEF022] border-[#0D5C46]'
+                : 'bg-[#F4FBF7] text-[#4A7364] border-[#D1E7DD]'
             }`}
           >
-            {config.isEnabled ? <Bot className="w-5 h-5 sm:w-5 sm:h-5 text-white animate-pulse" /> : <VolumeX className="w-5 h-5 sm:w-5 sm:h-5" />}
+            {config.isEnabled ? <Bot className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
           </div>
 
           <div className="space-y-0.5 min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <h3 className="font-black text-[#023246] text-xs sm:text-sm tracking-tight leading-none">
+              <h3 className="font-semibold text-[#0B291F] text-sm tracking-tight leading-snug">
                 Pengumuman Suara
               </h3>
-              <span className="px-1.5 py-0.5 text-[9px] sm:text-[10px] font-extrabold bg-emerald-100 text-emerald-800 rounded-md border border-emerald-300/60 leading-none">
+              <span className="px-2 py-0.5 text-xs font-semibold bg-[#EBF9C5] text-[#0B291F] rounded-full border border-[#DEF022] leading-none">
                 ID-ID
               </span>
             </div>
-            <p className="text-[10px] sm:text-xs text-slate-600 font-medium leading-tight sm:leading-relaxed truncate sm:whitespace-normal">
+            <p className="text-xs text-[#4A7364] font-medium leading-snug">
               Sapaan nama guru &amp; konfirmasi presensi bersuara.
             </p>
           </div>
@@ -238,79 +238,79 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
           type="button"
           onClick={handleToggle}
           aria-label={config.isEnabled ? 'Matikan Pengumuman Suara' : 'Aktifkan Pengumuman Suara'}
-          className={`h-10 px-3 sm:px-4 py-2 rounded-xl sm:rounded-2xl font-black text-xs transition-all shrink-0 cursor-pointer shadow-xs flex items-center gap-1.5 border active:scale-95 ${
+          className={`min-h-11 px-3.5 rounded-xl font-bold text-xs transition-all shrink-0 cursor-pointer flex items-center gap-1.5 border active:scale-95 ${
             config.isEnabled
-              ? 'bg-emerald-700 hover:bg-emerald-800 text-white border-emerald-800 shadow-emerald-700/20 ring-2 ring-emerald-500/20'
-              : 'bg-slate-200 hover:bg-slate-300 text-slate-700 border-slate-300'
+              ? 'bg-[#0D5C46] hover:bg-[#0A4333] text-white border-[#0D5C46]'
+              : 'bg-[#F4FBF7] hover:bg-[#EEF9F4] text-[#4A7364] border-[#D1E7DD]'
           }`}
         >
-          {config.isEnabled ? <Volume2 className="w-4 h-4 text-white" /> : <VolumeX className="w-4 h-4 text-slate-600" />}
-          <span>{config.isEnabled ? 'AKTIF' : 'OFF'}</span>
+          {config.isEnabled ? <Volume2 className="w-4 h-4 text-[#DEF022]" /> : <VolumeX className="w-4 h-4" />}
+          <span>{config.isEnabled ? 'Aktif' : 'Nonaktif'}</span>
         </button>
       </div>
 
       {config.isEnabled && (
-        <div className="pt-2.5 border-t border-emerald-200/70 space-y-3">
+        <div className="pt-3 border-t border-[#E6F2EC] space-y-3">
           {/* Audio Chimes Quick Bar */}
           <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
               onClick={handleToggleChime}
-              className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 ${
+              className={`min-h-10 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 ${
                 !chimeMuted
-                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                  : 'bg-slate-100 text-slate-500 border-slate-200'
+                  ? 'bg-[#EBF9C5] text-[#0B291F] border-[#DEF022]'
+                  : 'bg-[#F4FBF7] text-[#4A7364] border-[#D1E7DD]'
               }`}
             >
-              <Bell className="w-3.5 h-3.5" />
+              <Bell className="w-3.5 h-3.5 text-[#0D5C46]" />
               <span>Dering Notifikasi: {!chimeMuted ? 'Aktif' : 'Bisu'}</span>
             </button>
             <button
               type="button"
               onClick={handleToggleAttendanceSound}
-              className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 ${
+              className={`min-h-10 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 ${
                 !attendanceSoundMuted
-                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                  : 'bg-slate-100 text-slate-500 border-slate-200'
+                  ? 'bg-[#EBF9C5] text-[#0B291F] border-[#DEF022]'
+                  : 'bg-[#F4FBF7] text-[#4A7364] border-[#D1E7DD]'
               }`}
             >
-              <Volume2 className="w-3.5 h-3.5" />
+              <Volume2 className="w-3.5 h-3.5 text-[#0D5C46]" />
               <span>Efek Presensi: {!attendanceSoundMuted ? 'Aktif' : 'Bisu'}</span>
             </button>
           </div>
           {/* Sub-header & Expand Drawer Bar */}
           <div className="flex items-center justify-between text-xs gap-2">
-            <span className="font-bold text-[#023246] flex items-center gap-1.5 text-[11px] sm:text-xs">
-              <Settings2 className="w-3.5 h-3.5 text-emerald-700" />
-              <span>Pengaturan Model & Sapaan</span>
+            <span className="font-semibold text-[#0B291F] flex items-center gap-1.5 text-xs">
+              <Settings2 className="w-4 h-4 text-[#0D5C46]" />
+              <span>Pengaturan Model &amp; Sapaan</span>
             </span>
 
             <button
               type="button"
               onClick={() => setIsExpanded(!isExpanded)}
-              className="px-2.5 py-1 text-emerald-800 hover:text-emerald-900 font-bold text-[11px] sm:text-xs hover:bg-emerald-100/70 rounded-xl transition-all cursor-pointer flex items-center gap-1 border border-emerald-200/60 shrink-0"
+              className="min-h-10 px-3 py-1.5 text-[#0D5C46] hover:text-[#0A4333] font-semibold text-xs bg-[#F4FBF7] hover:bg-[#EEF9F4] rounded-xl transition-all cursor-pointer flex items-center gap-1 border border-[#D1E7DD] shrink-0"
             >
               <span>{isExpanded ? 'Tutup Pengaturan' : 'Buka Pengaturan'}</span>
               {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </button>
           </div>
 
-          {/* Quick Test Voice Buttons Grid (1 row mobile precision) */}
-          <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+          {/* Quick Test Voice Buttons Grid */}
+          <div className="grid grid-cols-3 gap-2">
             <button
               type="button"
               onClick={() => handleTestVoice('WELCOME')}
               disabled={isTesting}
-              className={`py-2 px-2 rounded-xl border text-[10px] sm:text-xs font-extrabold transition-all flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 active:scale-95 ${
+              className={`min-h-11 py-2 px-2 rounded-xl border text-xs font-semibold transition-all flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 active:scale-95 ${
                 activeTestType === 'WELCOME'
-                  ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm shadow-emerald-600/30 ring-2 ring-emerald-500/20'
-                  : 'bg-white hover:bg-emerald-50 text-emerald-900 border-emerald-200/90 shadow-2xs'
+                  ? 'bg-[#0D5C46] text-white border-[#0D5C46]'
+                  : 'bg-[#F4FBF7] hover:bg-[#EEF9F4] text-[#0B291F] border-[#D1E7DD]'
               }`}
             >
               {activeTestType === 'WELCOME' ? (
-                <Volume2 className="w-3.5 h-3.5 animate-bounce text-white" />
+                <Volume2 className="w-3.5 h-3.5 animate-bounce text-[#DEF022]" />
               ) : (
-                <SunMedium className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <SunMedium className="w-3.5 h-3.5 text-[#0D5C46] shrink-0" />
               )}
               <span className="truncate">Tes Sapaan</span>
             </button>
@@ -319,16 +319,16 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
               type="button"
               onClick={() => handleTestVoice('CHECK_IN')}
               disabled={isTesting}
-              className={`py-2 px-2 rounded-xl border text-[10px] sm:text-xs font-extrabold transition-all flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 active:scale-95 ${
+              className={`min-h-11 py-2 px-2 rounded-xl border text-xs font-semibold transition-all flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 active:scale-95 ${
                 activeTestType === 'CHECK_IN'
-                  ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm shadow-emerald-600/30 ring-2 ring-emerald-500/20'
-                  : 'bg-white hover:bg-emerald-50 text-emerald-900 border-emerald-200/90 shadow-2xs'
+                  ? 'bg-[#0D5C46] text-white border-[#0D5C46]'
+                  : 'bg-[#F4FBF7] hover:bg-[#EEF9F4] text-[#0B291F] border-[#D1E7DD]'
               }`}
             >
               {activeTestType === 'CHECK_IN' ? (
-                <Volume2 className="w-3.5 h-3.5 animate-bounce text-white" />
+                <Volume2 className="w-3.5 h-3.5 animate-bounce text-[#DEF022]" />
               ) : (
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#0D5C46] shrink-0" />
               )}
               <span className="truncate">Tes Masuk</span>
             </button>
@@ -337,16 +337,16 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
               type="button"
               onClick={() => handleTestVoice('CHECK_OUT')}
               disabled={isTesting}
-              className={`py-2 px-2 rounded-xl border text-[10px] sm:text-xs font-extrabold transition-all flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 active:scale-95 ${
+              className={`min-h-11 py-2 px-2 rounded-xl border text-xs font-semibold transition-all flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 active:scale-95 ${
                 activeTestType === 'CHECK_OUT'
-                  ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm shadow-emerald-600/30 ring-2 ring-emerald-500/20'
-                  : 'bg-white hover:bg-emerald-50 text-emerald-900 border-emerald-200/90 shadow-2xs'
+                  ? 'bg-[#0D5C46] text-white border-[#0D5C46]'
+                  : 'bg-[#F4FBF7] hover:bg-[#EEF9F4] text-[#0B291F] border-[#D1E7DD]'
               }`}
             >
               {activeTestType === 'CHECK_OUT' ? (
-                <Volume2 className="w-3.5 h-3.5 animate-bounce text-white" />
+                <Volume2 className="w-3.5 h-3.5 animate-bounce text-[#DEF022]" />
               ) : (
-                <LogOut className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                <LogOut className="w-3.5 h-3.5 text-[#0D5C46] shrink-0" />
               )}
               <span className="truncate">Tes Pulang</span>
             </button>
@@ -354,73 +354,73 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
 
           {/* Expanded Advanced Voice Model & Text Customization Controls */}
           {isExpanded && (
-            <div className="p-3.5 sm:p-4 bg-white/95 backdrop-blur-xs rounded-xl sm:rounded-2xl border border-emerald-200/80 space-y-4 shadow-sm animate-fadeIn">
+            <div className="p-3.5 sm:p-4 bg-[#F4FBF7] rounded-2xl border border-[#D1E7DD] space-y-4 animate-fadeIn">
               {/* 1. Voice Model Selector */}
               <div className="space-y-1.5">
-                <label className="flex items-center gap-1.5 text-xs font-extrabold text-[#023246]">
-                  <Mic className="w-3.5 h-3.5 text-emerald-700" />
+                <label className="flex items-center gap-1.5 text-xs font-semibold text-[#0B291F]">
+                  <Mic className="w-3.5 h-3.5 text-[#0D5C46]" />
                   <span>Model Suara Synthesizer:</span>
                 </label>
                 <select
                   value={config.selectedVoiceURI}
                   onChange={(e) => handleChange('selectedVoiceURI', e.target.value)}
-                  className="w-full min-h-11 p-2.5 bg-slate-50 border border-slate-300 text-base sm:text-xs font-bold text-slate-800 rounded-xl outline-none ring-offset-1 focus:ring-2 focus:ring-emerald-500 transition-all"
+                  className="w-full min-h-11 p-2.5 bg-white border border-[#D1E7DD] text-base sm:text-sm font-medium text-[#0B291F] rounded-xl outline-none focus:ring-2 focus:ring-[#0D5C46] transition-all"
                 >
-                  <option value="DEFAULT_ID">Otomatis (Bahasa Indonesia Standard)</option>
+                  <option value="DEFAULT_ID">Otomatis (Bahasa Indonesia Standar)</option>
                   {availableVoices.map((v) => (
                     <option key={v.voiceURI} value={v.voiceURI}>
                       {v.name} ({v.lang}) {v.lang.includes('id') || v.name.toLowerCase().includes('indonesia') ? '[Bahasa Indonesia]' : ''}
                     </option>
                   ))}
                 </select>
-                <p className="text-[10px] text-slate-500 font-medium leading-normal flex items-center gap-1">
-                  <Sparkles className="w-3 h-3 text-amber-500 shrink-0" />
+                <p className="text-xs text-[#4A7364] font-medium leading-normal flex items-center gap-1">
+                  <Sparkles className="w-3.5 h-3.5 text-[#0D5C46] shrink-0" />
                   <span>Sistem otomatis mendeteksi model suara Bahasa Indonesia dari HP/Laptop Anda.</span>
                 </p>
               </div>
 
               {/* 2. Preset Suara Cepat (1-Tap Presets) */}
               <div className="space-y-1.5 pt-1">
-                <div className="flex items-center justify-between text-xs font-extrabold text-[#023246]">
+                <div className="flex items-center justify-between text-xs font-semibold text-[#0B291F]">
                   <span className="flex items-center gap-1">
-                    <Zap className="w-3.5 h-3.5 text-amber-500" />
+                    <Zap className="w-3.5 h-3.5 text-[#0D5C46]" />
                     <span>Preset Karakter Suara:</span>
                   </span>
-                  <span className="text-[10px] text-slate-400 font-medium">1-Tap Atur Suara</span>
+                  <span className="text-xs text-[#4A7364] font-medium">1-Tap Atur Suara</span>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
                   <button
                     type="button"
                     onClick={() => handleApplyPreset(1.0, 0.95, 'Standard')}
-                    className="min-h-10 p-1.5 bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 rounded-lg text-[11px] font-bold text-slate-700 hover:text-emerald-900 text-center transition-all cursor-pointer"
+                    className="min-h-11 p-2 bg-white hover:bg-[#EBF9C5] border border-[#D1E7DD] rounded-xl text-xs font-semibold text-[#0B291F] text-center transition-all cursor-pointer"
                   >
-                    Standard
+                    Standar
                   </button>
                   <button
                     type="button"
                     onClick={() => handleApplyPreset(1.25, 1.0, 'Wanita')}
-                    className="min-h-10 p-1.5 bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 rounded-lg text-[11px] font-bold text-slate-700 hover:text-emerald-900 text-center transition-all cursor-pointer"
+                    className="min-h-11 p-2 bg-white hover:bg-[#EBF9C5] border border-[#D1E7DD] rounded-xl text-xs font-semibold text-[#0B291F] text-center transition-all cursor-pointer"
                   >
                     Wanita
                   </button>
                   <button
                     type="button"
                     onClick={() => handleApplyPreset(1.38, 1.05, 'Tinggi')}
-                    className="min-h-10 p-1.5 bg-pink-50/80 hover:bg-pink-100 border border-pink-200 hover:border-pink-300 rounded-lg text-[11px] font-bold text-pink-700 hover:text-pink-900 text-center transition-all cursor-pointer col-span-2 sm:col-span-1 shadow-2xs"
+                    className="min-h-11 p-2 bg-[#F2FBC2] hover:bg-[#DEF022] border border-[#DEF022] rounded-xl text-xs font-semibold text-[#0B291F] text-center transition-all cursor-pointer col-span-2 sm:col-span-1"
                   >
                     Tinggi (1.38)
                   </button>
                   <button
                     type="button"
                     onClick={() => handleApplyPreset(0.85, 0.9, 'Pria')}
-                    className="min-h-10 p-1.5 bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 rounded-lg text-[11px] font-bold text-slate-700 hover:text-emerald-900 text-center transition-all cursor-pointer"
+                    className="min-h-11 p-2 bg-white hover:bg-[#EBF9C5] border border-[#D1E7DD] rounded-xl text-xs font-semibold text-[#0B291F] text-center transition-all cursor-pointer"
                   >
                     Pria (Berat)
                   </button>
                   <button
                     type="button"
                     onClick={() => handleApplyPreset(1.0, 1.15, 'Cepat')}
-                    className="min-h-10 p-1.5 bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 rounded-lg text-[11px] font-bold text-slate-700 hover:text-emerald-900 text-center transition-all cursor-pointer"
+                    className="min-h-11 p-2 bg-white hover:bg-[#EBF9C5] border border-[#D1E7DD] rounded-xl text-xs font-semibold text-[#0B291F] text-center transition-all cursor-pointer"
                   >
                     Cepat (1.15x)
                   </button>
@@ -429,13 +429,13 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
 
               {/* 3. Pitch & Speed Sliders */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
-                <div className="space-y-1.5 p-2.5 bg-slate-50/80 rounded-xl border border-slate-200/70">
-                  <div className="flex justify-between text-xs font-bold text-slate-700">
+                <div className="space-y-1.5 p-3 bg-white rounded-xl border border-[#D1E7DD]">
+                  <div className="flex justify-between text-xs font-semibold text-[#0B291F]">
                     <span className="flex items-center gap-1">
-                      <Sliders className="w-3.5 h-3.5 text-emerald-600" />
+                      <Sliders className="w-3.5 h-3.5 text-[#0D5C46]" />
                       <span>Nada Suara (Pitch)</span>
                     </span>
-                    <span className="font-mono text-emerald-700 bg-emerald-100 px-1.5 py-0.2 rounded-md text-[11px]">
+                    <span className="font-mono text-[#0B291F] bg-[#EBF9C5] px-2 py-0.5 rounded-full text-xs">
                       {config.pitch}
                     </span>
                   </div>
@@ -446,21 +446,21 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
                     step="0.05"
                     value={config.pitch}
                     onChange={(e) => handleChange('pitch', parseFloat(e.target.value))}
-                    className="w-full accent-emerald-600 cursor-pointer h-2 bg-slate-200 rounded-lg"
+                    className="w-full accent-[#0D5C46] cursor-pointer h-2 bg-[#EEF9F4] rounded-lg"
                   />
-                  <div className="flex justify-between text-[9px] text-slate-500 font-bold">
+                  <div className="flex justify-between text-xs text-[#4A7364] font-medium">
                     <span>Berat / Pria (0.5)</span>
                     <span>Tinggi / Wanita (1.5)</span>
                   </div>
                 </div>
 
-                <div className="space-y-1.5 p-2.5 bg-slate-50/80 rounded-xl border border-slate-200/70">
-                  <div className="flex justify-between text-xs font-bold text-slate-700">
+                <div className="space-y-1.5 p-3 bg-white rounded-xl border border-[#D1E7DD]">
+                  <div className="flex justify-between text-xs font-semibold text-[#0B291F]">
                     <span className="flex items-center gap-1">
-                      <Zap className="w-3.5 h-3.5 text-emerald-600" />
+                      <Zap className="w-3.5 h-3.5 text-[#0D5C46]" />
                       <span>Kecepatan (Rate)</span>
                     </span>
-                    <span className="font-mono text-emerald-700 bg-emerald-100 px-1.5 py-0.2 rounded-md text-[11px]">
+                    <span className="font-mono text-[#0B291F] bg-[#EBF9C5] px-2 py-0.5 rounded-full text-xs">
                       {config.rate}x
                     </span>
                   </div>
@@ -471,9 +471,9 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
                     step="0.05"
                     value={config.rate}
                     onChange={(e) => handleChange('rate', parseFloat(e.target.value))}
-                    className="w-full accent-emerald-600 cursor-pointer h-2 bg-slate-200 rounded-lg"
+                    className="w-full accent-[#0D5C46] cursor-pointer h-2 bg-[#EEF9F4] rounded-lg"
                   />
-                  <div className="flex justify-between text-[9px] text-slate-500 font-bold">
+                  <div className="flex justify-between text-xs text-[#4A7364] font-medium">
                     <span>Santai (0.7x)</span>
                     <span>Cepat (1.3x)</span>
                   </div>
@@ -481,13 +481,13 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
               </div>
 
               {/* 4. Text Template Editors */}
-              <div className="space-y-3 pt-2 border-t border-slate-100">
+              <div className="space-y-3 pt-2 border-t border-[#E6F2EC]">
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between flex-wrap gap-1">
-                    <span className="font-extrabold text-xs text-[#023246]">
+                    <span className="font-semibold text-xs text-[#0B291F]">
                       Kustomisasi Teks Pengumuman Suara:
                     </span>
-                    <span className="text-[10px] text-slate-500 font-medium">
+                    <span className="text-xs text-[#4A7364] font-medium">
                       Ketuk chip untuk menyisipkan variabel:
                     </span>
                   </div>
@@ -497,21 +497,21 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
                     <button
                       type="button"
                       onClick={() => handleInsertVariable('{nama}')}
-                      className="px-2 py-1 text-[10px] font-mono font-bold bg-emerald-100 hover:bg-emerald-200 text-emerald-800 rounded-md border border-emerald-300/80 transition-all cursor-pointer active:scale-95"
+                      className="min-h-9 px-2.5 py-1 text-xs font-mono font-semibold bg-[#EBF9C5] hover:bg-[#DEF022] text-[#0B291F] rounded-full border border-[#DEF022] transition-all cursor-pointer active:scale-95"
                     >
                       + &#123;nama&#125;
                     </button>
                     <button
                       type="button"
                       onClick={() => handleInsertVariable('{sapaan}')}
-                      className="px-2 py-1 text-[10px] font-mono font-bold bg-teal-100 hover:bg-teal-200 text-teal-800 rounded-md border border-teal-300/80 transition-all cursor-pointer active:scale-95"
+                      className="min-h-9 px-2.5 py-1 text-xs font-mono font-semibold bg-[#EEF9F4] hover:bg-[#EBF9C5] text-[#0D5C46] rounded-full border border-[#D1E7DD] transition-all cursor-pointer active:scale-95"
                     >
                       + &#123;sapaan&#125;
                     </button>
                     <button
                       type="button"
                       onClick={() => handleInsertVariable('{sekolah}')}
-                      className="px-2 py-1 text-[10px] font-mono font-bold bg-sky-100 hover:bg-sky-200 text-sky-800 rounded-md border border-sky-300/80 transition-all cursor-pointer active:scale-95"
+                      className="min-h-9 px-2.5 py-1 text-xs font-mono font-semibold bg-[#EEF9F4] hover:bg-[#EBF9C5] text-[#0D5C46] rounded-full border border-[#D1E7DD] transition-all cursor-pointer active:scale-95"
                     >
                       + &#123;sekolah&#125;
                     </button>
@@ -520,7 +520,7 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
 
                 {/* Welcome Template Input */}
                 <div className="space-y-1">
-                  <label className="block text-[11px] font-bold text-slate-700">
+                  <label className="block text-xs font-semibold text-[#0B291F]">
                     1. Teks Sapaan Selamat Datang:
                   </label>
                   <input
@@ -529,13 +529,13 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
                     onFocus={() => setLastFocusedField('welcomeTemplate')}
                     onChange={(e) => handleChange('welcomeTemplate', e.target.value)}
                     placeholder={DEFAULT_VOICE_CONFIG.welcomeTemplate}
-                    className="w-full min-h-11 p-2.5 bg-slate-50 border border-slate-300 text-base sm:text-xs font-medium text-slate-800 rounded-xl outline-none ring-offset-1 focus:ring-2 focus:ring-emerald-500 transition-all"
+                    className="w-full min-h-11 p-2.5 bg-white border border-[#D1E7DD] text-base sm:text-sm font-medium text-[#0B291F] rounded-xl outline-none focus:ring-2 focus:ring-[#0D5C46] transition-all"
                   />
                 </div>
 
                 {/* Check-In Template Input */}
                 <div className="space-y-1">
-                  <label className="block text-[11px] font-bold text-slate-700">
+                  <label className="block text-xs font-semibold text-[#0B291F]">
                     2. Teks Konfirmasi Absen Masuk:
                   </label>
                   <input
@@ -544,13 +544,13 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
                     onFocus={() => setLastFocusedField('checkInTemplate')}
                     onChange={(e) => handleChange('checkInTemplate', e.target.value)}
                     placeholder={DEFAULT_VOICE_CONFIG.checkInTemplate}
-                    className="w-full min-h-11 p-2.5 bg-slate-50 border border-slate-300 text-base sm:text-xs font-medium text-slate-800 rounded-xl outline-none ring-offset-1 focus:ring-2 focus:ring-emerald-500 transition-all"
+                    className="w-full min-h-11 p-2.5 bg-white border border-[#D1E7DD] text-base sm:text-sm font-medium text-[#0B291F] rounded-xl outline-none focus:ring-2 focus:ring-[#0D5C46] transition-all"
                   />
                 </div>
 
                 {/* Check-Out Template Input */}
                 <div className="space-y-1">
-                  <label className="block text-[11px] font-bold text-slate-700">
+                  <label className="block text-xs font-semibold text-[#0B291F]">
                     3. Teks Konfirmasi Absen Pulang:
                   </label>
                   <input
@@ -559,20 +559,20 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
                     onFocus={() => setLastFocusedField('checkOutTemplate')}
                     onChange={(e) => handleChange('checkOutTemplate', e.target.value)}
                     placeholder={DEFAULT_VOICE_CONFIG.checkOutTemplate}
-                    className="w-full min-h-11 p-2.5 bg-slate-50 border border-slate-300 text-base sm:text-xs font-medium text-slate-800 rounded-xl outline-none ring-offset-1 focus:ring-2 focus:ring-emerald-500 transition-all"
+                    className="w-full min-h-11 p-2.5 bg-white border border-[#D1E7DD] text-base sm:text-sm font-medium text-[#0B291F] rounded-xl outline-none focus:ring-2 focus:ring-[#0D5C46] transition-all"
                   />
                 </div>
               </div>
 
-              {/* Action Buttons Footer (Mobile First Flex Row) */}
-              <div className="flex flex-col-reverse xs:flex-row items-center justify-between gap-2 pt-2 border-t border-slate-100">
+              {/* Action Buttons Footer */}
+              <div className="flex flex-col-reverse xs:flex-row items-center justify-between gap-2 pt-2 border-t border-[#E6F2EC]">
                 <button
                   type="button"
                   onClick={handleResetDefault}
-                  className="w-full xs:w-auto px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl border border-slate-300 transition-all cursor-pointer flex items-center justify-center gap-1.5 active:scale-95"
+                  className="w-full xs:w-auto min-h-11 px-3.5 py-2 bg-white hover:bg-[#EEF9F4] text-[#0B291F] font-semibold text-xs rounded-xl border border-[#D1E7DD] transition-all cursor-pointer flex items-center justify-center gap-1.5 active:scale-95"
                 >
-                  <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
-                  <span>Reset Default</span>
+                  <RotateCcw className="w-3.5 h-3.5 text-[#0D5C46]" />
+                  <span>Reset Standar</span>
                 </button>
 
                 <button
@@ -594,9 +594,9 @@ export const VoiceSettingsCard: React.FC<VoiceSettingsCardProps> = ({
                       );
                     }
                   }}
-                  className="w-full xs:w-auto min-h-11 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 active:scale-95 disabled:opacity-50"
+                  className="w-full xs:w-auto min-h-11 px-4 py-2 bg-[#0D5C46] hover:bg-[#0A4333] text-white font-semibold text-xs rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 active:scale-95 disabled:opacity-50"
                 >
-                  <Save className="w-3.5 h-3.5 text-white" />
+                  <Save className="w-3.5 h-3.5 text-[#DEF022]" />
                   <span>{isSyncingCloud ? 'Menyimpan...' : 'Simpan & Tes Suara'}</span>
                 </button>
               </div>

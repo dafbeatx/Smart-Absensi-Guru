@@ -827,8 +827,13 @@ html.dark .bg-\[\#EEF9F3\] {
 }
 
 html.dark .border-\[\#D1E7DD\],
-html.dark .border-\[\#A3D9C3\] {
+html.dark .border-\[\#A3D9C3\],
+html.dark .border-\[\#E6F2EC\] {
   border-color: rgba(52, 211, 153, 0.25) !important;
+}
+
+html.dark .divide-\[\#E6F2EC\] > :not(:last-child) {
+  border-color: rgba(52, 211, 153, 0.22) !important;
 }
 
 html.dark .text-\[\#0B291F\],
@@ -839,6 +844,21 @@ html.dark .text-\[\#2D4F42\] {
 html.dark .text-\[\#4A7364\],
 html.dark .text-\[\#3A6655\] {
   color: #A7F3D0 !important;
+}
+
+html.dark .bg-\[\#0D5C46\] .text-\[\#EAF89B\],
+html.dark .bg-\[\#0A4333\] .text-\[\#EAF89B\],
+html.dark .text-\[\#EAF89B\] {
+  color: #EAF89B !important;
+}
+
+html.dark .bg-\[\#0D5C46\] .text-\[\#DEF022\],
+html.dark .bg-\[\#0A4333\] .text-\[\#DEF022\] {
+  color: #DEF022 !important;
+}
+
+html.dark .border-\[\#DEF022\] {
+  border-color: #DEF022 !important;
 }
 
 html.dark .bg-\[\#DEF022\],

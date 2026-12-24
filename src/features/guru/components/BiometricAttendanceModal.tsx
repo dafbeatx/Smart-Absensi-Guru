@@ -668,23 +668,23 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
         ) : /* State 0: Fitur Sidik Jari Terkunci (< 200 Poin Bulan Berjalan WIB) */
         isBiometricLocked && biometricGate ? (
           <div className="py-4 space-y-4">
-            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+            <div className="p-4 rounded-2xl bg-[#F4FBF7] border border-[#D1E7DD] space-y-3">
               <div className="flex items-start gap-3">
-                <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 flex items-center justify-center shrink-0">
-                  <Lock className="w-5 h-5" />
+                <div className="w-11 h-11 rounded-xl bg-[#F2FBC2] border border-[#DEF022] text-[#0B291F] flex items-center justify-center shrink-0">
+                  <Lock className="w-5 h-5 text-[#0D5C46]" />
                 </div>
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <h3 className="text-sm sm:text-base font-bold text-slate-900">
+                    <h3 className="text-sm sm:text-base font-bold text-[#0B291F]">
                       Fitur Sidik Jari Terkunci
                     </h3>
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-200 tabular-nums">
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#DEF022] text-[#0B291F] tabular-nums">
                       {biometricGate.currentPoints} / {biometricGate.requiredPoints} Poin
                     </span>
                   </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">
+                  <p className="text-xs text-[#4A7364] leading-relaxed">
                     Untuk menjaga ketertiban bersama, fitur Sidik Jari HP memerlukan{' '}
-                    <strong className="text-slate-900">{biometricGate.requiredPoints} poin</strong> pada bulan{' '}
+                    <strong className="text-[#0B291F]">{biometricGate.requiredPoints} poin</strong> pada bulan{' '}
                     {formatIndonesianMonthLabel(biometricGate.currentMonthWib)}. Anda dapat menukar poin dari saldo akumulasi atau melakukan{' '}
                     <strong className="text-[#0D5C46]">Scan QR di sekolah</strong>.
                   </p>
@@ -692,11 +692,11 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
               </div>
 
               <div className="space-y-1.5">
-                <div className="flex justify-between text-[11px] font-semibold text-slate-600 tabular-nums">
+                <div className="flex justify-between text-[11px] font-semibold text-[#4A7364] tabular-nums">
                   <span>Progres Bulan Ini</span>
                   <span>{biometricGate.progressPct}% ({biometricGate.remainingPoints} poin lagi)</span>
                 </div>
-                <div className="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden">
+                <div className="w-full h-2.5 rounded-full bg-[#D1E7DD] overflow-hidden">
                   <div
                     className="h-full bg-[#0D5C46] rounded-full transition-all"
                     style={{ width: `${biometricGate.progressPct}%` }}
@@ -705,10 +705,10 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
               </div>
 
               {biometricGate.canRedeemFromAccumulation && (
-                <div className="p-3 rounded-xl bg-emerald-50/80 border border-emerald-200 space-y-2.5">
-                  <p className="text-xs text-slate-800 leading-relaxed">
+                <div className="p-3 rounded-xl bg-[#EEF9F4] border border-[#D1E7DD] space-y-2.5">
+                  <p className="text-xs text-[#0B291F] leading-relaxed">
                     Saldo akumulasi Anda{' '}
-                    <strong className="text-slate-900 tabular-nums">
+                    <strong className="text-[#0B291F] tabular-nums">
                       {biometricGate.accumulatedBalance} poin
                     </strong>
                     . Tukar{' '}
@@ -722,7 +722,7 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
                     variant="primary"
                     disabled={isRedeemingPoints}
                     onClick={() => void handleRedeemForBiometric()}
-                    className="w-full min-h-12 py-3 text-xs font-bold bg-[#0D5C46] hover:bg-[#094736] flex items-center justify-center gap-2"
+                    className="w-full min-h-12 py-3 text-xs font-bold bg-[#0D5C46] hover:bg-[#0A4333] flex items-center justify-center gap-2"
                   >
                     <ArrowRightLeft className="w-4 h-4 shrink-0" />
                     <span>
@@ -817,11 +817,11 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
             )}
             {/* Banner WhatsApp / WebView In-App Browser Warning */}
             {isWebView && (
-              <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-xs flex items-start gap-2.5">
+              <div className="p-3.5 rounded-2xl bg-[#F2FBC2] border border-[#DEF022] text-[#0B291F] text-xs flex items-start gap-2.5">
                 <SagaEmergencySosIcon className="w-5 h-5 shrink-0 mt-0.5" />
                 <div className="space-y-1">
-                  <p className="font-bold text-amber-950">Perhatian: Browser Internal WhatsApp</p>
-                  <p className="text-xs text-amber-900 leading-relaxed">
+                  <p className="font-bold text-[#0B291F]">Perhatian: Browser Internal WhatsApp</p>
+                  <p className="text-xs text-[#4A7364] leading-relaxed">
                     Anda sedang membuka aplikasi di browser internal WhatsApp. Sensor sidik jari (WebAuthn) mungkin dibatasi oleh aplikasi.
                     Jika gagal, silakan <strong>salin tautan dan buka di aplikasi Google Chrome</strong>.
                   </p>
@@ -830,7 +830,7 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
             )}
 
             {/* 1. KOTAK INFORMASI LOKASI GPS & RADIUS SEKOLAH */}
-            <div className="p-3.5 rounded-2xl bg-[#F8FAFC] border border-slate-200 space-y-2.5">
+            <div className="p-3.5 rounded-2xl bg-[#F4FBF7] border border-[#D1E7DD] space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                   <SagaMapPinIcon className="w-4 h-4 shrink-0" />
@@ -875,15 +875,15 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
                   </div>
                 </div>
               ) : gpsSignalState === 'APPROXIMATE' || gpsSignalState === 'WEAK' ? (
-                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs flex items-start gap-2.5">
+                <div className="p-3 rounded-xl bg-[#F2FBC2] border border-[#DEF022] text-[#0B291F] text-xs flex items-start gap-2.5">
                   <SagaDeviceShieldIcon className="w-5 h-5 shrink-0 mt-0.5" />
                   <div className="space-y-1">
-                    <p className="font-bold text-amber-950">
+                    <p className="font-bold text-[#0B291F]">
                       {gpsSignalState === 'APPROXIMATE'
                         ? `Lokasi Perkiraan Terdeteksi (±${Math.round(gpsCoords?.accuracy || 0)}m)`
                         : `Sinyal GPS Belum Cukup Akurat (±${Math.round(gpsCoords?.accuracy || 0)}m)`}
                     </p>
-                    <p className="text-xs text-amber-900 leading-relaxed">
+                    <p className="text-xs text-[#4A7364] leading-relaxed">
                       Aktifkan <strong>Lokasi Akurat (Precise)</strong> di pengaturan HP, matikan mode Hemat Daya, dan bergeser sebentar ke dekat jendela atau teras sekolah lalu tekan Cek Ulang GPS.
                     </p>
                   </div>
@@ -912,10 +912,10 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
                   onClick={isEnrolled ? handleTriggerBiometricAttendance : handleEnrollBiometric}
                   className={`relative w-24 h-24 rounded-full flex items-center justify-center transition-colors cursor-pointer shadow-sm active:scale-95 min-h-24 min-w-24 mx-auto ${
                     !isInsideGeofence
-                      ? 'bg-slate-100 text-slate-400 cursor-not-allowed border-2 border-slate-300'
+                      ? 'bg-[#F4FBF7] text-[#4A7364] cursor-not-allowed border-2 border-[#D1E7DD]'
                       : isVerifyingBio
-                      ? 'bg-amber-100 text-amber-800 border-2 border-amber-300'
-                      : 'bg-[#0D5C46] hover:bg-[#094736] text-white border-2 border-[#094736]'
+                      ? 'bg-[#EBF9C5] text-[#0B291F] border-2 border-[#DEF022]'
+                      : 'bg-[#0D5C46] hover:bg-[#0A4333] text-white border-2 border-[#0A4333]'
                   }`}
                   title="Sentuh untuk verifikasi sidik jari"
                 >
@@ -955,7 +955,7 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
                 bioError.includes('belum dibuka');
 
               return (
-                <div className={`p-3.5 rounded-2xl border ${isTiming ? 'bg-amber-50 border-amber-200 text-amber-950' : 'bg-rose-50 border-rose-200 text-rose-950'} text-xs space-y-2 text-left`}>
+                <div className={`p-3.5 rounded-2xl border ${isTiming ? 'bg-[#F2FBC2] border-[#DEF022] text-[#0B291F]' : 'bg-rose-50 border-rose-200 text-rose-950'} text-xs space-y-2 text-left`}>
                   <div className="flex items-start gap-2.5">
                     {isTiming ? (
                       <SagaClockStatusIcon className="w-5 h-5 shrink-0 mt-0.5" />
@@ -963,21 +963,21 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
                       <SagaEmergencySosIcon className="w-5 h-5 shrink-0 mt-0.5" />
                     )}
                     <div className="space-y-1 flex-1">
-                      <p className={`font-bold ${isTiming ? 'text-amber-950' : 'text-rose-900'}`}>
+                      <p className={`font-bold ${isTiming ? 'text-[#0B291F]' : 'text-rose-900'}`}>
                         {isTiming ? 'Jadwal Presensi Belum Sesuai' : 'Kendala Verifikasi:'}
                       </p>
-                      <p className={`text-xs ${isTiming ? 'text-amber-900' : 'text-rose-800'} leading-relaxed whitespace-pre-line font-normal`}>
+                      <p className={`text-xs ${isTiming ? 'text-[#4A7364]' : 'text-rose-800'} leading-relaxed whitespace-pre-line font-normal`}>
                         {bioError}
                       </p>
                     </div>
                   </div>
 
                   {isTiming && (
-                    <div className="bg-white border border-amber-200 rounded-xl p-2.5 text-xs text-slate-700 space-y-1">
-                      <span className="font-bold text-amber-900 block">Jadwal Presensi Sekolah (GMT+7 Jakarta):</span>
+                    <div className="bg-white border border-[#D1E7DD] rounded-xl p-2.5 text-xs text-[#0B291F] space-y-1">
+                      <span className="font-bold text-[#0D5C46] block">Jadwal Presensi Sekolah (GMT+7 Jakarta):</span>
                       <div className="grid grid-cols-2 gap-1 text-[11px]">
                         <div>• Masuk: <strong>Mulai 06.00 WIB</strong></div>
-                        <div>• Pulang: <strong>Mulai 12.00 WIB</strong> <span className="text-amber-800 font-semibold">(Jum'at 10.00)</span></div>
+                        <div>• Pulang: <strong>Mulai 12.00 WIB</strong> <span className="text-[#0D5C46] font-semibold">(Jum'at 10.00)</span></div>
                       </div>
                     </div>
                   )}
@@ -987,13 +987,13 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
 
             {/* Peringatan jika konteks tidak aman, browser tidak mendukung WebAuthn, atau HP tanpa sensor sidik jari */}
             {(!isSecureCtx || !isBiometricSupported || hasPlatformSensor === false) && (
-              <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-xs text-left space-y-1.5">
-                <p className="font-bold text-amber-950">
+              <div className="p-3.5 rounded-2xl bg-[#F2FBC2] border border-[#DEF022] text-[#0B291F] text-xs text-left space-y-1.5">
+                <p className="font-bold text-[#0B291F]">
                   {!isSecureCtx || !isBiometricSupported
                     ? 'Browser Tidak Mendukung Biometrik'
                     : 'Sensor Sidik Jari HP Tidak Tersedia'}
                 </p>
-                <p className="text-xs text-amber-900 leading-relaxed">
+                <p className="text-xs text-[#4A7364] leading-relaxed">
                   {biometricHardwareReason ||
                     'Gunakan Google Chrome Android versi terbaru atau beralih ke metode Scan QR / Kode Presensi Sekolah di bawah.'}
                 </p>
@@ -1001,13 +1001,13 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
             )}
 
             {/* Action Buttons */}
-            <div className="pt-2 border-t border-slate-100 space-y-2">
+            <div className="pt-2 border-t border-[#E6F2EC] space-y-2">
               <Button
                 variant="primary"
                 disabled={!isInsideGeofence || isVerifyingBio || !isSecureCtx || !isBiometricSupported || hasPlatformSensor === false}
                 onClick={isEnrolled ? handleTriggerBiometricAttendance : handleEnrollBiometric}
                 leftIcon={<SagaFingerprintIcon tone="dark" className="w-5 h-5 shrink-0" />}
-                className="w-full py-3.5 text-xs font-bold min-h-12 bg-[#0D5C46] hover:bg-[#094736] cursor-pointer"
+                className="w-full py-3.5 text-xs font-bold min-h-12 bg-[#0D5C46] hover:bg-[#0A4333] cursor-pointer"
               >
                 {isVerifyingBio
                   ? 'MEMPROSES SENSOR...'
@@ -1024,10 +1024,10 @@ export const BiometricAttendanceModal: React.FC<BiometricAttendanceModalProps> =
                   type="button"
                   disabled={isVerifyingBio}
                   onClick={handleResetAndReEnroll}
-                  className="w-full py-2.5 px-3 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 active:scale-[0.99] text-amber-950 text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer min-h-11"
+                  className="w-full py-2.5 px-3 rounded-xl border border-[#DEF022] bg-[#F2FBC2] hover:bg-[#EBF9C5] active:scale-[0.99] text-[#0B291F] text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer min-h-11"
                   title="Gunakan ini jika sidik jari tidak merespons atau Anda baru mengubah kunci layar HP"
                 >
-                  <SagaRefreshSyncIcon className="w-4 h-4 shrink-0" />
+                  <SagaRefreshSyncIcon className="w-4 h-4 shrink-0 text-[#0D5C46]" />
                   <span>Daftar Ulang Sidik Jari di HP Ini</span>
                 </button>
               )}

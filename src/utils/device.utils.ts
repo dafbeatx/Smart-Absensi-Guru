@@ -593,26 +593,26 @@ export function resolveDeviceBindingDisplay(
   }
 
   let badgeText = 'BELUM TERIKAT HP';
-  let badgeClassName = 'bg-amber-100 text-amber-900 border-amber-300';
+  let badgeClassName = 'bg-[#F4FBF7] text-[#4A7364] border-[#D1E7DD]';
 
   if (binding.is_multi_device_exempt) {
     badgeText = 'MULTI-PERANGKAT RESMI';
-    badgeClassName = 'bg-sky-100 text-sky-900 border-sky-300';
+    badgeClassName = 'bg-[#EEF9F4] text-[#0D5C46] border-[#D1E7DD]';
   } else if (binding.conflict_type === 'DESKTOP_SITE_ON_MOBILE' || currentMeta.isDesktopSiteOnMobile) {
     badgeText = 'MODE SITUS DESKTOP';
-    badgeClassName = 'bg-amber-100 text-amber-900 border-amber-300';
+    badgeClassName = 'bg-[#F2FBC2] text-[#0B291F] border-[#DEF022]';
   } else if (binding.is_desktop_mode) {
     badgeText = 'MODE LAPTOP / DESKTOP';
-    badgeClassName = 'bg-sky-100 text-sky-900 border-sky-300';
+    badgeClassName = 'bg-[#EEF9F4] text-[#0D5C46] border-[#D1E7DD]';
   } else if (binding.status === 'ACTIVE') {
     badgeText = 'TERIKAT AKTIF (1 HP)';
-    badgeClassName = 'bg-emerald-100 text-emerald-900 border-emerald-300';
+    badgeClassName = 'bg-[#EBF9C5] text-[#0B291F] border-[#DEF022]';
   } else if (binding.status === 'DIFFERENT_DEVICE') {
     badgeText = 'HP BERBEDA (DIBLOKIR)';
-    badgeClassName = 'bg-red-100 text-red-900 border-red-300';
+    badgeClassName = 'bg-rose-50 text-rose-800 border-rose-200';
   } else if (binding.status === 'UNAVAILABLE') {
     badgeText = 'MENUNGGU VERIFIKASI';
-    badgeClassName = 'bg-orange-100 text-orange-900 border-orange-300';
+    badgeClassName = 'bg-[#F4FBF7] text-[#4A7364] border-[#D1E7DD]';
   }
 
   return {

@@ -28,7 +28,25 @@ import {
   RefreshCw,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
   ShieldCheck,
+  Clock,
+  Shield,
+  Sunrise,
+  Flame,
+  Ban,
+  Scale,
+  Medal,
+  Crown,
+  Calendar,
+  Globe,
+  ClipboardList,
+  Lightbulb,
+  ScrollText,
+  Handshake,
+  Zap,
+  Star,
+  Heart,
 } from 'lucide-react';
 
 export interface TeacherDisciplineBadgeModalProps {
@@ -550,7 +568,7 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
         id: 'badge_discipline',
         title: 'Guru Terdisiplin Waktu',
         category: 'DISCIPLINE' as const,
-        icon: '🎖️',
+        icon: 'DISCIPLINE',
         description: 'Menjaga persentase kehadiran tepat waktu di atas 70% pada bulan berjalan.',
         isUnlocked: onTimeCount >= 1 && onTimePercentage >= 70,
         progressPercent: Math.min(100, Math.round(onTimePercentage)),
@@ -559,7 +577,7 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
         id: 'badge_duty',
         title: 'Piket Responsif & Teladan',
         category: 'DUTY' as const,
-        icon: '🛡️',
+        icon: 'DUTY',
         description: 'Aktif bertugas sebagai Guru Piket harian dan membina ketertiban sekolah.',
         isUnlocked: piketCount > 0,
         progressPercent: piketCount > 0 ? 100 : 0,
@@ -568,7 +586,7 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
         id: 'badge_perfect',
         title: '100% Kehadiran Sempurna',
         category: 'PERFECT' as const,
-        icon: '🌟',
+        icon: 'PERFECT',
         description: 'Tercatat hadir tepat waktu tanpa ada keterlambatan di bulan berjalan.',
         isUnlocked: totalMasuk >= 3 && terlambatCount === 0,
         progressPercent: terlambatCount === 0 && totalMasuk > 0 ? 100 : Math.max(0, 100 - terlambatCount * 25),
@@ -577,7 +595,7 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
         id: 'badge_dedication',
         title: 'Dedikasi & Konsistensi Pendidik',
         category: 'DEDICATION' as const,
-        icon: '💚',
+        icon: 'DEDICATION',
         description: 'Konsisten hadir di sekolah memenuhi jam kerja dan amanah mengajar siswa.',
         isUnlocked: totalMasuk >= 3,
         progressPercent: Math.min(100, Math.round((totalMasuk / 5) * 100)),
@@ -596,46 +614,46 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
         role="dialog"
         aria-modal="true"
         aria-labelledby="leaderboard-fullscreen-title"
-        className="fixed inset-0 z-50 flex flex-col bg-[#F8FAFC] text-slate-800 overflow-hidden font-sans animate-fadeIn"
+        className="fixed inset-0 z-[80] flex flex-col bg-[#F4FBF7] text-[#0B291F] overflow-hidden font-sans animate-fadeIn"
       >
         {/* ── 1. FULLSCREEN TOPBAR HEADER ───────────────────────────────────── */}
-        <header className="px-4 py-3 sm:px-6 sm:py-3.5 bg-white border-b border-slate-200 flex items-center justify-between shrink-0 shadow-2xs">
+        <header className="px-4 py-3 sm:px-6 sm:py-3.5 bg-white border-b border-[#D1E7DD] flex items-center justify-between shrink-0 shadow-2xs">
           <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
             <button
               type="button"
               onClick={selectedTeacher ? () => setSelectedTeacher(null) : onClose}
-              className="p-2 -ml-1 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors flex items-center gap-1.5 text-xs font-semibold shrink-0 cursor-pointer"
+              className="p-2 -ml-1 min-h-11 min-w-11 rounded-xl text-[#0B291F] hover:bg-[#EEF9F4] transition-colors flex items-center justify-center gap-1.5 text-xs font-semibold shrink-0 cursor-pointer"
               title={selectedTeacher ? 'Kembali ke Klasemen' : 'Kembali ke Dashboard'}
             >
-              <ArrowLeft className="w-5 h-5 text-slate-600" />
+              <ArrowLeft className="w-5 h-5 text-[#0D5C46]" />
               <span className="hidden sm:inline">{selectedTeacher ? 'Daftar' : 'Kembali'}</span>
             </button>
 
-            <div className="h-6 w-px bg-slate-200 hidden sm:block shrink-0" />
+            <div className="h-6 w-px bg-[#D1E7DD] hidden sm:block shrink-0" />
 
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-linear-to-br from-[#18536B] to-[#023246] text-white flex items-center justify-center shadow-xs shrink-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#0D5C46] text-white flex items-center justify-center shadow-xs shrink-0">
               {selectedTeacher ? (
-                <BarChart3 className="w-5 h-5 text-amber-300" />
+                <BarChart3 className="w-5 h-5 text-[#DEF022]" />
               ) : (
-                <Trophy className="w-5 h-5 text-amber-300" />
+                <Trophy className="w-5 h-5 text-[#DEF022]" />
               )}
             </div>
 
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 id="leaderboard-fullscreen-title" className="text-sm sm:text-base font-bold text-slate-900 tracking-tight truncate">
+                <h2 id="leaderboard-fullscreen-title" className="text-sm sm:text-base font-bold text-[#0B291F] tracking-tight truncate">
                   {selectedTeacher
                     ? `Rapor Grafik: ${formatShortTeacherName(selectedTeacher.name)}`
                     : 'Peringkat Poin Terbanyak'}
                 </h2>
-                <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-amber-50 text-amber-800 border border-amber-200 rounded-full shrink-0">
+                <span className="px-2 py-0.5 text-[10px] font-bold bg-[#EBF9C5] text-[#0B291F] border border-[#DEF022] rounded-full shrink-0">
                   Disiplin &amp; Apresiasi
                 </span>
-                <span className="hidden md:inline-flex px-2 py-0.5 text-[10px] font-bold bg-teal-50 text-teal-700 border border-teal-200 rounded-full shrink-0">
+                <span className="hidden md:inline-flex px-2 py-0.5 text-[10px] font-bold bg-[#EEF9F4] text-[#0D5C46] border border-[#D1E7DD] rounded-full shrink-0">
                   {selectedPeriod === 'CURRENT_MONTH' ? currentMeta.badgeSubLabel : prevMeta.badgeSubLabel}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 truncate">
+              <p className="text-[11px] text-[#4A7364] truncate">
                 {selectedTeacher
                   ? 'Grafik Ketepatan Waktu, Konsistensi Mingguan & Riwayat Poin Transparan'
                   : 'Klasemen Performa Kedisiplinan & Akumulasi Poin Guru • SMP Terpadu Al-Ittihadiyah'}
@@ -646,17 +664,17 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
           {/* Right Controls: Period Selector, Sync Status, & Close Button */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {/* Desktop Period Switcher */}
-            <div className="hidden sm:flex items-center p-0.5 bg-slate-100 rounded-xl border border-slate-200">
+            <div className="hidden sm:flex items-center p-0.5 bg-[#F4FBF7] rounded-xl border border-[#D1E7DD]">
               <button
                 type="button"
                 onClick={() => setSelectedPeriod('CURRENT_MONTH')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                   selectedPeriod === 'CURRENT_MONTH'
-                    ? 'bg-white text-[#023246] shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#EBF9C5] text-[#0B291F] shadow-2xs border border-[#DEF022]'
+                    : 'text-[#4A7364] hover:text-[#0B291F]'
                 }`}
               >
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                <span className="w-2 h-2 rounded-full bg-[#0D5C46]" />
                 <span>{currentMeta.label}</span>
               </button>
               <button
@@ -664,11 +682,11 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                 onClick={() => setSelectedPeriod('PREVIOUS_MONTH')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                   selectedPeriod === 'PREVIOUS_MONTH'
-                    ? 'bg-white text-[#023246] shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#EBF9C5] text-[#0B291F] shadow-2xs border border-[#DEF022]'
+                    : 'text-[#4A7364] hover:text-[#0B291F]'
                 }`}
               >
-                <span>🏅</span>
+                <Medal className="w-3.5 h-3.5 text-[#0D5C46]" />
                 <span>{prevMeta.label}</span>
               </button>
             </div>
@@ -676,8 +694,8 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
             {/* Smart Point Sync Status & Action Button */}
             <div className="flex items-center">
               {isSyncing ? (
-                <div className="px-2.5 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 flex items-center gap-1.5 text-xs font-bold animate-pulse shadow-2xs">
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-blue-600 shrink-0" />
+                <div className="px-2.5 py-1.5 rounded-xl bg-[#EBF9C5] border border-[#DEF022] text-[#0B291F] flex items-center gap-1.5 text-xs font-bold animate-pulse shadow-2xs">
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#0D5C46] shrink-0" />
                   <span className="hidden md:inline">Menyinkronkan...</span>
                 </div>
               ) : (
@@ -685,15 +703,15 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                   type="button"
                   onClick={() => handleSyncPoints(true)}
                   title="Sinkronkan ulang seluruh buku besar poin guru dari cloud"
-                  className="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 flex items-center gap-1.5 text-xs font-bold transition-all cursor-pointer active:scale-95 shadow-2xs"
+                  className="px-2.5 py-1.5 min-h-10 rounded-xl bg-[#EEF9F4] hover:bg-[#EBF9C5] border border-[#D1E7DD] text-[#0D5C46] flex items-center gap-1.5 text-xs font-bold transition-all cursor-pointer active:scale-95 shadow-2xs"
                 >
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 animate-ping" />
+                  <span className="w-2 h-2 rounded-full bg-[#0D5C46] shrink-0" />
                   <span className="hidden md:inline">
                     {lastSyncedAt
                       ? `Sinkron (${lastSyncedAt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB)`
                       : 'Poin Sinkron'}
                   </span>
-                  <RefreshCw className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <RefreshCw className="w-3.5 h-3.5 text-[#0D5C46] shrink-0" />
                 </button>
               )}
             </div>
@@ -701,7 +719,7 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
             <button
               type="button"
               onClick={onClose}
-              className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
+              className="w-10 h-10 rounded-xl bg-[#F4FBF7] hover:bg-[#EEF9F4] border border-[#D1E7DD] text-[#0D5C46] flex items-center justify-center transition-colors cursor-pointer"
               aria-label="Tutup Workspace"
             >
               <X className="w-5 h-5" />
@@ -711,70 +729,70 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
 
         {/* ── 2. SUB-TABS NAVIGATION BAR ────────────────────────────────────── */}
         {!selectedTeacher && (
-          <div className="px-4 sm:px-6 bg-white border-b border-slate-200/80 flex items-center justify-between shrink-0 overflow-x-auto no-scrollbar">
+          <div className="px-4 sm:px-6 bg-white border-b border-[#D1E7DD] flex items-center justify-between shrink-0 overflow-x-auto no-scrollbar">
             <div className="flex items-center gap-1 sm:gap-2 py-2">
               <button
                 type="button"
                 onClick={() => setActiveTab('LEADERBOARD')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 ${
+                className={`px-3 py-1.5 min-h-10 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 ${
                   activeTab === 'LEADERBOARD'
-                    ? 'bg-[#023246] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                    ? 'bg-[#0D5C46] text-white shadow-xs'
+                    : 'text-[#4A7364] hover:text-[#0B291F] hover:bg-[#F4FBF7]'
                 }`}
               >
-                <span>🏆</span>
+                <Trophy className="w-3.5 h-3.5" />
                 <span>Klasemen Peringkat ({totalTeachers})</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('HISTORY')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 ${
+                className={`px-3 py-1.5 min-h-10 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 ${
                   activeTab === 'HISTORY'
-                    ? 'bg-[#023246] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                    ? 'bg-[#0D5C46] text-white shadow-xs'
+                    : 'text-[#4A7364] hover:text-[#0B291F] hover:bg-[#F4FBF7]'
                 }`}
               >
-                <span>⭐</span>
+                <Star className="w-3.5 h-3.5" />
                 <span>Riwayat Poin Saya</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('RULES')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 ${
+                className={`px-3 py-1.5 min-h-10 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 ${
                   activeTab === 'RULES'
-                    ? 'bg-[#023246] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                    ? 'bg-[#0D5C46] text-white shadow-xs'
+                    : 'text-[#4A7364] hover:text-[#0B291F] hover:bg-[#F4FBF7]'
                 }`}
               >
-                <span>📊</span>
+                <BarChart3 className="w-3.5 h-3.5" />
                 <span>Sistem &amp; Bobot Poin</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('BADGES')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 ${
+                className={`px-3 py-1.5 min-h-10 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 ${
                   activeTab === 'BADGES'
-                    ? 'bg-[#023246] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                    ? 'bg-[#0D5C46] text-white shadow-xs'
+                    : 'text-[#4A7364] hover:text-[#0B291F] hover:bg-[#F4FBF7]'
                 }`}
               >
-                <span>🎖️</span>
+                <Award className="w-3.5 h-3.5" />
                 <span>Katalog Lencana</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('MESSAGE')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 ${
+                className={`px-3 py-1.5 min-h-10 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shrink-0 ${
                   activeTab === 'MESSAGE'
-                    ? 'bg-[#023246] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                    ? 'bg-[#0D5C46] text-white shadow-xs'
+                    : 'text-[#4A7364] hover:text-[#0B291F] hover:bg-[#F4FBF7]'
                 }`}
               >
-                <span>📜</span>
+                <ScrollText className="w-3.5 h-3.5" />
                 <span>Amanat Kepala Sekolah</span>
               </button>
             </div>
@@ -784,26 +802,26 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
               <button
                 type="button"
                 onClick={() => setSelectedPeriod(selectedPeriod === 'CURRENT_MONTH' ? 'PREVIOUS_MONTH' : 'CURRENT_MONTH')}
-                className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-slate-100 text-[#023246] border border-slate-200"
+                className="px-2.5 py-1 min-h-10 text-[11px] font-bold rounded-lg bg-[#F4FBF7] text-[#0D5C46] border border-[#D1E7DD]"
               >
-                {selectedPeriod === 'CURRENT_MONTH' ? currentMeta.shortLabel : prevMeta.shortLabel} ▾
+                {selectedPeriod === 'CURRENT_MONTH' ? currentMeta.shortLabel : prevMeta.shortLabel}
               </button>
             </div>
           </div>
         )}
 
         {/* ── 3. MAIN WORKSPACE CONTENT ─────────────────────────────────────── */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-[#F8FAFC]">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-[#F4FBF7]">
           <div className="max-w-6xl mx-auto space-y-6">
 
             {/* ──── VIEW 1: DETAIL GURU TUNGGAL (CHART & ANALISIS LENGKAP) ──── */}
             {selectedTeacher ? (
               <div className="space-y-6 animate-fadeIn">
                 {/* Profile Banner */}
-                <div className="p-5 sm:p-6 rounded-3xl bg-linear-to-br from-slate-900 via-[#023246] to-[#18536B] text-white shadow-md space-y-4">
+                <div className="p-5 sm:p-6 rounded-3xl bg-[#0D5C46] text-white shadow-md space-y-4">
                   <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                     <div className="flex items-center gap-4 min-w-0 flex-1">
-                      <div className="relative w-14 h-14 rounded-2xl bg-white/10 border border-white/20 text-white flex items-center justify-center font-black text-xl shadow-xs shrink-0 overflow-hidden">
+                      <div className="relative w-14 h-14 rounded-2xl bg-[#0A4333] ring-2 ring-[#DEF022] text-white flex items-center justify-center font-black text-xl shadow-xs shrink-0 overflow-hidden">
                         <span>{selectedTeacher.name ? selectedTeacher.name.charAt(0) : 'G'}</span>
                         {selectedTeacher.avatar_url && (
                           <img
@@ -822,41 +840,41 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                             {selectedTeacher.name}
                           </h3>
                           {selectedTeacher.isCurrentUser && (
-                            <span className="px-2 py-0.5 bg-emerald-500 text-white text-[10px] font-black rounded-md">
+                            <span className="px-2 py-0.5 bg-[#DEF022] text-[#0B291F] text-[10px] font-black rounded-md">
                               Profil Anda
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-cyan-200 font-medium mt-1 truncate">
+                        <p className="text-xs text-[#EAF89B] font-medium mt-1 truncate">
                           {selectedTeacher.position}
                         </p>
                         {selectedTeacher.nip && (
-                          <p className="text-xs text-slate-300 font-mono mt-0.5">
+                          <p className="text-xs text-white/80 font-mono mt-0.5">
                             NPP: {selectedTeacher.nip}
                           </p>
                         )}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end shrink-0 border-t sm:border-t-0 border-white/10 pt-3 sm:pt-0">
+                    <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end shrink-0 border-t sm:border-t-0 border-white/15 pt-3 sm:pt-0">
                       <div className="text-left sm:text-right">
-                        <div className="px-4 py-1.5 rounded-2xl bg-amber-400 text-slate-950 text-sm font-black shadow-xs flex items-center gap-1.5">
-                          <span>⭐</span>
+                        <div className="px-4 py-1.5 rounded-2xl bg-[#DEF022] text-[#0B291F] text-sm font-black shadow-xs flex items-center gap-1.5">
+                          <Star className="w-4 h-4 shrink-0" />
                           <span>{selectedTeacher.totalPoints} Poin</span>
                         </div>
-                        <span className="text-xs font-bold text-amber-300 block mt-1">
+                        <span className="text-xs font-bold text-[#EAF89B] block mt-1">
                           Peringkat #{selectedTeacher.rank} dari {totalTeachers} Guru
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="pt-3 border-t border-white/15 flex flex-wrap items-center justify-between gap-2 text-xs text-cyan-100">
+                  <div className="pt-3 border-t border-white/15 flex flex-wrap items-center justify-between gap-2 text-xs text-[#EAF89B]">
                     <span className="flex items-center gap-1.5 font-semibold">
-                      <span>{selectedTeacher.topBadge?.icon || '🥉'}</span>
+                      <Award className="w-4 h-4 text-[#DEF022] shrink-0" />
                       <strong className="text-white">{selectedTeacher.level}</strong>
                     </span>
-                    <span className="text-slate-300">
+                    <span className="text-white/80">
                       Periode: {activeMeta.label}
                     </span>
                   </div>
@@ -866,37 +884,47 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                 {(() => {
                   const tierInfo = getTeacherRankTierInfo(selectedTeacher.rank, selectedTeacher.totalPoints, selectedTeacher.status);
                   return (
-                    <div className="p-4 sm:p-5 rounded-3xl bg-white border border-slate-200/90 shadow-2xs space-y-2.5">
+                    <div className="p-4 sm:p-5 rounded-3xl bg-white border border-[#D1E7DD] shadow-2xs space-y-2.5">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <div className="flex items-center gap-2.5">
-                          <span className="text-2xl">{tierInfo.badgeIcon}</span>
+                          <div className="w-10 h-10 rounded-xl bg-[#EBF9C5] border border-[#DEF022] flex items-center justify-center shrink-0">
+                            {selectedTeacher.rank === 1 ? (
+                              <Crown className="w-5 h-5 text-[#0D5C46]" />
+                            ) : (
+                              <Medal className="w-5 h-5 text-[#0D5C46]" />
+                            )}
+                          </div>
                           <div>
-                            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
+                            <span className="text-[10px] font-bold text-[#4A7364] block">
                               Predikat Peringkat #{selectedTeacher.rank}
                             </span>
-                            <h4 className="text-sm sm:text-base font-black text-slate-900 leading-tight">
+                            <h4 className="text-sm sm:text-base font-black text-[#0B291F] leading-tight">
                               {tierInfo.predicate}
                             </h4>
                           </div>
                         </div>
-                        <span className={`px-3 py-1 rounded-full text-xs font-black border ${tierInfo.bgBadgeClass} ${tierInfo.textBadgeClass}`}>
+                        <span className="px-3 py-1 rounded-full text-xs font-black border bg-[#EEF9F4] text-[#0D5C46] border-[#D1E7DD]">
                           Target On-Time: {tierInfo.targetOnTimeRate}
                         </span>
                       </div>
-                      <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 text-xs text-slate-800 leading-relaxed font-semibold">
-                        <span className="text-slate-900 font-black block mb-1">📋 Kriteria yang Dipenuhi:</span>
+                      <div className="p-3.5 rounded-2xl bg-[#F4FBF7] border border-[#D1E7DD] text-xs text-[#0B291F] leading-relaxed font-semibold">
+                        <span className="text-[#0B291F] font-black flex items-center gap-1.5 mb-1">
+                          <ClipboardList className="w-3.5 h-3.5 text-[#0D5C46] shrink-0" />
+                          <span>Kriteria yang Dipenuhi:</span>
+                        </span>
                         {tierInfo.criteria}
                       </div>
                       {selectedTeacher.totalPoints > 0 && selectedTeacher.tieBreakerAdvantage && (
-                        <div className="p-2.5 rounded-2xl bg-indigo-50/80 border border-indigo-200 text-xs text-indigo-950 flex items-center gap-2">
-                          <span className="text-base shrink-0">⚡</span>
-                          <p className="text-[11px] font-semibold text-indigo-900 leading-tight">
-                            <strong className="font-extrabold text-indigo-950">Keunggulan Pembeda Peringkat:</strong> {selectedTeacher.tieBreakerAdvantage}
+                        <div className="p-2.5 rounded-2xl bg-[#EBF9C5] border border-[#DEF022] text-xs text-[#0B291F] flex items-center gap-2">
+                          <Zap className="w-4 h-4 text-[#0D5C46] shrink-0" />
+                          <p className="text-[11px] font-semibold text-[#0B291F] leading-tight">
+                            <strong className="font-extrabold">Keunggulan Pembeda Peringkat:</strong> {selectedTeacher.tieBreakerAdvantage}
                           </p>
                         </div>
                       )}
-                      <p className="text-[11px] text-slate-500 leading-relaxed">
-                        💡 {tierInfo.description}
+                      <p className="text-[11px] text-[#4A7364] leading-relaxed flex items-start gap-1.5">
+                        <Lightbulb className="w-3.5 h-3.5 text-[#0D5C46] shrink-0 mt-0.5" />
+                        <span>{tierInfo.description}</span>
                       </p>
                     </div>
                   );
@@ -907,11 +935,11 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                   {/* Left Column: Kehadiran & Rasio */}
                   <div className="space-y-6">
                     {/* Rasio Ketepatan Waktu */}
-                    <div className="p-5 rounded-3xl bg-white border border-slate-200/90 shadow-2xs space-y-4">
+                    <div className="p-5 rounded-3xl bg-white border border-[#D1E7DD] shadow-2xs space-y-4">
                       <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2 text-[#023246]">
-                          <TrendingUp className="w-5 h-5 text-emerald-600" />
-                          <h4 className="text-xs sm:text-sm font-black uppercase tracking-wider">
+                        <div className="flex items-center gap-2 text-[#0B291F]">
+                          <TrendingUp className="w-5 h-5 text-[#0D5C46]" />
+                          <h4 className="text-xs sm:text-sm font-black">
                             Rasio Ketepatan Waktu Presensi
                           </h4>
                         </div>
@@ -919,7 +947,7 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                           const totalMasuk = selectedTeacher.hadirTepatWaktuCount + selectedTeacher.terlambatCount;
                           const onTimePct = totalMasuk > 0 ? Math.round((selectedTeacher.hadirTepatWaktuCount / totalMasuk) * 100) : 0;
                           return (
-                            <span className="px-3 py-1 rounded-full text-xs font-black bg-emerald-50 text-emerald-800 border border-emerald-200">
+                            <span className="px-3 py-1 rounded-full text-xs font-black bg-[#EEF9F4] text-[#0D5C46] border border-[#D1E7DD]">
                               {onTimePct}% Tepat Waktu
                             </span>
                           );
@@ -934,26 +962,26 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
 
                         return (
                           <div className="space-y-2">
-                            <div className="h-3.5 w-full bg-slate-100 rounded-full overflow-hidden flex">
+                            <div className="h-3.5 w-full bg-[#EEF9F4] rounded-full overflow-hidden flex">
                               <div
-                                className="bg-emerald-500 h-full transition-all duration-700"
+                                className="bg-[#0D5C46] h-full transition-all duration-700"
                                 style={{ width: `${hadirPct}%` }}
                                 title={`Tepat Waktu: ${selectedTeacher.hadirTepatWaktuCount} hari`}
                               />
                               <div
-                                className="bg-amber-400 h-full transition-all duration-700"
+                                className="bg-[#DEF022] h-full transition-all duration-700"
                                 style={{ width: `${telatPct}%` }}
                                 title={`Terlambat: ${selectedTeacher.terlambatCount} hari`}
                               />
                             </div>
 
-                            <div className="flex items-center justify-between text-xs text-slate-500 font-bold px-0.5">
-                              <span className="flex items-center gap-1.5 text-emerald-700">
-                                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                            <div className="flex items-center justify-between text-xs text-[#4A7364] font-bold px-0.5">
+                              <span className="flex items-center gap-1.5 text-[#0D5C46]">
+                                <span className="w-2.5 h-2.5 rounded-full bg-[#0D5C46]" />
                                 Hadir Tepat Waktu ({selectedTeacher.hadirTepatWaktuCount} Hari)
                               </span>
-                              <span className="flex items-center gap-1.5 text-amber-700">
-                                <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
+                              <span className="flex items-center gap-1.5 text-[#4A7364]">
+                                <span className="w-2.5 h-2.5 rounded-full bg-[#DEF022] border border-[#0D5C46]/40" />
                                 Terlambat ({selectedTeacher.terlambatCount} Hari)
                               </span>
                             </div>
@@ -962,33 +990,33 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                       })()}
 
                       {/* 3 Metric Mini Cards */}
-                      <div className="grid grid-cols-3 gap-3 pt-2 border-t border-slate-100 text-center">
-                        <div className="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200/80">
-                          <span className="text-[10px] text-emerald-800 font-bold block uppercase">On-Time</span>
-                          <span className="text-base font-black text-emerald-950 block mt-1">
+                      <div className="grid grid-cols-3 gap-3 pt-2 border-t border-[#E6F2EC] text-center">
+                        <div className="p-3 rounded-2xl bg-[#EEF9F4] border border-[#D1E7DD]">
+                          <span className="text-[10px] text-[#0D5C46] font-bold block">On-Time</span>
+                          <span className="text-base font-black text-[#0B291F] block mt-1">
                             {selectedTeacher.hadirTepatWaktuCount} Hari
                           </span>
-                          <span className="text-[10px] text-emerald-600 font-semibold block">
+                          <span className="text-[10px] text-[#0D5C46] font-semibold block">
                             +{selectedTeacher.hadirTepatWaktuCount * 15} Poin
                           </span>
                         </div>
 
-                        <div className="p-3 rounded-2xl bg-amber-50/70 border border-amber-200/80">
-                          <span className="text-[10px] text-amber-800 font-bold block uppercase">Terlambat</span>
-                          <span className="text-base font-black text-amber-950 block mt-1">
+                        <div className="p-3 rounded-2xl bg-[#F2FBC2] border border-[#DEF022]">
+                          <span className="text-[10px] text-[#0B291F] font-bold block">Terlambat</span>
+                          <span className="text-base font-black text-[#0B291F] block mt-1">
                             {selectedTeacher.terlambatCount} Hari
                           </span>
-                          <span className="text-[10px] text-amber-600 font-semibold block">
+                          <span className="text-[10px] text-[#4A7364] font-semibold block">
                             +{selectedTeacher.terlambatCount * 5} Poin
                           </span>
                         </div>
 
-                        <div className="p-3 rounded-2xl bg-cyan-50/70 border border-cyan-200/80">
-                          <span className="text-[10px] text-cyan-800 font-bold block uppercase">Tugas Piket</span>
-                          <span className="text-base font-black text-cyan-950 block mt-1">
+                        <div className="p-3 rounded-2xl bg-[#F4FBF7] border border-[#D1E7DD]">
+                          <span className="text-[10px] text-[#0D5C46] font-bold block">Tugas Piket</span>
+                          <span className="text-base font-black text-[#0B291F] block mt-1">
                             {selectedTeacher.piketCount} Kali
                           </span>
-                          <span className="text-[10px] text-cyan-600 font-semibold block">
+                          <span className="text-[10px] text-[#0D5C46] font-semibold block">
                             +{selectedTeacher.piketCount * 10} Poin
                           </span>
                         </div>
@@ -996,44 +1024,44 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                     </div>
 
                     {/* Grafik Konsistensi Mingguan */}
-                    <div className="p-5 rounded-3xl bg-white border border-slate-200/90 shadow-2xs space-y-4">
+                    <div className="p-5 rounded-3xl bg-white border border-[#D1E7DD] shadow-2xs space-y-4">
                       <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2 text-[#023246]">
-                          <BarChart3 className="w-5 h-5 text-cyan-600" />
-                          <h4 className="text-xs sm:text-sm font-black uppercase tracking-wider">
+                        <div className="flex items-center gap-2 text-[#0B291F]">
+                          <BarChart3 className="w-5 h-5 text-[#0D5C46]" />
+                          <h4 className="text-xs sm:text-sm font-black">
                             Grafik Konsistensi Mingguan
                           </h4>
                         </div>
-                        <span className="text-xs text-slate-400 font-semibold">
+                        <span className="text-xs text-[#4A7364] font-semibold">
                           4 Pekan Terakhir
                         </span>
                       </div>
 
                       <div className="pt-2 pb-1">
-                        <div className="grid grid-cols-4 gap-3 h-36 items-end px-2 border-b border-slate-200 pb-2">
+                        <div className="grid grid-cols-4 gap-3 h-36 items-end px-2 border-b border-[#E6F2EC] pb-2">
                           {getWeeklyDisciplineRates(selectedTeacher).map((item) => (
                             <div key={item.week} className="flex flex-col items-center h-full justify-end group">
-                              <span className="text-[10px] font-black text-slate-700 mb-1">
+                              <span className="text-[10px] font-black text-[#0B291F] mb-1">
                                 {item.rate}%
                               </span>
 
-                              <div className="w-full max-w-12 bg-slate-100 rounded-t-xl h-24 flex items-end justify-center p-0.5">
+                              <div className="w-full max-w-12 bg-[#EEF9F4] rounded-t-xl h-24 flex items-end justify-center p-0.5">
                                 <div
                                   className={`w-full rounded-t-lg transition-all duration-700 ${
                                     item.rate >= 80
-                                      ? 'bg-linear-to-t from-emerald-600 to-emerald-400'
+                                      ? 'bg-[#0D5C46]'
                                       : item.rate >= 50
-                                      ? 'bg-linear-to-t from-amber-500 to-amber-300'
-                                      : 'bg-slate-300'
+                                      ? 'bg-[#DEF022]'
+                                      : 'bg-[#D1E7DD]'
                                   }`}
                                   style={{ height: `${Math.max(12, item.rate)}%` }}
                                 />
                               </div>
 
-                              <span className="text-xs font-black text-slate-700 mt-2">
+                              <span className="text-xs font-black text-[#0B291F] mt-2">
                                 Pekan {item.week}
                               </span>
-                              <span className="text-[9px] text-slate-400 font-medium truncate max-w-full">
+                              <span className="text-[9px] text-[#4A7364] font-medium truncate max-w-full">
                                 {item.avgTime}
                               </span>
                             </div>
@@ -1041,8 +1069,9 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                         </div>
                       </div>
 
-                      <p className="text-xs text-slate-500 italic bg-slate-50 p-3 rounded-2xl leading-relaxed">
-                        💡 Kehadiran di atas 80% per minggu memenuhi standar keteladanan tertinggi sekolah.
+                      <p className="text-xs text-[#4A7364] bg-[#F4FBF7] border border-[#D1E7DD] p-3 rounded-2xl leading-relaxed flex items-start gap-2">
+                        <Lightbulb className="w-4 h-4 text-[#0D5C46] shrink-0 mt-0.5" />
+                        <span>Kehadiran di atas 80% per minggu memenuhi standar keteladanan tertinggi sekolah.</span>
                       </p>
                     </div>
                   </div>
@@ -1050,12 +1079,12 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                   {/* Right Column: Apresiasi Kepsek & Buku Riwayat Poin */}
                   <div className="space-y-6">
                     {/* Apresiasi Khusus Pimpinan */}
-                    <div className="p-5 rounded-3xl bg-amber-50/80 border border-amber-200 text-amber-950 space-y-3">
-                      <div className="flex items-center gap-2 text-amber-900 font-black text-xs sm:text-sm">
-                        <Sparkles className="w-4 h-4 text-amber-600" />
+                    <div className="p-5 rounded-3xl bg-[#F2FBC2] border border-[#DEF022] text-[#0B291F] space-y-3">
+                      <div className="flex items-center gap-2 text-[#0B291F] font-black text-xs sm:text-sm">
+                        <Sparkles className="w-4 h-4 text-[#0D5C46]" />
                         <span>Apresiasi Resmi Kepala Sekolah</span>
                       </div>
-                      <blockquote className="text-xs sm:text-sm leading-relaxed text-amber-900/90 italic bg-white/60 p-4 rounded-2xl border border-amber-200/60">
+                      <blockquote className="text-xs sm:text-sm leading-relaxed text-[#0B291F] italic bg-white p-4 rounded-2xl border border-[#D1E7DD]">
                         {selectedTeacher.rank === 1
                           ? '“Luar biasa! Konsistensi dan kedisiplinan waktu Bapak/Ibu menjadi teladan hidup bagi seluruh guru dan para siswa di sekolah kita.”'
                           : selectedTeacher.rank <= 3
@@ -1064,22 +1093,22 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                           ? '“Terima kasih atas dedikasi dan kerja keras Bapak/Ibu dalam membina siswa dan menjalankan tugas mengajar harian.”'
                           : '“Mari bersama-sama meningkatkan ketepatan waktu kehadiran demi memberikan keteladanan terbaik bagi para peserta didik.”'}
                       </blockquote>
-                      <p className="text-xs text-amber-800 font-bold text-right">
+                      <p className="text-xs text-[#4A7364] font-bold text-right">
                         — Farhan Sopian Sahid, S.Pd.I (Kepala Sekolah)
                       </p>
                     </div>
 
                     {/* Transaksi Poin Terakhir Guru / Buku Catatan Poin Disiplin */}
                     {selectedTeacher.id === currentUser?.id || currentUser?.role === 'ADMIN' || currentUser?.role === 'KEPSEK' ? (
-                      <div className="p-5 rounded-3xl bg-white border border-slate-200/90 shadow-2xs space-y-3">
+                      <div className="p-5 rounded-3xl bg-white border border-[#D1E7DD] shadow-2xs space-y-3">
                         <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2 text-[#023246]">
-                            <Award className="w-4 h-4 text-[#18536B]" />
-                            <h4 className="text-xs sm:text-sm font-black uppercase tracking-wider">
+                          <div className="flex items-center gap-2 text-[#0B291F]">
+                            <Award className="w-4 h-4 text-[#0D5C46]" />
+                            <h4 className="text-xs sm:text-sm font-black">
                               Buku Catatan Poin Disiplin
                             </h4>
                           </div>
-                          <span className="text-xs font-bold text-amber-600">
+                          <span className="text-xs font-bold text-[#0D5C46]">
                             Total: {selectedTeacher.totalPoints} Poin
                           </span>
                         </div>
@@ -1088,10 +1117,10 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                           const logs = allPointLogs.filter((l) => l.user_id === selectedTeacher.id);
                           if (logs.length === 0) {
                             return (
-                              <div className="p-6 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 space-y-1.5">
-                                <span className="text-xl">📋</span>
-                                <p className="text-xs font-bold text-slate-700">Belum Ada Transaksi Poin Khusus</p>
-                                <p className="text-[11px] text-slate-400">
+                              <div className="p-6 text-center bg-[#F4FBF7] rounded-2xl border border-dashed border-[#D1E7DD] space-y-1.5">
+                                <ClipboardList className="w-6 h-6 text-[#0D5C46] mx-auto" />
+                                <p className="text-xs font-bold text-[#0B291F]">Belum Ada Transaksi Poin Khusus</p>
+                                <p className="text-[11px] text-[#4A7364]">
                                   Poin otomatis bertambah saat presensi masuk tepat waktu (+15), terlambat (+5), atau piket (+10).
                                 </p>
                               </div>
@@ -1102,23 +1131,23 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                               {logs.slice(0, 5).map((log) => (
                                 <div
                                   key={log.id}
-                                  className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3 text-xs"
+                                  className="p-3 rounded-2xl bg-[#F4FBF7] border border-[#D1E7DD] flex items-center justify-between gap-3 text-xs"
                                 >
                                   <div className="min-w-0 flex-1">
-                                    <p className="font-black text-slate-900 truncate">{log.title}</p>
-                                    <p className="text-[10px] text-slate-500 mt-0.5 truncate">
+                                    <p className="font-black text-[#0B291F] truncate">{log.title}</p>
+                                    <p className="text-[10px] text-[#4A7364] mt-0.5 truncate">
                                       {log.date} • {log.description || 'Poin kedisiplinan'}
                                     </p>
                                   </div>
                                   <span
                                     className={`px-2.5 py-1 rounded-xl text-xs font-black border shrink-0 ${
                                       log.points < 0
-                                        ? 'bg-rose-50 text-rose-800 border-rose-300 ring-1 ring-rose-400/30'
+                                        ? 'bg-rose-50 text-rose-800 border-rose-300'
                                         : log.points >= 15
-                                        ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
+                                        ? 'bg-[#EBF9C5] text-[#0B291F] border-[#DEF022]'
                                         : log.points >= 10
-                                        ? 'bg-cyan-50 text-[#18536B] border-cyan-300'
-                                        : 'bg-amber-50 text-amber-900 border-amber-300'
+                                        ? 'bg-[#EEF9F4] text-[#0D5C46] border-[#D1E7DD]'
+                                        : 'bg-[#F2FBC2] text-[#0B291F] border-[#DEF022]'
                                     }`}
                                   >
                                     {log.points > 0 ? `+${log.points}` : log.points} Poin
@@ -1132,21 +1161,21 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                         <button
                           type="button"
                           onClick={() => handleOpenPointHistory(selectedTeacher)}
-                          className="w-full py-3 px-4 rounded-2xl bg-linear-to-r from-[#023246] to-[#18536B] hover:brightness-110 active:scale-98 text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer mt-2"
+                          className="w-full min-h-11 py-3 px-4 rounded-2xl bg-[#0D5C46] hover:bg-[#0A4333] active:scale-98 text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer mt-2"
                         >
-                          <Award className="w-4 h-4 text-amber-300" />
+                          <Award className="w-4 h-4 text-[#DEF022]" />
                           <span>Buka Buku Riwayat Transaksi Lengkap</span>
                         </button>
                       </div>
                     ) : (
-                      <div className="p-5 rounded-3xl bg-slate-50 border border-slate-200/90 space-y-2 text-center">
-                        <div className="w-10 h-10 mx-auto rounded-2xl bg-white border border-slate-200 flex items-center justify-center text-[#18536B] shadow-2xs">
-                          <ShieldCheck className="w-5 h-5 text-[#18536B]" />
+                      <div className="p-5 rounded-3xl bg-[#F4FBF7] border border-[#D1E7DD] space-y-2 text-center">
+                        <div className="w-10 h-10 mx-auto rounded-2xl bg-white border border-[#D1E7DD] flex items-center justify-center text-[#0D5C46] shadow-2xs">
+                          <ShieldCheck className="w-5 h-5 text-[#0D5C46]" />
                         </div>
-                        <h4 className="text-xs sm:text-sm font-black text-slate-800">
+                        <h4 className="text-xs sm:text-sm font-black text-[#0B291F]">
                           Buku Catatan Poin Disiplin Bersifat Privat
                         </h4>
-                        <p className="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
+                        <p className="text-xs text-[#4A7364] max-w-sm mx-auto leading-relaxed">
                           Riwayat transaksi dan catatan detail poin hanya dapat diakses oleh pemilik akun yang bersangkutan untuk menjaga kerahasiaan dan privasi data pendidik.
                         </p>
                       </div>
@@ -1159,9 +1188,9 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                   <button
                     type="button"
                     onClick={() => setSelectedTeacher(null)}
-                    className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer"
+                    className="px-5 py-2.5 min-h-11 rounded-xl bg-white hover:bg-[#EEF9F4] text-[#0B291F] border border-[#D1E7DD] text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer"
                   >
-                    <ArrowLeft className="w-4 h-4" />
+                    <ArrowLeft className="w-4 h-4 text-[#0D5C46]" />
                     <span>Kembali ke Klasemen Seluruh Guru</span>
                   </button>
                 </div>
@@ -1174,14 +1203,14 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                   <div className="space-y-6">
                     {/* Banner Error / Timeout jika sinkronisasi gagal */}
                     {(syncStatus === 'ERROR' || syncStatus === 'TIMEOUT') && (
-                      <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-amber-900">
+                      <div className="p-4 rounded-2xl bg-[#F2FBC2] border border-[#DEF022] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-[#0B291F]">
                         <div className="flex items-center gap-3">
-                          <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
+                          <AlertCircle className="w-5 h-5 text-[#0D5C46] shrink-0" />
                           <div>
                             <p className="text-xs font-bold">
                               {syncStatus === 'TIMEOUT' ? 'Waktu Sinkronisasi Habis' : 'Gagal Menyinkronkan dari Cloud'}
                             </p>
-                            <p className="text-[11px] text-amber-700">
+                            <p className="text-[11px] text-[#4A7364]">
                               {syncErrorMessage || 'Menampilkan data cache lokal yang tersedia saat ini.'}
                             </p>
                           </div>
@@ -1189,7 +1218,7 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                         <button
                           type="button"
                           onClick={() => handleSyncPoints(true)}
-                          className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
+                          className="px-3 py-1.5 min-h-10 rounded-xl bg-[#0D5C46] hover:bg-[#0A4333] text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
                         >
                           <RefreshCw className="w-3.5 h-3.5" />
                           <span>Coba Lagi</span>
@@ -1199,96 +1228,95 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
 
                     {isSyncing ? (
                       /* ── Sesi Load & Animasi Sinkronisasi Poin (SPS-Session) ── */
-                      <div className="p-6 sm:p-10 rounded-3xl bg-linear-to-b from-white to-slate-50 border border-slate-200/80 shadow-sm space-y-8 animate-fadeIn">
+                      <div className="p-6 sm:p-10 rounded-3xl bg-white border border-[#D1E7DD] shadow-sm space-y-8 animate-fadeIn">
                         <div className="max-w-md mx-auto text-center space-y-4">
                           {/* Concentric Radar Pulse with Glowing Trophy */}
                           <div className="relative w-20 h-20 mx-auto flex items-center justify-center">
-                            <div className="absolute inset-0 rounded-full bg-[#023246]/10 animate-ping" />
-                            <div className="absolute -inset-2 rounded-full bg-linear-to-tr from-amber-400/30 via-emerald-400/30 to-teal-400/30 animate-spin blur-xs" />
-                            <div className="relative w-16 h-16 rounded-2xl bg-linear-to-br from-[#023246] to-[#0D7A5F] text-amber-300 flex items-center justify-center shadow-lg border border-amber-300/30">
-                              <Trophy className="w-8 h-8 animate-pulse text-amber-300" />
+                            <div className="absolute inset-0 rounded-full bg-[#0D5C46]/10 animate-ping" />
+                            <div className="relative w-16 h-16 rounded-2xl bg-[#0D5C46] text-[#DEF022] flex items-center justify-center shadow-lg border border-[#DEF022]/40">
+                              <Trophy className="w-8 h-8 animate-pulse text-[#DEF022]" />
                             </div>
                           </div>
 
                           <div>
-                            <h3 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
+                            <h3 className="text-base sm:text-lg font-black text-[#0B291F] tracking-tight">
                               Menyinkronkan Poin &amp; Peringkat Guru
                             </h3>
-                            <p className="text-xs text-slate-500 font-medium mt-1 leading-relaxed">
+                            <p className="text-xs text-[#4A7364] font-medium mt-1 leading-relaxed">
                               {syncStageText}
                             </p>
                           </div>
 
                           {/* Linear Progress Bar */}
                           <div className="space-y-1.5">
-                            <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden p-0.5 border border-slate-200">
+                            <div className="w-full bg-[#EEF9F4] rounded-full h-2.5 overflow-hidden p-0.5 border border-[#D1E7DD]">
                               <div
-                                className="bg-linear-to-r from-[#023246] via-[#0D7A5F] to-emerald-400 h-full rounded-full transition-all duration-200 ease-out"
+                                className="bg-[#0D5C46] h-full rounded-full transition-all duration-200 ease-out"
                                 style={{ width: `${Math.min(100, Math.max(0, syncProgress))}%` }}
                               />
                             </div>
-                            <div className="flex justify-between items-center text-[10px] font-mono text-slate-400 px-1">
+                            <div className="flex justify-between items-center text-[10px] font-mono text-[#4A7364] px-1">
                               <span>Buku Besar Cloud</span>
-                              <span className="font-bold text-[#023246]">{syncProgress}%</span>
+                              <span className="font-bold text-[#0D5C46]">{syncProgress}%</span>
                               <span>Klasemen Final</span>
                             </div>
                           </div>
 
                           {/* 3 Verification Mini Checks */}
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 text-left">
-                            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/60 flex items-center gap-2">
-                              <CheckCircle2 className={`w-4 h-4 ${syncProgress >= 25 ? 'text-emerald-600' : 'text-slate-300'} shrink-0`} />
-                              <span className="text-[10px] font-bold text-slate-700">Verifikasi Presensi</span>
+                            <div className="p-2.5 rounded-xl bg-[#F4FBF7] border border-[#D1E7DD] flex items-center gap-2">
+                              <CheckCircle2 className={`w-4 h-4 ${syncProgress >= 25 ? 'text-[#0D5C46]' : 'text-[#D1E7DD]'} shrink-0`} />
+                              <span className="text-[10px] font-bold text-[#0B291F]">Verifikasi Presensi</span>
                             </div>
-                            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/60 flex items-center gap-2">
-                              <CheckCircle2 className={`w-4 h-4 ${syncProgress >= 65 ? 'text-emerald-600' : 'text-slate-300'} shrink-0`} />
-                              <span className="text-[10px] font-bold text-slate-700">Audit Poin On-Time</span>
+                            <div className="p-2.5 rounded-xl bg-[#F4FBF7] border border-[#D1E7DD] flex items-center gap-2">
+                              <CheckCircle2 className={`w-4 h-4 ${syncProgress >= 65 ? 'text-[#0D5C46]' : 'text-[#D1E7DD]'} shrink-0`} />
+                              <span className="text-[10px] font-bold text-[#0B291F]">Audit Poin On-Time</span>
                             </div>
-                            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/60 flex items-center gap-2">
-                              <CheckCircle2 className={`w-4 h-4 ${syncProgress >= 95 ? 'text-emerald-600' : 'text-slate-300'} shrink-0`} />
-                              <span className="text-[10px] font-bold text-slate-700">Kalkulasi Klasemen</span>
+                            <div className="p-2.5 rounded-xl bg-[#F4FBF7] border border-[#D1E7DD] flex items-center gap-2">
+                              <CheckCircle2 className={`w-4 h-4 ${syncProgress >= 95 ? 'text-[#0D5C46]' : 'text-[#D1E7DD]'} shrink-0`} />
+                              <span className="text-[10px] font-bold text-[#0B291F]">Kalkulasi Klasemen</span>
                             </div>
                           </div>
                         </div>
 
                         {/* Skeleton Shimmer Preview for Top 3 Podium */}
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-slate-100">
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-[#E6F2EC]">
                           {[1, 2, 3].map((i) => (
-                            <div key={i} className="p-5 rounded-3xl bg-slate-100/70 border border-slate-200 animate-pulse space-y-3">
+                            <div key={i} className="p-5 rounded-3xl bg-[#F4FBF7] border border-[#D1E7DD] animate-pulse space-y-3">
                               <div className="flex justify-between items-center">
-                                <div className="w-20 h-4 bg-slate-200 rounded-full" />
-                                <div className="w-12 h-4 bg-slate-200 rounded-full" />
+                                <div className="w-20 h-4 bg-[#D1E7DD] rounded-full" />
+                                <div className="w-12 h-4 bg-[#D1E7DD] rounded-full" />
                               </div>
                               <div className="flex items-center gap-3">
-                                <div className="w-12 h-12 rounded-2xl bg-slate-200 shrink-0" />
+                                <div className="w-12 h-12 rounded-2xl bg-[#D1E7DD] shrink-0" />
                                 <div className="space-y-1.5 flex-1">
-                                  <div className="w-24 h-4 bg-slate-200 rounded" />
-                                  <div className="w-16 h-3 bg-slate-200 rounded" />
+                                  <div className="w-24 h-4 bg-[#D1E7DD] rounded" />
+                                  <div className="w-16 h-3 bg-[#D1E7DD] rounded" />
                                 </div>
                               </div>
-                              <div className="pt-2 border-t border-slate-200/60 flex justify-between">
-                                <div className="w-16 h-3 bg-slate-200 rounded" />
-                                <div className="w-14 h-4 bg-slate-200 rounded" />
+                              <div className="pt-2 border-t border-[#E6F2EC] flex justify-between">
+                                <div className="w-16 h-3 bg-[#D1E7DD] rounded" />
+                                <div className="w-14 h-4 bg-[#D1E7DD] rounded" />
                               </div>
                             </div>
                           ))}
                         </div>
                       </div>
                     ) : leaderboard.length === 0 ? (
-                      <div className="p-12 text-center rounded-3xl bg-slate-50 border border-slate-200 space-y-4">
-                        <div className="w-16 h-16 rounded-2xl bg-slate-200 text-slate-500 mx-auto flex items-center justify-center">
-                          <Trophy className="w-8 h-8 text-slate-400" />
+                      <div className="p-12 text-center rounded-3xl bg-white border border-[#D1E7DD] space-y-4">
+                        <div className="w-16 h-16 rounded-2xl bg-[#EEF9F4] text-[#0D5C46] mx-auto flex items-center justify-center">
+                          <Trophy className="w-8 h-8" />
                         </div>
                         <div>
-                          <h3 className="text-base font-bold text-slate-800">Belum Ada Data Poin Tercatat</h3>
-                          <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+                          <h3 className="text-base font-bold text-[#0B291F]">Belum Ada Data Poin Tercatat</h3>
+                          <p className="text-xs text-[#4A7364] mt-1 max-w-sm mx-auto">
                             Belum ada riwayat perolehan poin kedisiplinan guru untuk periode ini. Data akan otomatis tercatat saat presensi dilakukan.
                           </p>
                         </div>
                         <button
                           type="button"
                           onClick={() => handleSyncPoints(true)}
-                          className="px-4 py-2 rounded-xl bg-[#023246] hover:bg-[#03445e] text-white text-xs font-bold transition-all shadow-xs inline-flex items-center gap-2 cursor-pointer"
+                          className="px-4 py-2 min-h-11 rounded-xl bg-[#0D5C46] hover:bg-[#0A4333] text-white text-xs font-bold transition-all shadow-xs inline-flex items-center gap-2 cursor-pointer"
                         >
                           <RefreshCw className="w-3.5 h-3.5" />
                           <span>Segarkan Data</span>
@@ -1298,12 +1326,12 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                       <>
                         {/* Status Peringkat Belum Tervalidasi Banner (PARTIAL / OFFLINE_CACHE / ERROR) */}
                         {(dataStatus === 'PARTIAL' || dataStatus === 'OFFLINE_CACHE' || dataStatus === 'ERROR') ? (
-                          <div className="p-4 sm:p-5 rounded-3xl bg-amber-50 border-2 border-amber-300 text-amber-950 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
+                          <div className="p-4 sm:p-5 rounded-3xl bg-[#F2FBC2] border-2 border-[#DEF022] text-[#0B291F] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
                             <div className="flex items-start gap-3.5">
-                              <span className="text-2xl sm:text-3xl shrink-0">⚠️</span>
+                              <AlertTriangle className="w-7 h-7 text-[#0D5C46] shrink-0" />
                               <div>
-                                <h4 className="text-sm font-black text-amber-950">Data peringkat belum tervalidasi</h4>
-                                <p className="text-xs text-amber-800 mt-0.5 leading-relaxed font-medium">
+                                <h4 className="text-sm font-black text-[#0B291F]">Data peringkat belum tervalidasi</h4>
+                                <p className="text-xs text-[#4A7364] mt-0.5 leading-relaxed font-medium">
                                   {dataStatus === 'ERROR'
                                     ? 'Terjadi kendala saat menyinkronkan data buku besar poin dengan server cloud.'
                                     : 'Sumber data poin masih bersifat parsial / cache offline lokal.'} Podium juara dan rekomendasi penghargaan sekolah dinonaktifkan sementara hingga seluruh log tersinkronisasi 100%.
@@ -1313,7 +1341,7 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                             <button
                               type="button"
                               onClick={() => handleSyncPoints(true)}
-                              className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shrink-0 transition-colors cursor-pointer flex items-center gap-1.5"
+                              className="px-4 py-2 min-h-11 rounded-xl bg-[#0D5C46] hover:bg-[#0A4333] text-white text-xs font-bold shrink-0 transition-colors cursor-pointer flex items-center gap-1.5"
                             >
                               <RefreshCw className="w-3.5 h-3.5" />
                               <span>Segarkan Data</span>
@@ -1322,39 +1350,39 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                         ) : (
                           <>
                             {isTieForFirst && (
-                              <div className="p-3.5 rounded-2xl bg-blue-50 border border-blue-200 text-blue-950 flex items-center gap-3">
-                                <span className="text-xl shrink-0">🤝</span>
+                              <div className="p-3.5 rounded-2xl bg-[#EEF9F4] border border-[#D1E7DD] text-[#0B291F] flex items-center gap-3">
+                                <Handshake className="w-5 h-5 text-[#0D5C46] shrink-0" />
                                 <div>
                                   <h4 className="text-xs font-bold">Peringkat 1 Berimbang (Shared Rank)</h4>
-                                  <p className="text-[11px] text-blue-800 mt-0.5 leading-tight">
+                                  <p className="text-[11px] text-[#4A7364] mt-0.5 leading-tight">
                                     Terdapat guru dengan total poin dan indikator tie-breaker yang identik. Penetapan Juara 1 tunggal menunggu arahan Kepala Sekolah.
                                   </p>
                                 </div>
                               </div>
                             )}
 
-                            {/* 👑 TOP 3 PODIUM HERO CARDS ───────────────────────────── */}
+                            {/* TOP 3 PODIUM HERO CARDS */}
                             {topTeacher && topTeacher.totalPoints > 0 ? (
                               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
                                 {/* Juara 2 (Perak) */}
                                 {leaderboard[1] && leaderboard[1].totalPoints > 0 && (
                                   <div
                                     onClick={() => setSelectedTeacher(leaderboard[1])}
-                                    className="order-2 md:order-1 rounded-3xl p-5 border border-slate-200 bg-linear-to-b from-slate-50 via-white to-slate-50/50 shadow-xs hover:border-slate-300 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between group"
+                                    className="order-2 md:order-1 rounded-3xl p-5 border border-[#D1E7DD] bg-white shadow-xs hover:border-[#0D5C46] hover:shadow-md transition-all cursor-pointer flex flex-col justify-between group"
                                   >
                                     <div>
                                       <div className="flex items-center justify-between gap-2 mb-3">
-                                        <span className="px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-800 text-[10px] font-black uppercase tracking-wider flex items-center gap-1">
-                                          <span>🥈</span>
+                                        <span className="px-2.5 py-0.5 rounded-full bg-[#EEF9F4] text-[#0D5C46] border border-[#D1E7DD] text-[10px] font-black flex items-center gap-1">
+                                          <Medal className="w-3 h-3" />
                                           <span>Sangat Disiplin • Juara 2</span>
                                         </span>
-                                        <span className="text-[10px] font-bold text-slate-500 group-hover:text-slate-900 transition-colors flex items-center gap-0.5">
+                                        <span className="text-[10px] font-bold text-[#4A7364] group-hover:text-[#0B291F] transition-colors flex items-center gap-0.5">
                                           Rapor Detail <ChevronRight className="w-3 h-3" />
                                         </span>
                                       </div>
 
                                       <div className="flex items-center gap-3">
-                                        <div className="relative w-12 h-12 rounded-2xl bg-slate-200 text-slate-800 flex items-center justify-center font-black text-lg border border-slate-300 shrink-0 overflow-hidden shadow-2xs">
+                                        <div className="relative w-12 h-12 rounded-2xl bg-[#EEF9F4] text-[#0D5C46] flex items-center justify-center font-black text-lg border border-[#D1E7DD] shrink-0 overflow-hidden shadow-2xs">
                                           <span>{leaderboard[1].name ? leaderboard[1].name.charAt(0) : '2'}</span>
                                           {leaderboard[1].avatar_url && (
                                             <img
@@ -1368,22 +1396,23 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                                           )}
                                         </div>
                                         <div className="min-w-0 flex-1">
-                                          <h4 className="text-xs sm:text-sm font-black text-slate-900 truncate leading-tight group-hover:text-[#023246]">
+                                          <h4 className="text-xs sm:text-sm font-black text-[#0B291F] truncate leading-tight group-hover:text-[#0D5C46]">
                                             {formatShortTeacherName(leaderboard[1].name)}
                                           </h4>
-                                          <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                                          <p className="text-[11px] text-[#4A7364] truncate mt-0.5">
                                             {leaderboard[1].position}
                                           </p>
                                         </div>
                                       </div>
                                     </div>
 
-                                    <div className="pt-4 mt-3 border-t border-slate-100 flex items-center justify-between">
-                                      <span className="text-xs text-slate-600 font-bold">
+                                    <div className="pt-4 mt-3 border-t border-[#E6F2EC] flex items-center justify-between">
+                                      <span className="text-xs text-[#4A7364] font-bold">
                                         {leaderboard[1].hadirTepatWaktuCount} Hari On-Time
                                       </span>
-                                      <span className="px-3 py-1 rounded-xl bg-slate-100 text-slate-900 text-xs font-black">
-                                        ⭐ {leaderboard[1].totalPoints} Poin
+                                      <span className="px-3 py-1 rounded-xl bg-[#EEF9F4] text-[#0D5C46] border border-[#D1E7DD] text-xs font-black inline-flex items-center gap-1">
+                                        <Star className="w-3.5 h-3.5" />
+                                        <span>{leaderboard[1].totalPoints} Poin</span>
                                       </span>
                                     </div>
                                   </div>
@@ -1392,23 +1421,21 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                                 {/* Juara 1 (Emas) - Highlighted Podium Champion */}
                                 <div
                                   onClick={() => setSelectedTeacher(topTeacher)}
-                                  className="order-1 md:order-2 rounded-3xl p-5 sm:p-6 border-2 border-amber-300 bg-linear-to-b from-amber-50 via-white to-amber-50/50 shadow-md hover:border-amber-400 hover:shadow-lg transition-all cursor-pointer flex flex-col justify-between group relative overflow-hidden"
+                                  className="order-1 md:order-2 rounded-3xl p-5 sm:p-6 border-2 border-[#DEF022] bg-[#EEF9F4] shadow-md hover:border-[#0D5C46] hover:shadow-lg transition-all cursor-pointer flex flex-col justify-between group relative overflow-hidden"
                                 >
-                                  <div className="absolute -top-12 -right-12 w-28 h-28 rounded-full bg-amber-200/30 blur-xl pointer-events-none" />
-
                                   <div>
                                     <div className="flex items-center justify-between gap-2 mb-3">
-                                      <span className="px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-black uppercase tracking-wider flex items-center gap-1 shadow-2xs">
-                                        <span>👑</span>
+                                      <span className="px-3 py-1 rounded-full bg-[#DEF022] text-[#0B291F] text-xs font-black flex items-center gap-1 shadow-2xs">
+                                        <Crown className="w-3.5 h-3.5" />
                                         <span>Super Disiplin • Juara 1</span>
                                       </span>
-                                      <span className="text-xs font-black text-amber-800 group-hover:text-amber-950 transition-colors flex items-center gap-1">
+                                      <span className="text-xs font-black text-[#0D5C46] group-hover:text-[#0B291F] transition-colors flex items-center gap-1">
                                         Rapor Detail <ChevronRight className="w-3.5 h-3.5" />
                                       </span>
                                     </div>
 
                                     <div className="flex items-center gap-3.5">
-                                      <div className="relative w-14 h-14 rounded-2xl bg-[#023246] text-white flex items-center justify-center font-black text-xl border-2 border-amber-300 shadow-sm shrink-0 overflow-hidden">
+                                      <div className="relative w-14 h-14 rounded-2xl bg-[#0D5C46] text-white flex items-center justify-center font-black text-xl border-2 border-[#DEF022] shadow-sm shrink-0 overflow-hidden">
                                         <span>{topTeacher.name ? topTeacher.name.charAt(0) : '1'}</span>
                                         {topTeacher.avatar_url && (
                                           <img
@@ -1422,14 +1449,14 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                                         )}
                                       </div>
                                       <div className="min-w-0 flex-1">
-                                        <h4 className="text-sm sm:text-base font-black text-slate-900 truncate leading-tight group-hover:text-[#023246]">
+                                        <h4 className="text-sm sm:text-base font-black text-[#0B291F] truncate leading-tight group-hover:text-[#0D5C46]">
                                           {formatShortTeacherName(topTeacher.name)}
                                         </h4>
-                                        <p className="text-xs text-slate-500 font-medium truncate mt-0.5">
+                                        <p className="text-xs text-[#4A7364] font-medium truncate mt-0.5">
                                           {topTeacher.position}
                                         </p>
                                         {topTeacher.nip && (
-                                          <p className="text-[10px] text-slate-400 font-mono mt-0.5">
+                                          <p className="text-[10px] text-[#4A7364] font-mono mt-0.5">
                                             NPP: {topTeacher.nip}
                                           </p>
                                         )}
@@ -1437,19 +1464,21 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                                     </div>
                                   </div>
 
-                                  <div className="pt-4 mt-4 border-t border-amber-100 flex items-center justify-between">
+                                  <div className="pt-4 mt-4 border-t border-[#D1E7DD] flex items-center justify-between">
                                     <div className="flex items-center gap-2">
-                                      <span className="text-xs text-emerald-700 font-bold bg-emerald-50 px-2.5 py-0.5 rounded-lg border border-emerald-200">
+                                      <span className="text-xs text-[#0D5C46] font-bold bg-white px-2.5 py-0.5 rounded-lg border border-[#D1E7DD]">
                                         {topTeacher.hadirTepatWaktuCount} Hari On-Time
                                       </span>
                                       {topTeacher.earlyBirdCount && topTeacher.earlyBirdCount > 0 ? (
-                                        <span className="text-[11px] text-amber-800 font-bold">
-                                          🌅 {topTeacher.earlyBirdCount} Fajar
+                                        <span className="text-[11px] text-[#0B291F] font-bold inline-flex items-center gap-1">
+                                          <Sunrise className="w-3.5 h-3.5 text-[#0D5C46]" />
+                                          <span>{topTeacher.earlyBirdCount} Fajar</span>
                                         </span>
                                       ) : null}
                                     </div>
-                                    <span className="px-3.5 py-1 rounded-2xl bg-amber-400 text-slate-950 text-xs sm:text-sm font-black shadow-xs">
-                                      ⭐ {topTeacher.totalPoints} Poin
+                                    <span className="px-3.5 py-1 rounded-2xl bg-[#DEF022] text-[#0B291F] text-xs sm:text-sm font-black shadow-xs inline-flex items-center gap-1">
+                                      <Star className="w-3.5 h-3.5" />
+                                      <span>{topTeacher.totalPoints} Poin</span>
                                     </span>
                                   </div>
                                 </div>
@@ -1458,21 +1487,21 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                                 {leaderboard[2] && leaderboard[2].totalPoints > 0 && (
                                   <div
                                     onClick={() => setSelectedTeacher(leaderboard[2])}
-                                    className="order-3 rounded-3xl p-5 border border-amber-200/80 bg-linear-to-b from-amber-50/40 via-white to-amber-50/20 shadow-xs hover:border-amber-300 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between group"
+                                    className="order-3 rounded-3xl p-5 border border-[#D1E7DD] bg-white shadow-xs hover:border-[#0D5C46] hover:shadow-md transition-all cursor-pointer flex flex-col justify-between group"
                                   >
                                     <div>
                                       <div className="flex items-center justify-between gap-2 mb-3">
-                                        <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-black uppercase tracking-wider flex items-center gap-1">
-                                          <span>🥉</span>
+                                        <span className="px-2.5 py-0.5 rounded-full bg-[#F2FBC2] text-[#0B291F] border border-[#DEF022] text-[10px] font-black flex items-center gap-1">
+                                          <Award className="w-3 h-3 text-[#0D5C46]" />
                                           <span>Disiplin • Juara 3</span>
                                         </span>
-                                        <span className="text-[10px] font-bold text-amber-800 group-hover:text-amber-950 transition-colors flex items-center gap-0.5">
+                                        <span className="text-[10px] font-bold text-[#4A7364] group-hover:text-[#0B291F] transition-colors flex items-center gap-0.5">
                                           Rapor Detail <ChevronRight className="w-3 h-3" />
                                         </span>
                                       </div>
 
                                       <div className="flex items-center gap-3">
-                                        <div className="relative w-12 h-12 rounded-2xl bg-amber-100 text-amber-900 flex items-center justify-center font-black text-lg border border-amber-200 shrink-0 overflow-hidden shadow-2xs">
+                                        <div className="relative w-12 h-12 rounded-2xl bg-[#F2FBC2] text-[#0B291F] flex items-center justify-center font-black text-lg border border-[#DEF022] shrink-0 overflow-hidden shadow-2xs">
                                           <span>{leaderboard[2].name ? leaderboard[2].name.charAt(0) : '3'}</span>
                                           {leaderboard[2].avatar_url && (
                                             <img
@@ -1486,34 +1515,35 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                                           )}
                                         </div>
                                         <div className="min-w-0 flex-1">
-                                          <h4 className="text-xs sm:text-sm font-black text-slate-900 truncate leading-tight group-hover:text-[#023246]">
+                                          <h4 className="text-xs sm:text-sm font-black text-[#0B291F] truncate leading-tight group-hover:text-[#0D5C46]">
                                             {formatShortTeacherName(leaderboard[2].name)}
                                           </h4>
-                                          <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                                          <p className="text-[11px] text-[#4A7364] truncate mt-0.5">
                                             {leaderboard[2].position}
                                           </p>
                                         </div>
                                       </div>
                                     </div>
 
-                                    <div className="pt-4 mt-3 border-t border-slate-100 flex items-center justify-between">
-                                      <span className="text-xs text-slate-600 font-bold">
+                                    <div className="pt-4 mt-3 border-t border-[#E6F2EC] flex items-center justify-between">
+                                      <span className="text-xs text-[#4A7364] font-bold">
                                         {leaderboard[2].hadirTepatWaktuCount} Hari On-Time
                                       </span>
-                                      <span className="px-3 py-1 rounded-xl bg-amber-100 text-amber-900 text-xs font-black">
-                                        ⭐ {leaderboard[2].totalPoints} Poin
+                                      <span className="px-3 py-1 rounded-xl bg-[#F2FBC2] text-[#0B291F] border border-[#DEF022] text-xs font-black inline-flex items-center gap-1">
+                                        <Star className="w-3.5 h-3.5 text-[#0D5C46]" />
+                                        <span>{leaderboard[2].totalPoints} Poin</span>
                                       </span>
                                     </div>
                                   </div>
                                 )}
                               </div>
                             ) : (
-                              <div className="p-6 rounded-3xl bg-linear-to-b from-slate-50 to-white border border-slate-200 text-center space-y-2">
-                                <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 mx-auto flex items-center justify-center text-xl font-bold">
-                                  🏆
+                              <div className="p-6 rounded-3xl bg-white border border-[#D1E7DD] text-center space-y-2">
+                                <div className="w-12 h-12 rounded-2xl bg-[#EEF9F4] text-[#0D5C46] mx-auto flex items-center justify-center">
+                                  <Trophy className="w-6 h-6" />
                                 </div>
-                                <h4 className="text-sm font-bold text-slate-800">Podium Belum Terisi</h4>
-                                <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                                <h4 className="text-sm font-bold text-[#0B291F]">Podium Belum Terisi</h4>
+                                <p className="text-xs text-[#4A7364] max-w-sm mx-auto">
                                   Akumulasi poin kedisiplinan dan kehadiran guru pada periode ini sedang berjalan.
                                 </p>
                               </div>
@@ -1522,25 +1552,25 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                         )}
 
                     {/* Tie-Breaker Info Strip */}
-                    <div className="flex items-center gap-2 p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200/70 text-xs text-amber-900">
-                      <span className="text-base shrink-0">⚖️</span>
+                    <div className="flex items-center gap-2 p-3.5 rounded-2xl bg-[#F2FBC2] border border-[#DEF022] text-xs text-[#0B291F]">
+                      <Scale className="w-4 h-4 text-[#0D5C46] shrink-0" />
                       <p className="leading-relaxed font-medium">
                         <strong>Kriteria Fair Ranking:</strong> Jika poin sama, peringkat ditentukan oleh 1) Hadir On-Time terbanyak, 2) Bonus Teladan Fajar (≤ 07:00 WIB), 3) Keterlambatan paling sedikit, dan 4) Keaktifan tugas piket.
                       </p>
                     </div>
 
                     {/* Filter & Search Bar */}
-                    <div className="p-4 rounded-3xl bg-white border border-slate-200/90 shadow-2xs space-y-3">
+                    <div className="p-4 rounded-3xl bg-white border border-[#D1E7DD] shadow-2xs space-y-3">
                       <div className="flex flex-col sm:flex-row items-center gap-3">
                         {/* Search Input */}
                         <div className="relative flex-1 w-full">
-                          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <Search className="w-4 h-4 text-[#4A7364] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                           <input
                             type="text"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                             placeholder="Cari nama guru atau NPP..."
-                            className="w-full pl-10 pr-4 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#023246]/20 transition-all"
+                            className="w-full pl-10 pr-4 py-2 text-base sm:text-sm bg-[#F4FBF7] border border-[#D1E7DD] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0D5C46]/25 transition-all"
                           />
                         </div>
 
@@ -1549,10 +1579,10 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                           <button
                             type="button"
                             onClick={() => setTierFilter('ALL')}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
+                            className={`px-3 py-1.5 min-h-9 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
                               tierFilter === 'ALL'
-                                ? 'bg-[#023246] text-white'
-                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                ? 'bg-[#0D5C46] text-white'
+                                : 'bg-[#F4FBF7] text-[#4A7364] border border-[#D1E7DD] hover:bg-[#EEF9F4]'
                             }`}
                           >
                             Semua ({leaderboard.length})
@@ -1560,74 +1590,74 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                           <button
                             type="button"
                             onClick={() => setTierFilter('SUPER')}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
+                            className={`px-3 py-1.5 min-h-9 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
                               tierFilter === 'SUPER'
-                                ? 'bg-amber-500 text-white shadow-2xs'
-                                : 'bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100'
+                                ? 'bg-[#0D5C46] text-white shadow-2xs'
+                                : 'bg-[#EBF9C5] text-[#0B291F] border border-[#DEF022] hover:bg-[#DEF022]'
                             }`}
                           >
-                            🏆 Super Disiplin (#1)
+                            Super Disiplin (#1)
                           </button>
                           <button
                             type="button"
                             onClick={() => setTierFilter('SANGAT')}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
+                            className={`px-3 py-1.5 min-h-9 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
                               tierFilter === 'SANGAT'
-                                ? 'bg-slate-700 text-white shadow-2xs'
-                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                                ? 'bg-[#0D5C46] text-white shadow-2xs'
+                                : 'bg-[#EEF9F4] text-[#0D5C46] border border-[#D1E7DD] hover:bg-[#EBF9C5]'
                             }`}
                           >
-                            🥈 Sangat Disiplin (#2)
+                            Sangat Disiplin (#2)
                           </button>
                           <button
                             type="button"
                             onClick={() => setTierFilter('DISIPLIN')}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
+                            className={`px-3 py-1.5 min-h-9 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
                               tierFilter === 'DISIPLIN'
-                                ? 'bg-amber-600 text-white shadow-2xs'
-                                : 'bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100'
+                                ? 'bg-[#0D5C46] text-white shadow-2xs'
+                                : 'bg-[#F2FBC2] text-[#0B291F] border border-[#DEF022] hover:bg-[#EBF9C5]'
                             }`}
                           >
-                            🥉 Disiplin (#3)
+                            Disiplin (#3)
                           </button>
                           <button
                             type="button"
                             onClick={() => setTierFilter('CUKUP')}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
+                            className={`px-3 py-1.5 min-h-9 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
                               tierFilter === 'CUKUP'
-                                ? 'bg-indigo-600 text-white shadow-2xs'
-                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                ? 'bg-[#0D5C46] text-white shadow-2xs'
+                                : 'bg-[#F4FBF7] text-[#4A7364] border border-[#D1E7DD] hover:bg-[#EEF9F4]'
                             }`}
                           >
-                            🎖️ Cukup Disiplin (#4)
+                            Cukup Disiplin (#4)
                           </button>
                           <button
                             type="button"
                             onClick={() => setTierFilter('LAINNYA')}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
+                            className={`px-3 py-1.5 min-h-9 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
                               tierFilter === 'LAINNYA'
-                                ? 'bg-slate-800 text-white shadow-2xs'
-                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                ? 'bg-[#0D5C46] text-white shadow-2xs'
+                                : 'bg-[#F4FBF7] text-[#4A7364] border border-[#D1E7DD] hover:bg-[#EEF9F4]'
                             }`}
                           >
-                            ⭐ Peringkat 5+
+                            Peringkat 5+
                           </button>
                         </div>
                       </div>
                     </div>
 
                     {/* TABLE: KLASEMEN SELURUH GURU */}
-                    <div className="bg-white rounded-3xl border border-slate-200/90 shadow-2xs overflow-hidden">
-                      <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
+                    <div className="bg-white rounded-3xl border border-[#D1E7DD] shadow-2xs overflow-hidden">
+                      <div className="p-4 sm:p-5 border-b border-[#E6F2EC] flex items-center justify-between">
                         <div>
-                          <h3 className="text-xs sm:text-sm font-black text-slate-900 uppercase tracking-wider">
+                          <h3 className="text-xs sm:text-sm font-black text-[#0B291F]">
                             Daftar Klasemen Peringkat ({filteredLeaderboard.length} Guru)
                           </h3>
-                          <p className="text-[11px] text-slate-500 mt-0.5">
+                          <p className="text-[11px] text-[#4A7364] mt-0.5">
                             Sentuh atau klik guru mana pun untuk membuka grafik rapor &amp; rincian kedisiplinan.
                           </p>
                         </div>
-                        <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200 shrink-0">
+                        <span className="text-xs font-bold text-[#0D5C46] bg-[#EEF9F4] px-3 py-1 rounded-full border border-[#D1E7DD] shrink-0">
                           Live Data Sinkron
                         </span>
                       </div>
@@ -1635,7 +1665,7 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                       {/* Desktop Table View */}
                       <div className="hidden md:block overflow-x-auto">
                         <table className="w-full text-left text-xs">
-                          <thead className="bg-slate-50 border-b border-slate-100 text-slate-500 font-extrabold uppercase text-[10px] tracking-wider">
+                          <thead className="bg-[#F4FBF7] border-b border-[#E6F2EC] text-[#4A7364] font-extrabold text-[11px]">
                             <tr>
                               <th className="py-3.5 px-4 w-16 text-center">Rank</th>
                               <th className="py-3.5 px-4">Nama Guru &amp; Jabatan</th>
@@ -1646,26 +1676,19 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                               <th className="py-3.5 px-4 text-center w-24">Aksi</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-100">
+                          <tbody className="divide-y divide-[#E6F2EC]">
                             {filteredLeaderboard.map((teacher) => {
                               const weeklyData = getWeeklyDisciplineRates(teacher);
                               const totalMasuk = teacher.hadirTepatWaktuCount + teacher.terlambatCount;
                               const onTimePct = totalMasuk > 0 ? Math.round((teacher.hadirTepatWaktuCount / totalMasuk) * 100) : 0;
-                              const rankMedal =
-                                teacher.rank === 1
-                                  ? '🥇'
-                                  : teacher.rank === 2
-                                  ? '🥈'
-                                  : teacher.rank === 3
-                                  ? '🥉'
-                                  : `#${teacher.rank}`;
+                              const rankMedal = `#${teacher.rank}`;
 
                               return (
                                 <tr
                                   key={teacher.id}
                                   onClick={() => setSelectedTeacher(teacher)}
-                                  className={`hover:bg-slate-50/90 transition-colors cursor-pointer group ${
-                                    teacher.isCurrentUser ? 'bg-cyan-50/50' : ''
+                                  className={`hover:bg-[#F4FBF7] transition-colors cursor-pointer group ${
+                                    teacher.isCurrentUser ? 'bg-[#EEF9F4]' : ''
                                   }`}
                                 >
                                   {/* Rank */}
@@ -1673,12 +1696,12 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                                     <span
                                       className={`inline-flex items-center justify-center w-7 h-7 rounded-xl font-black text-xs ${
                                         teacher.rank === 1
-                                          ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                                          ? 'bg-[#DEF022] text-[#0B291F]'
                                           : teacher.rank === 2
-                                          ? 'bg-slate-200 text-slate-800'
+                                          ? 'bg-[#EBF9C5] text-[#0D5C46] border border-[#DEF022]'
                                           : teacher.rank === 3
-                                          ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                                          : 'bg-slate-100 text-slate-600'
+                                          ? 'bg-[#EEF9F4] text-[#0D5C46] border border-[#D1E7DD]'
+                                          : 'bg-[#F4FBF7] text-[#4A7364]'
                                       }`}
                                     >
                                       {rankMedal}
@@ -1688,7 +1711,7 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                                   {/* Nama & NPP */}
                                   <td className="py-3.5 px-4">
                                     <div className="flex items-center gap-3">
-                                      <div className="relative w-9 h-9 rounded-xl bg-[#023246] text-white flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden border border-slate-200 shadow-2xs">
+                                      <div className="relative w-9 h-9 rounded-xl bg-[#0D5C46] text-white flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden border border-[#D1E7DD] shadow-2xs">
                                         <span>{teacher.name ? teacher.name.charAt(0) : 'G'}</span>
                                         {teacher.avatar_url && (
                                           <img
@@ -1703,26 +1726,27 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                                       </div>
                                       <div className="min-w-0">
                                         <div className="flex items-center gap-1.5 flex-wrap">
-                                          <p className="font-extrabold text-slate-900 group-hover:text-[#023246] leading-tight">
+                                          <p className="font-extrabold text-[#0B291F] group-hover:text-[#0D5C46] leading-tight">
                                             {teacher.name}
                                           </p>
                                           {teacher.isCurrentUser && (
-                                            <span className="px-1.5 py-0.2 bg-[#023246] text-white text-[9px] font-bold rounded">
+                                            <span className="px-1.5 py-0.2 bg-[#0D5C46] text-white text-[9px] font-bold rounded">
                                               Anda
                                             </span>
                                           )}
                                         </div>
-                                        <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                                        <p className="text-[11px] text-[#4A7364] mt-0.5 truncate">
                                           {teacher.position}
                                         </p>
                                         {teacher.nip && (
-                                          <p className="text-[10px] text-slate-400 font-mono mt-0.5">
+                                          <p className="text-[10px] text-[#4A7364] font-mono mt-0.5">
                                             NPP: {teacher.nip}
                                           </p>
                                         )}
                                         {teacher.totalPoints > 0 && teacher.tieBreakerAdvantage && (
-                                          <span className="inline-block mt-1 px-1.5 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-[9px] font-bold text-indigo-800">
-                                            ⚡ {teacher.tieBreakerAdvantage}
+                                          <span className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded-md bg-[#EBF9C5] border border-[#DEF022] text-[9px] font-bold text-[#0B291F]">
+                                            <Zap className="w-2.5 h-2.5 text-[#0D5C46]" />
+                                            <span>{teacher.tieBreakerAdvantage}</span>
                                           </span>
                                         )}
                                       </div>
@@ -1732,10 +1756,10 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                                   {/* Ketepatan Waktu */}
                                   <td className="py-3.5 px-4 text-center">
                                     <div className="inline-flex flex-col items-center">
-                                      <span className="font-extrabold text-emerald-700">
+                                      <span className="font-extrabold text-[#0D5C46]">
                                         {teacher.hadirTepatWaktuCount} Hari On-Time
                                       </span>
-                                      <span className="text-[10px] text-slate-400">
+                                      <span className="text-[10px] text-[#4A7364]">
                                         {teacher.terlambatCount} Terlambat • {teacher.piketCount} Piket
                                       </span>
                                     </div>
@@ -1743,24 +1767,24 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
 
                                   {/* Tren 4 Pekan */}
                                   <td className="py-3.5 px-4 text-center">
-                                    <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-xl bg-slate-50 border border-slate-200">
+                                    <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-xl bg-[#F4FBF7] border border-[#D1E7DD]">
                                       <div className="flex items-end gap-1 h-5 w-10">
                                         {weeklyData.map((d, idx) => (
                                           <div
                                             key={idx}
                                             className={`w-1.5 rounded-xs transition-all ${
                                               d.rate >= 80
-                                                ? 'bg-emerald-500'
+                                                ? 'bg-[#0D5C46]'
                                                 : d.rate >= 50
-                                                ? 'bg-amber-500'
-                                                : 'bg-slate-300'
+                                                ? 'bg-[#DEF022]'
+                                                : 'bg-[#D1E7DD]'
                                             }`}
                                             style={{ height: `${Math.max(20, (d.rate / 100) * 20)}px` }}
                                             title={`Pekan ${d.week}: ${d.rate}%`}
                                           />
                                         ))}
                                       </div>
-                                      <span className="text-[11px] font-black text-slate-700">
+                                      <span className="text-[11px] font-black text-[#0B291F]">
                                         {onTimePct}%
                                       </span>
                                     </div>
@@ -1769,8 +1793,8 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                                   {/* Level & Lencana */}
                                   <td className="py-3.5 px-4">
                                     <div className="flex items-center gap-1.5">
-                                      <span className="text-base">{teacher.topBadge?.icon || '🥉'}</span>
-                                      <span className="font-bold text-slate-700 text-xs">
+                                      <Award className="w-4 h-4 text-[#0D5C46] shrink-0" />
+                                      <span className="font-bold text-[#0B291F] text-xs">
                                         {teacher.level}
                                       </span>
                                     </div>
@@ -1778,8 +1802,9 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
 
                                   {/* Total Poin */}
                                   <td className="py-3.5 px-4 text-right">
-                                    <span className="px-3 py-1 rounded-xl bg-amber-400 text-slate-950 font-black text-xs inline-block shadow-2xs">
-                                      ⭐ {teacher.totalPoints} Pts
+                                    <span className="px-3 py-1 rounded-xl bg-[#DEF022] text-[#0B291F] font-black text-xs inline-flex items-center gap-1 shadow-2xs">
+                                      <Star className="w-3 h-3" />
+                                      <span>{teacher.totalPoints} Pts</span>
                                     </span>
                                   </td>
 
@@ -1791,9 +1816,9 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                                         e.stopPropagation();
                                         setSelectedTeacher(teacher);
                                       }}
-                                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-[#023246] hover:text-white text-slate-700 text-[11px] font-bold transition-colors cursor-pointer"
+                                      className="px-2.5 py-1 rounded-lg bg-[#F4FBF7] hover:bg-[#0D5C46] hover:text-white text-[#0B291F] border border-[#D1E7DD] text-[11px] font-bold transition-colors cursor-pointer"
                                     >
-                                      Detail →
+                                      Detail
                                     </button>
                                   </td>
                                 </tr>
@@ -1804,26 +1829,19 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                       </div>
 
                       {/* Mobile Card List View */}
-                      <div className="md:hidden divide-y divide-slate-100 p-2 space-y-2">
+                      <div className="md:hidden divide-y divide-[#E6F2EC] p-2 space-y-2">
                         {filteredLeaderboard.map((teacher) => {
-                          const rankMedal =
-                            teacher.rank === 1
-                              ? '🥇'
-                              : teacher.rank === 2
-                              ? '🥈'
-                              : teacher.rank === 3
-                              ? '🥉'
-                              : `#${teacher.rank}`;
+                          const rankMedal = `#${teacher.rank}`;
 
                           return (
                             <div
                               key={teacher.id}
                               onClick={() => setSelectedTeacher(teacher)}
-                              className="p-3.5 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200/90 shadow-2xs transition-all flex items-center justify-between gap-3 cursor-pointer"
+                              className="p-3.5 rounded-2xl bg-white hover:bg-[#F4FBF7] border border-[#D1E7DD] shadow-2xs transition-all flex items-center justify-between gap-3 cursor-pointer"
                             >
                               <div className="flex items-center gap-3 min-w-0 flex-1">
                                 <div className="relative shrink-0">
-                                  <div className="relative w-10 h-10 rounded-xl bg-[#023246] text-white flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden border border-slate-200 shadow-2xs">
+                                  <div className="relative w-10 h-10 rounded-xl bg-[#0D5C46] text-white flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden border border-[#D1E7DD] shadow-2xs">
                                     <span>{teacher.name ? teacher.name.charAt(0) : 'G'}</span>
                                     {teacher.avatar_url && (
                                       <img
@@ -1839,32 +1857,33 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                                   <span
                                     className={`absolute -bottom-1 -right-1 px-1 py-0.2 rounded-md font-black text-[9px] shadow-xs flex items-center justify-center ${
                                       teacher.rank === 1
-                                        ? 'bg-amber-400 text-slate-950'
+                                        ? 'bg-[#DEF022] text-[#0B291F]'
                                         : teacher.rank === 2
-                                        ? 'bg-slate-300 text-slate-900'
+                                        ? 'bg-[#EBF9C5] text-[#0D5C46]'
                                         : teacher.rank === 3
-                                        ? 'bg-amber-600 text-white'
-                                        : 'bg-slate-100 text-slate-600 border border-slate-200'
+                                        ? 'bg-[#EEF9F4] text-[#0D5C46]'
+                                        : 'bg-[#F4FBF7] text-[#4A7364] border border-[#D1E7DD]'
                                     }`}
                                   >
                                     {rankMedal}
                                   </span>
                                 </div>
                                 <div className="min-w-0 flex-1">
-                                  <p className="text-xs font-black text-slate-900 truncate">
+                                  <p className="text-xs font-black text-[#0B291F] truncate">
                                     {teacher.name}
                                   </p>
-                                  <p className="text-[10px] text-slate-500 truncate mt-0.5">
+                                  <p className="text-[10px] text-[#4A7364] truncate mt-0.5">
                                     {teacher.position} • {teacher.hadirTepatWaktuCount} On-Time
                                   </p>
                                 </div>
                               </div>
 
                               <div className="text-right shrink-0">
-                                <span className="px-2.5 py-0.5 rounded-xl bg-amber-400 text-slate-950 font-black text-xs inline-block">
-                                  ⭐ {teacher.totalPoints}
+                                <span className="px-2.5 py-0.5 rounded-xl bg-[#DEF022] text-[#0B291F] font-black text-xs inline-flex items-center gap-1">
+                                  <Star className="w-3 h-3" />
+                                  <span>{teacher.totalPoints}</span>
                                 </span>
-                                <ChevronRight className="w-4 h-4 text-slate-400 inline-block ml-1" />
+                                <ChevronRight className="w-4 h-4 text-[#4A7364] inline-block ml-1" />
                               </div>
                             </div>
                           );
@@ -1879,42 +1898,42 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                 {/* TAB 2: RIWAYAT TRANSAKSI POIN (PRIBADI / AKUN LOGIN) */}
                 {activeTab === 'HISTORY' && (
                   <div className="space-y-4">
-                    <div className="p-5 rounded-3xl bg-linear-to-br from-[#023246] to-[#0A455E] text-white border border-[#023246]/40 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                    <div className="p-5 rounded-3xl bg-[#0D5C46] text-white border border-[#0A4333] shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                       <div className="min-w-0 flex-1">
-                        <span className="text-xs text-cyan-200 uppercase tracking-wider font-extrabold block">
+                        <span className="text-xs text-[#EAF89B] font-extrabold block">
                           Buku Catatan Poin Disiplin • {historyFilterScope === 'CURRENT_MONTH' ? activeMeta.label : 'Semua Riwayat'}
                         </span>
                         <h4 className="text-base sm:text-lg font-black text-white mt-1 truncate">
                           {currentUser?.full_name || 'Profil Anda'}
                         </h4>
-                        <p className="text-xs text-slate-300 font-medium mt-0.5">
+                        <p className="text-xs text-white/80 font-medium mt-0.5">
                           {myFilteredLogs.length} Transaksi Tercatat ({historyPositivePoints > 0 ? `+${historyPositivePoints}` : '0'}{historyPenaltyPoints > 0 ? ` / -${historyPenaltyPoints}` : ''}) • Tercatat otomatis dari presensi fisik &amp; tugas
                         </p>
                       </div>
 
                       <div className="text-right shrink-0">
-                        <div className="px-3.5 py-1.5 rounded-2xl bg-amber-400 text-slate-950 text-sm font-black shadow-xs flex items-center gap-1.5 justify-end">
-                          <span>⭐</span>
+                        <div className="px-3.5 py-1.5 rounded-2xl bg-[#DEF022] text-[#0B291F] text-sm font-black shadow-xs flex items-center gap-1.5 justify-end">
+                          <Star className="w-4 h-4" />
                           <span>{historyDisplayPoints} Poin</span>
                         </div>
-                        <span className="text-[10px] font-bold text-amber-300 block mt-1">
+                        <span className="text-[10px] font-bold text-[#EAF89B] block mt-1">
                           Total Poin {historyFilterScope === 'CURRENT_MONTH' ? 'Bulan Ini' : 'Kumulatif'}
                         </span>
                       </div>
                     </div>
 
                     {/* Filter Toggle: Bulan Berjalan vs Semua Riwayat */}
-                    <div className="flex items-center gap-2 p-1.5 bg-slate-100 rounded-2xl border border-slate-200/70 text-xs font-bold max-w-md">
+                    <div className="flex items-center gap-2 p-1.5 bg-[#EEF9F4] rounded-2xl border border-[#D1E7DD] text-xs font-bold max-w-md">
                       <button
                         type="button"
                         onClick={() => setHistoryFilterScope('CURRENT_MONTH')}
                         className={`flex-1 py-2 px-3 rounded-xl text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                           historyFilterScope === 'CURRENT_MONTH'
-                            ? 'bg-white text-[#023246] shadow-2xs font-black'
-                            : 'text-slate-600 hover:text-slate-900'
+                            ? 'bg-white text-[#0B291F] border border-[#D1E7DD] shadow-2xs font-black'
+                            : 'text-[#4A7364] hover:text-[#0B291F]'
                         }`}
                       >
-                        <span>📅</span>
+                        <Calendar className="w-3.5 h-3.5 text-[#0D5C46]" />
                         <span className="truncate">{activeMeta.label} ({myFilteredLogs.length})</span>
                       </button>
                       <button
@@ -1922,21 +1941,21 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                         onClick={() => setHistoryFilterScope('ALL')}
                         className={`flex-1 py-2 px-3 rounded-xl text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                           historyFilterScope === 'ALL'
-                            ? 'bg-white text-[#023246] shadow-2xs font-black'
-                            : 'text-slate-600 hover:text-slate-900'
+                            ? 'bg-white text-[#0B291F] border border-[#D1E7DD] shadow-2xs font-black'
+                            : 'text-[#4A7364] hover:text-[#0B291F]'
                         }`}
                       >
-                        <span>🌐</span>
+                        <Globe className="w-3.5 h-3.5 text-[#0D5C46]" />
                         <span className="truncate">Semua Waktu ({myAllLogs.length})</span>
                       </button>
                     </div>
 
-                    <div className="bg-white rounded-3xl border border-slate-200/90 shadow-2xs p-4 sm:p-6 space-y-3">
+                    <div className="bg-white rounded-3xl border border-[#D1E7DD] shadow-2xs p-4 sm:p-6 space-y-3">
                       {myFilteredLogs.length === 0 ? (
-                        <div className="p-8 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 space-y-2">
-                          <span className="text-3xl">📋</span>
-                          <h5 className="text-sm font-bold text-slate-700">Belum Ada Transaksi Poin Pribadi</h5>
-                          <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                        <div className="p-8 text-center bg-[#F4FBF7] rounded-2xl border border-dashed border-[#D1E7DD] space-y-2">
+                          <ClipboardList className="w-7 h-7 text-[#0D5C46] mx-auto" />
+                          <h5 className="text-sm font-bold text-[#0B291F]">Belum Ada Transaksi Poin Pribadi</h5>
+                          <p className="text-xs text-[#4A7364] max-w-sm mx-auto">
                             {historyFilterScope === 'CURRENT_MONTH'
                               ? 'Belum ada transaksi poin pada periode ini untuk akun Anda. Klik "Semua Waktu" untuk melihat riwayat kumulatif.'
                               : 'Log poin otomatis tercatat saat presensi masuk (tepat waktu +15, terlambat +5) atau tugas piket (+10).'}
@@ -1947,30 +1966,30 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                           {myFilteredLogs.map((log) => (
                             <div
                               key={log.id}
-                              className="p-3.5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs hover:border-slate-300 transition-all flex items-center justify-between gap-3 text-xs"
+                              className="p-3.5 rounded-2xl bg-white border border-[#D1E7DD] shadow-2xs hover:border-[#0D5C46] transition-all flex items-center justify-between gap-3 text-xs"
                             >
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-2 flex-wrap">
-                                  <span className="font-black text-slate-900 truncate text-xs sm:text-sm">
+                                  <span className="font-black text-[#0B291F] truncate text-xs sm:text-sm">
                                     {log.title}
                                   </span>
-                                  <span className="px-2 py-0.5 bg-slate-100 text-slate-700 text-[10px] font-bold rounded-lg border border-slate-200">
+                                  <span className="px-2 py-0.5 bg-[#F4FBF7] text-[#4A7364] text-[10px] font-bold rounded-lg border border-[#D1E7DD]">
                                     {log.date}
                                   </span>
                                 </div>
-                                <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                                <p className="text-[11px] text-[#4A7364] truncate mt-0.5">
                                   {log.description || 'Poin kedisiplinan guru'}
                                 </p>
                               </div>
                               <span
                                 className={`px-3 py-1 rounded-xl text-xs font-black border shrink-0 ${
                                   log.points < 0
-                                    ? 'bg-rose-50 text-rose-800 border-rose-300 ring-1 ring-rose-400/30'
+                                    ? 'bg-rose-50 text-rose-800 border-rose-300'
                                     : log.points >= 15
-                                    ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
+                                    ? 'bg-[#EBF9C5] text-[#0B291F] border-[#DEF022]'
                                     : log.points >= 10
-                                    ? 'bg-cyan-50 text-[#18536B] border-cyan-300'
-                                    : 'bg-amber-50 text-amber-900 border-amber-300'
+                                    ? 'bg-[#EEF9F4] text-[#0D5C46] border-[#D1E7DD]'
+                                    : 'bg-[#F2FBC2] text-[#0B291F] border-[#DEF022]'
                                 }`}
                               >
                                 {log.points > 0 ? `+${log.points}` : log.points} Poin
@@ -1984,9 +2003,9 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                         <button
                           type="button"
                           onClick={() => handleOpenPointHistory(currentUser)}
-                          className="w-full py-3 px-4 rounded-2xl bg-linear-to-r from-[#023246] to-[#18536B] hover:brightness-110 active:scale-98 text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer mt-3"
+                          className="w-full min-h-11 py-3 px-4 rounded-2xl bg-[#0D5C46] hover:bg-[#0A4333] active:scale-98 text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer mt-3"
                         >
-                          <Award className="w-4 h-4 text-amber-300" />
+                          <Award className="w-4 h-4 text-[#DEF022]" />
                           <span>Buka Rincian Lengkap &amp; Filter Riwayat Pendapatan Poin Saya</span>
                         </button>
                       )}
@@ -1997,97 +2016,109 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                 {/* TAB 3: SISTEM & BOBOT POIN */}
                 {activeTab === 'RULES' && (
                   <div className="space-y-6">
-                    <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/90 shadow-2xs space-y-2">
-                      <div className="flex items-center gap-2 text-[#023246]">
-                        <Info className="w-5 h-5 text-cyan-600 shrink-0" />
-                        <h4 className="text-sm sm:text-base font-black uppercase tracking-wider">
+                    <div className="bg-white rounded-3xl p-5 sm:p-6 border border-[#D1E7DD] shadow-2xs space-y-2">
+                      <div className="flex items-center gap-2 text-[#0B291F]">
+                        <Info className="w-5 h-5 text-[#0D5C46] shrink-0" />
+                        <h4 className="text-sm sm:text-base font-black">
                           Transparansi Formula Perhitungan Poin Disiplin
                         </h4>
                       </div>
-                      <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                      <p className="text-xs sm:text-sm text-[#4A7364] leading-relaxed">
                         Poin performa kedisiplinan dihitung secara otomatis dan deterministik setiap hari kerja berdasarkan waktu kedatangan, kepulangan, keaktifan tugas piket, dan komitmen evaluasi harian.
                       </p>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                      <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-2xs space-y-2">
+                      <div className="p-4 rounded-3xl bg-white border border-[#D1E7DD] shadow-2xs space-y-2">
                         <div className="flex items-center justify-between">
-                          <span className="text-2xl">⏰</span>
-                          <span className="px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-black border border-emerald-200">
+                          <div className="w-9 h-9 rounded-xl bg-[#EEF9F4] text-[#0D5C46] flex items-center justify-center">
+                            <Clock className="w-5 h-5" />
+                          </div>
+                          <span className="px-2.5 py-1 rounded-xl bg-[#EBF9C5] text-[#0B291F] text-xs font-black border border-[#DEF022]">
                             +15 Poin
                           </span>
                         </div>
-                        <h5 className="text-xs sm:text-sm font-extrabold text-slate-900">
+                        <h5 className="text-xs sm:text-sm font-extrabold text-[#0B291F]">
                           Hadir Tepat Waktu (≤ 07:30 WIB)
                         </h5>
-                        <p className="text-[11px] text-slate-500 leading-relaxed">
+                        <p className="text-[11px] text-[#4A7364] leading-relaxed">
                           Scan QR Code atau Sidik Jari tepat waktu sebelum bel masuk dibunyikan.
                         </p>
                       </div>
 
-                      <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-2xs space-y-2">
+                      <div className="p-4 rounded-3xl bg-white border border-[#D1E7DD] shadow-2xs space-y-2">
                         <div className="flex items-center justify-between">
-                          <span className="text-2xl">⚠️</span>
-                          <span className="px-2.5 py-1 rounded-xl bg-amber-50 text-amber-800 text-xs font-black border border-amber-200">
+                          <div className="w-9 h-9 rounded-xl bg-[#F2FBC2] text-[#0D5C46] flex items-center justify-center">
+                            <AlertTriangle className="w-5 h-5" />
+                          </div>
+                          <span className="px-2.5 py-1 rounded-xl bg-[#F2FBC2] text-[#0B291F] text-xs font-black border border-[#DEF022]">
                             +5 Poin
                           </span>
                         </div>
-                        <h5 className="text-xs sm:text-sm font-extrabold text-slate-900">
+                        <h5 className="text-xs sm:text-sm font-extrabold text-[#0B291F]">
                           Kehadiran Terlambat (&gt; 07:30 WIB)
                         </h5>
-                        <p className="text-[11px] text-slate-500 leading-relaxed">
+                        <p className="text-[11px] text-[#4A7364] leading-relaxed">
                           Tetap diapresiasi karena hadir bertugas membina siswa di sekolah.
                         </p>
                       </div>
 
-                      <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-2xs space-y-2">
+                      <div className="p-4 rounded-3xl bg-white border border-[#D1E7DD] shadow-2xs space-y-2">
                         <div className="flex items-center justify-between">
-                          <span className="text-2xl">🛡️</span>
-                          <span className="px-2.5 py-1 rounded-xl bg-cyan-50 text-cyan-800 text-xs font-black border border-cyan-200">
+                          <div className="w-9 h-9 rounded-xl bg-[#EEF9F4] text-[#0D5C46] flex items-center justify-center">
+                            <Shield className="w-5 h-5" />
+                          </div>
+                          <span className="px-2.5 py-1 rounded-xl bg-[#EEF9F4] text-[#0D5C46] text-xs font-black border border-[#D1E7DD]">
                             +10 Poin
                           </span>
                         </div>
-                        <h5 className="text-xs sm:text-sm font-extrabold text-slate-900">
+                        <h5 className="text-xs sm:text-sm font-extrabold text-[#0B291F]">
                           Melaksanakan Tugas Piket Sekolah
                         </h5>
-                        <p className="text-[11px] text-slate-500 leading-relaxed">
+                        <p className="text-[11px] text-[#4A7364] leading-relaxed">
                           Mendampingi ketertiban gerbang, memantau presensi siswa, dan piket harian.
                         </p>
                       </div>
 
-                      <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-2xs space-y-2">
+                      <div className="p-4 rounded-3xl bg-white border border-[#D1E7DD] shadow-2xs space-y-2">
                         <div className="flex items-center justify-between">
-                          <span className="text-2xl">🌅</span>
-                          <span className="px-2.5 py-1 rounded-xl bg-amber-50 text-amber-800 text-xs font-black border border-amber-200">
+                          <div className="w-9 h-9 rounded-xl bg-[#EBF9C5] text-[#0D5C46] flex items-center justify-center">
+                            <Sunrise className="w-5 h-5" />
+                          </div>
+                          <span className="px-2.5 py-1 rounded-xl bg-[#EBF9C5] text-[#0B291F] text-xs font-black border border-[#DEF022]">
                             +5 Poin Bonus
                           </span>
                         </div>
-                        <h5 className="text-xs sm:text-sm font-extrabold text-slate-900">
+                        <h5 className="text-xs sm:text-sm font-extrabold text-[#0B291F]">
                           Teladan Fajar (≤ 07:00 WIB)
                         </h5>
-                        <p className="text-[11px] text-slate-500 leading-relaxed">
+                        <p className="text-[11px] text-[#4A7364] leading-relaxed">
                           Bonus kedatangan sangat awal sebelum jam operasional sekolah dimulai.
                         </p>
                       </div>
 
-                      <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-2xs space-y-2">
+                      <div className="p-4 rounded-3xl bg-white border border-[#D1E7DD] shadow-2xs space-y-2">
                         <div className="flex items-center justify-between">
-                          <span className="text-2xl">🔥</span>
-                          <span className="px-2.5 py-1 rounded-xl bg-rose-50 text-rose-800 text-xs font-black border border-rose-200">
+                          <div className="w-9 h-9 rounded-xl bg-[#EBF9C5] text-[#0D5C46] flex items-center justify-center">
+                            <Flame className="w-5 h-5" />
+                          </div>
+                          <span className="px-2.5 py-1 rounded-xl bg-[#DEF022] text-[#0B291F] text-xs font-black">
                             +10 Poin Bonus
                           </span>
                         </div>
-                        <h5 className="text-xs sm:text-sm font-extrabold text-slate-900">
+                        <h5 className="text-xs sm:text-sm font-extrabold text-[#0B291F]">
                           Streak Konsistensi 5 Hari
                         </h5>
-                        <p className="text-[11px] text-slate-500 leading-relaxed">
+                        <p className="text-[11px] text-[#4A7364] leading-relaxed">
                           Konsistensi hadir tepat waktu berturut-turut tanpa jeda terlambat.
                         </p>
                       </div>
 
                       <div className="p-4 rounded-3xl bg-rose-50/70 border border-rose-200 shadow-2xs space-y-2">
                         <div className="flex items-center justify-between">
-                          <span className="text-2xl">🚫</span>
+                          <div className="w-9 h-9 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center">
+                            <Ban className="w-5 h-5" />
+                          </div>
                           <span className="px-2.5 py-1 rounded-xl bg-rose-100 text-rose-900 text-xs font-black border border-rose-300">
                             -10 Poin
                           </span>
@@ -2102,50 +2133,50 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                     </div>
 
                     {/* ATURAN TIE-BREAKER FAIR RANKING */}
-                    <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/90 shadow-2xs space-y-3">
-                      <div className="flex items-center gap-2 text-[#023246]">
-                        <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />
-                        <h4 className="text-sm sm:text-base font-black uppercase tracking-wider">
+                    <div className="bg-white rounded-3xl p-5 sm:p-6 border border-[#D1E7DD] shadow-2xs space-y-3">
+                      <div className="flex items-center gap-2 text-[#0B291F]">
+                        <ShieldCheck className="w-5 h-5 text-[#0D5C46] shrink-0" />
+                        <h4 className="text-sm sm:text-base font-black">
                           Aturan Penentu Peringkat Sama (Tie-Breaker Fair Ranking)
                         </h4>
                       </div>
-                      <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                      <p className="text-xs sm:text-sm text-[#4A7364] leading-relaxed">
                         Jika dua guru atau lebih memiliki total akumulasi poin yang identik pada periode rekapitulasi, sistem menentukan peringkat secara deterministik dengan urutan prioritas:
                       </p>
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-1">
-                        <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs space-y-1">
-                          <span className="font-black text-[#023246] block">1. Total Poin Bersih</span>
-                          <span className="text-[11px] text-slate-500">Saldo net ledger resmi bulan berjalan.</span>
+                        <div className="p-3 rounded-2xl bg-[#F4FBF7] border border-[#D1E7DD] text-xs space-y-1">
+                          <span className="font-black text-[#0B291F] block">1. Total Poin Bersih</span>
+                          <span className="text-[11px] text-[#4A7364]">Saldo net ledger resmi bulan berjalan.</span>
                         </div>
-                        <div className="p-3 rounded-2xl bg-indigo-50/70 border border-indigo-200 text-xs space-y-1">
-                          <span className="font-black text-indigo-900 block">2. Rata-Rata Masuk</span>
-                          <span className="text-[11px] text-indigo-700">Rata-rata jam hadir lebih pagi diutamakan.</span>
+                        <div className="p-3 rounded-2xl bg-[#EEF9F4] border border-[#D1E7DD] text-xs space-y-1">
+                          <span className="font-black text-[#0B291F] block">2. Rata-Rata Masuk</span>
+                          <span className="text-[11px] text-[#4A7364]">Rata-rata jam hadir lebih pagi diutamakan.</span>
                         </div>
-                        <div className="p-3 rounded-2xl bg-cyan-50/70 border border-cyan-200 text-xs space-y-1">
-                          <span className="font-black text-cyan-900 block">3. Kepatuhan Pulang</span>
-                          <span className="text-[11px] text-cyan-700">Rasio presensi pulang tuntas (100%).</span>
+                        <div className="p-3 rounded-2xl bg-[#F4FBF7] border border-[#D1E7DD] text-xs space-y-1">
+                          <span className="font-black text-[#0B291F] block">3. Kepatuhan Pulang</span>
+                          <span className="text-[11px] text-[#4A7364]">Rasio presensi pulang tuntas (100%).</span>
                         </div>
-                        <div className="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-xs space-y-1">
-                          <span className="font-black text-emerald-900 block">4. Hadir On-Time &amp; Fajar</span>
-                          <span className="text-[11px] text-emerald-700">Hari tepat waktu &amp; teladan fajar terbanyak.</span>
+                        <div className="p-3 rounded-2xl bg-[#EEF9F4] border border-[#D1E7DD] text-xs space-y-1">
+                          <span className="font-black text-[#0B291F] block">4. Hadir On-Time &amp; Fajar</span>
+                          <span className="text-[11px] text-[#4A7364]">Hari tepat waktu &amp; teladan fajar terbanyak.</span>
                         </div>
-                        <div className="p-3 rounded-2xl bg-amber-50/70 border border-amber-200 text-xs space-y-1">
-                          <span className="font-black text-amber-900 block">5. Piket &amp; Minim Telat</span>
-                          <span className="text-[11px] text-amber-700">Tugas piket terbanyak &amp; minim terlambat.</span>
+                        <div className="p-3 rounded-2xl bg-[#F2FBC2] border border-[#DEF022] text-xs space-y-1">
+                          <span className="font-black text-[#0B291F] block">5. Piket &amp; Minim Telat</span>
+                          <span className="text-[11px] text-[#4A7364]">Tugas piket terbanyak &amp; minim terlambat.</span>
                         </div>
                       </div>
                     </div>
 
                     {/* DAFTAR LENGKAP KRITERIA & PREDIKAT SETIAP PERINGKAT */}
                     <div className="space-y-4">
-                      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/90 shadow-2xs space-y-2">
-                        <div className="flex items-center gap-2 text-[#023246]">
-                          <Trophy className="w-5 h-5 text-amber-500 shrink-0" />
-                          <h4 className="text-sm sm:text-base font-black uppercase tracking-wider">
+                      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-[#D1E7DD] shadow-2xs space-y-2">
+                        <div className="flex items-center gap-2 text-[#0B291F]">
+                          <Trophy className="w-5 h-5 text-[#0D5C46] shrink-0" />
+                          <h4 className="text-sm sm:text-base font-black">
                             Predikat Kehormatan &amp; Kriteria Khusus Setiap Peringkat
                           </h4>
                         </div>
-                        <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                        <p className="text-xs sm:text-sm text-[#4A7364] leading-relaxed">
                           Setiap peringkat memiliki sebutan predikat yang berbeda dan kriteria objektif yang jelas agar kompetisi kedisiplinan berlangsung adil, transparan, dan memotivasi seluruh pendidik.
                         </p>
                       </div>
@@ -2154,34 +2185,44 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                         {TEACHER_RANK_CRITERIA_CATALOG.map((item) => (
                           <div
                             key={item.rank}
-                            className="p-5 rounded-3xl bg-white border border-slate-200/90 shadow-2xs space-y-3 flex flex-col justify-between hover:border-slate-300 transition-all"
+                            className="p-5 rounded-3xl bg-white border border-[#D1E7DD] shadow-2xs space-y-3 flex flex-col justify-between hover:border-[#0D5C46] transition-all"
                           >
                             <div>
                               <div className="flex items-center justify-between gap-2 mb-2">
                                 <div className="flex items-center gap-2.5">
-                                  <span className="text-2xl">{item.badgeIcon}</span>
+                                  <div className="w-9 h-9 rounded-xl bg-[#EBF9C5] border border-[#DEF022] flex items-center justify-center shrink-0">
+                                    {item.rank === 1 ? (
+                                      <Crown className="w-5 h-5 text-[#0D5C46]" />
+                                    ) : (
+                                      <Medal className="w-5 h-5 text-[#0D5C46]" />
+                                    )}
+                                  </div>
                                   <div>
-                                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
+                                    <span className="text-[10px] font-bold text-[#4A7364] block">
                                       Peringkat #{item.rank}
                                     </span>
-                                    <h5 className="text-sm font-black text-slate-900 leading-tight">
+                                    <h5 className="text-sm font-black text-[#0B291F] leading-tight">
                                       {item.predicate}
                                     </h5>
                                   </div>
                                 </div>
-                                <span className={`px-2.5 py-1 rounded-full text-[10px] font-black border ${item.bgBadgeClass} ${item.textBadgeClass}`}>
+                                <span className="px-2.5 py-1 rounded-full text-[10px] font-black border bg-[#EEF9F4] text-[#0D5C46] border-[#D1E7DD]">
                                   Target: {item.targetOnTimeRate}
                                 </span>
                               </div>
 
-                              <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100 text-xs text-slate-800 leading-relaxed font-semibold mt-2">
-                                <span className="text-slate-900 font-bold block mb-0.5">📋 Kriteria yang Dipenuhi:</span>
+                              <div className="p-3 rounded-2xl bg-[#F4FBF7] border border-[#D1E7DD] text-xs text-[#0B291F] leading-relaxed font-semibold mt-2">
+                                <span className="text-[#0B291F] font-bold flex items-center gap-1.5 mb-0.5">
+                                  <ClipboardList className="w-3.5 h-3.5 text-[#0D5C46]" />
+                                  <span>Kriteria yang Dipenuhi:</span>
+                                </span>
                                 {item.criteria}
                               </div>
                             </div>
 
-                            <p className="text-[11px] text-slate-500 leading-relaxed pt-2 border-t border-slate-100">
-                              💡 {item.description}
+                            <p className="text-[11px] text-[#4A7364] leading-relaxed pt-2 border-t border-[#E6F2EC] flex items-start gap-1.5">
+                              <Lightbulb className="w-3.5 h-3.5 text-[#0D5C46] shrink-0 mt-0.5" />
+                              <span>{item.description}</span>
                             </p>
                           </div>
                         ))}
@@ -2193,44 +2234,58 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                 {/* TAB 4: KATALOG LENCANA APRESIASI */}
                 {activeTab === 'BADGES' && (
                   <div className="space-y-6">
-                    <div className="bg-amber-50/80 rounded-3xl p-5 border border-amber-200 flex items-start gap-3">
-                      <Award className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
-                      <p className="text-xs sm:text-sm text-amber-900 font-medium leading-relaxed">
+                    <div className="bg-[#F2FBC2] rounded-3xl p-5 border border-[#DEF022] flex items-start gap-3">
+                      <Award className="w-5 h-5 text-[#0D5C46] shrink-0 mt-0.5" />
+                      <p className="text-xs sm:text-sm text-[#0B291F] font-medium leading-relaxed">
                         Lencana kehormatan resmi dari Kepala Sekolah yang tersemat pada profil pendidik secara transparan dan terukur.
                       </p>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       {(currentUserScore?.badges || [
-                        { id: 'b1', title: 'Guru Terdisiplin Waktu', icon: '🎖️', description: 'Menjaga persentase kehadiran tepat waktu di atas 70% pada bulan berjalan.', isUnlocked: true, progressPercent: 100 },
-                        { id: 'b2', title: 'Piket Responsif & Teladan', icon: '🛡️', description: 'Aktif bertugas sebagai Guru Piket harian dan membina ketertiban sekolah.', isUnlocked: true, progressPercent: 100 },
-                        { id: 'b3', title: '100% Kehadiran Sempurna', icon: '🌟', description: 'Tercatat hadir tepat waktu tanpa ada keterlambatan di bulan berjalan.', isUnlocked: false, progressPercent: 80 },
-                        { id: 'b4', title: 'Dedikasi & Konsistensi Pendidik', icon: '💚', description: 'Konsisten hadir di sekolah memenuhi jam kerja dan amanah mengajar siswa.', isUnlocked: true, progressPercent: 100 },
+                        { id: 'b1', title: 'Guru Terdisiplin Waktu', icon: 'DISCIPLINE', description: 'Menjaga persentase kehadiran tepat waktu di atas 70% pada bulan berjalan.', isUnlocked: true, progressPercent: 100 },
+                        { id: 'b2', title: 'Piket Responsif & Teladan', icon: 'DUTY', description: 'Aktif bertugas sebagai Guru Piket harian dan membina ketertiban sekolah.', isUnlocked: true, progressPercent: 100 },
+                        { id: 'b3', title: '100% Kehadiran Sempurna', icon: 'PERFECT', description: 'Tercatat hadir tepat waktu tanpa ada keterlambatan di bulan berjalan.', isUnlocked: false, progressPercent: 80 },
+                        { id: 'b4', title: 'Dedikasi & Konsistensi Pendidik', icon: 'DEDICATION', description: 'Konsisten hadir di sekolah memenuhi jam kerja dan amanah mengajar siswa.', isUnlocked: true, progressPercent: 100 },
                       ]).map((badge) => (
                         <div
                           key={badge.id}
                           className={`p-4 sm:p-5 rounded-3xl border transition-all ${
                             badge.isUnlocked
-                              ? 'bg-white border-emerald-200 shadow-2xs'
-                              : 'bg-slate-50 border-slate-200 opacity-80'
+                              ? 'bg-white border-[#DEF022] shadow-2xs'
+                              : 'bg-[#F4FBF7] border-[#D1E7DD] opacity-85'
                           }`}
                         >
                           <div className="flex items-start gap-3.5">
-                            <span className="text-3xl shrink-0">{badge.icon}</span>
+                            <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 border ${
+                              badge.isUnlocked
+                                ? 'bg-[#EBF9C5] text-[#0D5C46] border-[#DEF022]'
+                                : 'bg-white text-[#4A7364] border-[#D1E7DD]'
+                            }`}>
+                              {badge.id.includes('duty') ? (
+                                <Shield className="w-5 h-5" />
+                              ) : badge.id.includes('dedication') ? (
+                                <Heart className="w-5 h-5" />
+                              ) : badge.id.includes('perfect') ? (
+                                <Star className="w-5 h-5" />
+                              ) : (
+                                <Award className="w-5 h-5" />
+                              )}
+                            </div>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center justify-between gap-2">
-                                <h5 className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                                <h5 className="text-xs sm:text-sm font-extrabold text-[#0B291F] truncate">
                                   {badge.title}
                                 </h5>
                                 <span
                                   className={`px-2 py-0.5 text-[10px] font-bold rounded-md shrink-0 ${
-                                    badge.isUnlocked ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
+                                    badge.isUnlocked ? 'bg-[#DEF022] text-[#0B291F]' : 'bg-[#EEF9F4] text-[#4A7364]'
                                   }`}
                                 >
                                   {badge.isUnlocked ? 'Aktif' : `${badge.progressPercent}%`}
                                 </span>
                               </div>
-                              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                              <p className="text-xs text-[#4A7364] mt-1 leading-relaxed">
                                 {badge.description}
                               </p>
                             </div>
@@ -2244,18 +2299,18 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                 {/* TAB 5: AMANAT KEPALA SEKOLAH */}
                 {activeTab === 'MESSAGE' && (
                   <div className="max-w-3xl mx-auto space-y-6">
-                    <div className="bg-linear-to-br from-[#023246] via-[#18536B] to-[#0A455E] text-white rounded-3xl p-6 sm:p-8 shadow-md space-y-4">
+                    <div className="bg-[#0D5C46] text-white rounded-3xl p-6 sm:p-8 shadow-md space-y-4">
                       <div className="flex items-center gap-4">
-                        <div className="w-14 h-14 rounded-2xl bg-white/10 flex items-center justify-center font-black text-lg border border-white/20 shrink-0">
+                        <div className="w-14 h-14 rounded-2xl bg-[#0A4333] ring-2 ring-[#DEF022] flex items-center justify-center font-black text-lg shrink-0">
                           FS
                         </div>
                         <div>
                           <h4 className="text-base sm:text-lg font-black text-white">Farhan Sopian Sahid, S.Pd.I</h4>
-                          <p className="text-xs text-cyan-200 font-medium">Kepala Sekolah SMP Terpadu Al-Ittihadiyah</p>
+                          <p className="text-xs text-[#EAF89B] font-medium">Kepala Sekolah SMP Terpadu Al-Ittihadiyah</p>
                         </div>
                       </div>
 
-                      <div className="pt-4 border-t border-white/15 text-xs sm:text-sm leading-relaxed text-slate-100 space-y-3">
+                      <div className="pt-4 border-t border-white/15 text-xs sm:text-sm leading-relaxed text-white/95 space-y-3">
                         <p><em>&ldquo;Bapak dan Ibu Pendidik yang kami muliakan,&rdquo;</em></p>
                         <p>
                           &ldquo;Kedisiplinan di sekolah kita bukan sekadar angka di atas kertas. Disiplin adalah bahasa cinta kita kepada para murid—sebuah keteladanan hidup yang mereka rekam setiap pagi saat melihat para gurunya telah hadir dengan senyum dan kesiapan mendidik.&rdquo;
@@ -2265,7 +2320,7 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                         </p>
                       </div>
 
-                      <div className="pt-4 border-t border-white/15 flex items-center justify-between text-xs text-cyan-200">
+                      <div className="pt-4 border-t border-white/15 flex items-center justify-between text-xs text-[#EAF89B]">
                         <span>Disahkan di Ciampea, Bogor</span>
                         <span>Kepala Sekolah SMPTAL</span>
                       </div>
@@ -2279,16 +2334,16 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
         </main>
 
         {/* ── 4. STICKY FOOTER ──────────────────────────────────────────────── */}
-        <footer className="px-4 py-3 sm:px-6 sm:py-3.5 bg-white border-t border-slate-200 flex items-center justify-between shrink-0 shadow-2xs">
-          <div className="text-xs text-slate-500 font-medium truncate flex-1 min-w-0">
+        <footer className="px-4 py-3 sm:px-6 sm:py-3.5 bg-white border-t border-[#D1E7DD] flex items-center justify-between shrink-0 shadow-2xs">
+          <div className="text-xs text-[#4A7364] font-medium truncate flex-1 min-w-0">
             {selectedTeacher ? (
-              <span>Sedang meninjau: <strong>{selectedTeacher.name}</strong></span>
+              <span>Sedang meninjau: <strong className="text-[#0B291F]">{selectedTeacher.name}</strong></span>
             ) : (
               <span>
                 {topTeacher && topTeacher.totalPoints > 0 ? (
-                  <>Juara 1: <strong>{formatShortTeacherName(topTeacher.name)}</strong> ({topTeacher.totalPoints} Poin)</>
+                  <>Juara 1: <strong className="text-[#0B291F]">{formatShortTeacherName(topTeacher.name)}</strong> ({topTeacher.totalPoints} Poin)</>
                 ) : (
-                  <>Klasemen: <strong>Sedang Berjalan</strong></>
+                  <>Klasemen: <strong className="text-[#0B291F]">Sedang Berjalan</strong></>
                 )} • {totalTeachers} Guru Terdaftar
               </span>
             )}
@@ -2297,7 +2352,7 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
           <button
             type="button"
             onClick={selectedTeacher ? () => setSelectedTeacher(null) : onClose}
-            className="px-4 sm:px-5 py-2 rounded-xl bg-[#023246] hover:bg-[#034560] active:scale-95 text-white text-xs font-bold transition-all cursor-pointer shadow-xs shrink-0 flex items-center justify-center gap-1.5"
+            className="px-4 sm:px-5 py-2 min-h-11 rounded-xl bg-[#0D5C46] hover:bg-[#0A4333] active:scale-95 text-white text-xs font-bold transition-all cursor-pointer shadow-xs shrink-0 flex items-center justify-center gap-1.5"
           >
             {selectedTeacher ? (
               <>
@@ -2328,31 +2383,33 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
   // ─────────────────────────────────────────────────────────────────────────────
   // COMPACT MODAL DIALOG (DEFAULT FOR GURU DASHBOARD OR COMPACT DISPLAY)
   // ─────────────────────────────────────────────────────────────────────────────
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-fade-in overflow-x-hidden">
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div className="fixed inset-0 z-[80] flex items-center justify-center p-2.5 sm:p-4 bg-[#0B291F]/65 backdrop-blur-xs animate-fade-in overflow-x-hidden">
       {/* Backdrop */}
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
 
       {/* Main Modal Card */}
-      <div className="relative w-full max-w-115 sm:max-w-xl bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200/90 flex flex-col max-h-[88vh] sm:max-h-[90vh] z-10 overflow-hidden animate-scale-up">
+      <div className="relative w-full max-w-115 sm:max-w-xl bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-[#D1E7DD] flex flex-col max-h-[88vh] sm:max-h-[90vh] z-10 overflow-hidden animate-scale-up">
         {/* ── 1. STICKY HEADER ──────────────────────────────────────────────── */}
-        <div className="p-3 sm:p-4 border-b border-slate-100 bg-white shrink-0">
+        <div className="p-3 sm:p-4 border-b border-[#E6F2EC] bg-white shrink-0">
           <div className="flex items-center justify-between gap-2 sm:gap-3">
             <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
-              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-linear-to-br from-[#18536B] to-[#023246] text-white flex items-center justify-center shadow-xs shrink-0">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#0D5C46] text-white flex items-center justify-center shadow-xs shrink-0">
                 {selectedTeacher ? (
-                  <BarChart3 className="w-4 h-4 text-amber-300" />
+                  <BarChart3 className="w-4 h-4 text-[#DEF022]" />
                 ) : (
-                  <Trophy className="w-4 h-4 text-amber-300" />
+                  <Trophy className="w-4 h-4 text-[#DEF022]" />
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <h3 className="text-xs sm:text-sm font-black text-slate-900 leading-tight truncate">
+                <h3 className="text-xs sm:text-sm font-black text-[#0B291F] leading-tight truncate">
                   {selectedTeacher
                     ? `Rapor Grafik: ${formatShortTeacherName(selectedTeacher.name)}`
                     : 'Lencana Penghargaan & Apresiasi Kepsek'}
                 </h3>
-                <p className="text-[10px] sm:text-[11px] font-semibold text-slate-500 truncate mt-0.5">
+                <p className="text-[10px] sm:text-[11px] font-semibold text-[#4A7364] truncate mt-0.5">
                   {selectedTeacher
                     ? 'Grafik Ketepatan Waktu & Rincian Performa Disiplin'
                     : 'Monitoring Performa Disiplin Internal Sekolah'}
@@ -2363,8 +2420,8 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
             <div className="flex items-center gap-1.5 shrink-0">
               {/* Sync Status Badge in Modal Header */}
               {isSyncing ? (
-                <span className="px-2 py-0.5 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 text-[10px] font-black flex items-center gap-1 animate-pulse shadow-2xs">
-                  <RefreshCw className="w-3 h-3 animate-spin text-blue-600" />
+                <span className="px-2 py-0.5 rounded-lg bg-[#EBF9C5] border border-[#DEF022] text-[#0B291F] text-[10px] font-black flex items-center gap-1 animate-pulse shadow-2xs">
+                  <RefreshCw className="w-3 h-3 animate-spin text-[#0D5C46]" />
                   <span className="hidden sm:inline">Sinkronisasi...</span>
                 </span>
               ) : (
@@ -2372,11 +2429,11 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                   type="button"
                   onClick={() => handleSyncPoints(true)}
                   title="Klik untuk menyinkronkan data poin terbaru dari cloud"
-                  className="px-2 py-0.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[10px] font-black flex items-center gap-1 transition-all cursor-pointer active:scale-95 shadow-2xs"
+                  className="px-2 py-0.5 rounded-lg bg-[#EEF9F4] hover:bg-[#EBF9C5] border border-[#D1E7DD] text-[#0D5C46] text-[10px] font-black flex items-center gap-1 transition-all cursor-pointer active:scale-95 shadow-2xs"
                 >
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#0D5C46]" />
                   <span>Sinkron</span>
-                  <RefreshCw className="w-2.5 h-2.5 text-emerald-600" />
+                  <RefreshCw className="w-2.5 h-2.5 text-[#0D5C46]" />
                 </button>
               )}
 
@@ -2384,16 +2441,16 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                 <button
                   type="button"
                   onClick={() => setSelectedTeacher(null)}
-                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-black flex items-center gap-1 cursor-pointer transition-colors"
+                  className="px-2.5 py-1 rounded-lg bg-[#F4FBF7] hover:bg-[#EEF9F4] border border-[#D1E7DD] text-[#0B291F] text-[10px] font-black flex items-center gap-1 cursor-pointer transition-colors"
                 >
-                  <ArrowLeft className="w-3 h-3" />
+                  <ArrowLeft className="w-3 h-3 text-[#0D5C46]" />
                   <span>Daftar</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={onClose}
-                className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-500 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                className="w-8 h-8 rounded-full bg-[#F4FBF7] hover:bg-[#EEF9F4] border border-[#D1E7DD] active:scale-95 text-[#0D5C46] flex items-center justify-center transition-colors cursor-pointer shrink-0"
                 aria-label="Tutup"
               >
                 <X className="w-4 h-4" />
@@ -2403,17 +2460,17 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
 
           {/* Sub-Tab Navigation: Only show when not in single teacher detail view */}
           {!selectedTeacher && (
-            <div className="grid grid-cols-5 gap-1 mt-2.5 p-1 bg-slate-100 rounded-xl border border-slate-200/70">
+            <div className="grid grid-cols-5 gap-1 mt-2.5 p-1 bg-[#F4FBF7] rounded-xl border border-[#D1E7DD]">
               <button
                 type="button"
                 onClick={() => setActiveTab('LEADERBOARD')}
                 className={`py-1.5 text-center rounded-lg text-[9.5px] sm:text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-0.5 sm:gap-1 ${
                   activeTab === 'LEADERBOARD'
-                    ? 'bg-white text-[#023246] shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#EBF9C5] text-[#0B291F] border border-[#DEF022] shadow-2xs'
+                    : 'text-[#4A7364] hover:text-[#0B291F]'
                 }`}
               >
-                <span>🏆</span>
+                <Trophy className="w-3 h-3 shrink-0 text-[#0D5C46]" />
                 <span className="truncate">Peringkat</span>
               </button>
               <button
@@ -2421,11 +2478,11 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                 onClick={() => setActiveTab('HISTORY')}
                 className={`py-1.5 text-center rounded-lg text-[9.5px] sm:text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-0.5 sm:gap-1 ${
                   activeTab === 'HISTORY'
-                    ? 'bg-white text-[#023246] shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#EBF9C5] text-[#0B291F] border border-[#DEF022] shadow-2xs'
+                    : 'text-[#4A7364] hover:text-[#0B291F]'
                 }`}
               >
-                <span>⭐</span>
+                <Star className="w-3 h-3 shrink-0 text-[#0D5C46]" />
                 <span className="truncate">Riwayat</span>
               </button>
               <button
@@ -2433,11 +2490,11 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                 onClick={() => setActiveTab('RULES')}
                 className={`py-1.5 text-center rounded-lg text-[9.5px] sm:text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-0.5 sm:gap-1 ${
                   activeTab === 'RULES'
-                    ? 'bg-white text-[#023246] shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#EBF9C5] text-[#0B291F] border border-[#DEF022] shadow-2xs'
+                    : 'text-[#4A7364] hover:text-[#0B291F]'
                 }`}
               >
-                <span>📊</span>
+                <BarChart3 className="w-3 h-3 shrink-0 text-[#0D5C46]" />
                 <span className="truncate">Sistem</span>
               </button>
               <button
@@ -2445,11 +2502,11 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                 onClick={() => setActiveTab('BADGES')}
                 className={`py-1.5 text-center rounded-lg text-[9.5px] sm:text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-0.5 sm:gap-1 ${
                   activeTab === 'BADGES'
-                    ? 'bg-white text-[#023246] shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#EBF9C5] text-[#0B291F] border border-[#DEF022] shadow-2xs'
+                    : 'text-[#4A7364] hover:text-[#0B291F]'
                 }`}
               >
-                <span>🎖️</span>
+                <Award className="w-3 h-3 shrink-0 text-[#0D5C46]" />
                 <span className="truncate">Lencana</span>
               </button>
               <button
@@ -2457,11 +2514,11 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                 onClick={() => setActiveTab('MESSAGE')}
                 className={`py-1.5 text-center rounded-lg text-[9.5px] sm:text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-0.5 sm:gap-1 ${
                   activeTab === 'MESSAGE'
-                    ? 'bg-white text-[#023246] shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#EBF9C5] text-[#0B291F] border border-[#DEF022] shadow-2xs'
+                    : 'text-[#4A7364] hover:text-[#0B291F]'
                 }`}
               >
-                <span>📜</span>
+                <ScrollText className="w-3 h-3 shrink-0 text-[#0D5C46]" />
                 <span className="truncate">Amanat</span>
               </button>
             </div>
@@ -2469,15 +2526,15 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
         </div>
 
         {/* ── 2. SCROLLABLE BODY ────────────────────────────────────────────── */}
-        <div className="p-3 sm:p-4 overflow-y-auto space-y-3 grow">
+        <div className="p-3 sm:p-4 overflow-y-auto space-y-3 grow bg-[#F4FBF7]">
           {/* ──── LAYER DETAIL GURU: GRAFIK JELAS & ANALISIS LENGKAP ──────────── */}
           {selectedTeacher ? (
             <div className="space-y-3.5 animate-fade-in">
               {/* Profile Card Header */}
-              <div className="p-3.5 rounded-2xl bg-linear-to-br from-slate-900 to-[#023246] text-white shadow-xs space-y-2.5">
+              <div className="p-3.5 rounded-2xl bg-[#0D5C46] text-white shadow-xs space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <div className="relative w-11 h-11 rounded-xl bg-white/10 border border-white/20 text-white flex items-center justify-center font-black text-base shadow-xs shrink-0 overflow-hidden">
+                    <div className="relative w-11 h-11 rounded-xl bg-[#0A4333] ring-2 ring-[#DEF022] text-white flex items-center justify-center font-black text-base shadow-xs shrink-0 overflow-hidden">
                       <span>{selectedTeacher.name ? selectedTeacher.name.charAt(0) : 'G'}</span>
                       {selectedTeacher.avatar_url && (
                         <img
@@ -2496,16 +2553,16 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                           {selectedTeacher.name}
                         </h4>
                         {selectedTeacher.isCurrentUser && (
-                          <span className="px-1.5 py-0.2 bg-emerald-500 text-white text-[8px] font-black rounded">
+                          <span className="px-1.5 py-0.2 bg-[#DEF022] text-[#0B291F] text-[8px] font-black rounded">
                             Profil Anda
                           </span>
                         )}
                       </div>
-                      <p className="text-[10px] text-cyan-200 font-medium truncate mt-0.5">
+                      <p className="text-[10px] text-[#EAF89B] font-medium truncate mt-0.5">
                         {selectedTeacher.position}
                       </p>
                       {selectedTeacher.nip && (
-                        <p className="text-[9px] text-slate-300 font-mono mt-0.5">
+                        <p className="text-[9px] text-white/80 font-mono mt-0.5">
                           NPP: {selectedTeacher.nip}
                         </p>
                       )}
@@ -2513,22 +2570,22 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                   </div>
 
                   <div className="text-right shrink-0">
-                    <div className="px-2.5 py-1 rounded-xl bg-amber-400 text-slate-950 text-xs font-black shadow-xs flex items-center gap-1 justify-end">
-                      <span>⭐</span>
+                    <div className="px-2.5 py-1 rounded-xl bg-[#DEF022] text-[#0B291F] text-xs font-black shadow-xs flex items-center gap-1 justify-end">
+                      <Star className="w-3.5 h-3.5" />
                       <span>{selectedTeacher.totalPoints} Poin</span>
                     </div>
-                    <span className="text-[9.5px] font-extrabold text-amber-300 block mt-1">
+                    <span className="text-[9.5px] font-extrabold text-[#EAF89B] block mt-1">
                       Peringkat #{selectedTeacher.rank} dari {totalTeachers} Guru
                     </span>
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-white/15 flex items-center justify-between text-[10px] text-cyan-100">
+                <div className="pt-2 border-t border-white/15 flex items-center justify-between text-[10px] text-[#EAF89B]">
                   <span className="flex items-center gap-1">
-                    <span>{selectedTeacher.topBadge?.icon || '🥉'}</span>
+                    <Award className="w-3.5 h-3.5 text-[#DEF022] shrink-0" />
                     <strong className="text-white">{selectedTeacher.level}</strong>
                   </span>
-                  <span className="text-slate-300">
+                  <span className="text-white/80">
                     Periode: {activeMeta.label}
                   </span>
                 </div>
@@ -2538,48 +2595,58 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
               {(() => {
                 const tierInfo = getTeacherRankTierInfo(selectedTeacher.rank, selectedTeacher.totalPoints, selectedTeacher.status);
                 return (
-                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-2">
+                  <div className="p-3.5 rounded-2xl bg-white border border-[#D1E7DD] shadow-2xs space-y-2">
                     <div className="flex items-center justify-between gap-1.5 flex-wrap">
                       <div className="flex items-center gap-2">
-                        <span className="text-xl">{tierInfo.badgeIcon}</span>
+                        <div className="w-8 h-8 rounded-xl bg-[#EBF9C5] border border-[#DEF022] flex items-center justify-center shrink-0">
+                          {selectedTeacher.rank === 1 ? (
+                            <Crown className="w-4 h-4 text-[#0D5C46]" />
+                          ) : (
+                            <Medal className="w-4 h-4 text-[#0D5C46]" />
+                          )}
+                        </div>
                         <div>
-                          <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 block">
+                          <span className="text-[9px] font-bold text-[#4A7364] block">
                             Predikat Peringkat #{selectedTeacher.rank}
                           </span>
-                          <h4 className="text-xs font-black text-slate-900 leading-tight">
+                          <h4 className="text-xs font-black text-[#0B291F] leading-tight">
                             {tierInfo.predicate}
                           </h4>
                         </div>
                       </div>
-                      <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-black border ${tierInfo.bgBadgeClass} ${tierInfo.textBadgeClass}`}>
+                      <span className="px-2 py-0.5 rounded-full text-[9.5px] font-black border bg-[#EEF9F4] text-[#0D5C46] border-[#D1E7DD]">
                         Target: {tierInfo.targetOnTimeRate}
                       </span>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-[11px] text-slate-800 leading-relaxed font-semibold">
-                      <span className="text-slate-900 font-bold block mb-0.5">📋 Kriteria yang Dipenuhi:</span>
+                    <div className="p-2.5 rounded-xl bg-[#F4FBF7] border border-[#D1E7DD] text-[11px] text-[#0B291F] leading-relaxed font-semibold">
+                      <span className="text-[#0B291F] font-bold flex items-center gap-1 mb-0.5">
+                        <ClipboardList className="w-3.5 h-3.5 text-[#0D5C46] shrink-0" />
+                        <span>Kriteria yang Dipenuhi:</span>
+                      </span>
                       {tierInfo.criteria}
                     </div>
                     {selectedTeacher.totalPoints > 0 && selectedTeacher.tieBreakerAdvantage && (
-                      <div className="p-2 rounded-xl bg-indigo-50/80 border border-indigo-200 text-xs text-indigo-950 flex items-center gap-1.5">
-                        <span className="text-sm shrink-0">⚡</span>
-                        <p className="text-[10px] font-semibold text-indigo-900 leading-tight">
-                          <strong className="font-extrabold text-indigo-950">Pembeda Peringkat:</strong> {selectedTeacher.tieBreakerAdvantage}
+                      <div className="p-2 rounded-xl bg-[#EBF9C5] border border-[#DEF022] text-xs text-[#0B291F] flex items-center gap-1.5">
+                        <Zap className="w-3.5 h-3.5 text-[#0D5C46] shrink-0" />
+                        <p className="text-[10px] font-semibold text-[#0B291F] leading-tight">
+                          <strong className="font-extrabold">Pembeda Peringkat:</strong> {selectedTeacher.tieBreakerAdvantage}
                         </p>
                       </div>
                     )}
-                    <p className="text-[10px] text-slate-500 leading-relaxed">
-                      💡 {tierInfo.description}
+                    <p className="text-[10px] text-[#4A7364] leading-relaxed flex items-start gap-1">
+                      <Lightbulb className="w-3.5 h-3.5 text-[#0D5C46] shrink-0 mt-0.5" />
+                      <span>{tierInfo.description}</span>
                     </p>
                   </div>
                 );
               })()}
 
-              {/* 📈 GRAFIK 1: KETEPATAN WAKTU & BREAKDOWN STATISTIK PRESENSI */}
-              <div className="p-3.5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-3">
+              {/* GRAFIK 1: KETEPATAN WAKTU & BREAKDOWN STATISTIK PRESENSI */}
+              <div className="p-3.5 rounded-2xl bg-white border border-[#D1E7DD] shadow-2xs space-y-3">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-[#023246]">
-                    <TrendingUp className="w-4 h-4 text-emerald-600" />
-                    <span className="text-xs font-black uppercase tracking-wider">
+                  <div className="flex items-center gap-1.5 text-[#0B291F]">
+                    <TrendingUp className="w-4 h-4 text-[#0D5C46]" />
+                    <span className="text-xs font-black">
                       Rasio Ketepatan Waktu Presensi
                     </span>
                   </div>
@@ -2587,7 +2654,7 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                     const totalMasuk = selectedTeacher.hadirTepatWaktuCount + selectedTeacher.terlambatCount;
                     const onTimePct = totalMasuk > 0 ? Math.round((selectedTeacher.hadirTepatWaktuCount / totalMasuk) * 100) : 0;
                     return (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-800 border border-emerald-200">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#EEF9F4] text-[#0D5C46] border border-[#D1E7DD]">
                         {onTimePct}% Tepat Waktu
                       </span>
                     );
@@ -2602,26 +2669,26 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
 
                   return (
                     <div className="space-y-1.5">
-                      <div className="h-3 w-full bg-slate-100 rounded-full overflow-hidden flex">
+                      <div className="h-3 w-full bg-[#EEF9F4] rounded-full overflow-hidden flex">
                         <div
-                          className="bg-emerald-500 h-full transition-all duration-700"
+                          className="bg-[#0D5C46] h-full transition-all duration-700"
                           style={{ width: `${hadirPct}%` }}
                           title={`Tepat Waktu: ${selectedTeacher.hadirTepatWaktuCount} hari`}
                         />
                         <div
-                          className="bg-amber-400 h-full transition-all duration-700"
+                          className="bg-[#DEF022] h-full transition-all duration-700"
                           style={{ width: `${telatPct}%` }}
                           title={`Terlambat: ${selectedTeacher.terlambatCount} hari`}
                         />
                       </div>
 
-                      <div className="flex items-center justify-between text-[10px] text-slate-500 font-bold px-0.5">
-                        <span className="flex items-center gap-1 text-emerald-700">
-                          <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                      <div className="flex items-center justify-between text-[10px] text-[#4A7364] font-bold px-0.5">
+                        <span className="flex items-center gap-1 text-[#0D5C46]">
+                          <span className="w-2 h-2 rounded-full bg-[#0D5C46]" />
                           Hadir Tepat Waktu ({selectedTeacher.hadirTepatWaktuCount} Hari)
                         </span>
-                        <span className="flex items-center gap-1 text-amber-700">
-                          <span className="w-2 h-2 rounded-full bg-amber-400" />
+                        <span className="flex items-center gap-1 text-[#4A7364]">
+                          <span className="w-2 h-2 rounded-full bg-[#DEF022] border border-[#0D5C46]/40" />
                           Terlambat ({selectedTeacher.terlambatCount} Hari)
                         </span>
                       </div>
@@ -2630,33 +2697,33 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                 })()}
 
                 {/* 3 Metric Mini Cards */}
-                <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-100 text-center">
-                  <div className="p-2 rounded-xl bg-emerald-50/70 border border-emerald-200/80">
-                    <span className="text-[9px] text-emerald-800 font-bold block uppercase">On-Time</span>
-                    <span className="text-sm font-black text-emerald-950 block mt-0.5">
+                <div className="grid grid-cols-3 gap-2 pt-1 border-t border-[#E6F2EC] text-center">
+                  <div className="p-2 rounded-xl bg-[#EEF9F4] border border-[#D1E7DD]">
+                    <span className="text-[9px] text-[#0D5C46] font-bold block">On-Time</span>
+                    <span className="text-sm font-black text-[#0B291F] block mt-0.5">
                       {selectedTeacher.hadirTepatWaktuCount} Hari
                     </span>
-                    <span className="text-[8.5px] text-emerald-600 font-semibold block">
+                    <span className="text-[9px] text-[#0D5C46] font-semibold block">
                       +{selectedTeacher.hadirTepatWaktuCount * 15} Poin
                     </span>
                   </div>
 
-                  <div className="p-2 rounded-xl bg-amber-50/70 border border-amber-200/80">
-                    <span className="text-[9px] text-amber-800 font-bold block uppercase">Terlambat</span>
-                    <span className="text-sm font-black text-amber-950 block mt-0.5">
+                  <div className="p-2 rounded-xl bg-[#F2FBC2] border border-[#DEF022]">
+                    <span className="text-[9px] text-[#0B291F] font-bold block">Terlambat</span>
+                    <span className="text-sm font-black text-[#0B291F] block mt-0.5">
                       {selectedTeacher.terlambatCount} Hari
                     </span>
-                    <span className="text-[8.5px] text-amber-600 font-semibold block">
+                    <span className="text-[9px] text-[#4A7364] font-semibold block">
                       +{selectedTeacher.terlambatCount * 5} Poin
                     </span>
                   </div>
 
-                  <div className="p-2 rounded-xl bg-cyan-50/70 border border-cyan-200/80">
-                    <span className="text-[9px] text-cyan-800 font-bold block uppercase">Tugas Piket</span>
-                    <span className="text-sm font-black text-cyan-950 block mt-0.5">
+                  <div className="p-2 rounded-xl bg-[#F4FBF7] border border-[#D1E7DD]">
+                    <span className="text-[9px] text-[#0D5C46] font-bold block">Tugas Piket</span>
+                    <span className="text-sm font-black text-[#0B291F] block mt-0.5">
                       {selectedTeacher.piketCount} Kali
                     </span>
-                    <span className="text-[8.5px] text-cyan-600 font-semibold block">
+                    <span className="text-[9px] text-[#0D5C46] font-semibold block">
                       +{selectedTeacher.piketCount * 10} Poin
                     </span>
                   </div>
@@ -2666,63 +2733,63 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                   <button
                     type="button"
                     onClick={() => handleOpenPointHistory(selectedTeacher)}
-                    className="w-full py-2.5 px-3 rounded-xl bg-linear-to-r from-[#023246] to-[#18536B] hover:brightness-110 active:scale-98 text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer mt-2"
+                    className="w-full min-h-11 py-2.5 px-3 rounded-xl bg-[#0D5C46] hover:bg-[#0A4333] active:scale-98 text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer mt-2"
                   >
-                    <Award className="w-3.5 h-3.5 text-amber-300" />
+                    <Award className="w-3.5 h-3.5 text-[#DEF022]" />
                     <span>Lihat Riwayat Pendapatan Poin Saya</span>
                   </button>
                 ) : (
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center space-y-1 mt-2">
-                    <div className="flex items-center justify-center gap-1.5 text-slate-700 font-bold text-[11px]">
-                      <ShieldCheck className="w-3.5 h-3.5 text-[#18536B]" />
+                  <div className="p-3 rounded-xl bg-[#F4FBF7] border border-[#D1E7DD] text-center space-y-1 mt-2">
+                    <div className="flex items-center justify-center gap-1.5 text-[#0B291F] font-bold text-[11px]">
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#0D5C46]" />
                       <span>Buku Catatan Poin Bersifat Privat</span>
                     </div>
-                    <p className="text-[10px] text-slate-500 leading-tight">
+                    <p className="text-[10px] text-[#4A7364] leading-tight">
                       Riwayat pendapatan poin hanya dapat dilihat oleh pemilik akun.
                     </p>
                   </div>
                 )}
               </div>
 
-              {/* 📊 GRAFIK 2: GRAFIK BATANG KONSISTENSI MINGGUAN */}
-              <div className="p-3.5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-3">
+              {/* GRAFIK 2: GRAFIK BATANG KONSISTENSI MINGGUAN */}
+              <div className="p-3.5 rounded-2xl bg-white border border-[#D1E7DD] shadow-2xs space-y-3">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-[#023246]">
-                    <BarChart3 className="w-4 h-4 text-cyan-600" />
-                    <span className="text-xs font-black uppercase tracking-wider">
+                  <div className="flex items-center gap-1.5 text-[#0B291F]">
+                    <BarChart3 className="w-4 h-4 text-[#0D5C46]" />
+                    <span className="text-xs font-black">
                       Grafik Konsistensi Mingguan
                     </span>
                   </div>
-                  <span className="text-[10px] text-slate-400 font-semibold">
+                  <span className="text-[10px] text-[#4A7364] font-semibold">
                     4 Pekan Terakhir
                   </span>
                 </div>
 
                 <div className="pt-2 pb-1">
-                  <div className="grid grid-cols-4 gap-2 h-32 items-end px-1 border-b border-slate-200 pb-2">
+                  <div className="grid grid-cols-4 gap-2 h-32 items-end px-1 border-b border-[#E6F2EC] pb-2">
                     {getWeeklyDisciplineRates(selectedTeacher).map((item) => (
                       <div key={item.week} className="flex flex-col items-center h-full justify-end group">
-                        <span className="text-[9px] font-black text-slate-700 mb-1">
+                        <span className="text-[9px] font-black text-[#0B291F] mb-1">
                           {item.rate}%
                         </span>
 
-                        <div className="w-full max-w-10 bg-slate-100 rounded-t-lg h-24 flex items-end justify-center p-0.5">
+                        <div className="w-full max-w-10 bg-[#EEF9F4] rounded-t-lg h-24 flex items-end justify-center p-0.5">
                           <div
                             className={`w-full rounded-t-md transition-all duration-700 ${
                               item.rate >= 80
-                                ? 'bg-linear-to-t from-emerald-600 to-emerald-400'
+                                ? 'bg-[#0D5C46]'
                                 : item.rate >= 50
-                                ? 'bg-linear-to-t from-amber-500 to-amber-300'
-                                : 'bg-slate-300'
+                                ? 'bg-[#DEF022]'
+                                : 'bg-[#D1E7DD]'
                             }`}
                             style={{ height: `${Math.max(12, item.rate)}%` }}
                           />
                         </div>
 
-                        <span className="text-[10px] font-black text-slate-700 mt-1.5">
+                        <span className="text-[10px] font-black text-[#0B291F] mt-1.5">
                           Pekan {item.week}
                         </span>
-                        <span className="text-[8px] text-slate-400 font-medium truncate max-w-full">
+                        <span className="text-[8px] text-[#4A7364] font-medium truncate max-w-full">
                           {item.avgTime}
                         </span>
                       </div>
@@ -2730,18 +2797,19 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                   </div>
                 </div>
 
-                <p className="text-[10px] text-slate-500 italic bg-slate-50 p-2 rounded-lg leading-relaxed">
-                  💡 Grafik menggambarkan konsistensi kehadiran tepat waktu per minggu. Kehadiran di atas 80% memenuhi standar keteladanan sekolah.
+                <p className="text-[10px] text-[#4A7364] bg-[#F4FBF7] border border-[#D1E7DD] p-2 rounded-lg leading-relaxed flex items-start gap-1.5">
+                  <Lightbulb className="w-3.5 h-3.5 text-[#0D5C46] shrink-0 mt-0.5" />
+                  <span>Grafik menggambarkan konsistensi kehadiran tepat waktu per minggu. Kehadiran di atas 80% memenuhi standar keteladanan sekolah.</span>
                 </p>
               </div>
 
-              {/* 📜 AMANAT & APRESIASI KEPALA SEKOLAH KHUSUS */}
-              <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200 text-amber-950 space-y-1.5">
-                <div className="flex items-center gap-1.5 text-amber-900 font-black text-xs">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+              {/* AMANAT & APRESIASI KEPALA SEKOLAH KHUSUS */}
+              <div className="p-3.5 rounded-2xl bg-[#F2FBC2] border border-[#DEF022] text-[#0B291F] space-y-1.5">
+                <div className="flex items-center gap-1.5 text-[#0B291F] font-black text-xs">
+                  <Sparkles className="w-3.5 h-3.5 text-[#0D5C46]" />
                   <span>Apresiasi Pimpinan:</span>
                 </div>
-                <p className="text-[11px] leading-relaxed text-amber-900/90 italic">
+                <p className="text-[11px] leading-relaxed text-[#0B291F] italic">
                   {selectedTeacher.rank === 1
                     ? '“Luar biasa! Konsistensi dan kedisiplinan waktu Bapak/Ibu menjadi teladan hidup bagi seluruh guru dan para siswa di sekolah kita.”'
                     : selectedTeacher.rank <= 3
@@ -2750,7 +2818,7 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                     ? '“Terima kasih atas dedikasi dan kerja keras Bapak/Ibu dalam membina siswa dan menjalankan tugas mengajar harian.”'
                     : '“Mari bersama-sama meningkatkan ketepatan waktu kehadiran demi memberikan keteladanan terbaik bagi para peserta didik.”'}
                 </p>
-                <p className="text-[9.5px] text-amber-800 font-bold text-right pt-0.5">
+                <p className="text-[9.5px] text-[#4A7364] font-bold text-right pt-0.5">
                   — Farhan Sopian Sahid, S.Pd.I (Kepala Sekolah)
                 </p>
               </div>
@@ -2762,17 +2830,17 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
               {activeTab === 'LEADERBOARD' && (
                 <div className="space-y-3">
                   {/* Filter Periode Bulan */}
-                  <div className="bg-slate-100 p-1 rounded-xl flex items-center gap-1">
+                  <div className="bg-white p-1 rounded-xl border border-[#D1E7DD] flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => setSelectedPeriod('CURRENT_MONTH')}
                       className={`flex-1 py-1.5 px-2 rounded-lg text-[10px] sm:text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                         selectedPeriod === 'CURRENT_MONTH'
-                          ? 'bg-white text-[#023246] shadow-2xs'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-[#EBF9C5] text-[#0B291F] border border-[#DEF022] shadow-2xs'
+                          : 'text-[#4A7364] hover:text-[#0B291F]'
                       }`}
                     >
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#0D5C46] shrink-0" />
                       <span className="truncate">{currentMeta.label} (Berjalan)</span>
                     </button>
 
@@ -2781,28 +2849,28 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                       onClick={() => setSelectedPeriod('PREVIOUS_MONTH')}
                       className={`flex-1 py-1.5 px-2 rounded-lg text-[10px] sm:text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                         selectedPeriod === 'PREVIOUS_MONTH'
-                          ? 'bg-white text-[#023246] shadow-2xs'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-[#EBF9C5] text-[#0B291F] border border-[#DEF022] shadow-2xs'
+                          : 'text-[#4A7364] hover:text-[#0B291F]'
                       }`}
                     >
-                      <span>🏅</span>
+                      <Medal className="w-3.5 h-3.5 text-[#0D5C46] shrink-0" />
                       <span className="truncate">{prevMeta.label} (Final)</span>
                     </button>
                   </div>
 
                   {/* Info Tie-Breaker Fair Ranking */}
-                  <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-50/70 border border-amber-200/60 text-[10px] text-amber-900 font-medium">
-                    <span className="text-xs shrink-0">⚖️</span>
+                  <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#F2FBC2] border border-[#DEF022] text-[10px] text-[#0B291F] font-medium">
+                    <Scale className="w-3.5 h-3.5 text-[#0D5C46] shrink-0" />
                     <span>
-                      <strong>Tie-Breaker:</strong> Jika poin sama, peringkat ditentukan oleh On-Time terbanyak, bonus 🌅 Teladan Fajar (≤ 07:00), dan minimnya terlambat.
+                      <strong>Tie-Breaker:</strong> Jika poin sama, peringkat ditentukan oleh On-Time terbanyak, bonus Teladan Fajar (≤ 07:00), dan minimnya terlambat.
                     </span>
                   </div>
 
                   {/* Banner Error / Timeout jika sinkronisasi gagal */}
                   {(syncStatus === 'ERROR' || syncStatus === 'TIMEOUT') && (
-                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2 text-amber-900">
+                    <div className="p-3 rounded-xl bg-[#F2FBC2] border border-[#DEF022] flex items-center justify-between gap-2 text-[#0B291F]">
                       <div className="flex items-center gap-2 min-w-0">
-                        <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                        <AlertCircle className="w-4 h-4 text-[#0D5C46] shrink-0" />
                         <p className="text-[11px] font-bold truncate">
                           {syncStatus === 'TIMEOUT' ? 'Waktu Sinkronisasi Habis' : 'Gagal Menyinkronkan dari Cloud'}
                         </p>
@@ -2810,7 +2878,7 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                       <button
                         type="button"
                         onClick={() => handleSyncPoints(true)}
-                        className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-bold transition-all shrink-0 flex items-center gap-1 cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg bg-[#0D5C46] hover:bg-[#0A4333] text-white text-[10px] font-bold transition-all shrink-0 flex items-center gap-1 cursor-pointer"
                       >
                         <RefreshCw className="w-3 h-3" />
                         <span>Coba Lagi</span>
@@ -2819,66 +2887,65 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                   )}
 
                   {isSyncing ? (
-                    <div className="p-5 rounded-2xl bg-linear-to-b from-white to-slate-50 border border-slate-200/80 space-y-4 text-center animate-fadeIn shadow-2xs">
+                    <div className="p-5 rounded-2xl bg-white border border-[#D1E7DD] space-y-4 text-center animate-fadeIn shadow-2xs">
                       <div className="relative w-14 h-14 mx-auto flex items-center justify-center">
-                        <div className="absolute inset-0 rounded-full bg-[#023246]/10 animate-ping" />
-                        <div className="absolute -inset-1 rounded-full bg-linear-to-tr from-amber-400/30 to-emerald-400/30 animate-spin blur-xs" />
-                        <div className="relative w-12 h-12 rounded-2xl bg-linear-to-br from-[#023246] to-[#0D7A5F] text-amber-300 flex items-center justify-center shadow-md border border-amber-300/30">
-                          <Trophy className="w-6 h-6 animate-pulse text-amber-300" />
+                        <div className="absolute inset-0 rounded-full bg-[#0D5C46]/10 animate-ping" />
+                        <div className="relative w-12 h-12 rounded-2xl bg-[#0D5C46] text-[#DEF022] flex items-center justify-center shadow-md border border-[#DEF022]/40">
+                          <Trophy className="w-6 h-6 animate-pulse text-[#DEF022]" />
                         </div>
                       </div>
                       <div>
-                        <h4 className="text-xs sm:text-sm font-black text-slate-900">
+                        <h4 className="text-xs sm:text-sm font-black text-[#0B291F]">
                           Menyinkronkan Poin &amp; Peringkat...
                         </h4>
-                        <p className="text-[10px] text-slate-500 mt-0.5 leading-relaxed">
+                        <p className="text-[10px] text-[#4A7364] mt-0.5 leading-relaxed">
                           {syncStageText}
                         </p>
                       </div>
                       <div className="space-y-1.5">
-                        <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden border border-slate-200 p-0.5">
+                        <div className="w-full bg-[#EEF9F4] rounded-full h-2.5 overflow-hidden border border-[#D1E7DD] p-0.5">
                           <div
-                            className="bg-linear-to-r from-[#023246] via-[#0D7A5F] to-emerald-400 h-full rounded-full transition-all duration-200 ease-out"
+                            className="bg-[#0D5C46] h-full rounded-full transition-all duration-200 ease-out"
                             style={{ width: `${Math.min(100, Math.max(0, syncProgress))}%` }}
                           />
                         </div>
-                        <div className="flex justify-between items-center text-[10px] font-mono text-slate-400 px-1">
+                        <div className="flex justify-between items-center text-[10px] font-mono text-[#4A7364] px-1">
                           <span>Buku Besar Cloud</span>
-                          <span className="font-bold text-[#023246]">{syncProgress}%</span>
+                          <span className="font-bold text-[#0D5C46]">{syncProgress}%</span>
                           <span>Klasemen Final</span>
                         </div>
                       </div>
                       {/* Skeletons for podium & rows */}
-                      <div className="space-y-2 pt-2 border-t border-slate-100">
+                      <div className="space-y-2 pt-2 border-t border-[#E6F2EC]">
                         {[1, 2, 3].map((i) => (
-                          <div key={i} className="p-2.5 rounded-xl bg-slate-100/80 border border-slate-200/70 animate-pulse flex items-center justify-between gap-3">
+                          <div key={i} className="p-2.5 rounded-xl bg-[#F4FBF7] border border-[#D1E7DD] animate-pulse flex items-center justify-between gap-3">
                             <div className="flex items-center gap-2 flex-1">
-                              <div className="w-8 h-8 rounded-lg bg-slate-200 shrink-0" />
+                              <div className="w-8 h-8 rounded-lg bg-[#D1E7DD] shrink-0" />
                               <div className="space-y-1 flex-1 text-left">
-                                <div className="w-24 h-3 bg-slate-200 rounded" />
-                                <div className="w-16 h-2 bg-slate-200 rounded" />
+                                <div className="w-24 h-3 bg-[#D1E7DD] rounded" />
+                                <div className="w-16 h-2 bg-[#D1E7DD] rounded" />
                               </div>
                             </div>
-                            <div className="w-14 h-5 bg-slate-200 rounded-lg" />
+                            <div className="w-14 h-5 bg-[#D1E7DD] rounded-lg" />
                           </div>
                         ))}
                       </div>
                     </div>
                   ) : leaderboard.length === 0 ? (
-                    <div className="p-8 text-center rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-                      <div className="w-12 h-12 rounded-xl bg-slate-200 text-slate-500 mx-auto flex items-center justify-center">
-                        <Trophy className="w-6 h-6 text-slate-400" />
+                    <div className="p-8 text-center rounded-2xl bg-white border border-[#D1E7DD] space-y-3">
+                      <div className="w-12 h-12 rounded-xl bg-[#EEF9F4] text-[#0D5C46] mx-auto flex items-center justify-center">
+                        <Trophy className="w-6 h-6" />
                       </div>
                       <div>
-                        <h4 className="text-xs font-bold text-slate-800">Belum Ada Data Poin</h4>
-                        <p className="text-[11px] text-slate-500 mt-0.5 max-w-xs mx-auto">
+                        <h4 className="text-xs font-bold text-[#0B291F]">Belum Ada Data Poin</h4>
+                        <p className="text-[11px] text-[#4A7364] mt-0.5 max-w-xs mx-auto">
                           Belum ada riwayat perolehan poin disiplin guru untuk periode ini.
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => handleSyncPoints(true)}
-                        className="px-3 py-1.5 rounded-lg bg-[#023246] hover:bg-[#03445e] text-white text-[11px] font-bold transition-all inline-flex items-center gap-1.5 cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg bg-[#0D5C46] hover:bg-[#0A4333] text-white text-[11px] font-bold transition-all inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <RefreshCw className="w-3 h-3" />
                         <span>Segarkan Data</span>
@@ -2886,18 +2953,18 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                     </div>
                   ) : (
                     <>
-                      {/* 👑 HERO CARD: JUARA 1 POIN TERBANYAK (DAPAT DIKLIK) */}
+                      {/* HERO CARD: JUARA 1 POIN TERBANYAK (DAPAT DIKLIK) */}
                       {topTeacher && topTeacher.totalPoints > 0 ? (
                         <div
                           onClick={() => setSelectedTeacher(topTeacher)}
-                          className="relative overflow-hidden rounded-2xl border border-amber-300 bg-linear-to-br from-amber-50 via-white to-amber-50/50 p-3 sm:p-3.5 shadow-2xs cursor-pointer hover:border-amber-400 active:scale-[0.99] transition-all group"
+                          className="relative overflow-hidden rounded-2xl border-2 border-[#DEF022] bg-[#EEF9F4] p-3 sm:p-3.5 shadow-2xs cursor-pointer hover:border-[#0D5C46] active:scale-[0.99] transition-all group"
                         >
                           <div className="flex items-center justify-between gap-1.5 mb-2">
-                            <div className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-900 text-[9px] sm:text-[10px] font-extrabold tracking-wide uppercase truncate">
-                              <span>👑</span>
+                            <div className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#DEF022] text-[#0B291F] text-[9px] sm:text-[10px] font-extrabold truncate">
+                              <Crown className="w-3 h-3 shrink-0" />
                               <span>{selectedPeriod === 'CURRENT_MONTH' ? 'Poin Terbanyak Bulan Ini' : `Poin Tertinggi Rekap ${prevMeta.monthName}`}</span>
                             </div>
-                            <span className="text-[9px] font-extrabold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-md flex items-center gap-1 group-hover:bg-amber-200 transition-colors shrink-0">
+                            <span className="text-[9px] font-extrabold text-[#0D5C46] bg-white border border-[#D1E7DD] px-2 py-0.5 rounded-md flex items-center gap-1 group-hover:bg-[#EBF9C5] transition-colors shrink-0">
                               <span>Lihat Grafik</span>
                               <ChevronRight className="w-3 h-3" />
                             </span>
@@ -2905,7 +2972,7 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
 
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                              <div className="relative w-10 h-10 rounded-xl bg-[#023246] text-white flex items-center justify-center font-black text-sm border-2 border-amber-300 shrink-0 overflow-hidden shadow-2xs">
+                              <div className="relative w-10 h-10 rounded-xl bg-[#0D5C46] text-white flex items-center justify-center font-black text-sm border-2 border-[#DEF022] shrink-0 overflow-hidden shadow-2xs">
                                 <span>{topTeacher.name ? topTeacher.name.charAt(0) : 'G'}</span>
                                 {topTeacher.avatar_url && (
                                   <img
@@ -2919,24 +2986,24 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                                 )}
                               </div>
                               <div className="min-w-0 flex-1">
-                                <h4 className="text-xs sm:text-sm font-black text-slate-900 truncate leading-tight group-hover:text-[#023246]">
+                                <h4 className="text-xs sm:text-sm font-black text-[#0B291F] truncate leading-tight group-hover:text-[#0D5C46]">
                                   {formatShortTeacherName(topTeacher.name)}
                                 </h4>
-                                <p className="text-[10px] text-slate-500 font-medium truncate mt-0.5">
+                                <p className="text-[10px] text-[#4A7364] font-medium truncate mt-0.5">
                                   {topTeacher.position || 'Guru Pengajar'}
                                 </p>
 
                                 <div className="flex items-center gap-2 mt-1.5">
-                                  <div className="flex items-end gap-0.5 h-3.5 w-6 bg-amber-100/60 p-0.5 rounded">
+                                  <div className="flex items-end gap-0.5 h-3.5 w-6 bg-white p-0.5 rounded border border-[#D1E7DD]">
                                     {getWeeklyDisciplineRates(topTeacher).map((r, i) => (
                                       <div
                                         key={i}
-                                        className="w-1 bg-amber-500 rounded-xs"
+                                        className="w-1 bg-[#0D5C46] rounded-xs"
                                         style={{ height: `${Math.max(20, (r.rate / 100) * 12)}px` }}
                                       />
                                     ))}
                                   </div>
-                                  <span className="text-[9px] font-bold text-amber-800">
+                                  <span className="text-[9px] font-bold text-[#0D5C46]">
                                     {topTeacher.hadirTepatWaktuCount ?? 0} Hari On-Time
                                   </span>
                                 </div>
@@ -2944,47 +3011,48 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                             </div>
 
                             <div className="text-right shrink-0">
-                              <div className="px-2 py-0.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-black shadow-2xs">
-                                ⭐ {topTeacher.totalPoints} Poin
+                              <div className="px-2 py-0.5 rounded-xl bg-[#DEF022] text-[#0B291F] text-xs font-black shadow-2xs inline-flex items-center gap-1">
+                                <Star className="w-3 h-3" />
+                                <span>{topTeacher.totalPoints} Poin</span>
                               </div>
-                              <span className="text-[9px] font-bold text-amber-800 block mt-1">
-                                Juara 1 🥇
+                              <span className="text-[9px] font-bold text-[#0D5C46] block mt-1">
+                                Juara 1
                               </span>
                             </div>
                           </div>
                         </div>
                       ) : (
-                        <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-linear-to-br from-slate-50 via-white to-slate-50/50 p-3 sm:p-3.5 shadow-2xs">
+                        <div className="relative overflow-hidden rounded-2xl border border-[#D1E7DD] bg-white p-3 sm:p-3.5 shadow-2xs">
                           <div className="flex items-center justify-between gap-1.5 mb-2">
-                            <div className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-[9px] sm:text-[10px] font-extrabold tracking-wide uppercase truncate">
-                              <span>📊</span>
+                            <div className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F4FBF7] border border-[#D1E7DD] text-[#0D5C46] text-[9px] sm:text-[10px] font-extrabold truncate">
+                              <BarChart3 className="w-3 h-3 shrink-0" />
                               <span>{selectedPeriod === 'CURRENT_MONTH' ? 'Klasemen Bulan Berjalan' : `Rekap ${prevMeta.monthName}`}</span>
                             </div>
-                            <span className="text-[9px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md shrink-0">
+                            <span className="text-[9px] font-bold text-[#4A7364] bg-[#F4FBF7] px-2 py-0.5 rounded-md shrink-0">
                               Sedang Berjalan
                             </span>
                           </div>
 
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                              <div className="relative w-10 h-10 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center font-bold text-base border border-slate-200 shrink-0">
-                                <span>🏆</span>
+                              <div className="relative w-10 h-10 rounded-xl bg-[#EEF9F4] text-[#0D5C46] flex items-center justify-center font-bold text-base border border-[#D1E7DD] shrink-0">
+                                <Trophy className="w-5 h-5" />
                               </div>
                               <div className="min-w-0 flex-1">
-                                <h4 className="text-xs sm:text-sm font-bold text-slate-800 truncate leading-tight">
+                                <h4 className="text-xs sm:text-sm font-bold text-[#0B291F] truncate leading-tight">
                                   Belum Ada Peringkat Teratas
                                 </h4>
-                                <p className="text-[10px] text-slate-500 font-medium truncate mt-0.5">
+                                <p className="text-[10px] text-[#4A7364] font-medium truncate mt-0.5">
                                   Akumulasi poin kedisiplinan bulan berjalan sedang dihitung
                                 </p>
                               </div>
                             </div>
 
                             <div className="text-right shrink-0">
-                              <div className="px-2 py-0.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold shadow-2xs">
+                              <div className="px-2 py-0.5 rounded-xl bg-[#F4FBF7] border border-[#D1E7DD] text-[#4A7364] text-xs font-bold shadow-2xs">
                                 0 Poin
                               </div>
-                              <span className="text-[9px] font-medium text-slate-400 block mt-1">
+                              <span className="text-[9px] font-medium text-[#4A7364] block mt-1">
                                 Klasemen Terbuka
                               </span>
                             </div>
@@ -2999,10 +3067,10 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                         const me = leaderboard.find((t) => t.isCurrentUser);
                         if (me) setSelectedTeacher(me);
                       }}
-                      className="bg-slate-50 hover:bg-slate-100/80 rounded-xl p-2.5 sm:p-3 border border-slate-200 flex items-center justify-between gap-2 cursor-pointer transition-colors group"
+                      className="bg-white hover:bg-[#EEF9F4] rounded-xl p-2.5 sm:p-3 border border-[#D1E7DD] flex items-center justify-between gap-2 cursor-pointer transition-colors group"
                     >
                       <div className="flex items-center gap-2 min-w-0 flex-1">
-                        <div className="relative w-8 h-8 rounded-xl bg-[#023246] text-white flex items-center justify-center text-xs font-black shrink-0 overflow-hidden border border-slate-200">
+                        <div className="relative w-8 h-8 rounded-xl bg-[#0D5C46] text-white flex items-center justify-center text-xs font-black shrink-0 overflow-hidden border border-[#DEF022]">
                           <span>#{currentUserRank ?? 1}</span>
                           {currentUser?.avatar_url && (
                             <img
@@ -3017,14 +3085,14 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-xs font-extrabold text-slate-900 truncate">
+                            <span className="text-xs font-extrabold text-[#0B291F] truncate">
                               {formatShortTeacherName(currentUser?.full_name || 'Anda')}
                             </span>
-                            <span className="px-1.5 py-0.2 bg-[#023246] text-white text-[8px] font-bold rounded">
+                            <span className="px-1.5 py-0.2 bg-[#0D5C46] text-white text-[8px] font-bold rounded">
                               Akun Anda
                             </span>
                           </div>
-                          <p className="text-[9.5px] text-slate-500 font-medium truncate mt-0.5">
+                          <p className="text-[9.5px] text-[#4A7364] font-medium truncate mt-0.5">
                             Peringkat #{currentUserRank ?? 1} dari {totalTeachers} Guru • Sentuh untuk grafik detail
                           </p>
                         </div>
@@ -3032,14 +3100,14 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
 
                       <div className="flex items-center gap-2 shrink-0">
                         <div className="text-right">
-                          <span className="text-xs font-black text-emerald-700 block">
+                          <span className="text-xs font-black text-[#0D5C46] block">
                             {resolvedUserTotalPoints} Poin
                           </span>
-                          <span className="text-[9px] text-slate-500 font-semibold block">
+                          <span className="text-[9px] text-[#4A7364] font-semibold block">
                             {resolvedUserOnTimeCount} On-Time
                           </span>
                         </div>
-                        <ChevronRight className="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+                        <ChevronRight className="w-4 h-4 text-[#4A7364] group-hover:translate-x-0.5 transition-transform" />
                       </div>
                     </div>
                   )}
@@ -3047,24 +3115,17 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                   {/* DAFTAR PERINGKAT DENGAN GRAFIK KECIL PADA SETIAP CARD */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between px-1">
-                      <span className="text-[11px] font-black text-slate-700 uppercase tracking-wider">
+                      <span className="text-[11px] font-black text-[#0B291F]">
                         Daftar Peringkat Guru ({totalTeachers} Guru)
                       </span>
-                      <span className="text-[9.5px] text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                      <span className="text-[9.5px] text-[#0D5C46] font-bold bg-[#EEF9F4] px-2 py-0.5 rounded-full border border-[#D1E7DD]">
                         Sentuh card untuk grafik detail
                       </span>
                     </div>
 
                     <div className="space-y-1.5">
                       {leaderboard.map((teacher) => {
-                        const rankMedal =
-                          teacher.rank === 1
-                            ? '🥇'
-                            : teacher.rank === 2
-                            ? '🥈'
-                            : teacher.rank === 3
-                            ? '🥉'
-                            : `#${teacher.rank}`;
+                        const rankMedal = `#${teacher.rank}`;
 
                         const weeklyData = getWeeklyDisciplineRates(teacher);
                         const totalMasuk = teacher.hadirTepatWaktuCount + teacher.terlambatCount;
@@ -3076,13 +3137,13 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                             onClick={() => setSelectedTeacher(teacher)}
                             className={`p-2.5 sm:p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 group ${
                               teacher.isCurrentUser
-                                ? 'bg-cyan-50/70 border-cyan-300 shadow-2xs hover:bg-cyan-100/70'
-                                : 'bg-white hover:bg-slate-50 border-slate-200 shadow-2xs'
+                                ? 'bg-[#EEF9F4] border-[#0D5C46] shadow-2xs hover:bg-[#EBF9C5]'
+                                : 'bg-white hover:bg-[#F4FBF7] border-[#D1E7DD] shadow-2xs'
                             }`}
                           >
                             <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
                               <div className="relative shrink-0">
-                                <div className="relative w-8 h-8 rounded-xl bg-[#023246] text-white flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden border border-slate-200 shadow-2xs">
+                                <div className="relative w-8 h-8 rounded-xl bg-[#0D5C46] text-white flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden border border-[#D1E7DD] shadow-2xs">
                                   <span>{teacher.name ? teacher.name.charAt(0) : 'G'}</span>
                                   {teacher.avatar_url && (
                                     <img
@@ -3098,12 +3159,12 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                                 <span
                                   className={`absolute -bottom-1 -right-1 px-1 py-0.2 rounded-md font-black text-[8px] shadow-xs flex items-center justify-center ${
                                     teacher.rank === 1
-                                      ? 'bg-amber-400 text-slate-950'
+                                      ? 'bg-[#DEF022] text-[#0B291F]'
                                       : teacher.rank === 2
-                                      ? 'bg-slate-300 text-slate-900'
+                                      ? 'bg-[#EBF9C5] text-[#0D5C46]'
                                       : teacher.rank === 3
-                                      ? 'bg-amber-600 text-white'
-                                      : 'bg-slate-100 text-slate-600 border border-slate-200'
+                                      ? 'bg-[#EEF9F4] text-[#0D5C46]'
+                                      : 'bg-[#F4FBF7] text-[#4A7364] border border-[#D1E7DD]'
                                   }`}
                                 >
                                   {rankMedal}
@@ -3113,65 +3174,66 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-1.5 flex-wrap">
                                   <h5
-                                    className="text-xs font-extrabold text-slate-900 leading-tight truncate group-hover:text-[#023246]"
+                                    className="text-xs font-extrabold text-[#0B291F] leading-tight truncate group-hover:text-[#0D5C46]"
                                     title={teacher.name}
                                   >
                                     {formatShortTeacherName(teacher.name)}
                                   </h5>
                                   {teacher.isCurrentUser && (
-                                    <span className="px-1.5 py-0.2 bg-[#023246] text-white text-[8px] font-bold rounded shrink-0">
+                                    <span className="px-1.5 py-0.2 bg-[#0D5C46] text-white text-[8px] font-bold rounded shrink-0">
                                       Anda
                                     </span>
                                   )}
                                 </div>
-                                <p className="text-[9.5px] text-slate-500 truncate mt-0.5">
+                                <p className="text-[9.5px] text-[#4A7364] truncate mt-0.5">
                                   {teacher.position}
                                   {teacher.hadirTepatWaktuCount > 0 ? ` • ${teacher.hadirTepatWaktuCount} On-Time` : ''}
-                                  {teacher.earlyBirdCount && teacher.earlyBirdCount > 0 ? ` • 🌅 ${teacher.earlyBirdCount} Fajar` : ''}
+                                  {teacher.earlyBirdCount && teacher.earlyBirdCount > 0 ? ` • ${teacher.earlyBirdCount} Fajar` : ''}
                                 </p>
                                 {teacher.totalPoints > 0 && teacher.tieBreakerAdvantage && (
-                                  <span className="inline-block mt-0.5 px-1 py-0.2 rounded bg-indigo-50 border border-indigo-200 text-[8.5px] font-bold text-indigo-800 truncate max-w-full">
-                                    ⚡ {teacher.tieBreakerAdvantage}
+                                  <span className="inline-flex items-center gap-1 mt-0.5 px-1 py-0.2 rounded bg-[#EBF9C5] border border-[#DEF022] text-[8.5px] font-bold text-[#0B291F] truncate max-w-full">
+                                    <Zap className="w-2.5 h-2.5 text-[#0D5C46] shrink-0" />
+                                    <span className="truncate">{teacher.tieBreakerAdvantage}</span>
                                   </span>
                                 )}
                               </div>
                             </div>
 
-                            <div className="hidden sm:flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-50 border border-slate-200/80 shrink-0 group-hover:bg-white transition-colors">
+                            <div className="hidden sm:flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#F4FBF7] border border-[#D1E7DD] shrink-0 group-hover:bg-white transition-colors">
                               <div className="flex items-end gap-0.5 h-4 w-7">
                                 {weeklyData.map((d, idx) => (
                                   <div
                                     key={idx}
                                     className={`w-1 rounded-xs transition-all ${
                                       d.rate >= 80
-                                        ? 'bg-emerald-500'
+                                        ? 'bg-[#0D5C46]'
                                         : d.rate >= 50
-                                        ? 'bg-amber-500'
-                                        : 'bg-slate-300'
+                                        ? 'bg-[#DEF022]'
+                                        : 'bg-[#D1E7DD]'
                                     }`}
                                     style={{ height: `${Math.max(20, (d.rate / 100) * 16)}px` }}
                                     title={`Pekan ${d.week}: ${d.rate}%`}
                                   />
                                 ))}
                               </div>
-                              <span className="text-[9px] font-black text-slate-700">
+                              <span className="text-[9px] font-black text-[#0B291F]">
                                 {onTimePct}%
                               </span>
                             </div>
 
                             <div className="flex items-center gap-1.5 shrink-0 text-right">
                               <div>
-                                <span className={`text-xs font-black block ${teacher.totalPoints === 0 ? 'text-slate-400' : 'text-slate-900'}`}>
+                                <span className={`text-xs font-black block ${teacher.totalPoints === 0 ? 'text-[#4A7364]' : 'text-[#0B291F]'}`}>
                                   {teacher.totalPoints} Poin
                                 </span>
-                                <span className="text-[9px] text-slate-500 flex items-center justify-end gap-1 font-medium mt-0.5">
-                                  <span>{teacher.topBadge?.icon || '🥉'}</span>
+                                <span className="text-[9px] text-[#4A7364] flex items-center justify-end gap-1 font-medium mt-0.5">
+                                  <Award className="w-3 h-3 text-[#0D5C46] shrink-0" />
                                   <span className="truncate max-w-16">
                                     {teacher.topBadge?.title ? teacher.topBadge.title.split(' ')[0] : ''}
                                   </span>
                                 </span>
                               </div>
-                              <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 group-hover:text-slate-700 transition-all" />
+                              <ChevronRight className="w-3.5 h-3.5 text-[#4A7364] group-hover:translate-x-0.5 group-hover:text-[#0B291F] transition-all" />
                             </div>
                           </div>
                         );
@@ -3186,42 +3248,42 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
               {/* TAB: HISTORY / RIWAYAT TRANSAKSI POIN GURU */}
               {activeTab === 'HISTORY' && (
                 <div className="space-y-3">
-                  <div className="p-3.5 rounded-2xl bg-linear-to-br from-[#023246] to-[#0A455E] text-white border border-[#023246]/40 shadow-sm flex items-center justify-between gap-3">
+                  <div className="p-3.5 rounded-2xl bg-[#0D5C46] text-white border border-[#0A4333] shadow-sm flex items-center justify-between gap-3">
                     <div className="min-w-0 flex-1">
-                      <span className="text-[10px] text-cyan-200 uppercase tracking-wider font-extrabold block">
+                      <span className="text-[10px] text-[#EAF89B] font-extrabold block">
                         Buku Catatan Poin Disiplin • {historyFilterScope === 'CURRENT_MONTH' ? activeMeta.label : 'Semua Riwayat'}
                       </span>
                       <h4 className="text-xs sm:text-sm font-black text-white truncate mt-0.5">
                         {currentUser?.full_name || 'Profil Anda'}
                       </h4>
-                      <p className="text-[10px] text-slate-300 font-medium truncate">
+                      <p className="text-[10px] text-white/80 font-medium truncate">
                         {myFilteredLogs.length} Transaksi Tercatat ({historyPositivePoints > 0 ? `+${historyPositivePoints}` : '0'}{historyPenaltyPoints > 0 ? ` / -${historyPenaltyPoints}` : ''})
                       </p>
                     </div>
 
                     <div className="text-right shrink-0">
-                      <div className="px-2.5 py-1 rounded-xl bg-amber-400 text-slate-950 text-xs sm:text-sm font-black shadow-xs flex items-center gap-1 justify-end">
-                        <span>⭐</span>
+                      <div className="px-2.5 py-1 rounded-xl bg-[#DEF022] text-[#0B291F] text-xs sm:text-sm font-black shadow-xs flex items-center gap-1 justify-end">
+                        <Star className="w-3.5 h-3.5" />
                         <span>{historyDisplayPoints} Poin</span>
                       </div>
-                      <span className="text-[9px] font-bold text-amber-300 block mt-1">
+                      <span className="text-[9px] font-bold text-[#EAF89B] block mt-1">
                         Total Poin {historyFilterScope === 'CURRENT_MONTH' ? 'Bulan Ini' : 'Kumulatif'}
                       </span>
                     </div>
                   </div>
 
                   {/* Filter Toggle: Bulan Berjalan vs Semua Riwayat */}
-                  <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200/70 text-xs font-bold">
+                  <div className="flex items-center gap-1 p-1 bg-white rounded-xl border border-[#D1E7DD] text-xs font-bold">
                     <button
                       type="button"
                       onClick={() => setHistoryFilterScope('CURRENT_MONTH')}
                       className={`flex-1 py-1.5 px-2 rounded-lg text-[10px] sm:text-[10.5px] transition-all flex items-center justify-center gap-1 cursor-pointer ${
                         historyFilterScope === 'CURRENT_MONTH'
-                          ? 'bg-white text-[#023246] shadow-2xs font-black'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-[#EBF9C5] text-[#0B291F] border border-[#DEF022] shadow-2xs font-black'
+                          : 'text-[#4A7364] hover:text-[#0B291F]'
                       }`}
                     >
-                      <span>📅</span>
+                      <Calendar className="w-3.5 h-3.5 text-[#0D5C46] shrink-0" />
                       <span className="truncate">{activeMeta.label} ({myFilteredLogs.length})</span>
                     </button>
                     <button
@@ -3229,11 +3291,11 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                       onClick={() => setHistoryFilterScope('ALL')}
                       className={`flex-1 py-1.5 px-2 rounded-lg text-[10px] sm:text-[10.5px] transition-all flex items-center justify-center gap-1 cursor-pointer ${
                         historyFilterScope === 'ALL'
-                          ? 'bg-white text-[#023246] shadow-2xs font-black'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-[#EBF9C5] text-[#0B291F] border border-[#DEF022] shadow-2xs font-black'
+                          : 'text-[#4A7364] hover:text-[#0B291F]'
                       }`}
                     >
-                      <span>🌐</span>
+                      <Globe className="w-3.5 h-3.5 text-[#0D5C46] shrink-0" />
                       <span className="truncate">Semua Waktu ({myAllLogs.length})</span>
                     </button>
                   </div>
@@ -3242,10 +3304,10 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                   {(() => {
                     if (myFilteredLogs.length === 0) {
                       return (
-                        <div className="p-6 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 space-y-2">
-                          <div className="text-2xl">📋</div>
-                          <h5 className="text-xs font-bold text-slate-700">Belum Ada Transaksi Poin</h5>
-                          <p className="text-[11px] text-slate-400 max-w-xs mx-auto">
+                        <div className="p-6 text-center bg-white rounded-2xl border border-dashed border-[#D1E7DD] space-y-2">
+                          <ClipboardList className="w-6 h-6 text-[#0D5C46] mx-auto" />
+                          <h5 className="text-xs font-bold text-[#0B291F]">Belum Ada Transaksi Poin</h5>
+                          <p className="text-[11px] text-[#4A7364] max-w-xs mx-auto">
                             {historyFilterScope === 'CURRENT_MONTH'
                               ? 'Belum ada transaksi poin pada periode ini. Klik "Semua Waktu" untuk melihat riwayat kumulatif.'
                               : 'Poin akan otomatis tercatat setiap kali presensi masuk (tepat waktu +15, telat +5), presensi pulang (+10), atau bertugas piket (+10).'}
@@ -3275,22 +3337,22 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                           return (
                             <div
                               key={log.id}
-                              className="p-3 rounded-2xl bg-white border border-slate-200/90 shadow-2xs hover:border-slate-300 transition-all flex items-center justify-between gap-3"
+                              className="p-3 rounded-2xl bg-white border border-[#D1E7DD] shadow-2xs hover:border-[#0D5C46] transition-all flex items-center justify-between gap-3"
                             >
-                              <div className="w-10 h-10 rounded-xl bg-slate-50 border border-slate-200 flex flex-col items-center justify-center shrink-0">
-                                <span className="text-[7.5px] font-extrabold text-slate-400 uppercase leading-none">
+                              <div className="w-10 h-10 rounded-xl bg-[#F4FBF7] border border-[#D1E7DD] flex flex-col items-center justify-center shrink-0">
+                                <span className="text-[8px] font-extrabold text-[#4A7364] uppercase leading-none">
                                   {dateParts.month}
                                 </span>
-                                <span className="text-sm font-black text-slate-900 leading-tight">
+                                <span className="text-sm font-black text-[#0B291F] leading-tight">
                                   {dateParts.day}
                                 </span>
                               </div>
 
                               <div className="min-w-0 flex-1 space-y-0.5">
-                                <h6 className="text-xs font-black text-slate-900 truncate leading-tight">
+                                <h6 className="text-xs font-black text-[#0B291F] truncate leading-tight">
                                   {log.title}
                                 </h6>
-                                <p className="text-[10px] text-slate-500 truncate">
+                                <p className="text-[10px] text-[#4A7364] truncate">
                                   {log.description || `${log.points > 0 ? '+' : ''}${log.points} poin dicatat`}
                                 </p>
                               </div>
@@ -3298,12 +3360,12 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                               <span
                                 className={`px-2.5 py-1 rounded-xl text-xs font-black border shrink-0 shadow-2xs ${
                                   log.points < 0
-                                    ? 'bg-rose-50 text-rose-800 border-rose-300 ring-1 ring-rose-400/30'
+                                    ? 'bg-rose-50 text-rose-800 border-rose-300'
                                     : log.points >= 15
-                                    ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
+                                    ? 'bg-[#EBF9C5] text-[#0B291F] border-[#DEF022]'
                                     : log.points >= 10
-                                    ? 'bg-cyan-50 text-[#18536B] border-cyan-300'
-                                    : 'bg-amber-50 text-amber-900 border-amber-300'
+                                    ? 'bg-[#EEF9F4] text-[#0D5C46] border-[#D1E7DD]'
+                                    : 'bg-[#F2FBC2] text-[#0B291F] border-[#DEF022]'
                                 }`}
                               >
                                 {log.points > 0 ? `+${log.points}` : log.points} Poin
@@ -3318,10 +3380,10 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                   <button
                     type="button"
                     onClick={() => handleOpenPointHistory(currentUser)}
-                    className="w-full py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-98 text-[#023246] text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer border border-slate-200"
+                    className="w-full min-h-11 py-2.5 px-3 rounded-xl bg-white hover:bg-[#EEF9F4] active:scale-98 text-[#0B291F] text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer border border-[#D1E7DD]"
                   >
                     <span>Buka Rincian Lengkap &amp; Filter Riwayat Poin</span>
-                    <span>→</span>
+                    <ChevronRight className="w-3.5 h-3.5 text-[#0D5C46]" />
                   </button>
                 </div>
               )}
@@ -3329,61 +3391,61 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
               {/* TAB 2: RULES / SISTEM PERHITUNGAN POIN */}
               {activeTab === 'RULES' && (
                 <div className="space-y-3">
-                  <div className="bg-slate-50 rounded-xl p-3 border border-slate-200 space-y-1">
-                    <div className="flex items-center gap-2 text-[#023246]">
-                      <Info className="w-4 h-4 text-cyan-600 shrink-0" />
-                      <h4 className="text-xs font-bold uppercase tracking-wider">
+                  <div className="bg-white rounded-xl p-3 border border-[#D1E7DD] space-y-1">
+                    <div className="flex items-center gap-2 text-[#0B291F]">
+                      <Info className="w-4 h-4 text-[#0D5C46] shrink-0" />
+                      <h4 className="text-xs font-bold">
                         Transparansi Sistem Poin Disiplin
                       </h4>
                     </div>
-                    <p className="text-[11px] text-slate-600 leading-relaxed">
+                    <p className="text-[11px] text-[#4A7364] leading-relaxed">
                       Poin performa kedisiplinan dihitung otomatis setiap hari kerja berdasarkan waktu kedatangan, kepulangan, keaktifan tugas piket, dan komitmen evaluasi.
                     </p>
                   </div>
 
                   <div className="space-y-1.5">
-                    <div className="p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center justify-between">
+                    <div className="p-2.5 rounded-xl bg-white border border-[#D1E7DD] shadow-2xs flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <span className="text-base">⏰</span>
+                        <Clock className="w-4 h-4 text-[#0D5C46] shrink-0" />
                         <div>
-                          <p className="text-xs font-extrabold text-slate-900">Hadir Tepat Waktu (≤ 07:30 WIB)</p>
-                          <p className="text-[10px] text-slate-500">Scan QR Code atau Sidik Jari tepat waktu</p>
+                          <p className="text-xs font-extrabold text-[#0B291F]">Hadir Tepat Waktu (≤ 07:30 WIB)</p>
+                          <p className="text-[10px] text-[#4A7364]">Scan QR Code atau Sidik Jari tepat waktu</p>
                         </div>
                       </div>
-                      <span className="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 text-xs font-black border border-emerald-200">
+                      <span className="px-2 py-0.5 rounded-lg bg-[#EBF9C5] text-[#0B291F] text-xs font-black border border-[#DEF022]">
                         +15 Poin
                       </span>
                     </div>
 
-                    <div className="p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center justify-between">
+                    <div className="p-2.5 rounded-xl bg-white border border-[#D1E7DD] shadow-2xs flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <span className="text-base">⚠️</span>
+                        <AlertTriangle className="w-4 h-4 text-[#0D5C46] shrink-0" />
                         <div>
-                          <p className="text-xs font-extrabold text-slate-900">Kehadiran Terlambat (&gt; 07:30 WIB)</p>
-                          <p className="text-[10px] text-slate-500">Tetap hadir bertugas di sekolah</p>
+                          <p className="text-xs font-extrabold text-[#0B291F]">Kehadiran Terlambat (&gt; 07:30 WIB)</p>
+                          <p className="text-[10px] text-[#4A7364]">Tetap hadir bertugas di sekolah</p>
                         </div>
                       </div>
-                      <span className="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-800 text-xs font-black border border-amber-200">
+                      <span className="px-2 py-0.5 rounded-lg bg-[#F2FBC2] text-[#0B291F] text-xs font-black border border-[#DEF022]">
                         +5 Poin
                       </span>
                     </div>
 
-                    <div className="p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center justify-between">
+                    <div className="p-2.5 rounded-xl bg-white border border-[#D1E7DD] shadow-2xs flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <span className="text-base">🛡️</span>
+                        <Shield className="w-4 h-4 text-[#0D5C46] shrink-0" />
                         <div>
-                          <p className="text-xs font-extrabold text-slate-900">Melaksanakan Tugas Piket Sekolah</p>
-                          <p className="text-[10px] text-slate-500">Mendampingi ketertiban &amp; presensi siswa</p>
+                          <p className="text-xs font-extrabold text-[#0B291F]">Melaksanakan Tugas Piket Sekolah</p>
+                          <p className="text-[10px] text-[#4A7364]">Mendampingi ketertiban &amp; presensi siswa</p>
                         </div>
                       </div>
-                      <span className="px-2 py-0.5 rounded-lg bg-cyan-50 text-cyan-800 text-xs font-black border border-cyan-200">
+                      <span className="px-2 py-0.5 rounded-lg bg-[#EEF9F4] text-[#0D5C46] text-xs font-black border border-[#D1E7DD]">
                         +10 Poin
                       </span>
                     </div>
 
                     <div className="p-2.5 rounded-xl bg-rose-50/70 border border-rose-200 shadow-2xs flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <span className="text-base">🚫</span>
+                        <Ban className="w-4 h-4 text-rose-700 shrink-0" />
                         <div>
                           <p className="text-xs font-extrabold text-rose-950">Pengecualian Status ALFA</p>
                           <p className="text-[10px] text-rose-700">Mangkir tanpa izin resmi</p>
@@ -3394,39 +3456,40 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                       </span>
                     </div>
 
-                    <div className="p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center justify-between">
+                    <div className="p-2.5 rounded-xl bg-white border border-[#D1E7DD] shadow-2xs flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <span className="text-base">🌅</span>
+                        <Sunrise className="w-4 h-4 text-[#0D5C46] shrink-0" />
                         <div>
-                          <p className="text-xs font-extrabold text-slate-900">Teladan Fajar (≤ 07:00 WIB)</p>
-                          <p className="text-[10px] text-slate-500">Bonus kehadiran fajar sebelum bel</p>
+                          <p className="text-xs font-extrabold text-[#0B291F]">Teladan Fajar (≤ 07:00 WIB)</p>
+                          <p className="text-[10px] text-[#4A7364]">Bonus kehadiran fajar sebelum bel</p>
                         </div>
                       </div>
-                      <span className="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-800 text-xs font-black border border-amber-200">
+                      <span className="px-2 py-0.5 rounded-lg bg-[#EBF9C5] text-[#0B291F] text-xs font-black border border-[#DEF022]">
                         +5 Poin
                       </span>
                     </div>
 
-                    <div className="p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center justify-between">
+                    <div className="p-2.5 rounded-xl bg-white border border-[#D1E7DD] shadow-2xs flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <span className="text-base">🔥</span>
+                        <Flame className="w-4 h-4 text-[#0D5C46] shrink-0" />
                         <div>
-                          <p className="text-xs font-extrabold text-slate-900">Streak On-Time 5 Hari</p>
-                          <p className="text-[10px] text-slate-500">Konsisten hadir tepat waktu 5 hari</p>
+                          <p className="text-xs font-extrabold text-[#0B291F]">Streak On-Time 5 Hari</p>
+                          <p className="text-[10px] text-[#4A7364]">Konsisten hadir tepat waktu 5 hari</p>
                         </div>
                       </div>
-                      <span className="px-2 py-0.5 rounded-lg bg-rose-50 text-rose-800 text-xs font-black border border-rose-200">
+                      <span className="px-2 py-0.5 rounded-lg bg-[#DEF022] text-[#0B291F] text-xs font-black">
                         +10 Poin
                       </span>
                     </div>
                   </div>
 
                   {/* Aturan Tie-Breaker Mobile */}
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
-                    <span className="text-xs font-bold text-[#023246] block">
-                      ⚖️ Aturan Fair Ranking Jika Poin Sama:
+                  <div className="p-3 rounded-xl bg-white border border-[#D1E7DD] space-y-1.5">
+                    <span className="text-xs font-bold text-[#0B291F] flex items-center gap-1.5">
+                      <Scale className="w-3.5 h-3.5 text-[#0D5C46] shrink-0" />
+                      <span>Aturan Fair Ranking Jika Poin Sama:</span>
                     </span>
-                    <ol className="text-[11px] text-slate-600 list-decimal pl-4 space-y-0.5">
+                    <ol className="text-[11px] text-[#4A7364] list-decimal pl-4 space-y-0.5">
                       <li>Poin Bersih Ledger resmi bulan berjalan</li>
                       <li>Rata-rata waktu kedatangan lebih pagi (WIB)</li>
                       <li>Rasio kelengkapan presensi pulang (100% tuntas)</li>
@@ -3437,9 +3500,9 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
 
                   {/* Kriteria Resmi Setiap Peringkat (Mobile) */}
                   <div className="space-y-2 pt-2">
-                    <div className="flex items-center gap-1.5 text-[#023246] px-1">
-                      <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
-                      <h4 className="text-xs font-bold uppercase tracking-wider">
+                    <div className="flex items-center gap-1.5 text-[#0B291F] px-1">
+                      <Trophy className="w-4 h-4 text-[#0D5C46] shrink-0" />
+                      <h4 className="text-xs font-bold">
                         Kriteria Predikat Setiap Peringkat:
                       </h4>
                     </div>
@@ -3448,25 +3511,31 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                       {TEACHER_RANK_CRITERIA_CATALOG.map((item) => (
                         <div
                           key={item.rank}
-                          className="p-3 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-1.5"
+                          className="p-3 rounded-2xl bg-white border border-[#D1E7DD] shadow-2xs space-y-1.5"
                         >
                           <div className="flex items-center justify-between gap-1.5">
                             <div className="flex items-center gap-2">
-                              <span className="text-xl">{item.badgeIcon}</span>
+                              <div className="w-7 h-7 rounded-lg bg-[#EBF9C5] border border-[#DEF022] flex items-center justify-center shrink-0">
+                                {item.rank === 1 ? (
+                                  <Crown className="w-3.5 h-3.5 text-[#0D5C46]" />
+                                ) : (
+                                  <Medal className="w-3.5 h-3.5 text-[#0D5C46]" />
+                                )}
+                              </div>
                               <div>
-                                <span className="text-[9px] font-black uppercase text-slate-400 block">
+                                <span className="text-[9px] font-bold text-[#4A7364] block">
                                   Peringkat #{item.rank}
                                 </span>
-                                <h5 className="text-xs font-black text-slate-900 leading-tight">
+                                <h5 className="text-xs font-black text-[#0B291F] leading-tight">
                                   {item.predicate}
                                 </h5>
                               </div>
                             </div>
-                            <span className={`px-2 py-0.5 rounded-full text-[9px] font-black border ${item.bgBadgeClass} ${item.textBadgeClass}`}>
+                            <span className="px-2 py-0.5 rounded-full text-[9px] font-black border bg-[#EEF9F4] text-[#0D5C46] border-[#D1E7DD]">
                               Target: {item.targetOnTimeRate}
                             </span>
                           </div>
-                          <p className="text-[11px] text-slate-700 leading-relaxed font-medium">
+                          <p className="text-[11px] text-[#4A7364] leading-relaxed font-medium">
                             {item.criteria}
                           </p>
                         </div>
@@ -3479,9 +3548,9 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
               {/* TAB 3: BADGES / KATALOG LENCANA APRESIASI KEPSEK */}
               {activeTab === 'BADGES' && (
                 <div className="space-y-3">
-                  <div className="bg-amber-50/80 rounded-xl p-3 border border-amber-200 flex items-start gap-2">
-                    <Award className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                    <p className="text-[11px] text-amber-900 font-medium leading-relaxed">
+                  <div className="bg-[#F2FBC2] rounded-xl p-3 border border-[#DEF022] flex items-start gap-2">
+                    <Award className="w-4 h-4 text-[#0D5C46] shrink-0 mt-0.5" />
+                    <p className="text-[11px] text-[#0B291F] font-medium leading-relaxed">
                       Lencana merupakan tanda kehormatan resmi dari Kepala Sekolah yang tersemat pada profil Anda secara transparan.
                     </p>
                   </div>
@@ -3492,24 +3561,38 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
                         key={badge.id}
                         className={`p-3 rounded-xl border transition-all ${
                           badge.isUnlocked
-                            ? 'bg-white border-emerald-200 shadow-2xs'
-                            : 'bg-slate-50 border-slate-200 opacity-80'
+                            ? 'bg-white border-[#DEF022] shadow-2xs'
+                            : 'bg-[#F4FBF7] border-[#D1E7DD] opacity-85'
                         }`}
                       >
                         <div className="flex items-start gap-2.5">
-                          <span className="text-2xl shrink-0">{badge.icon}</span>
+                          <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+                            badge.isUnlocked
+                              ? 'bg-[#EBF9C5] text-[#0D5C46] border-[#DEF022]'
+                              : 'bg-white text-[#4A7364] border-[#D1E7DD]'
+                          }`}>
+                            {badge.id.includes('duty') ? (
+                              <Shield className="w-4 h-4" />
+                            ) : badge.id.includes('dedication') ? (
+                              <Heart className="w-4 h-4" />
+                            ) : badge.id.includes('perfect') ? (
+                              <Star className="w-4 h-4" />
+                            ) : (
+                              <Award className="w-4 h-4" />
+                            )}
+                          </div>
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center justify-between">
-                              <h5 className="text-xs font-extrabold text-slate-900">{badge.title}</h5>
+                              <h5 className="text-xs font-extrabold text-[#0B291F]">{badge.title}</h5>
                               <span
                                 className={`px-1.5 py-0.2 text-[9px] font-bold rounded ${
-                                  badge.isUnlocked ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
+                                  badge.isUnlocked ? 'bg-[#DEF022] text-[#0B291F]' : 'bg-[#EEF9F4] text-[#4A7364]'
                                 }`}
                               >
                                 {badge.isUnlocked ? 'Aktif' : `${badge.progressPercent}%`}
                               </span>
                             </div>
-                            <p className="text-[10.5px] text-slate-500 mt-0.5 leading-normal">
+                            <p className="text-[10.5px] text-[#4A7364] mt-0.5 leading-normal">
                               {badge.description}
                             </p>
                           </div>
@@ -3523,25 +3606,25 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
               {/* TAB 4: MESSAGE / AMANAT KEPALA SEKOLAH */}
               {activeTab === 'MESSAGE' && (
                 <div className="space-y-3">
-                  <div className="bg-linear-to-br from-[#023246] to-[#18536B] text-white rounded-2xl p-4 shadow-sm space-y-2.5">
+                  <div className="bg-[#0D5C46] text-white rounded-2xl p-4 shadow-sm space-y-2.5">
                     <div className="flex items-center gap-2.5">
-                      <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center font-black text-base border border-white/20 shrink-0">
+                      <div className="w-10 h-10 rounded-xl bg-[#0A4333] ring-2 ring-[#DEF022] flex items-center justify-center font-black text-base shrink-0">
                         FS
                       </div>
                       <div>
                         <h4 className="text-xs sm:text-sm font-black text-white">Farhan Sopian Sahid, S.Pd.I</h4>
-                        <p className="text-[10px] text-cyan-200 font-medium">Kepala Sekolah SMPTAL</p>
+                        <p className="text-[10px] text-[#EAF89B] font-medium">Kepala Sekolah SMPTAL</p>
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-white/15 text-[11px] leading-relaxed text-slate-100 space-y-1.5">
+                    <div className="pt-2 border-t border-white/15 text-[11px] leading-relaxed text-white/95 space-y-1.5">
                       <p><em>&ldquo;Bapak dan Ibu Pendidik yang kami muliakan,&rdquo;</em></p>
                       <p>
                         &ldquo;Kedisiplinan di sekolah kita bukan sekadar angka di atas kertas. Disiplin adalah bahasa cinta kita kepada para murid—sebuah keteladanan hidup yang mereka rekam setiap pagi saat melihat para gurunya telah hadir dengan senyum dan kesiapan mendidik.&rdquo;
                       </p>
                     </div>
 
-                    <div className="pt-2 border-t border-white/15 flex items-center justify-between text-[10px] text-cyan-200">
+                    <div className="pt-2 border-t border-white/15 flex items-center justify-between text-[10px] text-[#EAF89B]">
                       <span>Disahkan di Ciampea</span>
                       <span>Kepala Sekolah SMPTAL</span>
                     </div>
@@ -3553,26 +3636,26 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
         </div>
 
         {/* ── 3. STICKY FOOTER ──────────────────────────────────────────────── */}
-        <div className="p-3 sm:p-3.5 border-t border-slate-100 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
+        <div className="p-3 sm:p-3.5 border-t border-[#D1E7DD] bg-white flex items-center justify-between gap-2 shrink-0">
           {selectedTeacher ? (
             <button
               type="button"
               onClick={() => setSelectedTeacher(null)}
-              className="w-full h-10 px-4 rounded-xl bg-[#023246] hover:bg-[#034560] active:scale-98 text-white text-xs font-bold transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
+              className="w-full min-h-11 px-4 rounded-xl bg-[#0D5C46] hover:bg-[#0A4333] active:scale-98 text-white text-xs font-bold transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Kembali ke Daftar Peringkat Semua Guru</span>
             </button>
           ) : (
             <>
-              <div className="text-[10px] sm:text-[11px] text-slate-500 font-medium truncate flex-1 min-w-0">
+              <div className="text-[10px] sm:text-[11px] text-[#4A7364] font-medium truncate flex-1 min-w-0">
                 {activeTab === 'LEADERBOARD' && (
                   <span className="truncate block">
                     {topTeacher && topTeacher.totalPoints > 0 ? (
-                      <>Juara 1: <strong>{formatShortTeacherName(topTeacher.name)}</strong> ({topTeacher.totalPoints} Poin)</>
+                      <>Juara 1: <strong className="text-[#0B291F]">{formatShortTeacherName(topTeacher.name)}</strong> ({topTeacher.totalPoints} Poin)</>
                     ) : (
-                      <>Klasemen: <strong>Sedang Berjalan</strong></>
-                    )} • <span className="text-[10px] text-slate-400">Snapshot: {snapshotId.slice(0, 16)} • {new Date(lastCalculated).toLocaleTimeString('id-ID')} WIB</span>
+                      <>Klasemen: <strong className="text-[#0B291F]">Sedang Berjalan</strong></>
+                    )} • <span className="text-[10px] text-[#4A7364]">Snapshot: {snapshotId.slice(0, 16)} • {new Date(lastCalculated).toLocaleTimeString('id-ID')} WIB</span>
                   </span>
                 )}
                 {activeTab === 'HISTORY' && <span className="truncate block">Buku Catatan Riwayat Transaksi Poin Guru</span>}
@@ -3584,7 +3667,7 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
               <button
                 type="button"
                 onClick={onClose}
-                className="h-9 sm:h-10 px-4 sm:px-5 rounded-xl bg-[#023246] hover:bg-[#034560] active:scale-95 text-white text-xs font-bold transition-all cursor-pointer shadow-xs shrink-0 flex items-center justify-center"
+                className="min-h-11 px-4 sm:px-5 rounded-xl bg-[#0D5C46] hover:bg-[#0A4333] active:scale-95 text-white text-xs font-bold transition-all cursor-pointer shadow-xs shrink-0 flex items-center justify-center"
               >
                 Tutup
               </button>
@@ -3603,6 +3686,7 @@ export const TeacherDisciplineBadgeModal: React.FC<TeacherDisciplineBadgeModalPr
         selectedMonth={activeMeta.month}
         selectedYear={activeMeta.year}
       />
-    </div>
+    </div>,
+    document.body
   );
 };
