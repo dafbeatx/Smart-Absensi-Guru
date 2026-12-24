@@ -191,8 +191,8 @@ import {
   getTeacherDisciplineLeaderboard,
   type DisciplinePeriodType,
 } from '../../../utils/teacher-appreciation.utils';
-import { getSafeInitialTeacherPointLogs } from '../../../utils/teacher-point-seed.utils';
-import { evaluateBiometricPointsGate } from '../../../utils/biometric-gate.utils';
+import { getSafeInitialTeacherPointLogs, readCachedPersonalPointLogs } from '../../../utils/teacher-point-seed.utils';
+import { evaluateBiometricPointsGate, mergeUniquePointLogs } from '../../../utils/biometric-gate.utils';
 import { TeacherDisciplineBadgeModal } from '../../guru/components/TeacherDisciplineBadgeModal';
 import { TeacherPointHistoryModal } from '../../guru/components/TeacherPointHistoryModal';
 import { TopDisciplineCelebrationModal } from '../../guru/components/TopDisciplineCelebrationModal';
@@ -496,7 +496,9 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
   const [isDisciplineBadgeModalOpen, setIsDisciplineBadgeModalOpen] = useState(false);
   const [isCelebrationModalOpen, setIsCelebrationModalOpen] = useState(false);
   const [isGamePidPromoOpen, setIsGamePidPromoOpen] = useState(false);
-  const [pointHistory, setPointHistory] = useState<TeacherPointLog[]>([]);
+  const [pointHistory, setPointHistory] = useState<TeacherPointLog[]>(() =>
+    readCachedPersonalPointLogs(effectiveUser?.id)
+  );
   const [allTeacherPointLogs, setAllTeacherPointLogs] = useState<TeacherPointLog[]>(() => {
     return getSafeInitialTeacherPointLogs();
   });
@@ -2501,16 +2503,21 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     selectedYearMonthStr
   );
 
+  const mergedAllPointLogs = useMemo(
+    () => mergeUniquePointLogs(allTeacherPointLogs, pointHistory),
+    [allTeacherPointLogs, pointHistory]
+  );
+
   const disciplineLeaderboard = useMemo(() => {
     return getTeacherDisciplineLeaderboard(
       effectiveUser,
       null, // DILARANG mengirim currentUserScore untuk mengoverride ledger global!
       disciplinePeriod,
-      allTeacherPointLogs,
+      mergedAllPointLogs,
       allRegisteredTeachers,
       { targetYearMonth: selectedYearMonthStr }
     );
-  }, [effectiveUser, disciplinePeriod, selectedYearMonthStr, allTeacherPointLogs, allRegisteredTeachers]);
+  }, [effectiveUser, disciplinePeriod, selectedYearMonthStr, mergedAllPointLogs, allRegisteredTeachers]);
 
   const currentUserLeaderboardItem = useMemo(() => {
     if (!disciplineLeaderboard?.leaderboard) return null;
@@ -2519,7 +2526,8 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     );
   }, [disciplineLeaderboard?.leaderboard, effectiveUser?.id]);
 
-  const effectiveTotalPoints = currentUserLeaderboardItem?.totalPoints ?? 0;
+  const effectiveTotalPoints =
+    currentUserLeaderboardItem?.totalPoints ?? myBiometricPointGate.currentPoints;
 
   // Automated Pop-up Apresiasi Kehormatan untuk Juara 1, 2, dan 3 Disiplin Sekolah
   // Hanya tampil SETELAH guru menyelesaikan absen masuk hari ini dan akhir bulan SYNCED
@@ -4018,7 +4026,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                   isOnline={isOnline}
                   gpsStatus={gpsHealth.status}
                   gpsText={cleanGpsText || 'Mengukur lokasi GPS'}
-                  monthlyPoints={myBiometricPointGate.currentPoints}
+                  monthlyPoints={myBiometricPointGate.effectiveMonthlyPoints}
                   onOpenPoints={() => setIsPointHistoryModalOpen(true)}
                   thirdActionLabel="Kode / Izin"
                   onScanQr={handleOpenScannerClick}
@@ -4027,7 +4035,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                   onOpenLocation={() => setIsLocationModalOpen(true)}
                   onOpenTeacherBoard={() => setIsTeacherBoardOpen(true)}
                   isBiometricLocked={!myBiometricPointGate.isUnlocked}
-                  biometricCurrentPoints={myBiometricPointGate.currentPoints}
+                  biometricCurrentPoints={myBiometricPointGate.effectiveMonthlyPoints}
                   biometricRequiredPoints={myBiometricPointGate.requiredPoints}
                   isAttendanceBlockedHoliday={isAttendanceBlockedHoliday}
                   holidayBlockReason={isTodayOff.reason}
@@ -6330,7 +6338,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
         currentUser={effectiveUser}
         currentUserScore={appreciationScore ? { ...appreciationScore, totalPoints: effectiveTotalPoints } : undefined}
         allRegisteredTeachers={allRegisteredTeachers}
-        allPointLogs={allTeacherPointLogs}
+        allPointLogs={mergedAllPointLogs}
         initialPeriod={isCurrentCalendarMonth ? 'CURRENT_MONTH' : 'PREVIOUS_MONTH'}
         selectedMonth={selectedMonth}
         selectedYear={selectedYear}
@@ -6344,7 +6352,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
           ...effectiveUser,
           totalPoints: effectiveTotalPoints,
         }}
-        pointHistory={pointHistory.length > 0 ? pointHistory : allTeacherPointLogs.filter((l) => l.user_id === effectiveUser?.id)}
+        pointHistory={pointHistory.length > 0 ? pointHistory : mergedAllPointLogs.filter((l) => l.user_id === effectiveUser?.id)}
         selectedMonth={selectedMonth}
         selectedYear={selectedYear}
         biometricGate={myBiometricPointGate}

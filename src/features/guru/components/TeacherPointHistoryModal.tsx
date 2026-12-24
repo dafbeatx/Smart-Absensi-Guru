@@ -242,7 +242,12 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
   // 2. Hitung total saldo poin untuk periode yang dipilih (reset ke 0 pada tanggal 1 awal bulan)
   const calculatedTotal = useMemo(() => {
     if (selectedPeriod === 'ALL') {
-      return Math.max(0, pointHistory.reduce((sum, p) => sum + (p.points || 0), 0));
+      return Math.max(
+        0,
+        pointHistory
+          .filter((p) => p.status !== 'VOIDED' && p.activity_type !== 'BIOMETRIC_REDEEM')
+          .reduce((sum, p) => sum + (p.points || 0), 0)
+      );
     }
     const currentLogs = pointHistory.filter((p) => {
       if (p.status === 'VOIDED') return false;
@@ -302,7 +307,7 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
   const currentMonthSummary = useMemo(() => {
     if (biometricGate) {
       return {
-        points: biometricGate.currentPoints,
+        points: biometricGate.effectiveMonthlyPoints,
         required: biometricGate.requiredPoints,
         progressPct: biometricGate.progressPct,
         isUnlocked: biometricGate.isUnlocked,

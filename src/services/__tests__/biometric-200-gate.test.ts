@@ -524,6 +524,99 @@ export async function runBiometric200GateTestSuite(): Promise<TestSuiteResult> {
     `redeemed=${redeemRes1.redeemedPoints}, repeatUnlocked=${redeemRes2.alreadyUnlocked}, accLeft=${gateAfterMockRedeem.accumulatedBalance}`
   );
 
+  // 13. Regression guard: GET /api/teacher-points must NOT truncate at 250 ('ALL') or 200 (individual)
+  if (isNodeRuntime) {
+    try {
+      const fsModId = ['node', 'fs'].join(':');
+      const pathModId = ['node', 'path'].join(':');
+      const fs = (await import(/* @vite-ignore */ fsModId)) as typeof import('node:fs');
+      const path = (await import(/* @vite-ignore */ pathModId)) as typeof import('node:path');
+      const apiSrc = fs.readFileSync(path.resolve(process.cwd(), 'api/teacher-points.ts'), 'utf8');
+
+      assert(
+        'Point Query Non-Truncation Guard - /api/teacher-points uses defaultLimit >= 2000 & chunked pagination without .select(*)',
+        apiSrc.includes('const defaultLimit = 2000;') &&
+          apiSrc.includes('const PAGE_SIZE = 1000;') &&
+          !apiSrc.includes(".select('*')"),
+        'api/teacher-points.ts verified for full-ledger pagination'
+      );
+
+      // Simulate 420 rows in DB across December & test handler returns ALL 420 (previously truncated at 250)
+      const tpModPath = ['..', '..', '..', 'api', 'teacher-points'].join('/');
+      const sessModPath = ['..', '..', '..', 'api', '_shared', 'session-auth'].join('/');
+      const { default: teacherPointsHandler } = (await import(/* @vite-ignore */ tpModPath)) as any;
+      const { setServerSupabaseClient, resetServerSupabaseClient } = (await import(/* @vite-ignore */ sessModPath)) as any;
+
+      const syntheticRows = Array.from({ length: 420 }, (_, i) => ({
+        id: `pt_bulk_${i}`,
+        user_id: 'usr_bulk_teacher',
+        teacher_name: 'Guru Massal',
+        date: `2026-12-${String(24 - (i % 20)).padStart(2, '0')}`,
+        points: 10,
+        activity_type: 'CHECK_IN_ON_TIME',
+        title: `Log #${i}`,
+        description: 'Kehadiran tercatat',
+        status: 'VALID',
+        source: 'SYSTEM',
+        occurred_at: '2026-12-24T00:00:00.000Z',
+        created_at: '2026-12-24T00:00:00.000Z',
+      }));
+
+      setServerSupabaseClient({
+        from: () => {
+          let rStart = 0;
+          let rEnd = 999;
+          const builder: any = {
+            select: () => builder,
+            order: () => builder,
+            eq: () => builder,
+            gte: () => builder,
+            lte: () => builder,
+            range: (start: number, end: number) => {
+              rStart = start;
+              rEnd = end;
+              return builder;
+            },
+            then: (resolve: any) =>
+              resolve({ data: syntheticRows.slice(rStart, rEnd + 1), error: null }),
+          };
+          return builder;
+        },
+      } as any);
+
+      let capturedStatus = 0;
+      let capturedBody: any = null;
+      const mockRes: any = {
+        setHeader: () => mockRes,
+        status: (code: number) => {
+          capturedStatus = code;
+          return mockRes;
+        },
+        json: (body: any) => {
+          capturedBody = body;
+          return mockRes;
+        },
+        end: () => mockRes,
+      };
+
+      try {
+        await teacherPointsHandler({ method: 'GET', query: { user_id: 'ALL' }, headers: {} } as any, mockRes);
+      } finally {
+        resetServerSupabaseClient();
+      }
+
+      assert(
+        'API Bulk Retrieval - Returns all 420 rows in window without dropping points below 200',
+        capturedStatus === 200 && Array.isArray(capturedBody?.data) && capturedBody.data.length === 420,
+        `status=${capturedStatus}, rows=${capturedBody?.data?.length}`
+      );
+    } catch (err) {
+      assert('Point Query Non-Truncation Guard - Execution succeeded', false, String(err));
+    }
+  } else {
+    assert('Point Query Non-Truncation Guard - Skipped in browser bundle safely', true);
+  }
+
   return {
     suiteName: 'Biometric 200-Point Monthly Lock & Strict Radius',
     passed,

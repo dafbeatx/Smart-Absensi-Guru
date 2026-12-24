@@ -4109,3 +4109,32 @@ export function getSafeInitialTeacherPointLogs(): TeacherPointLog[] {
   }
   return seeds;
 }
+
+/**
+ * Membaca cache lokal riwayat poin pribadi per-user agar initial render Beranda tidak mengalami kedipan nilai < 200
+ * saat buku besar global sedang sinkronisasi dari cloud.
+ */
+export function readCachedPersonalPointLogs(userId?: string | null): TeacherPointLog[] {
+  if (!userId || typeof window === 'undefined' || typeof localStorage === 'undefined') {
+    return [];
+  }
+  try {
+    const personalRaw = localStorage.getItem(`smart_absensi_teacher_point_history_${userId}`);
+    if (personalRaw) {
+      const parsed = JSON.parse(personalRaw);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((l: TeacherPointLog) => l && l.user_id === userId);
+      }
+    }
+    const globalRaw = localStorage.getItem('smart_absensi_teacher_point_history');
+    if (globalRaw) {
+      const parsed = JSON.parse(globalRaw);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((l: TeacherPointLog) => l && l.user_id === userId);
+      }
+    }
+  } catch {
+    // Fallback aman ke array kosong bila cache rusak
+  }
+  return [];
+}

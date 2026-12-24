@@ -160,8 +160,9 @@ export default async function handler(req: any, res: any) {
       }
 
       const isAllScope = !user_id || user_id === 'ALL';
-      const defaultLimit = isAllScope ? 250 : 200;
-      const limit = Math.min(1000, Math.max(1, parseInt(rawLimit as string, 10) || defaultLimit));
+      // Ambil seluruh jendela bulan berjalan+bulan lalu (ALL) atau seluruh histori pribadi agar poin >=200 & akumulasi tidak terpotong limit 250/200.
+      const defaultLimit = 2000;
+      const limit = Math.min(3000, Math.max(1, parseInt(rawLimit as string, 10) || defaultLimit));
       const offset = Math.max(0, parseInt(rawOffset as string, 10) || 0);
       const wantFullPayload = full === '1' || full === 'true' || !isAllScope;
 
@@ -169,46 +170,71 @@ export default async function handler(req: any, res: any) {
         ? 'id, user_id, teacher_name, date, points, activity_type, title, description, created_at, idempotency_key, status, voided_at, void_reason, source, occurred_at'
         : 'id, user_id, teacher_name, date, points, activity_type, title, description, status, source, occurred_at, created_at';
 
-      let query = serverSupabase
-        .from('teacher_point_history')
-        .select(selectColumns)
-        .order('date', { ascending: false })
-        .order('created_at', { ascending: false })
-        .range(offset, offset + limit - 1);
+      let filterMonthStart: string | null = null;
+      let filterMonthEnd: string | null = null;
+      let recentWindowStart: string | null = null;
 
-      // Filter user jika diminta spesifik (dan bukan 'ALL')
-      if (user_id && user_id !== 'ALL' && typeof user_id === 'string') {
-        query = query.eq('user_id', user_id.trim());
-      }
-
-      // Filter bulan jika format YYYY-MM valid
       if (month && typeof month === 'string' && /^\d{4}-\d{2}$/.test(month.trim())) {
         const cleanMonth = month.trim();
         const [yr, mo] = cleanMonth.split('-').map(Number);
-        const startDate = `${cleanMonth}-01`;
+        filterMonthStart = `${cleanMonth}-01`;
         const lastDay = new Date(yr, mo, 0).getDate();
-        const endDate = `${cleanMonth}-${String(lastDay).padStart(2, '0')}`;
-        query = query.gte('date', startDate).lte('date', endDate);
+        filterMonthEnd = `${cleanMonth}-${String(lastDay).padStart(2, '0')}`;
       } else if (isAllScope && scope !== 'all') {
         // Default window untuk query 'ALL': bulan berjalan + 1 bulan sebelumnya (hemat Egress Beranda)
         const wibToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
         const [wy, wm] = wibToday.split('-').map(Number);
         const prevMo = wm === 1 ? 12 : wm - 1;
         const prevYr = wm === 1 ? wy - 1 : wy;
-        const recentWindowStart = `${prevYr}-${String(prevMo).padStart(2, '0')}-01`;
-        query = query.gte('date', recentWindowStart);
+        recentWindowStart = `${prevYr}-${String(prevMo).padStart(2, '0')}-01`;
       }
 
-      const { data, error } = await query;
+      const PAGE_SIZE = 1000;
+      const MAX_PAGES = 4;
+      const collectedRows: any[] = [];
+      let pageIndex = 0;
 
-      if (error) {
-        console.error('[API /api/teacher-points GET error]:', error);
-        return res.status(500).json({
-          success: false,
-          errorCode: 'DATABASE_ERROR',
-          errorMessage: 'Gagal memuat buku besar poin guru dari cloud.',
-        });
+      while (collectedRows.length < limit && pageIndex < MAX_PAGES) {
+        const remaining = limit - collectedRows.length;
+        const chunkSize = Math.min(PAGE_SIZE, remaining);
+        const chunkStart = offset + collectedRows.length;
+        const chunkEnd = chunkStart + chunkSize - 1;
+
+        let query = serverSupabase
+          .from('teacher_point_history')
+          .select(selectColumns)
+          .order('date', { ascending: false })
+          .order('created_at', { ascending: false })
+          .range(chunkStart, chunkEnd);
+
+        if (user_id && user_id !== 'ALL' && typeof user_id === 'string') {
+          query = query.eq('user_id', user_id.trim());
+        }
+        if (filterMonthStart && filterMonthEnd) {
+          query = query.gte('date', filterMonthStart).lte('date', filterMonthEnd);
+        } else if (recentWindowStart) {
+          query = query.gte('date', recentWindowStart);
+        }
+
+        const { data: chunkData, error } = await query;
+        if (error) {
+          console.error('[API /api/teacher-points GET error]:', error);
+          return res.status(500).json({
+            success: false,
+            errorCode: 'DATABASE_ERROR',
+            errorMessage: 'Gagal memuat buku besar poin guru dari cloud.',
+          });
+        }
+
+        const rows = Array.isArray(chunkData) ? chunkData : [];
+        collectedRows.push(...rows);
+        if (rows.length < chunkSize) {
+          break;
+        }
+        pageIndex += 1;
       }
+
+      const data = collectedRows;
 
       // Jika meminta seluruh data ('ALL'), saring BIOMETRIC_REDEEM agar saldo/penukaran antar guru tetap privat.
       // Jika meminta data user spesifik, verifikasi sesi pemilik / Admin / Kepsek sebelum menyertakan BIOMETRIC_REDEEM.

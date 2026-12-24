@@ -8236,6 +8236,21 @@ export class SupabaseProvider implements IDataProvider {
           : null);
 
       const getFromLocalStorage = (): TeacherPointLog[] => {
+        if (userId && userId !== 'ALL' && typeof window !== 'undefined') {
+          try {
+            const perUserRaw = localStorage.getItem(`smart_absensi_teacher_point_history_${userId}`);
+            if (perUserRaw) {
+              const parsed = JSON.parse(perUserRaw);
+              if (Array.isArray(parsed) && parsed.length > 0) {
+                return parsed.map((l: TeacherPointLog) => ({
+                  ...l,
+                  title: repairUtf8Mojibake(l.title),
+                  description: l.description ? repairUtf8Mojibake(l.description) : undefined,
+                }));
+              }
+            }
+          } catch {}
+        }
         const list = getSafeInitialTeacherPointLogs().map((l) => ({
           ...l,
           title: repairUtf8Mojibake(l.title),
@@ -8296,9 +8311,13 @@ export class SupabaseProvider implements IDataProvider {
 
         this.cachedTeacherPointHistory.set(userId, { data: result, timestamp: Date.now() });
 
-        if (typeof window !== 'undefined' && (userId === 'ALL' || !userId)) {
+        if (typeof window !== 'undefined') {
           try {
-            localStorage.setItem('smart_absensi_teacher_point_history', JSON.stringify(result));
+            if (userId === 'ALL' || !userId) {
+              localStorage.setItem('smart_absensi_teacher_point_history', JSON.stringify(result));
+            } else {
+              localStorage.setItem(`smart_absensi_teacher_point_history_${userId}`, JSON.stringify(result));
+            }
           } catch {}
         }
 

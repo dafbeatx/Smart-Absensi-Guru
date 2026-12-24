@@ -49,8 +49,8 @@ import {
   getTeacherDisciplineLeaderboard,
   type TeacherLeaderboardItem,
 } from '../../../utils/teacher-appreciation.utils';
-import { getSafeInitialTeacherPointLogs } from '../../../utils/teacher-point-seed.utils';
-import { evaluateBiometricPointsGate } from '../../../utils/biometric-gate.utils';
+import { getSafeInitialTeacherPointLogs, readCachedPersonalPointLogs } from '../../../utils/teacher-point-seed.utils';
+import { evaluateBiometricPointsGate, mergeUniquePointLogs } from '../../../utils/biometric-gate.utils';
 import { computeExecutiveDailySummary } from '../../../utils/executive-analytics.utils';
 import { useCrossDeviceSync } from '../../../hooks/useCrossDeviceSync';
 import { useLiveAttendanceSync } from '../../../hooks/useLiveAttendanceSync';
@@ -294,7 +294,9 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
   }, [user?.avatar_url, user?.id]);
 
   // Leaderboard Poin & Juara 1 Apresiasi
-  const [myPointLogs, setMyPointLogs] = useState<TeacherPointLog[]>([]);
+  const [myPointLogs, setMyPointLogs] = useState<TeacherPointLog[]>(() =>
+    readCachedPersonalPointLogs(user?.id)
+  );
   const [allTeacherPointLogs, setAllTeacherPointLogs] = useState<TeacherPointLog[]>(() =>
     getSafeInitialTeacherPointLogs()
   );
@@ -950,16 +952,21 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
   };
 
   // Evaluasi Juara 1 & Rekomendasi Hadiah AI
+  const mergedAllPointLogs = useMemo(
+    () => mergeUniquePointLogs(allTeacherPointLogs, myPointLogs),
+    [allTeacherPointLogs, myPointLogs]
+  );
+
   const disciplineLeaderboard = useMemo(
     () =>
       getTeacherDisciplineLeaderboard(
         null,
         null,
         'CURRENT_MONTH',
-        allTeacherPointLogs,
+        mergedAllPointLogs,
         teachers
       ),
-    [allTeacherPointLogs, teachers]
+    [mergedAllPointLogs, teachers]
   );
 
   const activePeriodMonthYear = `${disciplineLeaderboard.monthName} ${disciplineLeaderboard.year}`;
@@ -1575,13 +1582,13 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
               isOnline={isOnline}
               gpsStatus={gpsHealth.status}
               gpsText={gpsHealth.text}
-              monthlyPoints={kepsekBiometricGate.currentPoints}
+              monthlyPoints={kepsekBiometricGate.effectiveMonthlyPoints}
               thirdActionLabel="Izin Guru"
               thirdActionBadge={pendingRequests.length}
               onScanQr={handleOpenScannerClick}
               onBiometric={handleOpenBiometricModal}
               isBiometricLocked={!kepsekBiometricGate.isUnlocked}
-              biometricCurrentPoints={kepsekBiometricGate.currentPoints}
+              biometricCurrentPoints={kepsekBiometricGate.effectiveMonthlyPoints}
               biometricRequiredPoints={kepsekBiometricGate.requiredPoints}
               isAttendanceBlockedHoliday={isAttendanceBlockedHoliday}
               holidayBlockReason={isTodayOff.reason}

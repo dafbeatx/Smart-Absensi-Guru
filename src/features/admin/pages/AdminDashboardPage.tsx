@@ -42,7 +42,7 @@ import { SarprasExecutiveView } from '../../sarpras/components/SarprasExecutiveV
 import { SystemHealthDashboardView } from '../components/SystemHealthDashboardView';
 import { isDevTestModeEnabled } from '../../../utils/dev-test.utils';
 import { isDateOffDay, getTodayDateInJakarta, isAutoCheckInRecord } from '../../../utils/time.utils';
-import { getSafeInitialTeacherPointLogs } from '../../../utils/teacher-point-seed.utils';
+import { getSafeInitialTeacherPointLogs, readCachedPersonalPointLogs } from '../../../utils/teacher-point-seed.utils';
 import { evaluateBiometricPointsGate } from '../../../utils/biometric-gate.utils';
 import type { UserProfile, LeaveRequest, AttendanceRecord, SystemSettings, TeacherPointLog, HolidayRecord } from '../../../types/database.types';
 import { useCrossDeviceSync } from '../../../hooks/useCrossDeviceSync';
@@ -127,7 +127,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onOpenSc
   const [isPreferencesModalOpen, setIsPreferencesModalOpen] = useState(false);
 
   // Buku besar poin seluruh guru tersinkronisasi
-  const [myPointLogs, setMyPointLogs] = useState<TeacherPointLog[]>([]);
+  const [myPointLogs, setMyPointLogs] = useState<TeacherPointLog[]>(() =>
+    readCachedPersonalPointLogs(user?.id)
+  );
   const [allTeacherPointLogs, setAllTeacherPointLogs] = useState<TeacherPointLog[]>(() => {
     return getSafeInitialTeacherPointLogs();
   });
