@@ -70,7 +70,15 @@ export const GuruSurveyNotesTicker: React.FC<GuruSurveyNotesTickerProps> = ({
   const [notes, setNotes] = useState<SurveyTickerNote[]>(initialState.notes);
   const [period, setPeriod] = useState<{ month: number; year: number }>(initialState.period);
   const [activeIndex, setActiveIndex] = useState<number>(0);
+  const [dragOffsetX, setDragOffsetX] = useState<number>(0);
+  const [isDragging, setIsDragging] = useState<boolean>(false);
   const isMountedRef = useRef(true);
+  const touchStartRef = useRef<{ x: number; y: number; lockedAxis: 'x' | 'y' | null }>({
+    x: 0,
+    y: 0,
+    lockedAxis: null,
+  });
+  const justSwipedRef = useRef(false);
 
   const loadNotes = useCallback(async (forceRefresh = false) => {
     const active = getCurrentJakartaMonthYear();
@@ -148,13 +156,70 @@ export const GuruSurveyNotesTicker: React.FC<GuruSurveyNotesTickerProps> = ({
     setActiveIndex((prev) => (prev + 1) % notes.length);
   };
 
+  const handleTouchStart = (e: React.TouchEvent<HTMLButtonElement>) => {
+    if (notes.length <= 1 || e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY, lockedAxis: null };
+    justSwipedRef.current = false;
+    setIsDragging(true);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLButtonElement>) => {
+    if (notes.length <= 1 || e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    const dx = touch.clientX - touchStartRef.current.x;
+    const dy = touch.clientY - touchStartRef.current.y;
+
+    if (!touchStartRef.current.lockedAxis) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      touchStartRef.current.lockedAxis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    }
+
+    if (touchStartRef.current.lockedAxis === 'x') {
+      const clamped = Math.max(-56, Math.min(56, dx * 0.72));
+      setDragOffsetX(clamped);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (notes.length <= 1) return;
+    const threshold = 32;
+    if (Math.abs(dragOffsetX) >= threshold) {
+      justSwipedRef.current = true;
+      if (dragOffsetX < 0) {
+        handleNext();
+      } else {
+        handlePrev();
+      }
+    }
+    setIsDragging(false);
+    setDragOffsetX(0);
+    touchStartRef.current.lockedAxis = null;
+  };
+
+  const handleFrontCardClick = () => {
+    if (justSwipedRef.current) {
+      justSwipedRef.current = false;
+      return;
+    }
+    onOpenFeedback(period.month, period.year);
+  };
+
+  const dragProgress = Math.min(1, Math.abs(dragOffsetX) / 48);
+  const middleLayerScale = 0.96 + dragProgress * 0.035;
+  const middleLayerY = 6 - dragProgress * 4;
+  const backLayerScale = 0.92 + dragProgress * 0.035;
+  const backLayerY = 12 - dragProgress * 4;
+  const stackBottomPadding =
+    notes.length >= 3 ? 'pb-5' : notes.length === 2 ? 'pb-4' : 'pb-3';
+
   return (
     <section
       id="guru-survey-notes-ticker"
       aria-label="Catatan masukan guru dari survei"
       className="w-full bg-white border border-[#D1E7DD] rounded-2xl overflow-hidden"
     >
-      <div className="px-3.5 pt-3 pb-2 flex items-center justify-between gap-2">
+      <div className="px-3.5 pt-3 pb-2.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0 flex-wrap">
           <span className="text-sm font-bold text-[#0D5C46] tracking-tight whitespace-nowrap shrink-0">
             Catatan Survei
@@ -202,21 +267,61 @@ export const GuruSurveyNotesTicker: React.FC<GuruSurveyNotesTickerProps> = ({
         </div>
       </div>
 
-      <div className="px-3.5 pb-3">
-        <button
-          type="button"
-          onClick={() => onOpenFeedback(period.month, period.year)}
-          title="Ketuk untuk membaca seluruh catatan survei di Suara Guru"
-          className="w-full px-3 py-2.5 rounded-xl bg-[#F4FBF7] border border-[#D1E7DD] hover:border-[#0D5C46]/40 text-left transition-colors active:scale-[0.995] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0D5C46] space-y-1.5"
-        >
-          <p className="text-xs leading-relaxed text-[#2D4F42] line-clamp-2">
-            &ldquo;{activeNote.text}&rdquo;
-          </p>
-          <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#4A7364] tabular-nums">
-            <span>Masukan #{String(safeIndex + 1).padStart(2, '0')}</span>
-            {activeNote.shortDate && <span>{activeNote.shortDate}</span>}
-          </div>
-        </button>
+      <div className={`px-3.5 ${stackBottomPadding}`}>
+        <div className="relative">
+          {notes.length >= 3 && (
+            <div
+              aria-hidden="true"
+              style={{
+                transform: `translate3d(0, ${backLayerY}px, 0) scale(${backLayerScale})`,
+              }}
+              className="pointer-events-none absolute inset-x-0 top-0 h-full origin-bottom rounded-xl bg-[#EEF9F4] border border-[#D1E7DD] transition-transform duration-200 ease-out"
+            />
+          )}
+
+          {notes.length >= 2 && (
+            <div
+              aria-hidden="true"
+              style={{
+                transform: `translate3d(0, ${middleLayerY}px, 0) scale(${middleLayerScale})`,
+              }}
+              className="pointer-events-none absolute inset-x-0 top-0 h-full origin-bottom rounded-xl bg-[#EEF9F4] border border-[#A3D9C3] shadow-2xs transition-transform duration-200 ease-out"
+            />
+          )}
+
+          <button
+            key={activeNote.id || safeIndex}
+            type="button"
+            onClick={handleFrontCardClick}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+            onTouchCancel={handleTouchEnd}
+            style={{
+              transform:
+                dragOffsetX !== 0
+                  ? `translate3d(${dragOffsetX}px, 0, 0) rotate(${dragOffsetX * 0.04}deg)`
+                  : 'translate3d(0, 0, 0)',
+            }}
+            title="Geser kiri/kanan untuk ganti kartu, atau ketuk untuk baca semua masukan"
+            className={`relative z-10 w-full px-3.5 py-3 rounded-xl bg-[#F4FBF7] border border-[#A3D9C3] hover:border-[#0D5C46]/55 shadow-xs text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0D5C46] space-y-2 touch-pan-y select-none ${
+              isDragging ? 'transition-none' : 'transition-[transform,border-color] duration-200 ease-out active:scale-[0.99]'
+            }`}
+          >
+            <p className="text-xs leading-relaxed text-[#2D4F42] line-clamp-2 min-h-10">
+              &ldquo;{activeNote.text}&rdquo;
+            </p>
+            <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#4A7364] tabular-nums">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#0D5C46] shrink-0" aria-hidden="true" />
+                <span>Masukan #{String(safeIndex + 1).padStart(2, '0')}</span>
+              </span>
+              <span className="whitespace-nowrap">
+                {activeNote.shortDate || (notes.length > 1 ? 'Geser kartu' : 'Suara Guru')}
+              </span>
+            </div>
+          </button>
+        </div>
       </div>
     </section>
   );
