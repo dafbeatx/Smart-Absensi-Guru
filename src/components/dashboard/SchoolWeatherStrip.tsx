@@ -291,12 +291,12 @@ export const SchoolWeatherStrip: React.FC<SchoolWeatherStripProps> = ({
               <span className="text-base font-bold text-[#0D5C46] tabular-nums leading-none shrink-0">
                 {weather.current.temperatureC}&deg;C
               </span>
-              <span className="text-xs font-semibold text-[#0B291F] leading-snug truncate">
+              <span className="text-xs font-semibold text-[#0B291F] leading-snug">
                 {weather.current.conditionLabel}
               </span>
             </div>
-            <p className="text-xs text-[#4A7364] font-medium leading-snug truncate mt-0.5">
-              {weather.current.conditionLabel} &middot; {resolvedInstitution}
+            <p className="text-xs text-[#4A7364] font-medium leading-snug mt-0.5">
+              {resolvedInstitution}
             </p>
           </div>
         </div>

@@ -57,31 +57,23 @@ export const ALL_QUICK_ICONS: QuickIconItem[] = [
   },
   {
     id: 'izin_cuti',
-    title: 'Izin Cuti',
+    title: 'Izin / Sakit',
     category: 'Presensi & Waktu',
     description: 'Pengajuan surat permohonan izin, sakit, dan dinas luar',
     icon: SagaLeavePermitIcon,
     colorClass: 'bg-white border-slate-200',
   },
   {
-    id: 'jurnal',
-    title: 'Jurnal',
+    id: 'poin_saya',
+    title: 'Poin Saya',
     category: 'Presensi & Waktu',
-    description: 'Jadwal KBM harian dan jurnal pengajaran guru',
-    icon: SagaScheduleIcon,
-    colorClass: 'bg-white border-slate-200',
-  },
-  {
-    id: 'tukar_poin',
-    title: 'Tukar Poin',
-    category: 'Presensi & Waktu',
-    description: 'Lihat akumulasi poin bulanan dan penukaran Sidik Jari HP',
+    description: 'Rincian poin disiplin bulan ini, target 200 poin, dan total akumulasi',
     icon: SagaCheckBadgeIcon,
     colorClass: 'bg-white border-slate-200',
   },
   {
     id: 'jadwal',
-    title: 'Jadwal KBM',
+    title: 'Jadwal',
     category: 'Presensi & Waktu',
     description: 'Jadwal jam mengajar harian dan ruangan kelas',
     icon: SagaScheduleIcon,
@@ -153,7 +145,7 @@ export const ALL_QUICK_ICONS: QuickIconItem[] = [
   },
   {
     id: 'koreksi_soal',
-    title: 'Koreksi Soal',
+    title: 'Koreksi',
     category: 'Akademik & Nilai',
     description: 'Aplikasi koreksi lembar ujian & rekap nilai siswa',
     icon: SagaGradingIcon,
@@ -358,7 +350,7 @@ export const QUICK_ICON_STEPS: QuickIconStep[] = [
     id: 1,
     title: 'Presensi Inti',
     category: 'Presensi & Waktu',
-    itemIds: ['presensi', 'izin_cuti', 'jurnal', 'jadwal', 'tukar_poin', 'rekap', 'riwayat'],
+    itemIds: ['presensi', 'izin_cuti', 'jadwal', 'poin_saya', 'rekap', 'riwayat'],
   },
   {
     id: 2,
@@ -409,7 +401,10 @@ export function sanitizeQuickIconIds(
   if (Array.isArray(rawIds)) {
     for (const raw of rawIds) {
       if (typeof raw !== 'string') continue;
-      const normalized = raw === 'sarpras_inventory' && !allowSarpras ? 'kalender' : raw;
+      let normalized = raw;
+      if (normalized === 'jurnal') normalized = 'jadwal';
+      else if (normalized === 'tukar_poin') normalized = 'izin_cuti';
+      else if (normalized === 'sarpras_inventory' && !allowSarpras) normalized = 'kalender';
       if (validSet.has(normalized) && !result.includes(normalized)) {
         result.push(normalized);
       }

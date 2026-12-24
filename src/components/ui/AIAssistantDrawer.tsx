@@ -104,7 +104,7 @@ const getDefaultLauncherPosition = (): LauncherPosition => {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const rightGap = vw >= 640 ? 24 : 12;
-  const bottomGap = vw >= 640 ? 24 : 80;
+  const bottomGap = vw >= 640 ? 24 : 76;
   return {
     x: Math.max(EDGE_MARGIN, vw - COMPACT_SIZE - rightGap),
     y: Math.max(EDGE_MARGIN, vh - COMPACT_SIZE - bottomGap),
@@ -559,17 +559,12 @@ export const AIAssistantDrawer: React.FC = () => {
             type="button"
             onClick={handleLauncherTap}
             aria-expanded={isLauncherExpanded}
-            aria-label={isLauncherExpanded ? 'Buka Tanya SAGA' : 'Perbesar ikon Tanya SAGA'}
+            aria-label={isLauncherExpanded ? 'Buka Tanya SAGA' : 'Buka Asisten SAGA'}
             title={isLauncherExpanded ? 'Ketuk lagi untuk buka Tanya SAGA' : 'Tanya SAGA (geser untuk pindah posisi)'}
-            className={`w-full h-full rounded-full bg-[#0D5C46] hover:bg-[#0A4333] border flex items-center justify-center cursor-grab active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-[#DEF022] transition-all duration-200 ${isLauncherExpanded ? 'border-[#DEF022] shadow-lg ring-4 ring-[#DEF022]/25' : 'border-[#DEF022]/60 shadow-md active:scale-95'}`}
+            className={`w-full h-full rounded-full bg-[#0D5C46] hover:bg-[#0A4333] border flex items-center justify-center cursor-grab active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-[#DEF022] transition-all duration-200 ${isLauncherExpanded ? 'border-[#DEF022] shadow-lg ring-4 ring-[#DEF022]/25' : 'border-[#DEF022]/75 shadow-md active:scale-95'}`}
           >
             <Sparkles className={`text-[#DEF022] transition-all duration-200 ${isLauncherExpanded ? 'w-6 h-6' : 'w-5 h-5'}`} strokeWidth={2.2} />
           </button>
-          {!isLauncherExpanded && (
-            <span className="pointer-events-none absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded-full bg-[#DEF022] text-[#0B291F] text-[9px] font-extrabold tracking-tight shadow-xs border border-[#0D5C46]">
-              SAGA
-            </span>
-          )}
           {isLauncherExpanded && (
             <button
               type="button"

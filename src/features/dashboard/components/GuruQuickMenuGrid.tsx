@@ -1,7 +1,16 @@
 import React from 'react';
-import { BookOpenText, CalendarDays, Gift, LayoutGrid } from 'lucide-react';
 import {
-  SagaAdminHubIcon,
+  Award,
+  CalendarCheck2,
+  CalendarClock,
+  CalendarDays,
+  ClipboardCheck,
+  FilePlus2,
+  FolderKanban,
+  Grid2x2,
+  LayoutGrid,
+} from 'lucide-react';
+import {
   SagaAspirationIcon,
   SagaBellIcon,
   SagaBimtekIcon,
@@ -9,21 +18,18 @@ import {
   SagaClassroomIcon,
   SagaClockStatusIcon,
   SagaCounselingIcon,
-  SagaCreateExamIcon,
   SagaDeviceShieldIcon,
   SagaEditPencilIcon,
   SagaEmergencySosIcon,
   SagaExamCardIcon,
   SagaFingerprintIcon,
   SagaGamePidIcon,
-  SagaGradingIcon,
   SagaHistoryIcon,
   SagaHomeroomIcon,
   SagaLeavePermitIcon,
   SagaMapPinIcon,
   SagaMedalRankIcon,
   SagaMoodFaceIcon,
-  SagaMoreAppsIcon,
   SagaNotulenIcon,
   SagaOralExamIcon,
   SagaRfidKioskIcon,
@@ -43,26 +49,21 @@ const WHITE_DOODLE_TILE = 'bg-white border-[#D1E7DD] hover:border-[#0D5C46]/40 s
 
 function resolveQuickMenuVisual(id: string): QuickMenuVisualMeta {
   switch (id) {
-    case 'jurnal':
-      return {
-        id,
-        label: 'Jurnal',
-        tileClass: WHITE_DOODLE_TILE,
-        icon: <BookOpenText className="w-6 h-6 text-[#0D5C46]" strokeWidth={2} />,
-      };
+    case 'poin_saya':
     case 'tukar_poin':
       return {
         id,
-        label: 'Tukar Poin',
+        label: 'Poin Saya',
         tileClass: WHITE_DOODLE_TILE,
-        icon: <Gift className="w-6 h-6 text-[#0D5C46]" strokeWidth={2} />,
+        icon: <Award className="w-6 h-6 text-[#0D5C46]" strokeWidth={2} />,
       };
+    case 'jurnal':
     case 'jadwal':
       return {
         id,
         label: 'Jadwal',
         tileClass: WHITE_DOODLE_TILE,
-        icon: <SagaScheduleIcon className="w-8 h-8" />,
+        icon: <CalendarClock className="w-6 h-6 text-[#0D5C46]" strokeWidth={2} />,
       };
     case 'rekap':
       return {
@@ -83,7 +84,7 @@ function resolveQuickMenuVisual(id: string): QuickMenuVisualMeta {
         id,
         label: 'Administrasi',
         tileClass: WHITE_DOODLE_TILE,
-        icon: <SagaAdminHubIcon className="w-8 h-8" />,
+        icon: <FolderKanban className="w-6 h-6 text-[#0D5C46]" strokeWidth={2} />,
       };
     case 'homeroom_plan':
       return {
@@ -111,14 +112,14 @@ function resolveQuickMenuVisual(id: string): QuickMenuVisualMeta {
         id,
         label: 'Buat Soal',
         tileClass: WHITE_DOODLE_TILE,
-        icon: <SagaCreateExamIcon className="w-8 h-8" />,
+        icon: <FilePlus2 className="w-6 h-6 text-[#0D5C46]" strokeWidth={2} />,
       };
     case 'koreksi_soal':
       return {
         id,
         label: 'Koreksi',
         tileClass: WHITE_DOODLE_TILE,
-        icon: <SagaGradingIcon className="w-8 h-8" />,
+        icon: <ClipboardCheck className="w-6 h-6 text-[#0D5C46]" strokeWidth={2} />,
       };
     case 'direktori_siswa':
       return {
@@ -137,9 +138,9 @@ function resolveQuickMenuVisual(id: string): QuickMenuVisualMeta {
     case 'izin_cuti':
       return {
         id,
-        label: 'Izin Cuti',
+        label: 'Izin / Sakit',
         tileClass: WHITE_DOODLE_TILE,
-        icon: <SagaLeavePermitIcon className="w-8 h-8" />,
+        icon: <CalendarCheck2 className="w-6 h-6 text-[#0D5C46]" strokeWidth={2} />,
       };
     case 'koreksi':
       return {
@@ -264,9 +265,9 @@ function resolveQuickMenuVisual(id: string): QuickMenuVisualMeta {
     case 'swot_survey':
       return {
         id,
-        label: 'SWOT',
+        label: 'Survei SWOT',
         tileClass: WHITE_DOODLE_TILE,
-        icon: <LayoutGrid className="w-6 h-6 text-[#0D5C46]" strokeWidth={2} />,
+        icon: <Grid2x2 className="w-6 h-6 text-[#0D5C46]" strokeWidth={2} />,
       };
     case 'sarpras_inventory':
     case 'sarpras':
@@ -338,7 +339,7 @@ function resolveQuickMenuVisual(id: string): QuickMenuVisualMeta {
         id: 'lainnya',
         label: 'Lainnya',
         tileClass: WHITE_DOODLE_TILE,
-        icon: <SagaMoreAppsIcon className="w-8 h-8" />,
+        icon: <LayoutGrid className="w-6 h-6 text-[#0D5C46]" strokeWidth={2} />,
       };
   }
 }
@@ -381,12 +382,11 @@ export const GuruQuickMenuGrid: React.FC<GuruQuickMenuGridProps> = ({
         </button>
       </div>
 
-      <div className="grid grid-cols-4 gap-2.5 sm:gap-3">
+      <div className="grid grid-cols-4 gap-2">
         {Array.from(new Set(menuIds)).slice(0, 8).map((id) => {
           const item = resolveQuickMenuVisual(id);
           const hasSosAlert = id === 'emergency' && activeEmergenciesCount > 0;
           const hasOralBadge = id === 'oral_exam' && oralAssignmentsCount > 0;
-          const hasPointHighlight = id === 'tukar_poin';
           const genericBadgeCount = badgeCounts?.[id] ?? 0;
 
           return (
@@ -394,16 +394,10 @@ export const GuruQuickMenuGrid: React.FC<GuruQuickMenuGridProps> = ({
               key={id}
               type="button"
               onClick={() => onSelectMenu(id)}
-              className="group min-w-0 bg-white border border-[#D1E7DD] hover:border-[#0D5C46]/40 rounded-2xl p-3 flex flex-col items-center justify-center gap-1.5 text-center cursor-pointer active:scale-[0.98] transition-all focus-visible:outline-2 focus-visible:outline-[#0D5C46]"
+              className="group min-w-0 min-h-[78px] bg-white border border-[#D1E7DD] hover:border-[#0D5C46]/40 rounded-2xl p-2 flex flex-col items-center justify-center gap-1.5 text-center cursor-pointer active:scale-[0.98] transition-all focus-visible:outline-2 focus-visible:outline-[#0D5C46]"
             >
               <div className="relative w-10 h-10 rounded-xl bg-[#F4FBF7] border border-[#D1E7DD]/80 flex items-center justify-center">
                 {item.icon}
-                {hasPointHighlight && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#DEF022] ring-2 ring-white"
-                  />
-                )}
                 {hasSosAlert && (
                   <span
                     aria-label={`${activeEmergenciesCount} panggilan darurat aktif`}
@@ -427,7 +421,7 @@ export const GuruQuickMenuGrid: React.FC<GuruQuickMenuGridProps> = ({
                   </span>
                 )}
               </div>
-              <span className="text-[11px] sm:text-xs font-semibold text-[#0B291F] leading-tight whitespace-nowrap truncate max-w-full">
+              <span className="text-[11px] font-medium text-[#0B291F] leading-tight line-clamp-2 max-w-full">
                 {labelOverrides?.[id] || item.label}
               </span>
             </button>

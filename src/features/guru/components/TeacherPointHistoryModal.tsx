@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import type { TeacherPointLog, UserProfile, TeacherPointActivityType } from '../../../types/database.types';
+import type { BiometricPointsGateResult } from '../../../utils/biometric-gate.utils';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { getInitialSeedLeaderboardOctober } from '../../../utils/teacher-appreciation.utils';
 import { repairUtf8Mojibake } from '../../../utils/mojibake.utils';
@@ -62,6 +63,7 @@ export interface TeacherPointHistoryModalProps {
   isLoading?: boolean;
   selectedMonth?: number;
   selectedYear?: number;
+  biometricGate?: BiometricPointsGateResult | null;
 }
 
 type FilterType = 'ALL' | 'ON_TIME' | 'LATE' | 'CHECK_OUT' | 'DUTY' | 'PENALTY' | 'OTHER';
@@ -89,6 +91,7 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
   isLoading = false,
   selectedMonth,
   selectedYear,
+  biometricGate = null,
 }) => {
   const currentAuthUser = useAuthStore((state) => state.user);
   const [filterType, setFilterType] = useState<FilterType>('ALL');
@@ -288,6 +291,51 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
     const progress = Math.min(100, Math.round((calculatedTotal / 50) * 100));
     return { percent: progress, label: `${50 - calculatedTotal} poin lagi ke Level 2` };
   }, [calculatedTotal]);
+
+  const currentJakartaYearMonth = useMemo(() => {
+    const nowJakarta = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
+    const y = nowJakarta.getFullYear();
+    const m = String(nowJakarta.getMonth() + 1).padStart(2, '0');
+    return `${y}-${m}`;
+  }, []);
+
+  const currentMonthSummary = useMemo(() => {
+    if (biometricGate) {
+      return {
+        points: biometricGate.currentPoints,
+        required: biometricGate.requiredPoints,
+        progressPct: biometricGate.progressPct,
+        isUnlocked: biometricGate.isUnlocked,
+        accumulated: biometricGate.accumulatedBalance,
+      };
+    }
+    const monthPts = Math.max(
+      0,
+      (pointHistory || [])
+        .filter((p) => {
+          if (p.status === 'VOIDED') return false;
+          const d = p.date || p.created_at;
+          return Boolean(d && d.startsWith(currentJakartaYearMonth));
+        })
+        .reduce((sum, p) => sum + (Number(p.points) || 0), 0)
+    );
+    const allPts = Math.max(
+      0,
+      (pointHistory || [])
+        .filter((p) => p.status !== 'VOIDED')
+        .reduce((sum, p) => sum + (Number(p.points) || 0), 0)
+    );
+    const accumulated = Math.max(allPts, fallbackPoints);
+    const required = 200;
+    const progressPct = Math.min(100, Math.round((monthPts / required) * 100));
+    return {
+      points: monthPts,
+      required,
+      progressPct,
+      isUnlocked: monthPts >= required,
+      accumulated,
+    };
+  }, [biometricGate, pointHistory, currentJakartaYearMonth, fallbackPoints]);
 
   // 3. Filter berdasarkan kategori aktivitas di dalam periode aktif
   const filteredLogs = useMemo(() => {
@@ -620,6 +668,44 @@ export const TeacherPointHistoryModal: React.FC<TeacherPointHistoryModalProps> =
                 >
                   Semua
                 </button>
+              </div>
+            </div>
+
+            {/* Ringkasan Transparan: Poin Bulan Ini vs Total Akumulasi */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="bg-white rounded-2xl p-3 border border-[#D1E7DD] shadow-2xs space-y-1.5">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[11px] font-bold text-[#4A7364]">Poin Bulan Ini</span>
+                  <span className="px-1.5 py-0.5 rounded-full bg-[#EBF9C5] text-[#0B291F] text-[10px] font-bold tabular-nums">
+                    {currentMonthSummary.progressPct}%
+                  </span>
+                </div>
+                <p className="text-lg font-extrabold text-[#0B291F] tabular-nums leading-none">
+                  {currentMonthSummary.points.toLocaleString('id-ID')}{' '}
+                  <span className="text-xs font-semibold text-[#4A7364]">Poin</span>
+                </p>
+                <div className="h-1.5 w-full rounded-full bg-[#EEF9F4] overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-[#0D5C46] transition-all duration-300"
+                    style={{ width: `${Math.max(4, currentMonthSummary.progressPct)}%` }}
+                  />
+                </div>
+                <p className="text-[10px] text-[#4A7364] font-medium leading-tight">
+                  {currentMonthSummary.isUnlocked
+                    ? `Target ${currentMonthSummary.required} poin tercapai`
+                    : `Target ${currentMonthSummary.required} poin (Sidik Jari)`}
+                </p>
+              </div>
+
+              <div className="bg-white rounded-2xl p-3 border border-[#D1E7DD] shadow-2xs flex flex-col justify-between space-y-1.5">
+                <span className="text-[11px] font-bold text-[#4A7364]">Total Akumulasi</span>
+                <p className="text-lg font-extrabold text-[#0D5C46] tabular-nums leading-none">
+                  {currentMonthSummary.accumulated.toLocaleString('id-ID')}{' '}
+                  <span className="text-xs font-semibold text-[#4A7364]">Poin</span>
+                </p>
+                <p className="text-[10px] text-[#4A7364] font-medium leading-tight">
+                  Saldo keseluruhan lintas bulan
+                </p>
               </div>
             </div>
 

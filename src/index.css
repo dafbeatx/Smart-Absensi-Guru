@@ -368,81 +368,6 @@
   }
 }
 
-/* Editorial Survey Notes Ticker (GPU-composited seamless horizontal glide) */
-@keyframes saga-survey-marquee-scroll {
-  0% {
-    transform: translate3d(0, 0, 0);
-  }
-  100% {
-    transform: translate3d(-50%, 0, 0);
-  }
-}
-
-.saga-survey-marquee-viewport {
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(
-    to right,
-    transparent 0%,
-    #000000 28px,
-    #000000 calc(100% - 28px),
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to right,
-    transparent 0%,
-    #000000 28px,
-    #000000 calc(100% - 28px),
-    transparent 100%
-  );
-}
-
-.saga-survey-marquee-track {
-  display: flex;
-  width: max-content;
-  will-change: transform;
-  animation-name: saga-survey-marquee-scroll;
-  animation-duration: var(--saga-marquee-duration, 32s);
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
-  animation-play-state: running;
-}
-
-@media (hover: hover) {
-  .saga-survey-marquee-viewport:hover .saga-survey-marquee-track {
-    animation-play-state: paused;
-  }
-  .saga-survey-note-slip:hover {
-    border-color: rgba(13, 92, 70, 0.45);
-    background-color: #FFFFFF;
-  }
-}
-
-.saga-survey-marquee-viewport:focus-within .saga-survey-marquee-track,
-.saga-survey-marquee-track[data-paused='true'] {
-  animation-play-state: paused;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .saga-survey-marquee-viewport {
-    overflow-x: auto;
-    -webkit-mask-image: none;
-    mask-image: none;
-    scrollbar-width: none;
-  }
-  .saga-survey-marquee-viewport::-webkit-scrollbar {
-    display: none;
-  }
-  .saga-survey-marquee-track {
-    animation: none !important;
-    transform: none !important;
-    will-change: auto;
-    padding-inline: 14px;
-  }
-  .saga-survey-marquee-clone {
-    display: none !important;
-  }
-}
-
 /* Reduced Motion Accessibility Standard */
 @media (prefers-reduced-motion: reduce) {
   html {
@@ -730,18 +655,9 @@ html.dark .text-purple-800 {
   color: #D8B4FE !important;
 }
 
-/* 10. Editorial Gradient Banners & Notes Ticker Viewport */
+/* 10. Editorial Gradient Banners */
 html.dark .bg-linear-to-r.from-teal-50 {
   background-image: linear-gradient(to right, #0B1612, #0B0E13, #0B131E) !important;
-}
-
-html.dark .saga-survey-marquee-viewport {
-  background-color: #0B0E13;
-}
-
-html.dark .saga-survey-note-slip:hover {
-  background-color: #141A24 !important;
-  border-color: rgba(52, 211, 153, 0.45) !important;
 }
 
 /* 11. Preserve Contrast on Bright Badges & Dark Hero Cards */
@@ -824,6 +740,10 @@ html.dark .bg-\[\#F4FBF7\] {
 html.dark .bg-\[\#EEF9F4\],
 html.dark .bg-\[\#EEF9F3\] {
   background-color: #0B1410 !important;
+}
+
+html.dark .bg-\[\#0D5C46\]\/10 {
+  background-color: rgba(16, 185, 129, 0.14) !important;
 }
 
 html.dark .border-\[\#D1E7DD\],

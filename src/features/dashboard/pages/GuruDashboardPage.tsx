@@ -76,7 +76,7 @@ import {
 } from '../../../services/research-survey.service';
 import { isUserSarprasOfficer } from '../../sarpras/utils/sarpras-access.utils';
 import { PermissionGuardService } from '../../../services/permission-guard.service';
-import { ArrowLeft, ArrowRight, CheckCircle2, ChevronRight, Lock } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, ChevronRight, LayoutGrid, Lock } from 'lucide-react';
 import {
   SagaAdminHubIcon,
   SagaAspirationIcon,
@@ -735,9 +735,9 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
   const defaultHomeQuickIcons = useMemo(
     () => [
       'kalender',
-      'jurnal',
+      'jadwal',
       'swot_survey',
-      'tukar_poin',
+      'izin_cuti',
       'administrasi',
       'buat_soal_ai',
       'koreksi_soal',
@@ -933,10 +933,9 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       case 'jadwal':
         setIsScheduleModalOpen(true);
         break;
+      case 'poin_saya':
       case 'tukar_poin':
-        setActiveTab('AKUN');
-        setProfilSubView('MAIN');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        setIsPointHistoryModalOpen(true);
         break;
       case 'rekap':
         setIsRecapModalOpen(true);
@@ -3838,7 +3837,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
   })();
 
   return (
-    <div className="min-h-dvh bg-[#F4FBF7] text-[#0B291F] pb-28 md:pb-12">
+    <div className="min-h-dvh bg-[#F4FBF7] text-[#0B291F] pb-32 md:pb-12">
       {/* ── PREVIEW MODE WARNING BANNER ───────────────────────────────────── */}
       {isPreviewMode && !isDualRoleUser && (
         <div className="bg-[#0D5C46] text-white px-4 py-2 text-xs font-semibold text-center border-b border-[#0A4333]">
@@ -4003,18 +4002,14 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                   isOnline={isOnline}
                   gpsStatus={gpsHealth.status}
                   gpsText={cleanGpsText || 'Mengukur lokasi GPS'}
-                  currentPoints={myBiometricPointGate.accumulatedBalance}
+                  monthlyPoints={myBiometricPointGate.currentPoints}
+                  onOpenPoints={() => setIsPointHistoryModalOpen(true)}
                   thirdActionLabel="Kode / Izin"
                   onScanQr={handleOpenScannerClick}
                   onBiometric={handleOpenBiometricModal}
                   onLeave={handleOpenAttendanceChoice}
                   onOpenLocation={() => setIsLocationModalOpen(true)}
                   onOpenTeacherBoard={() => setIsTeacherBoardOpen(true)}
-                  onOpenPoints={() => {
-                    setActiveTab('AKUN');
-                    setProfilSubView('MAIN');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
                   isBiometricLocked={!myBiometricPointGate.isUnlocked}
                   biometricCurrentPoints={myBiometricPointGate.currentPoints}
                   biometricRequiredPoints={myBiometricPointGate.requiredPoints}
@@ -4038,7 +4033,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                       <CheckCircle2 className="w-5 h-5 text-[#0D5C46]" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-sm font-bold text-[#0D5C46] leading-snug truncate">
+                      <p className="text-sm font-bold text-[#0D5C46] leading-snug">
                         {featuredSwotCampaign.title}
                       </p>
                       <p className="text-xs text-[#3A6655] leading-snug">
@@ -4065,11 +4060,11 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                   className="bg-[#EEF9F4] border border-[#A3D9C3] rounded-2xl p-3.5 flex items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <div className="w-10 h-10 rounded-xl bg-white border border-[#D1E7DD] flex items-center justify-center shrink-0">
-                      <SagaSwotQuadrantIcon className="w-6 h-6" />
+                    <div className="w-10 h-10 rounded-xl bg-[#0D5C46]/10 text-[#0D5C46] flex items-center justify-center shrink-0">
+                      <LayoutGrid className="w-5 h-5" />
                     </div>
                     <div className="min-w-0 flex-1 space-y-0.5">
-                      <h3 className="text-sm font-bold text-[#0D5C46] leading-snug line-clamp-2">
+                      <h3 className="text-sm font-bold text-[#0D5C46] leading-snug">
                         {featuredSwotCampaign.title}
                       </h3>
                       <p className="text-xs text-[#3A6655] leading-snug">
@@ -6336,6 +6331,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
         pointHistory={pointHistory.length > 0 ? pointHistory : allTeacherPointLogs.filter((l) => l.user_id === effectiveUser?.id)}
         selectedMonth={selectedMonth}
         selectedYear={selectedYear}
+        biometricGate={myBiometricPointGate}
       />
 
       {/* 14c. Modal Papan Tantangan & Rekor Disiplin Pendidik (Duolingo Style) */}

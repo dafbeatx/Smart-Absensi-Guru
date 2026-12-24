@@ -23,6 +23,8 @@ export interface GuruAttendanceHeroCardProps {
   gpsStatus: 'READY' | 'REFINING' | 'OFF' | 'INVALID';
   gpsText: string;
   currentPoints?: number;
+  monthlyPoints?: number;
+  monthShortLabel?: string;
   thirdActionLabel?: string;
   thirdActionIcon?: React.ReactNode;
   thirdActionBadge?: number;
@@ -49,6 +51,8 @@ export const GuruAttendanceHeroCard: React.FC<GuruAttendanceHeroCardProps> = ({
   isOnline,
   gpsText,
   currentPoints = 0,
+  monthlyPoints,
+  monthShortLabel,
   thirdActionLabel = 'Kode / Izin',
   thirdActionIcon,
   thirdActionBadge = 0,
@@ -66,6 +70,11 @@ export const GuruAttendanceHeroCard: React.FC<GuruAttendanceHeroCardProps> = ({
   onOpenTeacherBoard,
   onOpenPoints,
 }) => {
+  const displayMonthlyPoints = typeof monthlyPoints === 'number' ? monthlyPoints : currentPoints;
+  const pointsPillLabel = monthShortLabel
+    ? `${monthShortLabel} · ${displayMonthlyPoints.toLocaleString('id-ID')} Poin`
+    : `Bulan Ini · ${displayMonthlyPoints.toLocaleString('id-ID')} Poin`;
+
   return (
     <section
       aria-label="Ringkasan dan Aksi Presensi Hari Ini"
@@ -122,10 +131,10 @@ export const GuruAttendanceHeroCard: React.FC<GuruAttendanceHeroCardProps> = ({
           type="button"
           onClick={onOpenPoints || onOpenTeacherBoard}
           className="shrink-0 inline-flex items-center gap-1.5 bg-[#DEF022] hover:bg-[#EBF53B] text-[#0B291F] px-2.5 py-0.5 rounded-full font-bold tabular-nums whitespace-nowrap transition-colors cursor-pointer min-h-7"
-          title="Lihat akumulasi poin dan rincian penukaran"
+          title="Lihat rincian poin bulan ini & total akumulasi"
         >
           <Star className="w-3 h-3 fill-[#0B291F] text-[#0B291F] shrink-0" aria-hidden="true" />
-          <span>{currentPoints} Poin</span>
+          <span>{pointsPillLabel}</span>
         </button>
       </div>
 

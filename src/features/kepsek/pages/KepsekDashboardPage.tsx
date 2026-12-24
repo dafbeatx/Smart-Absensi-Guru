@@ -1575,6 +1575,7 @@ export const KepsekDashboardPage: React.FC<KepsekDashboardPageProps> = ({
               isOnline={isOnline}
               gpsStatus={gpsHealth.status}
               gpsText={gpsHealth.text}
+              monthlyPoints={kepsekBiometricGate.currentPoints}
               thirdActionLabel="Izin Guru"
               thirdActionBadge={pendingRequests.length}
               onScanQr={handleOpenScannerClick}
