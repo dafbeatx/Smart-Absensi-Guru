@@ -270,38 +270,33 @@ export const SchoolWeatherStrip: React.FC<SchoolWeatherStripProps> = ({
 
   return (
     <>
-      {/* ── COMPACT INLINE WEATHER STRIP (STRICT GREEN-WHITE-LEMON) ───────────── */}
+      {/* ── COMPACT 1-ROW WEATHER STRIP (STRICT GREEN-WHITE-LEMON) ──────────── */}
       <button
         type="button"
         onClick={() => setIsDetailOpen(true)}
         aria-label={`Cuaca area sekolah ${weather.current.conditionLabel} ${weather.current.temperatureC} derajat Celsius. Ketuk untuk detail prakiraan per jam.`}
-        className="w-full bg-white hover:bg-[#F4FBF7] border border-[#D1E7DD] hover:border-[#A3D9C3] rounded-2xl p-3.5 flex items-center justify-between gap-2.5 text-left transition-colors active:scale-[0.995] cursor-pointer"
+        className="w-full min-h-12 bg-white hover:bg-[#F4FBF7] border border-[#D1E7DD] hover:border-[#A3D9C3] rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left transition-colors active:scale-[0.995] cursor-pointer"
       >
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
-          <div className="w-9 h-9 rounded-xl bg-[#F4FBF7] border border-[#D1E7DD] flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 rounded-xl bg-[#F4FBF7] border border-[#D1E7DD] flex items-center justify-center shrink-0">
             <WeatherVectorIcon
               category={weather.current.category}
               isDay={weather.current.isDay}
-              className="w-6 h-6"
+              className="w-5 h-5"
             />
           </div>
 
-          <div className="min-w-0 flex-1">
-            <div className="flex items-baseline gap-1.5 flex-wrap">
-              <span className="text-base font-bold text-[#0D5C46] tabular-nums leading-none shrink-0">
-                {weather.current.temperatureC}&deg;C
-              </span>
-              <span className="text-xs font-semibold text-[#0B291F] leading-snug">
-                {weather.current.conditionLabel}
-              </span>
-            </div>
-            <p className="text-xs text-[#4A7364] font-medium leading-snug mt-0.5">
-              {resolvedInstitution}
-            </p>
+          <div className="flex items-baseline gap-1.5 min-w-0 truncate">
+            <span className="text-sm font-bold text-[#0D5C46] tabular-nums shrink-0">
+              {weather.current.temperatureC}&deg;C
+            </span>
+            <span className="text-xs font-medium text-[#4A7364] truncate">
+              {weather.current.conditionLabel}
+            </span>
           </div>
         </div>
 
-        <span className="px-2.5 py-1 rounded-full bg-[#F2FBC2] text-[#0D5C46] text-xs font-medium tabular-nums inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+        <span className="px-2.5 py-1 rounded-full bg-[#F2FBC2] text-[#0D5C46] text-[11px] font-semibold tabular-nums inline-flex items-center gap-1 whitespace-nowrap shrink-0">
           {isRainAlert && <Umbrella className="w-3 h-3 text-[#0D5C46] shrink-0" />}
           <span>{statusPillText}</span>
         </span>

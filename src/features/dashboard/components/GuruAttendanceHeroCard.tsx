@@ -141,20 +141,19 @@ export const GuruAttendanceHeroCard: React.FC<GuruAttendanceHeroCardProps> = ({
       {isAttendanceBlockedHoliday ? (
         <div
           role="status"
-          className="rounded-xl bg-[#0A4333]/65 border border-[#DEF022]/35 px-3 py-2 flex items-center gap-2 text-xs text-[#EAF89B] leading-relaxed"
+          className="rounded-xl bg-[#0A4333]/65 border border-[#DEF022]/35 px-3 py-2 flex items-center gap-2 text-xs text-[#EAF89B]"
         >
           <CalendarOff className="w-4 h-4 text-[#DEF022] shrink-0" aria-hidden="true" />
-          <span>Presensi masuk hari ini ditutup sementara.</span>
+          <span>Hari libur · Presensi masuk ditutup</span>
         </div>
       ) : isHolidayAttendanceOpen ? (
         <div
           role="status"
-          className="rounded-xl bg-[#0A4333]/65 border border-[#DEF022]/40 px-3 py-2 flex items-start gap-2 text-xs text-[#EAF89B] leading-relaxed"
+          className="rounded-xl bg-[#0A4333]/65 border border-[#DEF022]/40 px-3 py-2 flex items-center gap-2 text-xs text-[#EAF89B]"
         >
-          <CalendarCheck2 className="w-4 h-4 text-[#DEF022] shrink-0 mt-0.5" aria-hidden="true" />
-          <span>
-            Presensi dibuka khusus oleh sekolah pada masa libur
-            {holidayOpenName ? ` (${holidayOpenName})` : ''}.
+          <CalendarCheck2 className="w-4 h-4 text-[#DEF022] shrink-0" aria-hidden="true" />
+          <span className="truncate">
+            Presensi libur dibuka khusus{holidayOpenName ? ` · ${holidayOpenName}` : ''}
           </span>
         </div>
       ) : null}

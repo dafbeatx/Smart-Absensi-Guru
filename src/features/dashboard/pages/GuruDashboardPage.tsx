@@ -3940,7 +3940,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
 
               let statusVariant: SagaAttendanceStatusVariant = 'WAITING';
               let statusHeadline = 'Belum Absen Masuk';
-              let scheduleHint = `Batas tepat waktu ${checkinEnd.replace(':', '.')} WIB • Pulang ${checkoutStart.replace(':', '.')} WIB`;
+              let scheduleHint = `Masuk s.d ${checkinEnd.replace(':', '.')} · Pulang ${checkoutStart.replace(':', '.')} WIB`;
 
               if (isTodayOff.isOff && !hasGenuineCheckInToday) {
                 statusVariant = 'HOLIDAY';
@@ -3948,50 +3948,50 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                 scheduleHint =
                   isTodayOff.holidayName ||
                   (isTodayOff.reason || '').replace(/^Hari Libur:\s*/i, '') ||
-                  'Tidak ada kewajiban presensi hari ini';
+                  'Libur terjadwal';
               } else if (isAutoCheckInToday) {
                 const isReadyToCheckout = nowTimeJakarta >= checkoutStart;
                 statusVariant = isReadyToCheckout ? 'READY_OUT' : 'WAITING';
                 statusHeadline = isReadyToCheckout
                   ? isAutoCheckOutToday
-                    ? 'Presensi Sistem • Ganti Mandiri'
+                    ? 'Presensi Sistem'
                     : 'Waktunya Absen Pulang'
                   : 'Presensi Sistem Aktif';
-                scheduleHint = 'Ketuk Scan QR atau Sidik Jari untuk mencatat absensi mandiri';
+                scheduleHint = 'Ketuk Scan QR / Sidik Jari';
               } else if (todayAttendance?.check_out_time) {
                 statusVariant = 'DONE';
                 statusHeadline = `Presensi Selesai • ${formatTimeForInput(todayAttendance.check_out_time).replace(':', '.')} WIB`;
                 scheduleHint = todayAttendance.check_in_time
                   ? `Masuk ${formatTimeForInput(todayAttendance.check_in_time).replace(':', '.')} WIB`
                   : isAutoCheckOutToday
-                  ? 'Tercatat pulang otomatis sistem'
-                  : 'Kehadiran hari ini lengkap';
+                  ? 'Pulang otomatis'
+                  : 'Presensi lengkap';
               } else if (todayAttendance?.check_in_time) {
                 const isReadyToCheckout = nowTimeJakarta >= checkoutStart;
                 if (isReadyToCheckout) {
                   statusVariant = 'READY_OUT';
                   statusHeadline = 'Waktunya Absen Pulang';
-                  scheduleHint = `Masuk ${formatTimeForInput(todayAttendance.check_in_time).replace(':', '.')} WIB • Siap absen pulang`;
+                  scheduleHint = `Masuk ${formatTimeForInput(todayAttendance.check_in_time).replace(':', '.')} WIB`;
                 } else {
                   statusVariant = 'CHECKED_IN';
                   statusHeadline = `Sudah Absen • ${formatTimeForInput(todayAttendance.check_in_time).replace(':', '.')} WIB`;
-                  scheduleHint = `Absen pulang dibuka mulai ${checkoutStart.replace(':', '.')} WIB`;
+                  scheduleHint = `Pulang mulai ${checkoutStart.replace(':', '.')} WIB`;
                 }
               } else if (pendingCorrectionToday?.checkInTime) {
                 const isReadyToCheckout = nowTimeJakarta >= checkoutStart;
                 if (isReadyToCheckout) {
                   statusVariant = 'READY_OUT';
                   statusHeadline = 'Waktunya Absen Pulang';
-                  scheduleHint = `Koreksi masuk ${String(pendingCorrectionToday.checkInTime).slice(0, 5).replace(':', '.')} WIB diajukan`;
+                  scheduleHint = `Koreksi ${String(pendingCorrectionToday.checkInTime).slice(0, 5).replace(':', '.')} WIB diajukan`;
                 } else {
                   statusVariant = 'CHECKED_IN';
                   statusHeadline = `Koreksi Masuk • ${String(pendingCorrectionToday.checkInTime).slice(0, 5).replace(':', '.')} WIB`;
-                  scheduleHint = `Absen pulang dibuka mulai ${checkoutStart.replace(':', '.')} WIB`;
+                  scheduleHint = `Pulang mulai ${checkoutStart.replace(':', '.')} WIB`;
                 }
               } else if (nowTimeJakarta < checkinStart) {
                 statusVariant = 'BEFORE_OPEN';
-                statusHeadline = `Presensi Dibuka ${checkinStart.replace(':', '.')} WIB`;
-                scheduleHint = `Jam masuk sekolah sampai ${checkinEnd.replace(':', '.')} WIB`;
+                statusHeadline = `Buka ${checkinStart.replace(':', '.')} WIB`;
+                scheduleHint = `Batas masuk ${checkinEnd.replace(':', '.')} WIB`;
               }
 
               const currentTimeLabel = `${currentTime
@@ -4037,7 +4037,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
               );
             })()}
 
-            {/* 1.35 Kartu Sorotan Survei SWOT Aktif (Pale Mint-White) */}
+            {/* 1.35 Kartu Isi Survei SWOT Aktif */}
             {featuredSwotCampaign && (
               featuredSwotCampaign.hasSubmitted ? (
                 <section
@@ -4052,9 +4052,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                       <p className="text-sm font-bold text-[#0D5C46] leading-snug">
                         {featuredSwotCampaign.title}
                       </p>
-                      <p className="text-xs text-[#3A6655] leading-snug">
-                        Sudah diisi &middot; Lihat hasil evaluasi
-                      </p>
+                      <p className="text-xs text-[#3A6655] leading-snug">Sudah diisi</p>
                     </div>
                   </div>
                   <button
@@ -4076,15 +4074,14 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                   className="bg-[#EEF9F4] border border-[#A3D9C3] rounded-2xl p-3.5 flex items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <div className="w-10 h-10 rounded-xl bg-[#0D5C46]/10 text-[#0D5C46] flex items-center justify-center shrink-0">
-                      <LayoutGrid className="w-5 h-5" />
+                    <div className="w-9 h-9 rounded-xl bg-[#0D5C46]/10 text-[#0D5C46] flex items-center justify-center shrink-0">
+                      <LayoutGrid className="w-4.5 h-4.5" />
                     </div>
-                    <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="min-w-0 flex-1">
                       <h3 className="text-sm font-bold text-[#0D5C46] leading-snug">
                         {featuredSwotCampaign.title}
                       </h3>
                       <p className="text-xs text-[#3A6655] leading-snug">
-                        Aktif &middot;{' '}
                         {featuredSwotCampaign.identityPolicy === 'NAMED_ONLY'
                           ? 'Bernama'
                           : featuredSwotCampaign.identityPolicy === 'ANONYMOUS_ONLY'
@@ -4097,7 +4094,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                   <button
                     type="button"
                     onClick={() => setQuickSwotCampaign(featuredSwotCampaign)}
-                    className="min-h-10 px-3 py-2 rounded-xl bg-[#0D5C46] hover:bg-[#0A4333] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                    className="min-h-10 px-3.5 py-2 rounded-xl bg-[#0D5C46] hover:bg-[#0A4333] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                   >
                     Isi Survei
                   </button>
@@ -4105,7 +4102,16 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
               )
             )}
 
-            {/* 1.4 & 1.5 Kartu Prakiraan Cuaca Area Sekolah & Ticker Catatan Survei Guru */}
+            {/* 2. Kisi Menu 8 Layanan Utama (4x2) */}
+            <GuruQuickMenuGrid
+              menuIds={quickIconIds}
+              activeEmergenciesCount={activeEmergencies.length}
+              oralAssignmentsCount={guruOralAssignments.length}
+              onSelectMenu={handleQuickIconClick}
+              onOpenCustomize={() => setIsCustomizeIconsModalOpen(true)}
+            />
+
+            {/* 3. Cuaca Sekolah (Strip 1 Baris) & Catatan Survei (Stacking Card) */}
             <div className="space-y-3">
               <SchoolWeatherStrip
                 geofenceLat={settings.geofence_lat}
@@ -4122,15 +4128,6 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                 }}
               />
             </div>
-
-            {/* 2. Kisi Menu 8 Layanan Utama (4x2 Gaya Gojek) */}
-            <GuruQuickMenuGrid
-              menuIds={quickIconIds}
-              activeEmergenciesCount={activeEmergencies.length}
-              oralAssignmentsCount={guruOralAssignments.length}
-              onSelectMenu={handleQuickIconClick}
-              onOpenCustomize={() => setIsCustomizeIconsModalOpen(true)}
-            />
 
             {/* 3. Jadwal Mengajar Hari Ini */}
             {(() => {
