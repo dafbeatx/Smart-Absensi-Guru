@@ -127,7 +127,7 @@ import { GuruQuickMenuGrid } from '../components/GuruQuickMenuGrid';
 import { GuruTodayScheduleCard } from '../components/GuruTodayScheduleCard';
 import { GuruTopRankWidget } from '../components/GuruTopRankWidget';
 import { GuruAdminHubTabView } from '../components/GuruAdminHubTabView';
-import { GuruAccountTabView } from '../components/GuruAccountTabView';
+import { GuruAccountTabView, type AccountSubLayer } from '../components/GuruAccountTabView';
 import {
   GuruBottomNavBar,
   GuruDesktopNavBar,
@@ -351,7 +351,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
   const [studentBehaviorReturnTarget, setStudentBehaviorReturnTarget] = useState<'HOME' | 'ALL_FEATURES'>('HOME');
   const [aboutReturnTarget, setAboutReturnTarget] = useState<'HOME' | 'ALL_FEATURES' | 'AKUN'>('HOME');
   const [educationReturnTarget, setEducationReturnTarget] = useState<'HOME' | 'ALL_FEATURES' | 'AKUN'>('AKUN');
-  const [profilSubView, setProfilSubView] = useState<'MAIN' | 'EDUCATION'>('MAIN');
+  const [profilSubView, setProfilSubView] = useState<'MAIN' | 'EDUCATION' | AccountSubLayer>('MAIN');
   const [educationViewTab, setEducationViewTab] = useState<'QR' | 'BIOMETRIC' | 'POINTS' | 'SECURITY'>('QR');
   const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
   const [isCorrectionModalOpen, setIsCorrectionModalOpen] = useState(false);
@@ -414,7 +414,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
   const handleBackFromEducation = useCallback(() => {
     if (educationReturnTarget === 'AKUN') {
       setActiveTab('AKUN');
-      setProfilSubView('MAIN');
+      setProfilSubView('INFO');
     } else if (educationReturnTarget === 'ALL_FEATURES') {
       setActiveTab('BERANDA');
       setBerandaLayer('ALL_FEATURES');
@@ -885,6 +885,22 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       } else {
         setBerandaLayer('HOME');
       }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+  });
+
+  // Sub-Layer Back Navigation (Tab Akun sub-halaman -> MAIN)
+  useBackHandler({
+    id: 'guru_account_sublayer',
+    isOpen: activeTab === 'AKUN' && profilSubView !== 'MAIN',
+    priority: BACK_PRIORITIES.SUB_LAYER,
+    title: `Sub-Layer Akun (${profilSubView})`,
+    onBack: () => {
+      if (profilSubView === 'EDUCATION') {
+        handleBackFromEducation();
+        return;
+      }
+      setProfilSubView('MAIN');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
   });
@@ -5765,6 +5781,8 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
                   institutionName={settings.institution_name}
                 />
               }
+              activeSubLayer={profilSubView}
+              onChangeSubLayer={setProfilSubView}
               onCheckDeviceStatus={() => {
                 checkDeviceStatus();
                 showToast('success', 'Status Perangkat Diperbarui', 'Pengecekan ulang ikatan HP selesai.');
@@ -5772,6 +5790,7 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
               onOpenBiometricModal={handleOpenBiometricModal}
               onOpenChangePin={() => setIsChangePinOpen(true)}
               onOpenNotificationPreferences={() => setIsPreferencesModalOpen(true)}
+              onOpenCustomizeQuickIcons={() => setIsCustomizeIconsModalOpen(true)}
               onOpenAppInstall={() => window.dispatchEvent(new CustomEvent('smart_absensi_open_app_install'))}
               onOpenEducation={(tab) => handleOpenEducationLayer(tab, 'AKUN')}
               onOpenTerms={() => setIsTermsModalOpen(true)}

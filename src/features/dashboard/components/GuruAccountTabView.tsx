@@ -1,25 +1,28 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowLeft,
   Award,
   Bell,
   BookOpen,
   ChevronRight,
+  Compass,
   Download,
   Fingerprint,
+  History,
   Info,
   KeyRound,
+  LayoutGrid,
   Lock,
   LogOut,
   MessageSquareHeart,
   Moon,
   RefreshCw,
   ScrollText,
+  Settings,
   ShieldCheck,
   Smartphone,
   Star,
   Sun,
-  History,
-  Compass,
 } from 'lucide-react';
 import { VerifiedBadge } from '../../../components/ui/VerifiedBadge';
 import { SagaRoleSwitchIcon } from '../../../components/ui/SagaServiceIcons';
@@ -32,6 +35,8 @@ import type {
   TeacherAppreciationScore,
   UserProfile,
 } from '../../../types/database.types';
+
+export type AccountSubLayer = 'MAIN' | 'POINTS' | 'SECURITY' | 'SETTINGS' | 'INFO';
 
 export interface GuruAccountTabViewProps {
   user: UserProfile;
@@ -51,10 +56,13 @@ export interface GuruAccountTabViewProps {
   appreciationScore: TeacherAppreciationScore;
   accountPointSection: React.ReactNode;
   voiceSettingsSection: React.ReactNode;
+  activeSubLayer?: AccountSubLayer;
+  onChangeSubLayer?: (layer: AccountSubLayer) => void;
   onCheckDeviceStatus: () => void;
   onOpenBiometricModal: () => void;
   onOpenChangePin: () => void;
   onOpenNotificationPreferences: () => void;
+  onOpenCustomizeQuickIcons?: () => void;
   onOpenAppInstall: () => void;
   onOpenEducation: (tab: 'QR' | 'BIOMETRIC' | 'POINTS' | 'SECURITY') => void;
   onOpenTerms: () => void;
@@ -64,6 +72,13 @@ export interface GuruAccountTabViewProps {
   onOpenDisciplineBadge: () => void;
   onLogout: () => void;
 }
+
+const SUB_LAYER_TITLES: Record<Exclude<AccountSubLayer, 'MAIN'>, string> = {
+  POINTS: 'Poin & Lencana Disiplin',
+  SECURITY: 'Keamanan & Perangkat',
+  SETTINGS: 'Pengaturan',
+  INFO: 'Bantuan & Informasi',
+};
 
 export const GuruAccountTabView: React.FC<GuruAccountTabViewProps> = ({
   user,
@@ -80,10 +95,13 @@ export const GuruAccountTabView: React.FC<GuruAccountTabViewProps> = ({
   appreciationScore,
   accountPointSection,
   voiceSettingsSection,
+  activeSubLayer,
+  onChangeSubLayer,
   onCheckDeviceStatus,
   onOpenBiometricModal,
   onOpenChangePin,
   onOpenNotificationPreferences,
+  onOpenCustomizeQuickIcons,
   onOpenAppInstall,
   onOpenEducation,
   onOpenTerms,
@@ -94,9 +112,23 @@ export const GuruAccountTabView: React.FC<GuruAccountTabViewProps> = ({
   onLogout,
 }) => {
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [internalLayer, setInternalLayer] = useState<AccountSubLayer>('MAIN');
   const theme = useThemeStore((s) => s.theme);
   const toggleTheme = useThemeStore((s) => s.toggleTheme);
   const isDark = theme === 'dark';
+
+  const currentLayer = activeSubLayer ?? internalLayer;
+
+  const switchLayer = (nextLayer: AccountSubLayer) => {
+    if (onChangeSubLayer) {
+      onChangeSubLayer(nextLayer);
+    } else {
+      setInternalLayer(nextLayer);
+    }
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
 
   useEffect(() => {
     setAvatarFailed(false);
@@ -105,129 +137,133 @@ export const GuruAccountTabView: React.FC<GuruAccountTabViewProps> = ({
   const initial = user.full_name ? user.full_name.trim().charAt(0).toUpperCase() : 'G';
   const deviceDisplay = resolveDeviceBindingDisplay(deviceBindingStatus, deviceUUID);
   const displayNpp = user.nip && !user.nip.startsWith('NIP_') ? user.nip : '-';
+  const unlockedBadgesCount = appreciationScore.badges.filter((b) => b.isUnlocked).length;
+  const totalBadgesCount = appreciationScore.badges.length;
 
-  return (
-    <section aria-label="Profil dan Pengaturan Akun Guru" className="space-y-4 pb-28 md:pb-10">
-      {/* 1. Kartu Hero Profil (Seragam Hijau-Putih-Lemon) */}
-      <div className="bg-[#0D5C46] text-white rounded-2xl p-4 shadow-sm space-y-3.5 relative overflow-hidden">
-        <div className="flex items-start gap-3.5">
-          <div className="w-16 h-16 rounded-full overflow-hidden shrink-0 ring-2 ring-[#DEF022] ring-offset-2 ring-offset-[#0D5C46] bg-[#0A4333] text-white flex items-center justify-center font-bold text-xl">
-            {user.avatar_url && !avatarFailed ? (
-              <img
-                src={user.avatar_url}
-                alt={user.full_name}
-                width={64}
-                height={64}
-                onError={() => setAvatarFailed(true)}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <span>{initial}</span>
-            )}
-          </div>
+  const biometricStatusShort = !biometricGate.isUnlocked
+    ? `Terkunci (${biometricGate.currentPoints}/${biometricGate.requiredPoints})`
+    : isBioEnrolled
+    ? 'Aktif'
+    : 'Siap Daftar';
 
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <h2 className="text-base font-bold text-white leading-snug wrap-break-word">
-                {user.full_name}
-              </h2>
-              {user.role && <VerifiedBadge role={user.role} size="sm" className="shrink-0" />}
+  const renderSubLayerHeader = (title: string) => (
+    <div className="sticky top-2 z-20 bg-white border border-[#D1E7DD] rounded-2xl px-3 py-2 shadow-xs flex items-center justify-between gap-2">
+      <button
+        type="button"
+        onClick={() => switchLayer('MAIN')}
+        className="min-h-10 px-2.5 -ml-1 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D5C46] hover:bg-[#F4FBF7] active:scale-[0.98] transition-colors cursor-pointer shrink-0"
+      >
+        <ArrowLeft className="w-4 h-4 shrink-0" />
+        <span>Akun</span>
+      </button>
+      <h2 className="text-sm font-bold text-[#0B291F] truncate">{title}</h2>
+      <div className="w-12 shrink-0" aria-hidden="true" />
+    </div>
+  );
+
+  // ── LAYER 2: POIN & LENCANA DISIPLIN ────────────────────────────────────────
+  if (currentLayer === 'POINTS') {
+    return (
+      <section aria-label="Poin dan Lencana Disiplin" className="space-y-4 pb-28 md:pb-10">
+        {renderSubLayerHeader(SUB_LAYER_TITLES.POINTS)}
+
+        {accountPointSection}
+
+        <button
+          type="button"
+          onClick={onOpenPointHistory}
+          className="w-full min-h-12 px-4 py-3 rounded-2xl bg-white hover:bg-[#F4FBF7] border border-[#D1E7DD] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#EEF9F4] text-[#0D5C46] flex items-center justify-center shrink-0">
+              <History className="w-5 h-5" />
             </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#0A4333]/60 text-[#EAF89B] border border-white/15">
-                {user.position || 'Guru Pendidik'}
-              </span>
-              {committeeInfo?.isCommittee && isExamPeriodActive && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#0A4333]/60 text-[#EAF89B] border border-white/15">
-                  <Award className="w-3.5 h-3.5 text-[#DEF022] shrink-0" />
-                  <span>{committeeInfo.roleLabel}</span>
-                </span>
-              )}
-            </div>
-
-            <div className="text-xs text-[#EAF89B] space-y-0.5 leading-snug">
-              <p className="font-medium wrap-break-word">{institutionName}</p>
-              <p className="text-white/90 tabular-nums">
-                NPP: <strong className="text-white font-semibold">{displayNpp}</strong>
-                {user.phone_number ? ` · ${user.phone_number}` : ''}
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-[#0B291F] leading-snug">
+                Riwayat Pendapatan Poin
+              </p>
+              <p className="text-xs text-[#4A7364] leading-snug">
+                Buku catatan poin bulan berjalan dan akumulasi
               </p>
             </div>
           </div>
-        </div>
+          <ChevronRight className="w-5 h-5 text-[#4A7364] shrink-0" />
+        </button>
 
-        {/* Bilah Poin Guru & Akses Cepat Riwayat */}
-        <div className="bg-[#0A4333]/40 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={onOpenPointHistory}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#DEF022] text-[#0B291F] text-xs font-bold tabular-nums hover:bg-[#EBF53B] transition-colors cursor-pointer min-h-8"
-          >
-            <Star className="w-3.5 h-3.5 fill-current shrink-0" />
-            <span>{totalPoints} Poin Disiplin</span>
-          </button>
-
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={onOpenPointHistory}
-              className="text-xs font-semibold text-[#EAF89B] hover:text-white inline-flex items-center gap-1 min-h-9 cursor-pointer transition-colors"
-            >
-              <History className="w-3.5 h-3.5 shrink-0" />
-              <span>Riwayat</span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenDisciplineBadge}
-              className="text-xs font-semibold text-[#EAF89B] hover:text-white inline-flex items-center gap-1 min-h-9 cursor-pointer transition-colors"
-            >
-              <Award className="w-3.5 h-3.5 shrink-0" />
-              <span>Klasemen</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. Akses Peran Ganda (Bila Dual-Role) */}
-      {isDualRoleUser && onSwitchRoleMode && (
         <div className="bg-white border border-[#D1E7DD] rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#E6F2EC]">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-10 h-10 rounded-xl bg-[#EEF9F4] text-[#0D5C46] flex items-center justify-center shrink-0">
-                <SagaRoleSwitchIcon tone={isDark ? 'dark' : 'light'} className="w-5 h-5" />
+                <Award className="w-5 h-5" />
               </div>
               <div className="min-w-0">
                 <h3 className="text-sm font-semibold text-[#0B291F] leading-snug">
-                  Akses Peran Ganda
+                  Lencana Penghargaan &amp; Disiplin
                 </h3>
                 <p className="text-xs text-[#4A7364] leading-snug">
-                  Aktif saat ini: Mode Guru Pendidik
+                  Evaluasi ketertiban presensi bulanan
                 </p>
               </div>
             </div>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#EBF9C5] text-[#0B291F] border border-[#DEF022] shrink-0">
-              Dual-Role
+            <span className="px-2.5 py-1 rounded-full bg-[#DEF022] text-[#0B291F] text-xs font-bold tabular-nums shrink-0">
+              {totalPoints} Poin
             </span>
           </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            {appreciationScore.badges.map((badge) => (
+              <div
+                key={badge.id}
+                className={`p-3 rounded-xl border space-y-1.5 ${
+                  badge.isUnlocked
+                    ? 'bg-[#F2FBC2] border-[#DEF022] text-[#0B291F]'
+                    : 'bg-[#F4FBF7] border-[#D1E7DD] text-[#4A7364]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <Award
+                    className={`w-5 h-5 shrink-0 ${
+                      badge.isUnlocked ? 'text-[#0D5C46]' : 'text-[#4A7364] opacity-60'
+                    }`}
+                  />
+                  <span
+                    className={`text-xs font-semibold px-2 py-0.5 rounded-full border tabular-nums ${
+                      badge.isUnlocked
+                        ? 'bg-[#0D5C46] text-white border-[#0D5C46]'
+                        : 'bg-white text-[#4A7364] border-[#D1E7DD]'
+                    }`}
+                  >
+                    {badge.isUnlocked ? 'Terbuka' : `${badge.progressPercent}%`}
+                  </span>
+                </div>
+                <h4 className="text-xs font-bold text-[#0B291F] leading-snug pt-0.5">
+                  {badge.title}
+                </h4>
+                <p className="text-xs text-[#4A7364] leading-relaxed">{badge.description}</p>
+              </div>
+            ))}
+          </div>
+
           <button
             type="button"
-            onClick={onSwitchRoleMode}
-            className="w-full min-h-11 px-4 py-2.5 rounded-xl bg-[#0D5C46] hover:bg-[#0A4333] text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer"
+            onClick={onOpenDisciplineBadge}
+            className="w-full min-h-11 px-4 py-2.5 rounded-xl bg-[#F4FBF7] hover:bg-[#EEF9F4] border border-[#D1E7DD] text-xs font-semibold text-[#0D5C46] flex items-center justify-center gap-2 cursor-pointer transition-colors"
           >
-            <SagaRoleSwitchIcon tone="dark" className="w-4 h-4 shrink-0" />
-            <span>Beralih ke Mode Admin / Operator</span>
+            <span>Lihat Klasemen &amp; Apresiasi Sekolah</span>
+            <ChevronRight className="w-4 h-4 shrink-0" />
           </button>
         </div>
-      )}
+      </section>
+    );
+  }
 
-      {/* 3. Kartu Akumulasi Poin Bulanan & Penukaran Sidik Jari */}
-      {accountPointSection}
+  // ── LAYER 3: KEAMANAN & PERANGKAT ───────────────────────────────────────────
+  if (currentLayer === 'SECURITY') {
+    return (
+      <section aria-label="Keamanan dan Perangkat" className="space-y-4 pb-28 md:pb-10">
+        {renderSubLayerHeader(SUB_LAYER_TITLES.SECURITY)}
 
-      {/* 4. Kelompok Menu: Keamanan & Perangkat */}
-      <div className="space-y-2">
-        <h3 className="px-1 text-xs font-semibold text-[#4A7364]">Keamanan &amp; Perangkat</h3>
         <div className="bg-white border border-[#D1E7DD] rounded-2xl divide-y divide-[#E6F2EC] overflow-hidden">
-          {/* Baris A: Ikatan 1 Akun = 1 HP */}
           <div className="p-4 space-y-3">
             <div className="flex items-start justify-between gap-2.5">
               <div className="flex items-start gap-3 min-w-0 flex-1">
@@ -266,11 +302,15 @@ export const GuruAccountTabView: React.FC<GuruAccountTabViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[#4A7364] bg-[#F4FBF7] p-3 rounded-xl border border-[#D1E7DD]">
               <div className="min-w-0 wrap-break-word">
                 Perangkat Saat Ini:{' '}
-                <strong className="text-[#0B291F] font-semibold">{deviceDisplay.currentDeviceLabel}</strong>
+                <strong className="text-[#0B291F] font-semibold">
+                  {deviceDisplay.currentDeviceLabel}
+                </strong>
               </div>
               <div className="min-w-0 sm:text-right wrap-break-word">
                 HP Terdaftar:{' '}
-                <strong className="text-[#0B291F] font-semibold">{deviceDisplay.registeredDeviceLabel}</strong>
+                <strong className="text-[#0B291F] font-semibold">
+                  {deviceDisplay.registeredDeviceLabel}
+                </strong>
               </div>
             </div>
 
@@ -286,7 +326,6 @@ export const GuruAccountTabView: React.FC<GuruAccountTabViewProps> = ({
             </div>
           </div>
 
-          {/* Baris B: Sidik Jari HP (Biometrik) */}
           <div className="p-4 space-y-3">
             <div className="flex items-start justify-between gap-2.5">
               <div className="flex items-start gap-3 min-w-0 flex-1">
@@ -356,7 +395,6 @@ export const GuruAccountTabView: React.FC<GuruAccountTabViewProps> = ({
             </div>
           </div>
 
-          {/* Baris C: Ubah PIN 6-Digit */}
           <button
             type="button"
             onClick={onOpenChangePin}
@@ -378,167 +416,140 @@ export const GuruAccountTabView: React.FC<GuruAccountTabViewProps> = ({
             <ChevronRight className="w-5 h-5 text-[#4A7364] shrink-0" />
           </button>
         </div>
-      </div>
+      </section>
+    );
+  }
 
-      {/* 5. Kelompok Menu: Preferensi & Aplikasi */}
-      <div className="space-y-2">
-        <h3 className="px-1 text-xs font-semibold text-[#4A7364]">Preferensi &amp; Aplikasi</h3>
-        <div className="bg-white border border-[#D1E7DD] rounded-2xl divide-y divide-[#E6F2EC] overflow-hidden">
-          {/* Sakelar Mode Gelap */}
-          <div className="min-h-12 px-4 py-3.5 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0 flex-1">
-              <div className="w-10 h-10 rounded-xl bg-[#EEF9F4] text-[#0D5C46] flex items-center justify-center shrink-0">
-                {isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+  // ── LAYER 4: PENGATURAN ─────────────────────────────────────────────────────
+  if (currentLayer === 'SETTINGS') {
+    return (
+      <section aria-label="Pengaturan Akun dan Aplikasi" className="space-y-4 pb-28 md:pb-10">
+        {renderSubLayerHeader(SUB_LAYER_TITLES.SETTINGS)}
+
+        <div className="space-y-2">
+          <h3 className="px-1 text-xs font-semibold text-[#4A7364]">Tampilan &amp; Menu</h3>
+          <div className="bg-white border border-[#D1E7DD] rounded-2xl divide-y divide-[#E6F2EC] overflow-hidden">
+            <div className="min-h-12 px-4 py-3.5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <div className="w-10 h-10 rounded-xl bg-[#EEF9F4] text-[#0D5C46] flex items-center justify-center shrink-0">
+                  {isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-[#0B291F] leading-snug">
+                    Tampilan Mode Gelap
+                  </p>
+                  <p className="text-xs text-[#4A7364] leading-snug">
+                    {isDark
+                      ? 'Aktif — Latar hitam hemat daya'
+                      : 'Nonaktif — Tema terang Hijau-Putih-Lemon'}
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-[#0B291F] leading-snug">
-                  Tampilan Mode Gelap
-                </p>
-                <p className="text-xs text-[#4A7364] leading-snug">
-                  {isDark ? 'Aktif — Latar hitam hemat daya' : 'Nonaktif — Tema terang Hijau-Putih-Lemon'}
-                </p>
-              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isDark}
+                aria-label="Aktifkan atau matikan Mode Gelap"
+                onClick={toggleTheme}
+                className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
+                  isDark ? 'bg-[#0D5C46] border-[#DEF022]' : 'bg-[#EEF9F4] border-[#D1E7DD]'
+                }`}
+              >
+                <span
+                  className={`inline-block h-5 w-5 rounded-full transition-transform ${
+                    isDark ? 'translate-x-6 bg-[#DEF022]' : 'translate-x-1 bg-[#0D5C46]'
+                  }`}
+                />
+              </button>
             </div>
+
+            {onOpenCustomizeQuickIcons && (
+              <button
+                type="button"
+                onClick={onOpenCustomizeQuickIcons}
+                className="w-full min-h-12 px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#F4FBF7] transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div className="w-10 h-10 rounded-xl bg-[#EEF9F4] text-[#0D5C46] flex items-center justify-center shrink-0">
+                    <LayoutGrid className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[#0B291F] leading-snug">
+                      Atur Menu Utama Beranda
+                    </p>
+                    <p className="text-xs text-[#4A7364] leading-snug">
+                      Pilih 8 pintasan favorit yang tampil di halaman awal
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-5 h-5 text-[#4A7364] shrink-0" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <h3 className="px-1 text-xs font-semibold text-[#4A7364]">Notifikasi &amp; Aplikasi</h3>
+          <div className="bg-white border border-[#D1E7DD] rounded-2xl divide-y divide-[#E6F2EC] overflow-hidden">
+            <button
+              type="button"
+              onClick={onOpenNotificationPreferences}
+              className="w-full min-h-12 px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#F4FBF7] transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <div className="w-10 h-10 rounded-xl bg-[#EEF9F4] text-[#0D5C46] flex items-center justify-center shrink-0">
+                  <Bell className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-[#0B291F] leading-snug">
+                    Preferensi Notifikasi &amp; Jam Tenang
+                  </p>
+                  <p className="text-xs text-[#4A7364] leading-snug">
+                    Atur notifikasi push, dering, dan jam hening
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="w-5 h-5 text-[#4A7364] shrink-0" />
+            </button>
 
             <button
               type="button"
-              role="switch"
-              aria-checked={isDark}
-              aria-label="Aktifkan atau matikan Mode Gelap"
-              onClick={toggleTheme}
-              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
-                isDark
-                  ? 'bg-[#0D5C46] border-[#DEF022]'
-                  : 'bg-[#EEF9F4] border-[#D1E7DD]'
-              }`}
+              onClick={onOpenAppInstall}
+              className="w-full min-h-12 px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#F4FBF7] transition-colors cursor-pointer"
             >
-              <span
-                className={`inline-block h-5 w-5 rounded-full transition-transform ${
-                  isDark
-                    ? 'translate-x-6 bg-[#DEF022]'
-                    : 'translate-x-1 bg-[#0D5C46]'
-                }`}
-              />
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <div className="w-10 h-10 rounded-xl bg-[#EEF9F4] text-[#0D5C46] flex items-center justify-center shrink-0">
+                  <Download className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-[#0B291F] leading-snug">
+                    Pasang atau Unduh Aplikasi SAGA
+                  </p>
+                  <p className="text-xs text-[#4A7364] leading-snug">
+                    Versi Android APK, Windows PC, dan Pintasan PWA
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="w-5 h-5 text-[#4A7364] shrink-0" />
             </button>
           </div>
-
-          {/* Pengaturan Notifikasi Push & Jam Tenang */}
-          <button
-            type="button"
-            onClick={onOpenNotificationPreferences}
-            className="w-full min-h-12 px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#F4FBF7] transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-3 min-w-0 flex-1">
-              <div className="w-10 h-10 rounded-xl bg-[#EEF9F4] text-[#0D5C46] flex items-center justify-center shrink-0">
-                <Bell className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-[#0B291F] leading-snug">
-                  Preferensi Notifikasi &amp; Jam Tenang
-                </p>
-                <p className="text-xs text-[#4A7364] leading-snug">
-                  Atur dorongan notifikasi, dering, dan jam hening
-                </p>
-              </div>
-            </div>
-            <ChevronRight className="w-5 h-5 text-[#4A7364] shrink-0" />
-          </button>
-
-          {/* Pasang / Unduh Aplikasi PWA & APK */}
-          <button
-            type="button"
-            onClick={onOpenAppInstall}
-            className="w-full min-h-12 px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#F4FBF7] transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-3 min-w-0 flex-1">
-              <div className="w-10 h-10 rounded-xl bg-[#EEF9F4] text-[#0D5C46] flex items-center justify-center shrink-0">
-                <Download className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-[#0B291F] leading-snug">
-                  Pasang atau Unduh Aplikasi SAGA
-                </p>
-                <p className="text-xs text-[#4A7364] leading-snug">
-                  Versi Android APK, Windows PC, dan Pintasan PWA
-                </p>
-              </div>
-            </div>
-            <ChevronRight className="w-5 h-5 text-[#4A7364] shrink-0" />
-          </button>
-        </div>
-      </div>
-
-      {/* 6. Pengaturan Suara & Audio Sapaan */}
-      {voiceSettingsSection}
-
-      {/* 7. Ringkasan Lencana Apresiasi Sekolah */}
-      <div className="bg-white border border-[#D1E7DD] rounded-2xl p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#E6F2EC]">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#EEF9F4] text-[#0D5C46] flex items-center justify-center shrink-0">
-              <Award className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-[#0B291F] leading-snug">
-                Lencana Penghargaan &amp; Disiplin
-              </h3>
-              <p className="text-xs text-[#4A7364] leading-snug">
-                Evaluasi ketertiban presensi bulanan
-              </p>
-            </div>
-          </div>
-          <span className="px-2.5 py-1 rounded-full bg-[#DEF022] text-[#0B291F] text-xs font-bold tabular-nums shrink-0">
-            {totalPoints} Poin
-          </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
-          {appreciationScore.badges.map((badge) => (
-            <div
-              key={badge.id}
-              className={`p-3 rounded-xl border space-y-1.5 ${
-                badge.isUnlocked
-                  ? 'bg-[#F2FBC2] border-[#DEF022] text-[#0B291F]'
-                  : 'bg-[#F4FBF7] border-[#D1E7DD] text-[#4A7364]'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-1">
-                <Award
-                  className={`w-5 h-5 shrink-0 ${
-                    badge.isUnlocked ? 'text-[#0D5C46]' : 'text-[#4A7364] opacity-60'
-                  }`}
-                />
-                <span
-                  className={`text-xs font-semibold px-2 py-0.5 rounded-full border tabular-nums ${
-                    badge.isUnlocked
-                      ? 'bg-[#0D5C46] text-white border-[#0D5C46]'
-                      : 'bg-white text-[#4A7364] border-[#D1E7DD]'
-                  }`}
-                >
-                  {badge.isUnlocked ? 'Terbuka' : `${badge.progressPercent}%`}
-                </span>
-              </div>
-              <h4 className="text-xs font-bold text-[#0B291F] leading-snug pt-0.5">
-                {badge.title}
-              </h4>
-              <p className="text-xs text-[#4A7364] leading-relaxed">{badge.description}</p>
-            </div>
-          ))}
+        <div className="space-y-2">
+          <h3 className="px-1 text-xs font-semibold text-[#4A7364]">Suara &amp; Audio Sapaan</h3>
+          {voiceSettingsSection}
         </div>
+      </section>
+    );
+  }
 
-        <button
-          type="button"
-          onClick={onOpenDisciplineBadge}
-          className="w-full min-h-11 px-4 py-2.5 rounded-xl bg-[#F4FBF7] hover:bg-[#EEF9F4] border border-[#D1E7DD] text-xs font-semibold text-[#0D5C46] flex items-center justify-center gap-2 cursor-pointer transition-colors"
-        >
-          <span>Lihat Klasemen &amp; Apresiasi Sekolah</span>
-          <ChevronRight className="w-4 h-4 shrink-0" />
-        </button>
-      </div>
+  // ── LAYER 5: BANTUAN & INFORMASI ────────────────────────────────────────────
+  if (currentLayer === 'INFO') {
+    return (
+      <section aria-label="Bantuan dan Informasi" className="space-y-4 pb-28 md:pb-10">
+        {renderSubLayerHeader(SUB_LAYER_TITLES.INFO)}
 
-      {/* 8. Kelompok Menu: Panduan, Suara Guru & Informasi */}
-      <div className="space-y-2">
-        <h3 className="px-1 text-xs font-semibold text-[#4A7364]">Panduan &amp; Informasi</h3>
         <div className="bg-white border border-[#D1E7DD] rounded-2xl divide-y divide-[#E6F2EC] overflow-hidden">
           <button
             type="button"
@@ -625,9 +636,206 @@ export const GuruAccountTabView: React.FC<GuruAccountTabViewProps> = ({
             <ChevronRight className="w-5 h-5 text-[#4A7364] shrink-0" />
           </button>
         </div>
+
+        <p className="text-center text-xs text-[#4A7364]">
+          {APP_VERSION_CONFIG.APP_NAME} · Versi {APP_VERSION_CONFIG.BUILD_ID}
+        </p>
+      </section>
+    );
+  }
+
+  // ── LAYER 1 (ROOT): PROFIL UTAMA RINGKAS ─────────────────────────────────────
+  return (
+    <section aria-label="Profil dan Pengaturan Akun Guru" className="space-y-4 pb-28 md:pb-10">
+      {/* 1. Kartu Hero Profil */}
+      <div className="bg-[#0D5C46] text-white rounded-2xl p-4 shadow-sm space-y-3.5">
+        <div className="flex items-start gap-3.5">
+          <div className="w-15 h-15 rounded-full overflow-hidden shrink-0 ring-2 ring-[#DEF022] ring-offset-2 ring-offset-[#0D5C46] bg-[#0A4333] text-white flex items-center justify-center font-bold text-xl">
+            {user.avatar_url && !avatarFailed ? (
+              <img
+                src={user.avatar_url}
+                alt={user.full_name}
+                width={60}
+                height={60}
+                onError={() => setAvatarFailed(true)}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <span>{initial}</span>
+            )}
+          </div>
+
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <h2 className="text-base font-bold text-white leading-snug wrap-break-word">
+                {user.full_name}
+              </h2>
+              {user.role && <VerifiedBadge role={user.role} size="sm" className="shrink-0" />}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#0A4333]/60 text-[#EAF89B] border border-white/15">
+                {user.position || 'Guru Pendidik'}
+              </span>
+              {committeeInfo?.isCommittee && isExamPeriodActive && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#0A4333]/60 text-[#EAF89B] border border-white/15">
+                  <Award className="w-3.5 h-3.5 text-[#DEF022] shrink-0" />
+                  <span>{committeeInfo.roleLabel}</span>
+                </span>
+              )}
+            </div>
+
+            <p className="text-xs text-[#EAF89B] font-medium wrap-break-word">{institutionName}</p>
+            <p className="text-xs text-white/90 tabular-nums">
+              NPP: <strong className="text-white font-semibold">{displayNpp}</strong>
+              {user.phone_number ? ` · ${user.phone_number}` : ''}
+            </p>
+          </div>
+        </div>
+
+        {/* 2 Ringkasan Cepat ke Sub-Layer */}
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => switchLayer('POINTS')}
+            className="rounded-xl bg-[#0A4333]/55 hover:bg-[#0A4333]/80 border border-white/10 px-3 py-2 text-left transition-colors cursor-pointer"
+          >
+            <span className="block text-[11px] font-medium text-[#EAF89B]">Poin Bulan Ini</span>
+            <span className="mt-0.5 inline-flex items-center gap-1 text-sm font-bold text-[#DEF022] tabular-nums">
+              <Star className="w-3.5 h-3.5 fill-current shrink-0" />
+              <span>{biometricGate.currentPoints.toLocaleString('id-ID')} Poin</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => switchLayer('SECURITY')}
+            className="rounded-xl bg-[#0A4333]/55 hover:bg-[#0A4333]/80 border border-white/10 px-3 py-2 text-left transition-colors cursor-pointer"
+          >
+            <span className="block text-[11px] font-medium text-[#EAF89B]">Sidik Jari HP</span>
+            <span className="mt-0.5 inline-flex items-center gap-1 text-sm font-bold text-white tabular-nums">
+              {biometricGate.isUnlocked ? (
+                <Fingerprint className="w-3.5 h-3.5 text-[#DEF022] shrink-0" />
+              ) : (
+                <Lock className="w-3.5 h-3.5 text-[#EAF89B] shrink-0" />
+              )}
+              <span className="truncate">{biometricStatusShort}</span>
+            </span>
+          </button>
+        </div>
       </div>
 
-      {/* 9. Tombol Keluar Akun & Info Versi */}
+      {/* 2. Switch Peran Ganda (Bila Dual-Role) */}
+      {isDualRoleUser && onSwitchRoleMode && (
+        <div className="bg-white border border-[#D1E7DD] rounded-2xl px-3.5 py-3 flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-[#EEF9F4] text-[#0D5C46] flex items-center justify-center shrink-0">
+              <SagaRoleSwitchIcon tone={isDark ? 'dark' : 'light'} className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-[#0B291F] leading-snug">
+                Mode Admin / Operator
+              </p>
+              <p className="text-xs text-[#4A7364] leading-snug">Akses pengelolaan sekolah</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onSwitchRoleMode}
+            className="min-h-10 px-3.5 rounded-xl bg-[#0D5C46] hover:bg-[#0A4333] text-white text-xs font-semibold shrink-0 cursor-pointer transition-colors"
+          >
+            Beralih
+          </button>
+        </div>
+      )}
+
+      {/* 3. Daftar Menu Akun Terstruktur (Multi-Layer) */}
+      <div className="bg-white border border-[#D1E7DD] rounded-2xl divide-y divide-[#E6F2EC] overflow-hidden">
+        <button
+          type="button"
+          onClick={() => switchLayer('POINTS')}
+          className="w-full min-h-14 px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#F4FBF7] transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="w-10 h-10 rounded-xl bg-[#EEF9F4] text-[#0D5C46] flex items-center justify-center shrink-0">
+              <Award className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-[#0B291F] leading-snug">
+                Poin &amp; Lencana Disiplin
+              </p>
+              <p className="text-xs text-[#4A7364] leading-snug">
+                Akumulasi {biometricGate.accumulatedBalance.toLocaleString('id-ID')} poin &middot;{' '}
+                {unlockedBadgesCount}/{totalBadgesCount} lencana
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="w-5 h-5 text-[#4A7364] shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => switchLayer('SECURITY')}
+          className="w-full min-h-14 px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#F4FBF7] transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="w-10 h-10 rounded-xl bg-[#EEF9F4] text-[#0D5C46] flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-[#0B291F] leading-snug">
+                Keamanan &amp; Perangkat
+              </p>
+              <p className="text-xs text-[#4A7364] leading-snug">
+                {deviceDisplay.badgeText} &middot; Sidik jari &amp; PIN 6-digit
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="w-5 h-5 text-[#4A7364] shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => switchLayer('SETTINGS')}
+          className="w-full min-h-14 px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#F4FBF7] transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="w-10 h-10 rounded-xl bg-[#EEF9F4] text-[#0D5C46] flex items-center justify-center shrink-0">
+              <Settings className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-[#0B291F] leading-snug">Pengaturan</p>
+              <p className="text-xs text-[#4A7364] leading-snug">
+                Mode gelap, notifikasi, audio sapaan &amp; menu
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="w-5 h-5 text-[#4A7364] shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => switchLayer('INFO')}
+          className="w-full min-h-14 px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#F4FBF7] transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="w-10 h-10 rounded-xl bg-[#EEF9F4] text-[#0D5C46] flex items-center justify-center shrink-0">
+              <BookOpen className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-[#0B291F] leading-snug">
+                Bantuan &amp; Informasi
+              </p>
+              <p className="text-xs text-[#4A7364] leading-snug">
+                Panduan, Suara Guru, aturan &amp; info aplikasi
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="w-5 h-5 text-[#4A7364] shrink-0" />
+        </button>
+      </div>
+
+      {/* 4. Tombol Keluar Akun & Info Versi */}
       <div className="space-y-3 pt-1">
         <button
           type="button"
