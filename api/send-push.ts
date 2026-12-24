@@ -167,7 +167,7 @@ export default async function handler(req: any, res: any) {
       Boolean(cleanTargetUserId) &&
       cleanTargetUserId === verifiedSenderUserId &&
       !hasTargetRoles;
-    const allowedActivityRoles = new Set(['ALL', 'GURU', 'ADMIN', 'KEPSEK', 'OPERATOR']);
+    const allowedActivityRoles = new Set(['ADMIN', 'KEPSEK', 'OPERATOR']);
     const isLegitActivityAlert =
       !cleanTargetUserId &&
       hasTargetRoles &&
@@ -177,7 +177,7 @@ export default async function handler(req: any, res: any) {
     if (!isTargetSelfOnly && !isLegitActivityAlert) {
       return res.status(403).json({
         ok: false,
-        error: 'Forbidden: Guru hanya diizinkan memicu notifikasi pribadi atau siaran presensi/izin sekolah.',
+        error: 'Forbidden: Guru hanya diizinkan memicu notifikasi pribadi atau siaran pengawas (Admin/Kepsek/Operator).',
       });
     }
   }
@@ -292,10 +292,19 @@ export default async function handler(req: any, res: any) {
     }
 
     // Ambil daftar Push Subscriptions dari tabel push_subscriptions
-    const { data: subscriptions, error: subErr } = await serverSupabase
+    const { data: rawSubscriptions, error: subErr } = await serverSupabase
       .from('push_subscriptions')
       .select('user_id, endpoint, p256dh, auth')
       .in('user_id', eligibleUserIds);
+
+    // Deduplikasi endpoint agar perangkat sama tidak menerima ping ganda
+    const seenEndpoints = new Set<string>();
+    const subscriptions = (rawSubscriptions || []).filter((sub: any) => {
+      const ep = String(sub?.endpoint || '').trim();
+      if (!ep || seenEndpoints.has(ep)) return false;
+      seenEndpoints.add(ep);
+      return true;
+    });
 
     if (subErr) {
       console.warn('Error fetching push subscriptions:', subErr.message);

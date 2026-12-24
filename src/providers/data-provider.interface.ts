@@ -168,9 +168,16 @@ export interface IDataProvider {
   getPendingLeaves(token: string): Promise<LeaveRequest[]>;
   getAllLeaves(token: string): Promise<LeaveRequest[]>;
   getUserLeaves(userId: string, token: string): Promise<LeaveRequest[]>;
+  getLeaveAttachment?(leaveId: string, token?: string): Promise<string | null>;
 
   // Notification API
-  getNotifications(userId: string, token: string, userRole?: string, forceRefresh?: boolean): Promise<AppNotification[]>;
+  getNotifications(
+    userId: string,
+    token: string,
+    userRole?: string,
+    forceRefresh?: boolean,
+    options?: { deltaOnly?: boolean }
+  ): Promise<AppNotification[]>;
   getNotificationReads(userId: string, token?: string): Promise<Set<string>>;
   markNotificationAsRead(
     dtoOrId: MarkNotificationDTO | string,

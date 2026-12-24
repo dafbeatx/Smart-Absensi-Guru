@@ -67,11 +67,35 @@ export const DailyAttendanceTracker: React.FC<DailyAttendanceTrackerProps> = ({
   const [isReviewLoading, setIsReviewLoading] = useState<boolean>(false);
   const [reviewErrorMsg, setReviewErrorMsg] = useState<string | null>(null);
 
-  // Attachment Preview Modal
+  // Attachment Preview Modal & lazy loader
   const [selectedPreviewAttachment, setSelectedPreviewAttachment] = useState<{
     url: string;
     title: string;
   } | null>(null);
+  const [lazyReviewAttachmentUrl, setLazyReviewAttachmentUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const leaveId = selectedReviewLeave?.id;
+    if (!leaveId) {
+      setLazyReviewAttachmentUrl(null);
+      return;
+    }
+    if (selectedReviewLeave?.attachment_url) {
+      setLazyReviewAttachmentUrl(selectedReviewLeave.attachment_url);
+      return;
+    }
+    setLazyReviewAttachmentUrl(null);
+    ProviderFactory.getProvider()
+      .getLeaveAttachment?.(leaveId, token || undefined)
+      .then((resolved) => {
+        if (active && resolved) setLazyReviewAttachmentUrl(resolved);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [selectedReviewLeave?.id, selectedReviewLeave?.attachment_url, token]);
 
   // Local optimistic attendance records state for 0ms immediate UI reactivity
   const [localAttendanceRecords, setLocalAttendanceRecords] = useState<AttendanceRecord[]>(attendanceRecords);
@@ -1381,13 +1405,13 @@ export const DailyAttendanceTracker: React.FC<DailyAttendanceTrackerProps> = ({
                 <p className="text-slate-800 italic">"{selectedReviewLeave.reason}"</p>
               </div>
 
-              {selectedReviewLeave.attachment_url && (
+              {(selectedReviewLeave.attachment_url || lazyReviewAttachmentUrl) && (
                 <div className="pt-1">
                   <button
                     type="button"
                     onClick={() => {
                       setSelectedPreviewAttachment({
-                        url: selectedReviewLeave.attachment_url!,
+                        url: (selectedReviewLeave.attachment_url || lazyReviewAttachmentUrl)!,
                         title: `Lampiran Bukti Izin - ${selectedReviewTeacher.full_name}`,
                       });
                     }}

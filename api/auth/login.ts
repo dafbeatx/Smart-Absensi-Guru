@@ -15,6 +15,7 @@ import {
   buildClearSessionCookie,
   appendSetCookieHeader,
   signHmacSessionToken,
+  invalidateSessionAuthCache,
   SESSION_MAX_AGE_SECONDS,
 } from '../_shared/session-auth.js';
 import {
@@ -394,6 +395,7 @@ async function handleChangePinAction(req: any, res: any) {
     } else if (typeof revokeQuery.neq === 'function') {
       await revokeQuery.neq('id', auth.sessionId);
     }
+    invalidateSessionAuthCache({ userId: targetId });
   } catch {
     // ignore background revocation errors
   }
@@ -490,6 +492,7 @@ async function handleResetGlobalPinAction(req: any, res: any) {
     } else {
       await revokeQuery;
     }
+    invalidateSessionAuthCache();
   } catch {
     // ignore background revocation errors
   }

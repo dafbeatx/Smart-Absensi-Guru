@@ -8,6 +8,7 @@ import {
   applyAuthCorsHeaders,
   extractSessionToken,
   buildClearSessionCookie,
+  invalidateSessionAuthCache,
 } from '../_shared/session-auth.js';
 
 export default async function handler(req: any, res: any) {
@@ -57,6 +58,8 @@ export default async function handler(req: any, res: any) {
           .eq('user_id', sessionRow.user_id)
           .is('revoked_at', null);
 
+        invalidateSessionAuthCache({ userId: sessionRow.user_id });
+
         return res.status(200).json({
           success: true,
           message: 'Seluruh sesi perangkat berhasil diakhiri.',
@@ -73,6 +76,8 @@ export default async function handler(req: any, res: any) {
       })
       .eq('token_hash', tokenHash)
       .is('revoked_at', null);
+
+    invalidateSessionAuthCache({ tokenHash });
 
     return res.status(200).json({
       success: true,

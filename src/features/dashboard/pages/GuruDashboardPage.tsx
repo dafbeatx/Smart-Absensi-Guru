@@ -2122,12 +2122,18 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
       );
     };
 
-    const refreshNotificationsOnly = async (forceRefresh = false) => {
+    const refreshNotificationsOnly = async (forceRefresh = false, deltaOnly = false) => {
       try {
         const provider = ProviderFactory.getProvider();
         const authToken = token || '';
         const notifs = await provider
-          .getNotifications(effectiveUser.id, authToken, effectiveUserRef.current.role, forceRefresh)
+          .getNotifications(
+            effectiveUser.id,
+            authToken,
+            effectiveUserRef.current.role,
+            forceRefresh,
+            deltaOnly ? { deltaOnly: true } : undefined
+          )
           .catch(() => []);
         const readIds = NotificationService.getReadNotificationIds(effectiveUser.id);
         const merged: AppNotification[] = (notifs || []).map((n) => ({
@@ -2177,10 +2183,11 @@ export const GuruDashboardPage: React.FC<GuruDashboardPageProps> = ({
     };
 
     let notifDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-    const debouncedRefreshNotifications = () => {
+    const debouncedRefreshNotifications = (ev?: Event) => {
+      const isDeltaOnly = Boolean((ev as CustomEvent<any>)?.detail?.deltaOnly);
       if (notifDebounceTimer) clearTimeout(notifDebounceTimer);
       notifDebounceTimer = setTimeout(() => {
-        void refreshNotificationsOnly(false);
+        void refreshNotificationsOnly(false, isDeltaOnly);
       }, 600);
     };
 

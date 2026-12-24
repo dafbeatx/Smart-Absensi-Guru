@@ -13,6 +13,7 @@ import {
   parseCookies,
   timingSafeSecretEquals,
   appendSetCookieHeader,
+  invalidateSessionAuthCache,
 } from './session-auth.js';
 
 export const DEVICE_COOKIE_NAME = 'saga_device_id';
@@ -874,6 +875,7 @@ export async function handleResetDeviceAction(req: any, res: any) {
       .is('revoked_at', null)
       .select('id');
     revokedSessionsCount = Array.isArray(revokedRows) ? revokedRows.length : 0;
+    invalidateSessionAuthCache({ userId: targetUserId });
   } catch {
     // non-fatal if user_sessions not yet present on local/backup DB
   }

@@ -36,16 +36,32 @@ export const LeaveDecisionSheet: React.FC<LeaveDecisionSheetProps> = ({
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [lazyAttachmentUrl, setLazyAttachmentUrl] = useState<string | null>(null);
 
   const isOpen = Boolean(request && actionType);
 
   useEffect(() => {
+    let active = true;
     if (isOpen) {
       setNotes('');
       setErrorMessage(null);
       setIsSubmitting(false);
+      setLazyAttachmentUrl(request?.attachment_url || null);
+      if (request?.id && !request.attachment_url) {
+        import('../../../providers/provider-factory')
+          .then(({ ProviderFactory }) => ProviderFactory.getProvider().getLeaveAttachment?.(request.id, token || undefined))
+          .then((resolved) => {
+            if (active && resolved) setLazyAttachmentUrl(resolved);
+          })
+          .catch(() => {});
+      }
+    } else {
+      setLazyAttachmentUrl(null);
     }
-  }, [isOpen, request?.id, actionType]);
+    return () => {
+      active = false;
+    };
+  }, [isOpen, request?.id, request?.attachment_url, actionType, token]);
 
   useBackHandler({
     id: 'leave_decision_sheet',
@@ -215,9 +231,9 @@ export const LeaveDecisionSheet: React.FC<LeaveDecisionSheetProps> = ({
               </div>
             )}
 
-            {request.attachment_url && (
+            {(request.attachment_url || lazyAttachmentUrl) && (
               <a
-                href={request.attachment_url}
+                href={request.attachment_url || lazyAttachmentUrl || '#'}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-[#0D5C46] hover:bg-emerald-50 transition-colors min-h-11"

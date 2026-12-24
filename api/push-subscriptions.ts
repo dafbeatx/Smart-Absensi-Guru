@@ -13,6 +13,8 @@ import {
   handleNotificationsCloud,
 } from './_shared/notifications-cloud.js';
 
+export const MAX_PUSH_SUBSCRIPTIONS_PER_USER = 3;
+
 interface SubscriptionRequestBody {
   subscription?: {
     endpoint: string;
@@ -164,6 +166,35 @@ export default async function handler(req: any, res: any) {
           errorCode: 'RLS_DENIED',
           errorMessage: `Gagal menyimpan subscription ke cloud: ${upsertError.message}`,
         });
+      }
+
+      // Batasi maksimal 3 token push terbaru per user_id untuk mencegah penumpukan endpoint duplikat
+      if (currentUserId !== 'SYSTEM_INTERNAL') {
+        try {
+          const { data: userSubs } = await serverSupabase
+            .from('push_subscriptions')
+            .select('id, updated_at, last_seen_at')
+            .eq('user_id', currentUserId)
+            .order('updated_at', { ascending: false })
+            .order('last_seen_at', { ascending: false })
+            .limit(50);
+
+          if (Array.isArray(userSubs) && userSubs.length > MAX_PUSH_SUBSCRIPTIONS_PER_USER) {
+            const keptId = data?.id;
+            const otherIds = userSubs
+              .filter((row: any) => row?.id && row.id !== keptId)
+              .map((row: any) => row.id);
+            const maxOthers = keptId
+              ? MAX_PUSH_SUBSCRIPTIONS_PER_USER - 1
+              : MAX_PUSH_SUBSCRIPTIONS_PER_USER;
+            const staleIds = otherIds.slice(Math.max(0, maxOthers));
+            if (staleIds.length > 0) {
+              await serverSupabase.from('push_subscriptions').delete().in('id', staleIds);
+            }
+          }
+        } catch {
+          // non-blocking subscription cap cleanup
+        }
       }
 
       return res.status(200).json({

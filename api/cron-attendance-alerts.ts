@@ -101,9 +101,27 @@ export default async function handler(req: any, res: any) {
         purgedCount: 0,
         errors: [],
       }));
+
+      // Auto-purge stale attendance activity notifications older than 14 days (preserves ANNOUNCEMENT)
+      let attendanceNotifsPurged = 0;
+      try {
+        const fourteenDaysAgoIso = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
+        const { data: purgedRows } = await serverSupabase
+          .from('notifications')
+          .delete()
+          .in('type', ['SUCCESS', 'INFO'])
+          .like('title', 'Presensi %')
+          .lt('created_at', fourteenDaysAgoIso)
+          .select('id');
+        attendanceNotifsPurged = Array.isArray(purgedRows) ? purgedRows.length : 0;
+      } catch {
+        // non-blocking notification retention cleanup
+      }
+
       return res.status(200).json({
         ...result,
         incidentPhotosPurged: purgeResult.purgedCount,
+        attendanceNotifsPurged,
         type: 'auto-checkout',
         triggeredBy: gate.via,
       });

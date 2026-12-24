@@ -471,25 +471,17 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
     }
   }, [user, token]);
 
-  // Setup relaxed periodic fallback (15 min) & real-time event listeners
+  // Setup passive event listeners & 10-minute visibility sync (zero polling intervals)
   useEffect(() => {
     loadNotifications(false);
-
-    // Relaxed fallback timer every 15 minutes (900,000ms), active only when document is visible
-    const interval = setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        loadNotifications(false);
-      }
-    }, 900000);
 
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     const handleRealtimeUpdate = () => {
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
-        // Respect SupabaseProvider L1 TTL caches: real DB notification/attendance/leave mutations
-        // already invalidate the matching cache slice prior to emitting events.
+        // Respect SupabaseProvider L1 TTL caches and delta cursor
         loadNotifications(false);
-      }, 2000);
+      }, 2500);
     };
 
     let lastVisibilitySync = Date.now();
@@ -504,7 +496,7 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
       }
     };
 
-    // Supabase Realtime subscription via service
+    // Local BroadcastChannel / cross-tab subscription via service (zero Realtime WebSocket)
     let unsubRealtime = () => {};
     if (user?.id) {
       unsubRealtime = NotificationService.subscribeRealtime(user.id, (ev) => {
@@ -519,18 +511,15 @@ export const NotificationBellDropdown: React.FC<NotificationBellDropdownProps> =
     window.addEventListener('smart_absensi_scanned', handleRealtimeUpdate);
     window.addEventListener('smart_absensi_records_updated', handleRealtimeUpdate);
     window.addEventListener('smart_absensi_leave_updated', handleRealtimeUpdate);
-    window.addEventListener('smart_absensi_notification_pushed', handleRealtimeUpdate);
     window.addEventListener('smart_absensi_notifications_updated', handleRealtimeUpdate);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       if (debounceTimer) clearTimeout(debounceTimer);
-      clearInterval(interval);
       unsubRealtime();
       window.removeEventListener('smart_absensi_scanned', handleRealtimeUpdate);
       window.removeEventListener('smart_absensi_records_updated', handleRealtimeUpdate);
       window.removeEventListener('smart_absensi_leave_updated', handleRealtimeUpdate);
-      window.removeEventListener('smart_absensi_notification_pushed', handleRealtimeUpdate);
       window.removeEventListener('smart_absensi_notifications_updated', handleRealtimeUpdate);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };

@@ -169,6 +169,7 @@ export const serverSupabase: any = new Proxy({} as any, {
 
 export function setServerSupabaseClient(client: any) {
   activeClient = client;
+  clearSessionAuthCache();
 }
 
 export function resetServerSupabaseClient() {
@@ -178,6 +179,7 @@ export function resetServerSupabaseClient() {
       autoRefreshToken: false,
     },
   });
+  clearSessionAuthCache();
 }
 
 export interface AuthenticatedUser {
@@ -423,6 +425,41 @@ function isServerDefaultPinHash(pinHash?: string | null): boolean {
 }
 
 export const SESSION_LAST_SEEN_THROTTLE_MS = 4 * 60 * 60 * 1000; // Update last_seen_at max once per 4h to save Log Ingestion
+export const SESSION_AUTH_L1_TTL_MS = 75 * 1000; // 75s warm-instance L1 cache (reduces user_sessions REST hits)
+export const SESSION_AUTH_L1_MAX_ENTRIES = 200;
+
+interface CachedSessionAuthEntry {
+  auth: Extract<AuthContext, { ok: true }>;
+  tokenHash: string;
+  userId: string;
+  sessionExpiresAtMs: number;
+  cacheExpiresAtMs: number;
+}
+
+const sessionAuthL1Cache = new Map<string, CachedSessionAuthEntry>();
+
+export function clearSessionAuthCache(): void {
+  sessionAuthL1Cache.clear();
+}
+
+export function invalidateSessionAuthCache(filter?: { tokenHash?: string; userId?: string }): void {
+  if (!filter || (!filter.tokenHash && !filter.userId)) {
+    sessionAuthL1Cache.clear();
+    return;
+  }
+  for (const [key, entry] of sessionAuthL1Cache.entries()) {
+    if (
+      (filter.tokenHash && entry.tokenHash === filter.tokenHash) ||
+      (filter.userId && entry.userId === filter.userId)
+    ) {
+      sessionAuthL1Cache.delete(key);
+    }
+  }
+}
+
+export function getSessionAuthCacheSize(): number {
+  return sessionAuthL1Cache.size;
+}
 
 export async function authenticateUser(req: any, options?: AuthenticateUserOptions): Promise<AuthContext> {
   const includeAvatar = options?.includeAvatar === true;
@@ -522,6 +559,18 @@ export async function authenticateUser(req: any, options?: AuthenticateUserOptio
   }
 
   const tokenHash = hashSessionToken(rawToken);
+  const cacheKey = `${tokenHash}::${includeAvatar ? '1' : '0'}::${checkDefaultPin ? '1' : '0'}`;
+  const nowCheckMs = Date.now();
+  const cachedAuth = sessionAuthL1Cache.get(cacheKey);
+  if (cachedAuth) {
+    if (nowCheckMs < cachedAuth.cacheExpiresAtMs && nowCheckMs < cachedAuth.sessionExpiresAtMs) {
+      // Refresh LRU position
+      sessionAuthL1Cache.delete(cacheKey);
+      sessionAuthL1Cache.set(cacheKey, cachedAuth);
+      return cachedAuth.auth;
+    }
+    sessionAuthL1Cache.delete(cacheKey);
+  }
 
   try {
     let { data: session, error } = await serverSupabase
@@ -625,7 +674,7 @@ export async function authenticateUser(req: any, options?: AuthenticateUserOptio
       }
     }
 
-    return {
+    const resolvedAuth: Extract<AuthContext, { ok: true }> = {
       ok: true,
       userId: user.id,
       user: {
@@ -642,6 +691,23 @@ export async function authenticateUser(req: any, options?: AuthenticateUserOptio
       role: user.role,
       sessionId: session.id,
     };
+
+    const sessionExpMs = new Date(session.expires_at).getTime();
+    if (Number.isFinite(sessionExpMs) && sessionExpMs > now.getTime()) {
+      if (sessionAuthL1Cache.size >= SESSION_AUTH_L1_MAX_ENTRIES) {
+        const oldestKey = sessionAuthL1Cache.keys().next().value;
+        if (oldestKey) sessionAuthL1Cache.delete(oldestKey);
+      }
+      sessionAuthL1Cache.set(cacheKey, {
+        auth: resolvedAuth,
+        tokenHash,
+        userId: user.id,
+        sessionExpiresAtMs: sessionExpMs,
+        cacheExpiresAtMs: Math.min(sessionExpMs, now.getTime() + SESSION_AUTH_L1_TTL_MS),
+      });
+    }
+
+    return resolvedAuth;
   } catch {
     return {
       ok: false,

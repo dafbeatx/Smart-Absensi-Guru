@@ -256,14 +256,14 @@ let realtimeSyncCleanup: (() => void) | null = null;
 let lastCrossDeviceSyncMs = 0;
 
 /**
- * Mengaktifkan sinkronisasi pengaturan global lintas perangkat (HP <-> Laptop)
- * melalui Supabase Realtime (system_settings) serta auto-refresh saat fokus/online.
+ * Mengaktifkan sinkronisasi pengaturan global lintas tab (BroadcastChannel / storage / focus)
+ * dengan cooldown 30 menit agar hemat Supabase system_settings egress & Log Ingestion.
  */
 export function initSettingsRealtimeSync(): () => void {
   if (typeof window === 'undefined') return () => {};
   if (realtimeSyncCleanup) return realtimeSyncCleanup;
 
-  const SETTINGS_VISIBILITY_THROTTLE_MS = 900000; // 15 minutes cooldown to protect system_settings egress
+  const SETTINGS_VISIBILITY_THROTTLE_MS = 1800000; // 30 minutes cooldown to protect system_settings egress
   const triggerRemoteRefresh = (bypassThrottle = false) => {
     const now = Date.now();
     if (!bypassThrottle && now - lastCrossDeviceSyncMs < SETTINGS_VISIBILITY_THROTTLE_MS) return;
@@ -276,11 +276,11 @@ export function initSettingsRealtimeSync(): () => void {
     const provider = ProviderFactory.getProvider();
     if (typeof provider.subscribeToSettingsUpdates === 'function') {
       unsubscribeProvider = provider.subscribeToSettingsUpdates(() => {
-        triggerRemoteRefresh(true);
+        triggerRemoteRefresh(false);
       });
     }
   } catch (err) {
-    console.warn('Failed initializing settings realtime subscription:', err);
+    console.warn('Failed initializing settings sync subscription:', err);
   }
 
   const handleVisibility = () => {

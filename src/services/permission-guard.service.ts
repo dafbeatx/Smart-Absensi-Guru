@@ -257,7 +257,11 @@ export class PermissionGuardService {
       if (res === 'granted') {
         try {
           const { NotificationService } = await import('./notification-permission.service');
-          NotificationService.subscribeUserToPush().catch(() => {});
+          const { useAuthStore } = await import('../store/useAuthStore');
+          const currentUserId = useAuthStore.getState().user?.id;
+          if (currentUserId) {
+            NotificationService.subscribeUserToPush(currentUserId, true, { forceSync: false }).catch(() => {});
+          }
         } catch {
           // ignore
         }

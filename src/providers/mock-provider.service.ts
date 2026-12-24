@@ -1923,6 +1923,12 @@ export class MockProvider implements IDataProvider {
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
   }
 
+  public async getLeaveAttachment(leaveId: string, _token?: string): Promise<string | null> {
+    const list = this.getInitialMockLeaves();
+    const match = list.find((l) => l.id === leaveId);
+    return match?.attachment_url || null;
+  }
+
   public async getNotificationReads(userId: string, _token?: string): Promise<Set<string>> {
     const effectiveUserId = userId || useAuthStore.getState().user?.id || 'usr_uuid_1001';
     const key = `smart_absensi_reads_${effectiveUserId}`;
@@ -1947,7 +1953,8 @@ export class MockProvider implements IDataProvider {
     userId: string,
     _token: string,
     userRole?: string,
-    _forceRefresh?: boolean
+    _forceRefresh?: boolean,
+    _options?: { deltaOnly?: boolean }
   ): Promise<AppNotification[]> {
     const effectiveUserId = userId || useAuthStore.getState().user?.id || 'usr_uuid_1001';
     const key = `smart_absensi_notifications_${effectiveUserId}`;

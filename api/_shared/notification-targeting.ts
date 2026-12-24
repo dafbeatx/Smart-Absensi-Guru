@@ -263,33 +263,25 @@ export async function resolveTargetUserIdsByScopes(rawTargets: string[]): Promis
   }
 
   if (needsWali || needsSmp || needsSma) {
-    const [homeroomRes, guruRes, schedRes] = await Promise.all([
+    const [allTeachersRes, schedRes] = await Promise.all([
       serverSupabase
-        .from('homeroom_assignments')
-        .select('teacher_id, class_name, is_active')
-        .eq('is_active', true),
-      needsSmp || needsSma
-        ? serverSupabase
-            .from('users')
-            .select('id, role, position, teaching_assignment, account_status')
-            .eq('role', 'GURU')
-        : Promise.resolve({ data: [] as any[], error: null }),
+        .from('users')
+        .select('id, role, position, teaching_assignment, account_status')
+        .eq('role', 'GURU'),
       needsSmp || needsSma
         ? serverSupabase.from('teaching_schedules').select('teacher_user_id, class_name')
         : Promise.resolve({ data: [] as any[], error: null }),
     ]);
 
-    const homeroomByUser = new Map<string, string[]>();
-    (homeroomRes.data || []).forEach((row: any) => {
-      if (!row?.teacher_id) return;
-      const list = homeroomByUser.get(row.teacher_id) || [];
-      if (row.class_name) list.push(String(row.class_name));
-      homeroomByUser.set(row.teacher_id, list);
-    });
+    const activeGurus = (allTeachersRes.data || []).filter(
+      (teacher: any) => !teacher.account_status || teacher.account_status === 'ACTIVE'
+    );
 
     if (needsWali) {
-      homeroomByUser.forEach((_classes, teacherId) => {
-        selectedIds.add(teacherId);
+      activeGurus.forEach((teacher: any) => {
+        if (/wali\s*kelas|homeroom/i.test(String(teacher?.position || ''))) {
+          selectedIds.add(teacher.id);
+        }
       });
     }
 
@@ -302,13 +294,8 @@ export async function resolveTargetUserIdsByScopes(rawTargets: string[]): Promis
         schedulesByUser.set(row.teacher_user_id, list);
       });
 
-      (guruRes.data || [])
-        .filter((teacher: any) => !teacher.account_status || teacher.account_status === 'ACTIVE')
-        .forEach((teacher: any) => {
-        const extraClasses = [
-          ...(homeroomByUser.get(teacher.id) || []),
-          ...(schedulesByUser.get(teacher.id) || []),
-        ];
+      activeGurus.forEach((teacher: any) => {
+        const extraClasses = schedulesByUser.get(teacher.id) || [];
         const levels = extractServerTeachingLevels(
           teacher.teaching_assignment,
           teacher.position,

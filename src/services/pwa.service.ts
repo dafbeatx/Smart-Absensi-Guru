@@ -106,10 +106,11 @@ class PWAService {
   }
 
   /**
-   * Schedule local attendance push reminder via Service Worker
+   * Schedule local attendance push reminder via Service Worker (strictly <= 60s; longer schedules run via server cron & foreground)
    */
   public scheduleAttendanceReminder(title: string, body: string, delayMs: number, tag?: string) {
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+    if (!Number.isFinite(delayMs) || delayMs < 0 || delayMs > 60000) return;
 
     if (navigator.serviceWorker.controller) {
       navigator.serviceWorker.controller.postMessage({

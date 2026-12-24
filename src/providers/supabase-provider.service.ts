@@ -229,26 +229,26 @@ export class SupabaseProvider implements IDataProvider {
   // In-flight request deduplication map to prevent parallel duplicate queries
   private inFlightRequests: Map<string, Promise<any>> = new Map();
 
-  // Realtime channel singletons & listener multiplexers to prevent duplicate subscriptions per client
-  private static readonly REALTIME_IDLE_DISCONNECT_MS = 15000;
-  private static readonly REALTIME_MAX_ERROR_STREAK = 5;
+  // Browser-local cross-tab channel multiplexers (0 Supabase Realtime WebSocket channels)
   private static readonly PREFS_CACHE_TTL_MS = 900000; // 15 minutes L1 TTL
+  private static readonly CORE_SETTINGS_STORAGE_KEY = 'smart_absensi_core_settings_cache_v1';
+  private static readonly CORE_SETTINGS_TTL_MS = 1800000; // 30 minutes L1 & localStorage TTL
 
-  private activeNotificationChannel: any = null;
-  private activeNotifBroadcastChannel: any = null;
+  private activeNotifBroadcastChannel: BroadcastChannel | null = null;
+  private activeNotifWindowListenersAttached = false;
   private activeNotificationUserId: string | null = null;
   private notificationListeners: Map<
     string,
     Set<(event: { table: string; eventType: string; payload?: any }) => void>
   > = new Map();
-  private activeAttendanceChannel: any = null;
+  private activeAttendanceBroadcastChannel: BroadcastChannel | null = null;
+  private activeAttendanceWindowListenersAttached = false;
   private attendanceListeners: Set<(event: { table: string; eventType: string }) => void> = new Set();
-  private activeSettingsChannel: any = null;
+  private activeSettingsBroadcastChannel: BroadcastChannel | null = null;
+  private activeSettingsWindowListenersAttached = false;
   private settingsListeners: Set<(event: { key?: string; eventType: string }) => void> = new Set();
-  private realtimeIdleTimer: ReturnType<typeof setTimeout> | null = null;
-  private realtimeConsecutiveErrors: number = 0;
-  private realtimeCircuitOpenUntil: number = 0;
-  private lastRealtimeResumeMs: number = 0;
+  private cachedLeaveAttachments: Map<string, { data: string | null; timestamp: number }> = new Map();
+  private lastNotifSyncCursor: Map<string, string> = new Map();
 
   /** Only the 34 core global config keys read by getSettings(); excludes 280KB+ exam_schedule/oral_exam KV blobs */
   private static readonly CORE_SYSTEM_SETTINGS_KEYS = [
@@ -342,12 +342,19 @@ export class SupabaseProvider implements IDataProvider {
         this.cachedPendingLeaves = null;
         this.cachedPendingLeavesTimestamp = 0;
         this.cachedUserLeaves.clear();
+        this.cachedLeaveAttachments.clear();
       } else if (slice === 'notifications') {
         this.cachedNotifications.clear();
         this.cachedNotificationReads.clear();
+        this.lastNotifSyncCursor.clear();
       } else if (slice === 'settings') {
         this.cachedSettings = null;
         this.cachedSettingsTimestamp = 0;
+        if (typeof localStorage !== 'undefined') {
+          try {
+            localStorage.removeItem(SupabaseProvider.CORE_SETTINGS_STORAGE_KEY);
+          } catch {}
+        }
       } else if (slice === 'users') {
         this.cachedUsers = null;
         this.cachedUsersTimestamp = 0;
@@ -361,6 +368,11 @@ export class SupabaseProvider implements IDataProvider {
   public clearAllCaches(): void {
     this.cachedSettings = null;
     this.cachedSettingsTimestamp = 0;
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.removeItem(SupabaseProvider.CORE_SETTINGS_STORAGE_KEY);
+      } catch {}
+    }
     this.cachedHolidays = null;
     this.cachedHolidaysTimestamp = 0;
     this.cachedUsers = null;
@@ -369,6 +381,7 @@ export class SupabaseProvider implements IDataProvider {
     this.cachedAllLeavesTimestamp = 0;
     this.cachedPendingLeaves = null;
     this.cachedPendingLeavesTimestamp = 0;
+    this.cachedLeaveAttachments.clear();
     this.cachedAllComplaints = null;
     this.cachedAllComplaintsTimestamp = 0;
     this.cachedMeetingMinuteSummaries = null;
@@ -387,6 +400,7 @@ export class SupabaseProvider implements IDataProvider {
     this.cachedDeviceBinding.clear();
     this.cachedNotifications.clear();
     this.cachedNotificationReads.clear();
+    this.lastNotifSyncCursor.clear();
     this.cachedNotificationPreferences.clear();
     this.cachedTeachingSchedules.clear();
     this.cachedHomeroomClassProgress.clear();
@@ -396,8 +410,6 @@ export class SupabaseProvider implements IDataProvider {
     this.cachedOralExamAssignments.clear();
     this.cachedOralExamSessions.clear();
     this.inFlightRequests.clear();
-    this.realtimeConsecutiveErrors = 0;
-    this.realtimeCircuitOpenUntil = 0;
   }
 
   private getLocalTeachingAssignments(): Record<string, string> {
@@ -459,123 +471,12 @@ export class SupabaseProvider implements IDataProvider {
         autoRefreshToken: false,
         detectSessionInUrl: false,
       },
-      realtime: {
-        reconnectAfterMs: (tries: number) => {
-          if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-            return 600000;
-          }
-          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
-            return 600000;
-          }
-          if (Date.now() < this.realtimeCircuitOpenUntil) {
-            return 300000;
-          }
-          return [2000, 5000, 15000, 30000][tries - 1] ?? 60000;
-        },
-      },
     });
 
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       window.addEventListener('smart_absensi_logout', () => {
         this.clearAllCaches();
       });
-      window.addEventListener('offline', () => {
-        try {
-          void this.client.realtime.disconnect();
-        } catch {
-          // ignore disconnect error while going offline
-        }
-      });
-      window.addEventListener('online', () => {
-        try {
-          if (
-            (typeof document === 'undefined' || document.visibilityState === 'visible') &&
-            Date.now() >= this.realtimeCircuitOpenUntil &&
-            this.client.getChannels().length > 0 &&
-            !this.client.realtime.isConnected()
-          ) {
-            this.realtimeConsecutiveErrors = 0;
-            this.client.realtime.connect();
-          }
-        } catch {
-          // ignore reconnect error on network transition
-        }
-      });
-      if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-        document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'hidden') {
-            if (this.realtimeIdleTimer) clearTimeout(this.realtimeIdleTimer);
-            this.realtimeIdleTimer = setTimeout(() => {
-              this.realtimeIdleTimer = null;
-              if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
-                try {
-                  void this.client.realtime.disconnect();
-                } catch {}
-              }
-            }, SupabaseProvider.REALTIME_IDLE_DISCONNECT_MS);
-          } else {
-            if (this.realtimeIdleTimer) {
-              clearTimeout(this.realtimeIdleTimer);
-              this.realtimeIdleTimer = null;
-            }
-            const now = Date.now();
-            if (
-              (typeof navigator === 'undefined' || navigator.onLine !== false) &&
-              now >= this.realtimeCircuitOpenUntil &&
-              now - this.lastRealtimeResumeMs >= 3000
-            ) {
-              this.lastRealtimeResumeMs = now;
-              try {
-                if (this.client.getChannels().length > 0 && !this.client.realtime.isConnected()) {
-                  this.client.realtime.connect();
-                }
-              } catch {}
-            }
-          }
-        });
-      }
-    }
-  }
-
-  private handleRealtimeChannelStatus(channelLabel: string, status: string): void {
-    logger.info('SupabaseProvider', `Realtime ${channelLabel} status:`, status);
-    if (status === 'SUBSCRIBED') {
-      this.realtimeConsecutiveErrors = 0;
-      this.realtimeCircuitOpenUntil = 0;
-      return;
-    }
-
-    if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-      this.realtimeConsecutiveErrors += 1;
-      const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
-      const isHidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
-      const circuitTripped = this.realtimeConsecutiveErrors >= SupabaseProvider.REALTIME_MAX_ERROR_STREAK;
-
-      if (circuitTripped) {
-        this.realtimeCircuitOpenUntil = Date.now() + 5 * 60 * 1000;
-        logger.warn(
-          'SupabaseProvider',
-          `Realtime circuit breaker opened for 5m after ${this.realtimeConsecutiveErrors} consecutive failures (${channelLabel}).`
-        );
-      }
-
-      if (isOffline || isHidden || circuitTripped) {
-        try {
-          void this.client.realtime.disconnect();
-        } catch {
-          // ignore disconnect failure while offline or backing off
-        }
-      }
-    }
-  }
-
-  private pauseRealtimeIfOffline(): void {
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      try {
-        void this.client.realtime.disconnect();
-      } catch {
-        // ignore
-      }
     }
   }
 
@@ -706,7 +607,8 @@ export class SupabaseProvider implements IDataProvider {
       .from('users')
       .select('id, nip, full_name, phone_number, role, position, avatar_url, account_status, pin_hash, created_at')
       .or(fallbackOr)
-      .single();
+      .limit(1)
+      .maybeSingle();
 
     if (error || !user) {
       throw new Error('No HP / NPP atau PIN 6-digit yang Anda masukkan tidak valid.');
@@ -2453,64 +2355,59 @@ export class SupabaseProvider implements IDataProvider {
   ): () => void {
     this.attendanceListeners.add(callback);
 
-    if (!this.activeAttendanceChannel) {
-      const channelId = `realtime_live_tracking_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-      const channel = this.client
-        .channel(channelId)
-        .on(
-          'postgres_changes',
-          { event: '*', schema: 'public', table: 'attendance' },
-          (payload) => {
-            logger.info('SupabaseProvider', 'Realtime change detected in attendance table:', payload.eventType);
-            this.invalidateAttendanceCaches();
-            if (typeof window !== 'undefined') {
-              window.dispatchEvent(new Event('smart_absensi_records_updated'));
-            }
-            for (const listener of this.attendanceListeners) {
-              try {
-                listener({ table: 'attendance', eventType: payload.eventType });
-              } catch {}
-            }
-          }
-        )
-        .on(
-          'postgres_changes',
-          { event: '*', schema: 'public', table: 'leaves' },
-          (payload) => {
-            logger.info('SupabaseProvider', 'Realtime change detected in leaves table:', payload.eventType);
-            this.cachedAllLeaves = null;
-            this.cachedAllLeavesTimestamp = 0;
-            this.cachedPendingLeaves = null;
-            this.cachedPendingLeavesTimestamp = 0;
-            this.cachedUserLeaves.clear();
-            if (typeof window !== 'undefined') {
-              window.dispatchEvent(new Event('smart_absensi_leaves_updated'));
-              window.dispatchEvent(new Event('smart_absensi_records_updated'));
-            }
-            for (const listener of this.attendanceListeners) {
-              try {
-                listener({ table: 'leaves', eventType: payload.eventType });
-              } catch {}
-            }
-          }
-        )
-        .subscribe((status) => {
-          this.handleRealtimeChannelStatus(`channel [${channelId}]`, status);
-        });
+    const handleAttendanceSync = (table: 'attendance' | 'leaves', eventType = 'UPDATE') => {
+      if (table === 'attendance') {
+        this.invalidateAttendanceCaches();
+      } else {
+        this.cachedAllLeaves = null;
+        this.cachedAllLeavesTimestamp = 0;
+        this.cachedPendingLeaves = null;
+        this.cachedPendingLeavesTimestamp = 0;
+        this.cachedUserLeaves.clear();
+        this.cachedLeaveAttachments.clear();
+      }
+      for (const listener of this.attendanceListeners) {
+        try {
+          listener({ table, eventType });
+        } catch {}
+      }
+    };
 
-      this.pauseRealtimeIfOffline();
-      this.activeAttendanceChannel = channel;
+    const onAttEvent = () => handleAttendanceSync('attendance', 'UPDATE');
+    const onLeaveEvent = () => handleAttendanceSync('leaves', 'UPDATE');
+
+    if (!this.activeAttendanceWindowListenersAttached && typeof window !== 'undefined') {
+      this.activeAttendanceWindowListenersAttached = true;
+      window.addEventListener('smart_absensi_records_updated', onAttEvent);
+      window.addEventListener('smart_absensi_leaves_updated', onLeaveEvent);
+    }
+
+    if (!this.activeAttendanceBroadcastChannel && typeof BroadcastChannel !== 'undefined') {
+      try {
+        const bc = new BroadcastChannel('saga_attendance_sync_v1');
+        bc.onmessage = (ev: MessageEvent) => {
+          const table = ev?.data?.table === 'leaves' ? 'leaves' : 'attendance';
+          handleAttendanceSync(table, String(ev?.data?.eventType || 'UPDATE'));
+        };
+        this.activeAttendanceBroadcastChannel = bc;
+      } catch {
+        // ignore BroadcastChannel unsupported errors
+      }
     }
 
     return () => {
       this.attendanceListeners.delete(callback);
-      if (this.attendanceListeners.size === 0 && this.activeAttendanceChannel) {
-        const channelToRemove = this.activeAttendanceChannel;
-        this.activeAttendanceChannel = null;
-        try {
-          this.client.removeChannel(channelToRemove);
-        } catch (err) {
-          logger.warn('SupabaseProvider', 'Error removing realtime channel:', err);
+      if (this.attendanceListeners.size === 0) {
+        if (this.activeAttendanceBroadcastChannel) {
+          try {
+            this.activeAttendanceBroadcastChannel.close();
+          } catch {}
+          this.activeAttendanceBroadcastChannel = null;
+        }
+        if (this.activeAttendanceWindowListenersAttached && typeof window !== 'undefined') {
+          this.activeAttendanceWindowListenersAttached = false;
+          window.removeEventListener('smart_absensi_records_updated', onAttEvent);
+          window.removeEventListener('smart_absensi_leaves_updated', onLeaveEvent);
         }
       }
     };
@@ -2933,7 +2830,7 @@ export class SupabaseProvider implements IDataProvider {
       const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
       const { data } = await this.client
         .from('leaves')
-        .select('id, user_id, type, start_date, end_date, reason, attachment_url, status, approved_by, rejection_notes, duty_teacher_notes, created_at')
+        .select('id, user_id, type, start_date, end_date, reason, status, approved_by, rejection_notes, duty_teacher_notes, created_at')
         .or(`created_at.gte.${ninetyDaysAgo},status.eq.PENDING`)
         .order('created_at', { ascending: false })
         .limit(100);
@@ -2945,7 +2842,7 @@ export class SupabaseProvider implements IDataProvider {
         start_date: row.start_date,
         end_date: row.end_date,
         reason: row.reason,
-        attachment_url: row.attachment_url || null,
+        attachment_url: null, // Excluded from routine list queries to prevent Base64 egress; load via getLeaveAttachment()
         approval_status: (row.status || (row as any).approval_status || 'PENDING') as ApprovalStatus,
         approval_deadline: (row as any).approval_deadline || new Date(Date.now() + 86400000 * 3).toISOString(),
         approved_by: row.approved_by || null,
@@ -2970,7 +2867,7 @@ export class SupabaseProvider implements IDataProvider {
       try {
         const { data, error } = await this.client
           .from('leaves')
-          .select('id, user_id, type, start_date, end_date, reason, attachment_url, status, approved_by, rejection_notes, duty_teacher_notes, created_at')
+          .select('id, user_id, type, start_date, end_date, reason, status, approved_by, rejection_notes, duty_teacher_notes, created_at')
           .eq('user_id', userId)
           .order('created_at', { ascending: false })
           .limit(30);
@@ -2994,7 +2891,7 @@ export class SupabaseProvider implements IDataProvider {
           start_date: row.start_date,
           end_date: row.end_date,
           reason: row.reason,
-          attachment_url: row.attachment_url || null,
+          attachment_url: null, // Excluded from routine list queries to prevent Base64 egress; load via getLeaveAttachment()
           duty_teacher_notes: row.duty_teacher_notes || null,
           approval_status: (row.status || 'PENDING') as ApprovalStatus,
           approval_deadline: new Date(Date.now() + 86400000 * 3).toISOString(),
@@ -3032,12 +2929,67 @@ export class SupabaseProvider implements IDataProvider {
     });
   }
 
-  // â”€â”€â”€ SYSTEM SETTINGS API â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ─── SYSTEM SETTINGS API ────────────────────────────────────────────────────
+
+  public async getLeaveAttachment(leaveId: string, _token?: string): Promise<string | null> {
+    const cleanId = String(leaveId || '').trim();
+    if (!cleanId) return null;
+
+    const cached = this.cachedLeaveAttachments.get(cleanId);
+    if (cached && Date.now() - cached.timestamp < 600000) {
+      return cached.data;
+    }
+
+    return this.dedupeRequest(`getLeaveAttachment_${cleanId}`, async () => {
+      try {
+        const { data, error } = await this.client
+          .from('leaves')
+          .select('attachment_url')
+          .eq('id', cleanId)
+          .maybeSingle();
+
+        if (error) {
+          logger.warn('SupabaseProvider', 'getLeaveAttachment query error:', error.message);
+          return null;
+        }
+        const resolved = (data as any)?.attachment_url || null;
+        this.cachedLeaveAttachments.set(cleanId, { data: resolved, timestamp: Date.now() });
+        return resolved;
+      } catch {
+        return null;
+      }
+    });
+  }
 
   public async getSettings(forceRefresh = false): Promise<SystemSettings> {
     const now = Date.now();
-    if (!forceRefresh && this.cachedSettings && now - this.cachedSettingsTimestamp < 900000) {
+    if (
+      !forceRefresh &&
+      this.cachedSettings &&
+      now - this.cachedSettingsTimestamp < SupabaseProvider.CORE_SETTINGS_TTL_MS
+    ) {
       return this.cachedSettings;
+    }
+
+    if (!forceRefresh && typeof localStorage !== 'undefined') {
+      try {
+        const rawCached = localStorage.getItem(SupabaseProvider.CORE_SETTINGS_STORAGE_KEY);
+        if (rawCached) {
+          const parsedCache = JSON.parse(rawCached);
+          if (
+            parsedCache &&
+            parsedCache.settings &&
+            typeof parsedCache.cachedAt === 'number' &&
+            now - parsedCache.cachedAt < SupabaseProvider.CORE_SETTINGS_TTL_MS
+          ) {
+            this.cachedSettings = parsedCache.settings as SystemSettings;
+            this.cachedSettingsTimestamp = parsedCache.cachedAt;
+            return this.cachedSettings;
+          }
+        }
+      } catch {
+        // ignore corrupted settings localStorage cache
+      }
     }
 
     return this.dedupeRequest(forceRefresh ? 'getSettings_fresh' : 'getSettings', async () => {
@@ -3103,6 +3055,16 @@ export class SupabaseProvider implements IDataProvider {
 
       this.cachedSettings = parsed;
       this.cachedSettingsTimestamp = Date.now();
+      if (typeof localStorage !== 'undefined') {
+        try {
+          localStorage.setItem(
+            SupabaseProvider.CORE_SETTINGS_STORAGE_KEY,
+            JSON.stringify({ settings: parsed, cachedAt: this.cachedSettingsTimestamp })
+          );
+        } catch {
+          // ignore storage quota errors
+        }
+      }
       return parsed;
     });
   }
@@ -3110,6 +3072,11 @@ export class SupabaseProvider implements IDataProvider {
   public async updateSettings(settings: SystemSettings, _token: string): Promise<boolean> {
     this.cachedSettings = null;
     this.cachedSettingsTimestamp = 0;
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.removeItem(SupabaseProvider.CORE_SETTINGS_STORAGE_KEY);
+      } catch {}
+    }
 
     const updates = [
       { key: 'app_name', value: settings.app_name || 'Smart Absensi Guru' },
@@ -3153,6 +3120,11 @@ export class SupabaseProvider implements IDataProvider {
 
     const { error } = await this.client.from('system_settings').upsert(updates, { onConflict: 'key' });
     if (error) throw new Error('Gagal menyimpan pengaturan di Supabase: ' + error.message);
+    if (this.activeSettingsBroadcastChannel) {
+      try {
+        this.activeSettingsBroadcastChannel.postMessage({ key: 'system_settings', eventType: 'UPDATE' });
+      } catch {}
+    }
     return true;
   }
 
@@ -3161,48 +3133,62 @@ export class SupabaseProvider implements IDataProvider {
   ): () => void {
     this.settingsListeners.add(callback);
 
-    if (!this.activeSettingsChannel) {
-      const channelId = `realtime_system_settings_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-      const channel = this.client
-        .channel(channelId)
-        .on(
-          'postgres_changes',
-          { event: '*', schema: 'public', table: 'system_settings' },
-          (payload: any) => {
-            const changedKey = String(payload?.new?.key || payload?.old?.key || '');
-            if (changedKey && !SupabaseProvider.CORE_SYSTEM_SETTINGS_KEY_SET.has(changedKey)) {
-              return;
-            }
-            this.cachedSettings = null;
-            this.cachedSettingsTimestamp = 0;
-            const evt = {
-              key: changedKey || undefined,
-              eventType: String(payload?.eventType || 'UPDATE'),
-            };
-            for (const listener of this.settingsListeners) {
-              try {
-                listener(evt);
-              } catch {}
-            }
-          }
-        )
-        .subscribe((status) => {
-          this.handleRealtimeChannelStatus(`settings channel [${channelId}]`, status);
-        });
+    const dispatchSettingsEvent = (changedKey?: string, eventType = 'UPDATE') => {
+      if (changedKey && !SupabaseProvider.CORE_SYSTEM_SETTINGS_KEY_SET.has(changedKey) && changedKey !== 'system_settings') {
+        return;
+      }
+      this.cachedSettings = null;
+      this.cachedSettingsTimestamp = 0;
+      if (typeof localStorage !== 'undefined') {
+        try {
+          localStorage.removeItem(SupabaseProvider.CORE_SETTINGS_STORAGE_KEY);
+        } catch {}
+      }
+      const evt = {
+        key: changedKey || undefined,
+        eventType,
+      };
+      for (const listener of this.settingsListeners) {
+        try {
+          listener(evt);
+        } catch {}
+      }
+    };
 
-      this.pauseRealtimeIfOffline();
-      this.activeSettingsChannel = channel;
+    const onWindowSettings = () => dispatchSettingsEvent('system_settings', 'UPDATE');
+
+    if (!this.activeSettingsWindowListenersAttached && typeof window !== 'undefined') {
+      this.activeSettingsWindowListenersAttached = true;
+      window.addEventListener('smart_absensi_settings_updated', onWindowSettings);
+    }
+
+    if (!this.activeSettingsBroadcastChannel && typeof BroadcastChannel !== 'undefined') {
+      try {
+        const bc = new BroadcastChannel('saga_settings_sync_v1');
+        bc.onmessage = (ev: MessageEvent) => {
+          dispatchSettingsEvent(
+            typeof ev?.data?.key === 'string' ? ev.data.key : undefined,
+            String(ev?.data?.eventType || 'UPDATE')
+          );
+        };
+        this.activeSettingsBroadcastChannel = bc;
+      } catch {
+        // ignore unsupported BroadcastChannel
+      }
     }
 
     return () => {
       this.settingsListeners.delete(callback);
-      if (this.settingsListeners.size === 0 && this.activeSettingsChannel) {
-        const channelToRemove = this.activeSettingsChannel;
-        this.activeSettingsChannel = null;
-        try {
-          this.client.removeChannel(channelToRemove);
-        } catch (e) {
-          logger.warn('SupabaseProvider', 'Error removing settings realtime channel:', e);
+      if (this.settingsListeners.size === 0) {
+        if (this.activeSettingsBroadcastChannel) {
+          try {
+            this.activeSettingsBroadcastChannel.close();
+          } catch {}
+          this.activeSettingsBroadcastChannel = null;
+        }
+        if (this.activeSettingsWindowListenersAttached && typeof window !== 'undefined') {
+          this.activeSettingsWindowListenersAttached = false;
+          window.removeEventListener('smart_absensi_settings_updated', onWindowSettings);
         }
       }
     };
@@ -4257,20 +4243,12 @@ export class SupabaseProvider implements IDataProvider {
     notificationId?: string;
   }): void {
     try {
-      // Hanya kirim via activeNotifBroadcastChannel yang sudah terhubung;
-      // dilarang membuat kanal sementara berulang yang membanjiri Supabase Realtime logs.
-      if (!this.activeNotifBroadcastChannel || typeof this.activeNotifBroadcastChannel.send !== 'function') {
-        return;
+      // Sinkronisasi lintas tab lokal melalui BroadcastChannel (tanpa WebSocket/Supabase Realtime).
+      if (this.activeNotifBroadcastChannel && typeof this.activeNotifBroadcastChannel.postMessage === 'function') {
+        this.activeNotifBroadcastChannel.postMessage({ ...payload, sentAt: Date.now() });
       }
-      Promise.resolve(
-        this.activeNotifBroadcastChannel.send({
-          type: 'broadcast',
-          event: 'notif_sync',
-          payload: { ...payload, sentAt: Date.now() },
-        })
-      ).catch(() => {});
     } catch {
-      // non-fatal cross-device signal
+      // non-fatal cross-tab signal
     }
   }
 
@@ -4322,22 +4300,33 @@ export class SupabaseProvider implements IDataProvider {
     userId: string,
     token: string,
     userRole?: string,
-    forceRefresh = false
+    forceRefresh = false,
+    options?: { deltaOnly?: boolean }
   ): Promise<AppNotification[]> {
     const cacheKey = `${userId}_${userRole || 'ALL'}`;
-    if (forceRefresh) {
+    if (forceRefresh && !options?.deltaOnly) {
       this.cachedNotifications.delete(cacheKey);
       this.cachedNotificationReads.delete(userId);
+      this.lastNotifSyncCursor.delete(cacheKey);
     }
 
     const cached = this.cachedNotifications.get(cacheKey);
-    if (!forceRefresh && cached && Date.now() - cached.timestamp < 300000) { // 5 minutes TTL
+    const existingCursor = this.lastNotifSyncCursor.get(cacheKey);
+    const isDeltaSync = Boolean(options?.deltaOnly && cached && existingCursor);
+
+    if (!forceRefresh && !isDeltaSync && cached && Date.now() - cached.timestamp < 300000) { // 5 minutes TTL
       return cached.data;
     }
 
-    return this.dedupeRequest(`getNotifications_${userId}_${forceRefresh ? 'fresh' : 'cached'}`, async () => {
+    return this.dedupeRequest(
+      `getNotifications_${userId}_${isDeltaSync ? 'delta' : forceRefresh ? 'fresh' : 'cached'}`,
+      async () => {
       try {
-        const proxyRes = await this.callNotificationCloudProxy('GET', { action: 'list' }, undefined, token);
+        const listParams: Record<string, string> = { action: 'list' };
+        if (isDeltaSync && existingCursor) {
+          listParams.since = existingCursor;
+        }
+        const proxyRes = await this.callNotificationCloudProxy('GET', listParams, undefined, token);
         if (proxyRes.ok && Array.isArray(proxyRes.data?.notifications)) {
           if (Array.isArray(proxyRes.data?.readIds)) {
             this.cachedNotificationReads.set(userId, {
@@ -4345,9 +4334,12 @@ export class SupabaseProvider implements IDataProvider {
               timestamp: Date.now(),
             });
           }
+          if (typeof proxyRes.data?.serverTime === 'string' && proxyRes.data.serverTime) {
+            this.lastNotifSyncCursor.set(cacheKey, proxyRes.data.serverTime);
+          }
           const localReadIds = NotificationService.getReadNotificationIds(userId);
           const dbReadIds = new Set<string>(proxyRes.data?.readIds || []);
-          const normalized = (proxyRes.data.notifications as AppNotification[]).map((n) => ({
+          const normalized: AppNotification[] = (proxyRes.data.notifications as AppNotification[]).map((n) => ({
             ...n,
             title: sanitizeNotificationText(n.title),
             message: sanitizeNotificationText(n.message),
@@ -4355,12 +4347,32 @@ export class SupabaseProvider implements IDataProvider {
             is_read: Boolean(n.is_read) || dbReadIds.has(n.id) || localReadIds.has(n.id),
             sync_state: 'SYNCED' as const,
           }));
-          this.cachedNotifications.set(cacheKey, { data: normalized, timestamp: Date.now() });
-          return normalized;
+
+          let mergedResult: AppNotification[] = normalized;
+          if (isDeltaSync && cached?.data) {
+            const byId = new Map<string, AppNotification>();
+            for (const item of normalized) {
+              byId.set(item.id, item);
+            }
+            for (const oldItem of cached.data) {
+              if (!byId.has(oldItem.id)) {
+                byId.set(oldItem.id, {
+                  ...oldItem,
+                  is_read: Boolean(oldItem.is_read) || dbReadIds.has(oldItem.id) || localReadIds.has(oldItem.id),
+                });
+              }
+            }
+            mergedResult = Array.from(byId.values())
+              .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
+              .slice(0, 60);
+          }
+
+          this.cachedNotifications.set(cacheKey, { data: mergedResult, timestamp: Date.now() });
+          return mergedResult;
         }
 
         if (!proxyRes.fallbackAllowed) {
-          return [];
+          return cached?.data || [];
         }
 
         const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
@@ -4663,19 +4675,11 @@ export class SupabaseProvider implements IDataProvider {
   ): () => void {
     const cleanUserId = userId || 'anonymous';
 
-    // If user changed cleanly tear down previous user's channels
+    // If user changed cleanly reset cross-tab notification listeners
     if (this.activeNotificationUserId && this.activeNotificationUserId !== cleanUserId) {
-      if (this.activeNotificationChannel) {
-        try {
-          this.client.removeChannel(this.activeNotificationChannel);
-        } catch (e) {
-          logger.warn('SupabaseProvider', 'Error cleaning up previous activeNotificationChannel:', e);
-        }
-        this.activeNotificationChannel = null;
-      }
       if (this.activeNotifBroadcastChannel) {
         try {
-          this.client.removeChannel(this.activeNotifBroadcastChannel);
+          this.activeNotifBroadcastChannel.close();
         } catch {
           // ignore
         }
@@ -4702,119 +4706,74 @@ export class SupabaseProvider implements IDataProvider {
       }
     };
 
-    if (!this.activeNotificationChannel) {
-      const channelId = `realtime_notifications_${cleanUserId}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-      const channel = this.client
-        .channel(channelId)
-        .on(
-          'postgres_changes',
-          { event: '*', schema: 'public', table: 'notifications' },
-          (payload) => {
-            // Note: Do NOT add a narrow server filter like recipient_user_id=eq.X on notifications,
-            // because school announcements and role-targeted broadcasts have NULL recipient_user_id.
-            // Filter strictly by audience (personal + broadcast/role) here before invalidating caches or waking UI.
-            const record = (payload.new || payload.old) as any;
-            if (record) {
-              const activeUser = useAuthStore.getState().user;
-              const matchesUserAudience = matchesNotificationAudience(
-                {
-                  userId: cleanUserId,
-                  userRole: activeUser?.role,
-                  teachingAssignment: activeUser?.id === cleanUserId ? activeUser?.teaching_assignment : null,
-                  position: activeUser?.id === cleanUserId ? activeUser?.position : null,
-                },
-                record
-              );
-              if (!matchesUserAudience) {
-                return;
-              }
-            }
+    const handleSyncSignal = (payload: any) => {
+      if (!payload) return;
+      const targetUid = payload.userId;
+      if (payload.kind === 'READ' || payload.kind === 'PREFS') {
+        if (targetUid && targetUid !== cleanUserId) return;
+      }
+      if (payload.kind === 'BROADCAST' && targetUid && targetUid !== cleanUserId) {
+        return;
+      }
+      if (payload.kind === 'DELETED' && payload.notificationId) {
+        NotificationService.removeNotificationFromCache(String(payload.notificationId));
+      }
+      if (payload.kind === 'PREFS') {
+        this.cachedNotificationPreferences.delete(cleanUserId);
+      } else {
+        this.cachedNotifications.clear();
+        this.cachedNotificationReads.delete(cleanUserId);
+        this.lastNotifSyncCursor.clear();
+      }
 
-            logger.info('SupabaseProvider', 'Realtime change in notifications table:', payload.eventType);
-            if (payload.eventType === 'DELETE' && (payload.old as any)?.id) {
-              NotificationService.removeNotificationFromCache(String((payload.old as any).id));
-            }
-            this.cachedNotifications.clear();
-            this.cachedNotificationReads.clear();
-            if (typeof window !== 'undefined') {
-              window.dispatchEvent(new CustomEvent('smart_absensi_notifications_updated', { detail: payload }));
-            }
-            notifyListeners({ table: 'notifications', eventType: payload.eventType, payload });
-          }
-        )
-        .on(
-          'postgres_changes',
-          {
-            event: '*',
-            schema: 'public',
-            table: 'notification_reads',
-            filter: `user_id=eq.${cleanUserId}`,
-          },
-          (payload) => {
-            logger.info('SupabaseProvider', 'Realtime change in notification_reads table:', payload.eventType);
-            this.cachedNotifications.clear();
-            this.cachedNotificationReads.delete(cleanUserId);
-            if (typeof window !== 'undefined') {
-              window.dispatchEvent(
-                new CustomEvent('smart_absensi_notifications_read_updated', {
-                  detail: { ...(typeof payload === 'object' && payload ? payload : {}), fromRemote: true },
-                })
-              );
-            }
-            notifyListeners({ table: 'notification_reads', eventType: payload.eventType, payload });
-          }
-        )
-        .subscribe((status) => {
-          this.handleRealtimeChannelStatus(`notifications channel [${channelId}]`, status);
-        });
+      if (typeof window !== 'undefined') {
+        if (payload.kind === 'READ') {
+          window.dispatchEvent(
+            new CustomEvent('smart_absensi_notifications_read_updated', {
+              detail: { ...payload, fromRemote: true },
+            })
+          );
+        } else if (payload.kind === 'PREFS') {
+          window.dispatchEvent(new CustomEvent('smart_absensi_prefs_updated', { detail: { ...payload, fromRemote: true } }));
+        } else {
+          window.dispatchEvent(
+            new CustomEvent('smart_absensi_notifications_updated', {
+              detail: { ...payload, fromRemote: true },
+            })
+          );
+        }
+      }
+      notifyListeners({ table: 'notif_sync', eventType: payload.kind || 'UPDATE', payload });
+    };
 
-      // Dedicated Realtime Broadcast bus for instant cross-device sync (works even when RLS blocks anon SELECT)
-      const syncChannel = this.client
-        .channel('saga_notif_sync_bus')
-        .on('broadcast', { event: 'notif_sync' }, ({ payload }) => {
-          if (!payload) return;
-          const targetUid = payload.userId;
-          if (payload.kind === 'READ' || payload.kind === 'PREFS') {
-            if (targetUid && targetUid !== cleanUserId) return;
-          }
-          if (payload.kind === 'BROADCAST' && targetUid && targetUid !== cleanUserId) {
-            return;
-          }
-          if (payload.kind === 'DELETED' && payload.notificationId) {
-            NotificationService.removeNotificationFromCache(String(payload.notificationId));
-          }
-          if (payload.kind === 'PREFS') {
-            this.cachedNotificationPreferences.delete(cleanUserId);
-          } else {
-            this.cachedNotifications.clear();
-            this.cachedNotificationReads.delete(cleanUserId);
-          }
-
-          if (typeof window !== 'undefined') {
-            if (payload.kind === 'READ') {
-              window.dispatchEvent(
-                new CustomEvent('smart_absensi_notifications_read_updated', {
-                  detail: { ...payload, fromRemote: true },
-                })
-              );
-            } else if (payload.kind === 'PREFS') {
-              window.dispatchEvent(new CustomEvent('smart_absensi_prefs_updated', { detail: { ...payload, fromRemote: true } }));
-            } else {
-              window.dispatchEvent(
-                new CustomEvent('smart_absensi_notifications_updated', {
-                  detail: { ...payload, fromRemote: true },
-                })
-              );
-            }
-          }
-          notifyListeners({ table: 'notif_sync', eventType: payload.kind || 'UPDATE', payload });
-        })
-        .subscribe();
-
-      this.pauseRealtimeIfOffline();
-      this.activeNotificationChannel = channel;
-      this.activeNotifBroadcastChannel = syncChannel;
+    if (!this.activeNotifBroadcastChannel && typeof BroadcastChannel !== 'undefined') {
+      try {
+        const syncChannel = new BroadcastChannel('saga_notif_local_sync_v1');
+        syncChannel.onmessage = (ev: MessageEvent) => {
+          handleSyncSignal(ev?.data);
+        };
+        this.activeNotifBroadcastChannel = syncChannel;
+        this.activeNotificationUserId = cleanUserId;
+      } catch {
+        // ignore unsupported BroadcastChannel
+      }
+    } else if (!this.activeNotificationUserId) {
       this.activeNotificationUserId = cleanUserId;
+    }
+
+    const onWindowReadUpdated = (e: Event) => {
+      if ((e as CustomEvent<any>)?.detail?.fromRemote) return;
+      notifyListeners({ table: 'notification_reads', eventType: 'READ' });
+    };
+    const onWindowNotifUpdated = (e: Event) => {
+      if ((e as CustomEvent<any>)?.detail?.fromRemote) return;
+      notifyListeners({ table: 'notifications', eventType: 'UPDATE', payload: (e as CustomEvent<any>)?.detail });
+    };
+
+    if (!this.activeNotifWindowListenersAttached && typeof window !== 'undefined') {
+      this.activeNotifWindowListenersAttached = true;
+      window.addEventListener('smart_absensi_notifications_read_updated', onWindowReadUpdated);
+      window.addEventListener('smart_absensi_notifications_updated', onWindowNotifUpdated);
     }
 
     return () => {
@@ -4828,16 +4787,18 @@ export class SupabaseProvider implements IDataProvider {
 
       const hasAnyListeners = Array.from(this.notificationListeners.values()).some((s) => s.size > 0);
       if (!hasAnyListeners) {
-        const ch = this.activeNotificationChannel;
         const syncCh = this.activeNotifBroadcastChannel;
-        this.activeNotificationChannel = null;
         this.activeNotifBroadcastChannel = null;
         this.activeNotificationUserId = null;
-        try {
-          if (ch) this.client.removeChannel(ch);
-          if (syncCh) this.client.removeChannel(syncCh);
-        } catch (err) {
-          logger.warn('SupabaseProvider', 'Error removing realtime notifications channel:', err);
+        if (syncCh) {
+          try {
+            syncCh.close();
+          } catch {}
+        }
+        if (this.activeNotifWindowListenersAttached && typeof window !== 'undefined') {
+          this.activeNotifWindowListenersAttached = false;
+          window.removeEventListener('smart_absensi_notifications_read_updated', onWindowReadUpdated);
+          window.removeEventListener('smart_absensi_notifications_updated', onWindowNotifUpdated);
         }
       }
     };

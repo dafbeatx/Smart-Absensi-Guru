@@ -57,7 +57,6 @@ export async function runSupabaseEgressLogGuardTestSuite(): Promise<TestSuiteRes
   const queryLog: Array<{ table: string; op: string; inKeys?: string[]; cols?: string }> = [];
   const createdChannels: string[] = [];
   const removedChannels: any[] = [];
-  let realtimeDisconnectCount = 0;
   const realtimeHandlers: Record<string, (payload: any) => void> = {};
 
   const createQueryBuilder = (table: string) => {
@@ -200,7 +199,6 @@ export async function runSupabaseEgressLogGuardTestSuite(): Promise<TestSuiteRes
       isConnected: () => false,
       connect: () => {},
       disconnect: () => {
-        realtimeDisconnectCount++;
         return Promise.resolve();
       },
     },
@@ -223,19 +221,24 @@ export async function runSupabaseEgressLogGuardTestSuite(): Promise<TestSuiteRes
     },
   };
 
-  // Test 2a: system_settings filters strictly to core config keys + L1 cache
+  // Test 2a: system_settings filters strictly to core config keys + L1 & localStorage 30m TTL cache
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.removeItem('smart_absensi_core_settings_cache_v1');
+    } catch {}
+  }
   await sbProv.getSettings(false);
   await sbProv.getSettings(false);
   const sysQueries = queryLog.filter((q) => q.table === 'system_settings');
   assert(
-    'Settings Key Filter & 15m TTL: getSettings filters core keys via .in() and hits L1 cache on repeat call',
+    'Settings Key Filter & 30m TTL: getSettings filters core keys via .in() and hits L1/localStorage cache on repeat call',
     sysQueries.length === 1 &&
       Array.isArray(sysQueries[0].inKeys) &&
       sysQueries[0].inKeys.includes('geofence_radius') &&
       !sysQueries[0].inKeys.some((k) => k.startsWith('exam_schedule_'))
   );
 
-  // Test 2b: getDailyAttendance caches for 3m + invalidated by Realtime attendance change
+  // Test 2b: getDailyAttendance caches for 3m + zero postgres_changes Realtime channels
   const qBeforeAtt = queryLog.length;
   await sbProv.getDailyAttendance('2026-12-13', 'tok');
   await sbProv.getDailyAttendance('2026-12-13', 'tok');
@@ -245,17 +248,21 @@ export async function runSupabaseEgressLogGuardTestSuite(): Promise<TestSuiteRes
     attQueriesFirst.length === 1
   );
 
-  // Subscribe and verify Realtime invalidates cache + cleanup removes channel
+  // Subscribe and verify 0 Supabase Realtime channels created + window event invalidates cache
+  const channelsBeforeAttSub = createdChannels.length;
   const unsubAtt = sbProv.subscribeToAttendanceUpdates(() => {});
-  if (realtimeHandlers['attendance']) {
-    realtimeHandlers['attendance']({ eventType: 'INSERT' });
+  const channelsAfterAttSub = createdChannels.length - channelsBeforeAttSub;
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new Event('smart_absensi_records_updated'));
+  } else {
+    sbProv.invalidateCacheSlice(['attendance']);
   }
   await sbProv.getDailyAttendance('2026-12-13', 'tok');
-  const attQueriesAfterRt = queryLog.slice(qBeforeAtt).filter((q) => q.table === 'attendance');
+  const attQueriesAfterEvt = queryLog.slice(qBeforeAtt).filter((q) => q.table === 'attendance');
   unsubAtt();
   assert(
-    'Attendance Realtime Invalidation & Channel Cleanup: Realtime event invalidates cache and unsubscribe calls removeChannel',
-    attQueriesAfterRt.length === 2 && removedChannels.length >= 1
+    'Attendance Sync & Zero Realtime Channels: 0 postgres_changes channels created and local invalidation refreshes cleanly',
+    channelsAfterAttSub === 0 && attQueriesAfterEvt.length === 2
   );
 
   // Test 2c: getAllLeaves + getPendingLeaves derive without redundant DB query
@@ -287,24 +294,14 @@ export async function runSupabaseEgressLogGuardTestSuite(): Promise<TestSuiteRes
     cmpFirst.length === 1
   );
 
-  // Test 2f: subscribeToSettingsUpdates ignores non-core keys like exam_schedule_2026_2027_ASTS_smp
-  let settingsCallbackCount = 0;
-  const unsubSettings = sbProv.subscribeToSettingsUpdates(() => {
-    settingsCallbackCount++;
-  });
-  realtimeHandlers['system_settings']?.({
-    eventType: 'UPDATE',
-    new: { key: 'exam_schedule_2026_2027_ASTS_smp' },
-  });
-  const countAfterBlobKey = settingsCallbackCount;
-  realtimeHandlers['system_settings']?.({
-    eventType: 'UPDATE',
-    new: { key: 'geofence_radius' },
-  });
+  // Test 2f: subscribeToSettingsUpdates uses zero Supabase Realtime channels (BroadcastChannel/window local only)
+  const channelsBeforeSettings = createdChannels.length;
+  const unsubSettings = sbProv.subscribeToSettingsUpdates(() => {});
+  const channelsCreatedForSettings = createdChannels.length - channelsBeforeSettings;
   unsubSettings();
   assert(
-    'Realtime Settings Key Guard: Ignores exam_schedule KV blob changes while triggering on core key updates',
-    countAfterBlobKey === 0 && settingsCallbackCount === 1
+    'Settings Sync Guard: subscribeToSettingsUpdates opens 0 Supabase Realtime channels',
+    channelsCreatedForSettings === 0
   );
 
   // Test 2g: initSettingsRealtimeSync throttle blocks rapid focus/visibility triggers
@@ -328,71 +325,19 @@ export async function runSupabaseEgressLogGuardTestSuite(): Promise<TestSuiteRes
     ProviderFactory.setProvider(prevProv);
   }
 
-  // Test 2h: Multiplex Notification Realtime (no channel thrashing), announcement safety, no-op broadcast, & circuit breaker
+  // Test 2h: Notification Sync opens 0 Supabase Realtime channels / WebSockets and safely multiplexes local listeners
   const chCountBeforeMultiplex = createdChannels.length;
-  const rmCountBeforeMultiplex = removedChannels.length;
-  let bellNotifEvents = 0;
-  let dashNotifEvents = 0;
-
-  const unsubBellNotif = sbProv.subscribeToNotificationUpdates('usr_1', () => {
-    bellNotifEvents++;
-  });
-  const unsubDashNotif = sbProv.subscribeToNotificationUpdates('usr_1', () => {
-    dashNotifEvents++;
-  });
-
+  const unsubBellNotif = sbProv.subscribeToNotificationUpdates('usr_1', () => {});
+  const unsubDashNotif = sbProv.subscribeToNotificationUpdates('usr_1', () => {});
   const chCreatedForMultiplex = createdChannels.length - chCountBeforeMultiplex;
-  const chRemovedDuringMultiplex = removedChannels.length - rmCountBeforeMultiplex;
-
-  // Broadcast announcement (recipient_user_id: null, audience_role: ALL) MUST still reach both listeners
-  realtimeHandlers['notifications']?.({
-    eventType: 'INSERT',
-    new: {
-      id: 'ann_school_1',
-      type: 'ANNOUNCEMENT',
-      audience_role: 'ALL',
-      recipient_user_id: null,
-      user_id: null,
-      title: 'Pengumuman Sekolah',
-      message: 'Kegiatan rutin besok pagi',
-    },
-  });
-  const bellAfterAnn = bellNotifEvents;
-  const dashAfterAnn = dashNotifEvents;
-
-  // Remove first subscriber only -> active channels MUST stay alive (0 removals yet)
-  unsubBellNotif();
-  const rmAfterFirstUnsub = removedChannels.length - rmCountBeforeMultiplex;
-
-  // Remove final subscriber -> channels torn down cleanly
-  unsubDashNotif();
-  const rmAfterLastUnsub = removedChannels.length - rmCountBeforeMultiplex;
-
-  // With no active broadcast channel, emitRealtimeNotifSync must be a zero-channel no-op
-  const chBeforeNoopEmit = createdChannels.length;
   (sbProv as any).emitRealtimeNotifSync({ userId: 'usr_1', kind: 'READ', notificationId: 'n1' });
-  const chCreatedOnNoopEmit = createdChannels.length - chBeforeNoopEmit;
-
-  // Simulate 5 CHANNEL_ERROR statuses -> circuit breaker opens & disconnects socket
-  const discBeforeCircuit = realtimeDisconnectCount;
-  for (let i = 0; i < 5; i++) {
-    (sbProv as any).handleRealtimeChannelStatus('test_ch', 'CHANNEL_ERROR');
-  }
-  const circuitOpen = (sbProv as any).realtimeCircuitOpenUntil > Date.now();
-  const discTriggered = realtimeDisconnectCount > discBeforeCircuit;
-  (sbProv as any).handleRealtimeChannelStatus('test_ch', 'SUBSCRIBED');
+  const chCreatedOnEmit = createdChannels.length - chCountBeforeMultiplex;
+  unsubBellNotif();
+  unsubDashNotif();
 
   assert(
-    'Realtime Multiplex & Announcement Safety: 2 subscribers share 1 channel pair, preserve announcements, cleanup on last unmount, no-op temp broadcast, & circuit-break errors',
-    chCreatedForMultiplex === 2 &&
-      chRemovedDuringMultiplex === 0 &&
-      bellAfterAnn === 1 &&
-      dashAfterAnn === 1 &&
-      rmAfterFirstUnsub === 0 &&
-      rmAfterLastUnsub === 2 &&
-      chCreatedOnNoopEmit === 0 &&
-      circuitOpen &&
-      discTriggered
+    'Notification Sync Channel Guard: Multiplexes subscribers cleanly with 0 Supabase Realtime WebSocket channels',
+    chCreatedForMultiplex === 0 && chCreatedOnEmit === 0
   );
 
   // Test 2i: getNotificationPreferences 15m L1 TTL Cache + explicit forceRefresh
@@ -483,7 +428,7 @@ export async function runSupabaseEgressLogGuardTestSuite(): Promise<TestSuiteRes
     else delete (globalThis as any).localStorage;
   }
 
-  // Test 2k: Visibility pause (15s idle disconnect when hidden) & silent visible reconnect (0 data refetch events)
+  // Test 2k: Visibility transitions open/reconnect 0 Supabase Realtime sockets and emit 0 reload events
   const prevWinVis = Object.getOwnPropertyDescriptor(globalThis, 'window');
   const prevDocVis = Object.getOwnPropertyDescriptor(globalThis, 'document');
   try {
@@ -520,41 +465,28 @@ export async function runSupabaseEgressLogGuardTestSuite(): Promise<TestSuiteRes
     const visProv = new SupabaseProvider();
     let visDisconnects = 0;
     let visConnects = 0;
-    let visConnected = true;
     (visProv as any).client = {
-      getChannels: () => [{ name: 'active_notif' }],
+      getChannels: () => [],
       realtime: {
-        isConnected: () => visConnected,
+        isConnected: () => false,
         connect: () => {
           visConnects++;
-          visConnected = true;
         },
         disconnect: () => {
           visDisconnects++;
-          visConnected = false;
           return Promise.resolve();
         },
       },
     };
 
-    // Trigger hidden -> sets 15s idle timer
     fakeDoc.visibilityState = 'hidden';
     (docHandlers['visibilitychange'] || []).forEach((fn) => fn());
-    const hasIdleTimer = Boolean((visProv as any).realtimeIdleTimer);
-    if ((visProv as any).realtimeIdleTimer) {
-      clearTimeout((visProv as any).realtimeIdleTimer);
-      (visProv as any).realtimeIdleTimer = null;
-    }
-
-    // Trigger silent reconnect when visible again -> calls connect() with 0 reload events dispatched
     fakeDoc.visibilityState = 'visible';
-    visConnected = false;
-    (visProv as any).lastRealtimeResumeMs = 0;
     (docHandlers['visibilitychange'] || []).forEach((fn) => fn());
 
     assert(
-      'Realtime Visibility Lifecycle: Schedules 15s idle disconnect on hidden and silently reconnects on visible without emitting reload events',
-      hasIdleTimer && visConnects === 1 && dispatchedOnVis.length === 0 && visDisconnects === 0
+      'Realtime Visibility Lifecycle: Zero Supabase WebSocket connects/disconnects or reload events on hidden/visible transitions',
+      visConnects === 0 && visDisconnects === 0 && dispatchedOnVis.length === 0
     );
   } finally {
     if (prevWinVis) Object.defineProperty(globalThis, 'window', prevWinVis);
@@ -1311,6 +1243,235 @@ export async function runSupabaseEgressLogGuardTestSuite(): Promise<TestSuiteRes
     settingsEventCount === 0 && dashboardSettingsLoopFree,
     `events=${settingsEventCount}, loopFree=${dashboardSettingsLoopFree}`
   );
+
+  // ── 13. FinOps Fase 2 Regression Guards (SW 30s Bug, Push Cap 3, Session Cache, Leaves Base64, 0 400/404/Realtime) ──
+  let finOpsSourceGuardsOk = false;
+  let finOpsSourceDetail = '';
+  if (typeof process !== 'undefined' && process.versions?.node) {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const swSrc = fs.readFileSync(path.resolve(process.cwd(), 'public/sw-push-handler.js'), 'utf8');
+    const notifServiceSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/services/notification-permission.service.ts'),
+      'utf8'
+    );
+    const notifCloudSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'api/_shared/notifications-cloud.ts'),
+      'utf8'
+    );
+    const notifTargetSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'api/_shared/notification-targeting.ts'),
+      'utf8'
+    );
+    const sbProvSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/providers/supabase-provider.service.ts'),
+      'utf8'
+    );
+
+    const noSw30sClamp =
+      !swSrc.includes('Math.min(rawDelay, 30000)') && swSrc.includes('rawDelay > 60000');
+    const noGuruBroadcastPush =
+      !notifServiceSrc.includes("targetRoles: ['GURU', 'ADMIN', 'KEPSEK', 'OPERATOR']") &&
+      notifServiceSrc.includes("targetRoles: ['ADMIN', 'KEPSEK', 'OPERATOR']");
+    const no400or404Probes =
+      !notifCloudSrc.includes('PREFS_EXTENDED_COLUMNS') &&
+      !notifCloudSrc.includes('voice_config,') &&
+      !notifCloudSrc.includes(".from('homeroom_assignments')") &&
+      !notifTargetSrc.includes(".from('homeroom_assignments')");
+    const noDeadPostgresChanges =
+      !/\.on\(\s*['"]postgres_changes['"]/.test(sbProvSrc) &&
+      !sbProvSrc.includes(".channel('saga_notif_sync_bus')") &&
+      !/\.channel\(/.test(sbProvSrc);
+    const usersLoginUsesMaybeSingle = !/\.or\(fallbackOr\)\s*\.single\(\)/.test(sbProvSrc);
+
+    finOpsSourceGuardsOk =
+      noSw30sClamp &&
+      noGuruBroadcastPush &&
+      no400or404Probes &&
+      noDeadPostgresChanges &&
+      usersLoginUsesMaybeSingle;
+    finOpsSourceDetail = `sw=${noSw30sClamp}, push=${noGuruBroadcastPush}, probes=${no400or404Probes}, rt=${noDeadPostgresChanges}, maybe=${usersLoginUsesMaybeSingle}`;
+  }
+  assert(
+    'FinOps Fase 2 Source Guards: 0 SW 30s timer clamp, 0 GURU attendance push broadcast, 0 voice_config/homeroom_assignments probes, 0 dead postgres_changes, 0 users.single()',
+    finOpsSourceGuardsOk,
+    finOpsSourceDetail
+  );
+
+  // 13b. Leaves list queries never pull Base64 attachment_url (on-demand via getLeaveAttachment only)
+  const qBeforeLeavesSec = queryLog.length;
+  sbProv.invalidateCacheSlice(['leaves']);
+  await sbProv.getAllLeaves('tok');
+  await sbProv.getUserLeaves('usr_1', 'tok');
+  const leaveListQueries = queryLog.slice(qBeforeLeavesSec).filter((q) => q.table === 'leaves' && q.op === 'select');
+  const listsExcludeAttachment =
+    leaveListQueries.length >= 2 &&
+    leaveListQueries.every((q) => typeof q.cols === 'string' && !q.cols.includes('attachment_url'));
+  await sbProv.getLeaveAttachment('lev_1', 'tok');
+  const leaveAttachQuery = queryLog.slice(qBeforeLeavesSec).find((q) => q.cols === 'attachment_url');
+  assert(
+    'Leaves Egress Guard: List queries exclude attachment_url and getLeaveAttachment loads lazily on demand',
+    listsExcludeAttachment && Boolean(leaveAttachQuery)
+  );
+
+  // 13c. Session Auth Warm-Instance L1 Cache (hit skips DB query, logout invalidates cache)
+  let sessionSelectCount = 0;
+  const mockAuthSecretPrev = process.env.AUTH_JWT_SECRET;
+  const { invalidateSessionAuthCache, clearSessionAuthCache } = await import(
+    '../../../api/_shared/session-auth'
+  );
+  const rawTestSessToken = 'saga_sess_finops_cache_test_001';
+  const hashedTestSess = hashSessionToken(rawTestSessToken);
+  try {
+    setServerSupabaseClient({
+      from: (table: string) => {
+        const b: any = {
+          select: () => b,
+          eq: () => b,
+          maybeSingle: async () => {
+            if (table === 'user_sessions') {
+              sessionSelectCount++;
+              return {
+                data: {
+                  id: 'sess_cache_1',
+                  user_id: 'usr_cache_1',
+                  device_uuid: 'dev_1',
+                  expires_at: new Date(Date.now() + 3600000).toISOString(),
+                  revoked_at: null,
+                  last_seen_at: new Date().toISOString(),
+                  users: {
+                    id: 'usr_cache_1',
+                    nip: '9001',
+                    full_name: 'Guru Cache Uji',
+                    role: 'GURU',
+                    position: 'Guru Mapel',
+                    account_status: 'ACTIVE',
+                    phone_number: '0811111',
+                    must_change_pin: false,
+                  },
+                },
+                error: null,
+              };
+            }
+            return { data: null, error: null };
+          },
+        };
+        return b;
+      },
+    });
+    clearSessionAuthCache();
+    const firstAuth = await authenticateUser({ headers: { authorization: `Bearer ${rawTestSessToken}` } });
+    const secondAuth = await authenticateUser({ headers: { authorization: `Bearer ${rawTestSessToken}` } });
+    const dbHitsBeforeLogout = sessionSelectCount;
+    invalidateSessionAuthCache({ tokenHash: hashedTestSess });
+    const thirdAuth = await authenticateUser({ headers: { authorization: `Bearer ${rawTestSessToken}` } });
+    assert(
+      'Session Auth L1 Cache: Consecutive requests reuse 75s warm cache (1 DB query) & logout invalidation forces re-check',
+      firstAuth.ok && secondAuth.ok && thirdAuth.ok && dbHitsBeforeLogout === 1 && sessionSelectCount === 2,
+      `hitsBeforeLogout=${dbHitsBeforeLogout}, totalHits=${sessionSelectCount}`
+    );
+  } finally {
+    clearSessionAuthCache();
+    resetServerSupabaseClient();
+    if (mockAuthSecretPrev !== undefined) process.env.AUTH_JWT_SECRET = mockAuthSecretPrev;
+  }
+
+  // 13d. Push Subscriptions max 3 tokens per user_id enforcement
+  const pushHandlerMod = await import('../../../api/push-subscriptions');
+  const { signHmacSessionToken } = await import('../../../api/_shared/session-auth');
+  const prevSecretPushTest = process.env.AUTH_JWT_SECRET;
+  process.env.AUTH_JWT_SECRET = 'finops_push_cap_secret_2026_test_key';
+  const storedPushRows: any[] = [
+    { id: 'ps_1', user_id: 'usr_push_cap_1', endpoint: 'https://fcm.example/1', p256dh: 'k1', auth: 'a1', updated_at: '2026-12-24T01:00:00Z', last_seen_at: '2026-12-24T01:00:00Z' },
+    { id: 'ps_2', user_id: 'usr_push_cap_1', endpoint: 'https://fcm.example/2', p256dh: 'k2', auth: 'a2', updated_at: '2026-12-24T02:00:00Z', last_seen_at: '2026-12-24T02:00:00Z' },
+    { id: 'ps_3', user_id: 'usr_push_cap_1', endpoint: 'https://fcm.example/3', p256dh: 'k3', auth: 'a3', updated_at: '2026-12-24T03:00:00Z', last_seen_at: '2026-12-24T03:00:00Z' },
+  ];
+  try {
+    setServerSupabaseClient({
+      from: (table: string) => {
+        const filters: Array<(r: any) => boolean> = [];
+        let op: 'select' | 'upsert' | 'delete' = 'select';
+        let upsertRow: any = null;
+        const b: any = {
+          select: () => b,
+          eq: (col: string, val: any) => {
+            filters.push((r) => r?.[col] === val);
+            return b;
+          },
+          in: (col: string, vals: any[]) => {
+            filters.push((r) => vals.includes(r?.[col]));
+            return b;
+          },
+          order: () => b,
+          limit: () => b,
+          upsert: (payload: any) => {
+            op = 'upsert';
+            upsertRow = {
+              id: 'ps_4',
+              ...payload,
+            };
+            if (table === 'push_subscriptions') {
+              storedPushRows.unshift(upsertRow);
+            }
+            return b;
+          },
+          delete: () => {
+            op = 'delete';
+            return b;
+          },
+          maybeSingle: async () => {
+            if (table === 'users') {
+              return { data: { id: 'usr_push_cap_1', role: 'GURU', account_status: 'ACTIVE', full_name: 'Guru Cap' }, error: null };
+            }
+            const m = (table === 'push_subscriptions' ? storedPushRows : []).find((r) => filters.every((f) => f(r)));
+            return { data: m || null, error: null };
+          },
+          single: async () => ({ data: upsertRow, error: null }),
+          then: (resolve: any) => {
+            if (op === 'delete' && table === 'push_subscriptions') {
+              for (let i = storedPushRows.length - 1; i >= 0; i--) {
+                if (filters.every((f) => f(storedPushRows[i]))) {
+                  storedPushRows.splice(i, 1);
+                }
+              }
+              return resolve({ data: [], error: null });
+            }
+            const rows = (table === 'push_subscriptions' ? storedPushRows : []).filter((r) => filters.every((f) => f(r)));
+            return resolve({ data: rows, error: null });
+          },
+        };
+        return b;
+      },
+    });
+    const pushToken = signHmacSessionToken('usr_push_cap_1', 'GURU')!;
+    let pushCapStatus = 0;
+    const mockReq: any = {
+      method: 'POST',
+      headers: { authorization: `Bearer ${pushToken}` },
+      body: { endpoint: 'https://fcm.example/4', p256dh: 'k4', auth: 'a4' },
+    };
+    const mockRes: any = {
+      setHeader: () => {},
+      status: (s: number) => {
+        pushCapStatus = s;
+        return mockRes;
+      },
+      json: () => mockRes,
+      end: () => mockRes,
+    };
+    await pushHandlerMod.default(mockReq, mockRes);
+    assert(
+      'Push Subscription Cap: Server limits stored tokens to MAX 3 per user_id',
+      pushHandlerMod.MAX_PUSH_SUBSCRIPTIONS_PER_USER === 3 &&
+        pushCapStatus === 200 &&
+        storedPushRows.length <= 3,
+      `cap=${pushHandlerMod.MAX_PUSH_SUBSCRIPTIONS_PER_USER}, status=${pushCapStatus}, remaining=${storedPushRows.length}`
+    );
+  } finally {
+    resetServerSupabaseClient();
+    if (prevSecretPushTest !== undefined) process.env.AUTH_JWT_SECRET = prevSecretPushTest;
+    else delete process.env.AUTH_JWT_SECRET;
+  }
 
   return {
     suiteName: 'Supabase Egress & Log Ingestion Guard Suite',

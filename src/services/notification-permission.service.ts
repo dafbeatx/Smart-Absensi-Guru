@@ -87,6 +87,8 @@ const memoryRecentNativeAlerts: Map<string, number> = new Map();
 export class NotificationPermissionService {
   private activeCheckoutTimer: ReturnType<typeof setTimeout> | null = null;
   private activeEarlyCheckoutTimer: ReturnType<typeof setTimeout> | null = null;
+  private activeCheckinTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastSwPushSyncedAt = 0;
   private lastPushSaveResult: SavePushSubscriptionResult | null = null;
 
   constructor() {
@@ -116,8 +118,16 @@ export class NotificationPermissionService {
           const data = event?.data;
           if (!data || typeof data !== 'object') return;
           if (data.type === 'SAGA_PUSH_RECEIVED') {
-            window.dispatchEvent(new CustomEvent('smart_absensi_notifications_updated', { detail: data.payload }));
             window.dispatchEvent(new CustomEvent('smart_absensi_notification_pushed', { detail: data.payload }));
+            const nowMs = Date.now();
+            if (nowMs - this.lastSwPushSyncedAt >= 15000) {
+              this.lastSwPushSyncedAt = nowMs;
+              window.dispatchEvent(
+                new CustomEvent('smart_absensi_notifications_updated', {
+                  detail: { ...(data.payload && typeof data.payload === 'object' ? data.payload : {}), deltaOnly: true },
+                })
+              );
+            }
           } else if (data.type === 'SAGA_NOTIFICATION_CLICK') {
             const safeUrl = sanitizeNotificationActionUrl(data.url, '/?tab=BERANDA');
             window.dispatchEvent(
@@ -302,9 +312,9 @@ export class NotificationPermissionService {
       const permission = await Notification.requestPermission();
 
       if (permission === 'granted') {
-        // Otomatis daftarkan Web Push Subscription ke Google FCM / Supabase di background (explicit user action)
+        // Otomatis daftarkan Web Push Subscription ke Google FCM / Supabase di background (hormat cooldown 24 jam)
         const effectiveUserId = userId || useAuthStore.getState().user?.id;
-        await this.subscribeUserToPush(effectiveUserId, true, { forceSync: true }).catch((err) =>
+        await this.subscribeUserToPush(effectiveUserId, true, { forceSync: false }).catch((err) =>
           console.warn('Silent failure subscribing user to push:', err)
         );
 
@@ -949,7 +959,10 @@ export class NotificationPermissionService {
       const auth = arrayBufferToBase64Url(subscription.getKey('auth'));
       const isMobile = /mobile|android|iphone|ipad/i.test(navigator.userAgent);
 
-      const effectiveUserId = userId || useAuthStore.getState().user?.id || 'unknown_user';
+      const effectiveUserId = userId || useAuthStore.getState().user?.id;
+      if (!effectiveUserId || effectiveUserId === 'unknown_user') {
+        return false;
+      }
       const currentFingerprint = this.buildPushFingerprint(effectiveUserId, subscription.endpoint, p256dh);
 
       // 24-hour fingerprint throttle: avoid redundant POST /api/push-subscriptions on every dashboard mount
@@ -1254,7 +1267,7 @@ export class NotificationPermissionService {
     }
 
     await this.triggerServerWebPush({
-      targetRoles: ['GURU', 'ADMIN', 'KEPSEK', 'OPERATOR'],
+      targetRoles: ['ADMIN', 'KEPSEK', 'OPERATOR'],
       eventType: 'ATTENDANCE',
       title,
       body,
@@ -1471,7 +1484,7 @@ export class NotificationPermissionService {
 
       if (!isMockOrTestToken) {
         await this.triggerServerWebPush({
-          targetRoles: ['GURU', 'ADMIN', 'KEPSEK', 'OPERATOR'],
+          targetRoles: ['ADMIN', 'KEPSEK', 'OPERATOR'],
           eventType: 'LEAVE',
           title: isCuti ? `🏖️ Info Cuti Guru: ${teacherName}` : `📢 Info Izin Guru: ${teacherName}`,
           body: isCuti
@@ -1683,7 +1696,7 @@ export class NotificationPermissionService {
     const dayOfWeek = now.getDay();
     if (dayOfWeek === 0 || dayOfWeek === 6) return; // Akhir pekan libur
 
-    const todayStr = now.toISOString().split('T')[0];
+    const todayStr = getTodayDateInJakarta(now);
 
     // ──────── 1. PENGINGAT 1 JAM SEBELUM JAM PULANG (PERINGATAN 1X) ────────
     const earlyInfo = this.getEarlyCheckoutTargetTimeForDate(now);
@@ -1702,6 +1715,12 @@ export class NotificationPermissionService {
     const isEarlyEnabled = settings?.reminder_early_checkout_enabled !== false;
     if (!alreadyFiredEarly && isEarlyEnabled) {
       const fireEarlyReminder = () => {
+        if (typeof window !== 'undefined' && localStorage.getItem(earlyStorageKey) === '1') {
+          return;
+        }
+        if (typeof window !== 'undefined') {
+          localStorage.setItem(earlyStorageKey, '1');
+        }
         const notifTitle = '⏰ Pengingat 1 Jam Menuju Waktu Pulang!';
         const notifBody = `Bapak/Ibu ${teacherName}, 1 jam lagi jam kepulangan resmi (${earlyInfo.departureLabel}) tiba. Pastikan Anda tidak lupa melakukan presensi pulang sebelum meninggalkan sekolah.`;
 
@@ -1714,20 +1733,6 @@ export class NotificationPermissionService {
           roleTarget: 'GURU',
           actionUrl: '/?tab=BERANDA',
         });
-
-        if (userId) {
-          this.triggerServerWebPush({
-            targetUserId: userId,
-            title: notifTitle,
-            body: notifBody,
-            tag: `early_checkout_${userId}_${todayStr}`,
-            url: '/?tab=BERANDA',
-          }).catch(() => {});
-        }
-
-        if (typeof window !== 'undefined') {
-          localStorage.setItem(earlyStorageKey, '1');
-        }
       };
 
       if (earlyDelayMs <= 0) {
@@ -1773,6 +1778,13 @@ export class NotificationPermissionService {
     }
 
     const fireReminder = () => {
+      this.activeCheckoutTimer = null;
+      if (typeof window !== 'undefined' && localStorage.getItem(checkoutStorageKey) === '1') {
+        return;
+      }
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(checkoutStorageKey, '1');
+      }
       this.sendNativeNotification({
         title: notifTitle,
         body: notifBody,
@@ -1782,9 +1794,6 @@ export class NotificationPermissionService {
         roleTarget: 'GURU',
         actionUrl: '/?tab=BERANDA',
       });
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(checkoutStorageKey, '1');
-      }
       this.saveCheckoutReminderState({ teacherName, userId, dateStr: todayStr, isFired: true });
     };
 
@@ -1818,7 +1827,7 @@ export class NotificationPermissionService {
     }
     if (settings?.reminder_checkin_enabled === false) return;
 
-    const todayStr = now.toISOString().split('T')[0];
+    const todayStr = getTodayDateInJakarta(now);
     const storageKey = `smart_absensi_checkin_reminder_fired_${userId || 'guest'}_${todayStr}`;
     if (typeof window !== 'undefined' && localStorage.getItem(storageKey) === '1') return;
 
@@ -1829,11 +1838,21 @@ export class NotificationPermissionService {
     const delayMs = targetTime.getTime() - now.getTime();
     if (delayMs <= 0) return;
 
+    if (this.activeCheckinTimer) {
+      clearTimeout(this.activeCheckinTimer);
+      this.activeCheckinTimer = null;
+    }
+
     const notifTitle = '⏰ Pengingat Presensi Masuk Pagi';
     const notifBody = `Selamat pagi Bapak/Ibu ${teacherName}! Pengingat presensi masuk pagi (${checkinInfo.label}). Jangan lupa scan QR masuk sebelum batas toleransi.`;
 
     pwaService.scheduleAttendanceReminder(notifTitle, notifBody, delayMs, 'checkin-reminder');
-    setTimeout(() => {
+    this.activeCheckinTimer = setTimeout(() => {
+      this.activeCheckinTimer = null;
+      if (typeof window !== 'undefined' && localStorage.getItem(storageKey) === '1') return;
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(storageKey, '1');
+      }
       this.sendNativeNotification({
         title: notifTitle,
         body: notifBody,
@@ -1843,13 +1862,14 @@ export class NotificationPermissionService {
         roleTarget: 'GURU',
         actionUrl: '/?tab=BERANDA',
       });
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(storageKey, '1');
-      }
     }, delayMs);
   }
 
   public cancelScheduledCheckoutReminder() {
+    if (this.activeCheckinTimer) {
+      clearTimeout(this.activeCheckinTimer);
+      this.activeCheckinTimer = null;
+    }
     if (this.activeEarlyCheckoutTimer) {
       clearTimeout(this.activeEarlyCheckoutTimer);
       this.activeEarlyCheckoutTimer = null;

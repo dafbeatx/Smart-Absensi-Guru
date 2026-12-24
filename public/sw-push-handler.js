@@ -114,6 +114,7 @@
       requireInteraction: isCritical,
       vibrate: isCritical ? [250, 100, 250, 100, 250] : [180, 90, 180],
       data: {
+        id: payload.tag || null,
         url: sanitizedUrl,
         action_url: sanitizedUrl,
         actionType: payload.actionType || null,
@@ -132,11 +133,14 @@
             clientList[i].postMessage({
               type: 'SAGA_PUSH_RECEIVED',
               payload: {
+                id: payload.tag || ('push_' + Date.now()),
                 title: title,
                 body: body,
                 url: sanitizedUrl,
                 severity: severity,
                 eventType: payload.eventType || 'SYSTEM',
+                createdAt: new Date().toISOString(),
+                deltaOnly: true,
               },
             });
           } catch {
@@ -240,10 +244,17 @@
     if (msg.type === 'SCHEDULE_ATTENDANCE_REMINDER') {
       var tag = String(msg.tag || 'checkout-reminder');
       var rawDelay = Number(msg.delayMs);
-      var delayMs = Number.isFinite(rawDelay) && rawDelay > 0 ? Math.min(rawDelay, 30000) : 0;
 
       if (activeReminderTimers[tag]) {
         clearTimeout(activeReminderTimers[tag]);
+        delete activeReminderTimers[tag];
+      }
+
+      // Service Worker adalah ephemeral thread: jangan pernah memotong delay berjam-jam
+      // menjadi timer singkat (bug 30 detik lama). Pengingat harian jangka panjang ditangani
+      // oleh Cron server (/api/cron-attendance-alerts) dan timer foreground yang aktif.
+      if (!Number.isFinite(rawDelay) || rawDelay < 0 || rawDelay > 60000) {
+        return;
       }
 
       var title = typeof msg.title === 'string' && msg.title.trim() ? msg.title.trim() : 'Waktu Pulang Sekolah Tiba';
@@ -271,10 +282,10 @@
           .catch(function () {});
       };
 
-      if (delayMs <= 1000) {
+      if (rawDelay <= 1000) {
         fireReminder();
       } else {
-        activeReminderTimers[tag] = setTimeout(fireReminder, delayMs);
+        activeReminderTimers[tag] = setTimeout(fireReminder, rawDelay);
       }
     }
   });

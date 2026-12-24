@@ -127,7 +127,7 @@ export default async function handler(req: any, res: any) {
   // ── GET: Read Point History & Reward Decisions ───────────────────────────
   if (req.method === 'GET') {
     try {
-      const { user_id, month, type, period, limit: rawLimit, offset: rawOffset } = req.query || {};
+      const { user_id, month, type, period, scope, full, limit: rawLimit, offset: rawOffset } = req.query || {};
 
       // Jika meminta data keputusan reward Kepala Sekolah
       if (type === 'reward_decision') {
@@ -159,12 +159,19 @@ export default async function handler(req: any, res: any) {
         });
       }
 
-      const limit = Math.min(1000, Math.max(1, parseInt(rawLimit as string, 10) || 500));
+      const isAllScope = !user_id || user_id === 'ALL';
+      const defaultLimit = isAllScope ? 250 : 200;
+      const limit = Math.min(1000, Math.max(1, parseInt(rawLimit as string, 10) || defaultLimit));
       const offset = Math.max(0, parseInt(rawOffset as string, 10) || 0);
+      const wantFullPayload = full === '1' || full === 'true' || !isAllScope;
+
+      const selectColumns = wantFullPayload
+        ? 'id, user_id, teacher_name, date, points, activity_type, title, description, created_at, idempotency_key, status, voided_at, void_reason, source, occurred_at'
+        : 'id, user_id, teacher_name, date, points, activity_type, title, description, status, source, occurred_at, created_at';
 
       let query = serverSupabase
         .from('teacher_point_history')
-        .select('id, user_id, teacher_name, date, points, activity_type, title, description, created_at, idempotency_key, status, voided_at, void_reason, source, occurred_at')
+        .select(selectColumns)
         .order('date', { ascending: false })
         .order('created_at', { ascending: false })
         .range(offset, offset + limit - 1);
@@ -182,6 +189,14 @@ export default async function handler(req: any, res: any) {
         const lastDay = new Date(yr, mo, 0).getDate();
         const endDate = `${cleanMonth}-${String(lastDay).padStart(2, '0')}`;
         query = query.gte('date', startDate).lte('date', endDate);
+      } else if (isAllScope && scope !== 'all') {
+        // Default window untuk query 'ALL': bulan berjalan + 1 bulan sebelumnya (hemat Egress Beranda)
+        const wibToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+        const [wy, wm] = wibToday.split('-').map(Number);
+        const prevMo = wm === 1 ? 12 : wm - 1;
+        const prevYr = wm === 1 ? wy - 1 : wy;
+        const recentWindowStart = `${prevYr}-${String(prevMo).padStart(2, '0')}-01`;
+        query = query.gte('date', recentWindowStart);
       }
 
       const { data, error } = await query;

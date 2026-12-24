@@ -356,12 +356,25 @@ export async function runBroadcastWave1SecurityTestSuite(): Promise<TestSuiteRes
     });
     await sendPushHandler(spInternalOk.req, spInternalOk.res);
 
-    const spGuruBroadcastAttendance = createMockReqRes({
+    const spGuruPeerSpamBlocked = createMockReqRes({
       method: 'POST',
       headers: { authorization: `Bearer ${guruBToken}` },
       body: {
         eventType: 'ATTENDANCE',
         targetRoles: ['GURU', 'ADMIN', 'KEPSEK', 'OPERATOR'],
+        title: 'Presensi Masuk: Guru B Peer Spam',
+        body: 'Tidak boleh push ke sesama GURU.',
+        tag: 'att_checkin_usr_guru_b_spam',
+      },
+    });
+    await sendPushHandler(spGuruPeerSpamBlocked.req, spGuruPeerSpamBlocked.res);
+
+    const spGuruBroadcastAttendance = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${guruBToken}` },
+      body: {
+        eventType: 'ATTENDANCE',
+        targetRoles: ['ADMIN', 'KEPSEK', 'OPERATOR'],
         title: 'Presensi Masuk: Guru B',
         body: 'Guru B telah absen masuk pukul 07:01 WIB.',
         tag: 'att_checkin_usr_guru_b_0701',
@@ -374,7 +387,7 @@ export async function runBroadcastWave1SecurityTestSuite(): Promise<TestSuiteRes
       headers: { authorization: `Bearer ${adminToken}` },
       body: {
         eventType: 'ATTENDANCE',
-        targetRoles: ['GURU', 'ADMIN', 'KEPSEK', 'OPERATOR'],
+        targetRoles: ['ADMIN', 'KEPSEK', 'OPERATOR'],
         title: 'Presensi Masuk: Admin',
         body: 'Admin telah absen masuk pukul 07:02 WIB.',
         tag: 'att_checkin_usr_admin_1_0702',
@@ -387,7 +400,7 @@ export async function runBroadcastWave1SecurityTestSuite(): Promise<TestSuiteRes
       headers: { authorization: `Bearer ${guruBToken}` },
       body: {
         eventType: 'LEAVE',
-        targetRoles: ['GURU', 'ADMIN', 'KEPSEK', 'OPERATOR'],
+        targetRoles: ['ADMIN', 'KEPSEK', 'OPERATOR'],
         title: 'Info Izin Guru: Guru B',
         body: 'Guru B mengajukan SAKIT (2026-12-09).',
         tag: 'leave_bcast_sakit_usr_guru_b_1',
@@ -396,16 +409,17 @@ export async function runBroadcastWave1SecurityTestSuite(): Promise<TestSuiteRes
     await sendPushHandler(spGuruBroadcastLeave.req, spGuruBroadcastLeave.res);
 
     assert(
-      'Wave1 C-02 & C-04 + Wave5 CrossPhone Push: /api/send-push rejects VAPID as secret (401), blocks spoof/hijack (403), allows GURU ATTENDANCE/LEAVE school broadcasts without dropping consecutive teachers (200)',
+      'Wave1 C-02 & C-04 + Wave5 CrossPhone Push: /api/send-push rejects VAPID as secret (401), blocks spoof/peer-spam (403), allows supervisor ATTENDANCE/LEAVE alerts without dropping consecutive teachers (200)',
       spUnauth.getStatus() === 401 &&
         spSpoofGuru.getStatus() === 403 &&
         spGuruHybridTarget.getStatus() === 403 &&
+        spGuruPeerSpamBlocked.getStatus() === 403 &&
         spInternalOk.getStatus() === 200 &&
         spGuruBroadcastAttendance.getStatus() === 200 &&
         spSecondTeacherNotDropped.getStatus() === 200 &&
         spSecondTeacherNotDropped.getJson()?.skipped !== true &&
         spGuruBroadcastLeave.getStatus() === 200,
-      `unauth=${spUnauth.getStatus()}, spoof=${spSpoofGuru.getStatus()}, hybrid=${spGuruHybridTarget.getStatus()}, internal=${spInternalOk.getStatus()}, att=${spGuruBroadcastAttendance.getStatus()}, second=${spSecondTeacherNotDropped.getStatus()}(skip=${spSecondTeacherNotDropped.getJson()?.skipped}), leave=${spGuruBroadcastLeave.getStatus()}`
+      `unauth=${spUnauth.getStatus()}, spoof=${spSpoofGuru.getStatus()}, hybrid=${spGuruHybridTarget.getStatus()}, peerSpam=${spGuruPeerSpamBlocked.getStatus()}, internal=${spInternalOk.getStatus()}, att=${spGuruBroadcastAttendance.getStatus()}, second=${spSecondTeacherNotDropped.getStatus()}(skip=${spSecondTeacherNotDropped.getJson()?.skipped}), leave=${spGuruBroadcastLeave.getStatus()}`
     );
 
     // C-03 on /api/push-subscriptions

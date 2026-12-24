@@ -14,7 +14,6 @@ import {
 
 const PREFS_BASE_COLUMNS =
   'user_id, push_enabled, attendance_enabled, leave_enabled, schedule_enabled, announcement_enabled, critical_enabled, voice_enabled, sound_enabled, attendance_sound_enabled, chime_enabled, auto_greeting_enabled, quiet_hours_start, quiet_hours_end, updated_at';
-const PREFS_EXTENDED_COLUMNS = `${PREFS_BASE_COLUMNS}, voice_config`;
 
 const ALLOWED_AUDIENCES = new Set([
   'ALL',
@@ -89,31 +88,6 @@ const audienceCacheByClient = new WeakMap<
   object,
   Map<string, { data: ServerAudienceContext; expiresAt: number }>
 >();
-const missingHomeroomTableByClient = new WeakMap<object, boolean>();
-const missingVoiceConfigColByClient = new WeakMap<object, boolean>();
-
-function isMissingRelationErr(err: any): boolean {
-  if (!err) return false;
-  const code = String(err.code || '').toUpperCase();
-  const msg = String(err.message || '').toLowerCase();
-  return (
-    code === '42P01' ||
-    code === 'PGRST205' ||
-    msg.includes('could not find the table') ||
-    msg.includes('does not exist')
-  );
-}
-
-function isMissingVoiceConfigErr(err: any): boolean {
-  if (!err) return false;
-  const code = String(err.code || '').toUpperCase();
-  const msg = String(err.message || '').toLowerCase();
-  return (
-    code === '42703' ||
-    code === 'PGRST204' ||
-    (msg.includes('voice_config') && (msg.includes('does not exist') || msg.includes('schema cache')))
-  );
-}
 
 async function loadServerAudienceContext(userId: string, role: string): Promise<ServerAudienceContext> {
   const cacheKey = `${userId}::${role}`;
@@ -126,42 +100,32 @@ async function loadServerAudienceContext(userId: string, role: string): Promise<
     }
   }
 
-  const skipHomeroomTable = missingHomeroomTableByClient.get(clientObj) === true;
-
-  const [userRes, homeroomRes, schedRes] = await Promise.all([
+  // Tabel homeroom_assignments belum tersedia di produksi: hindari HTTP 404 pada setiap cold start
+  // dengan mendeteksi wali kelas melalui users.position serta kelas ajar dari teaching_schedules.
+  const [userRes, schedRes] = await Promise.all([
     serverSupabase
       .from('users')
       .select('id, role, position, teaching_assignment')
       .eq('id', userId)
       .maybeSingle(),
-    skipHomeroomTable
-      ? Promise.resolve({ data: [], error: null })
-      : serverSupabase
-          .from('homeroom_assignments')
-          .select('class_name, is_active')
-          .eq('teacher_id', userId)
-          .eq('is_active', true),
     serverSupabase
       .from('teaching_schedules')
       .select('class_name')
       .eq('teacher_user_id', userId),
   ]);
 
-  if (!skipHomeroomTable && isMissingRelationErr(homeroomRes?.error)) {
-    missingHomeroomTableByClient.set(clientObj, true);
-  }
-
-  const homerooms = (homeroomRes.data || []).map((h: any) => h.class_name).filter(Boolean);
   const schedClasses = (schedRes.data || []).map((s: any) => s.class_name).filter(Boolean);
+  const rawPosition = String(userRes.data?.position || '');
+  const isHomeroomByPos = /wali\s*kelas|homeroom/i.test(rawPosition);
 
   const ctx: ServerAudienceContext = {
     userId,
     userRole: role || userRes.data?.role,
     teachingAssignment: userRes.data?.teaching_assignment ?? null,
     position: userRes.data?.position ?? null,
-    isHomeroomTeacher: (homeroomRes.data || []).length > 0,
-    homeroomClass: homerooms[0] || null,
-    scheduleClassNames: [...homerooms, ...schedClasses],
+    isHomeroomTeacher: isHomeroomByPos,
+    homeroomClass: isHomeroomByPos ? rawPosition : null,
+    scheduleClassNames: schedClasses,
   };
 
   if (!clientCache) {
@@ -203,7 +167,19 @@ export async function handleNotificationsCloud(req: any, res: any) {
   try {
     // ── 1. LIST NOTIFICATIONS FOR AUTHENTICATED USER ────────────────────────────────
     if (req.method === 'GET' && action === 'list') {
-      const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+      const rawSince = typeof req.query?.since === 'string' ? req.query.since.trim() : '';
+      const sinceMs = rawSince ? Date.parse(rawSince) : NaN;
+      const hasValidSince = Number.isFinite(sinceMs) && sinceMs > 0;
+      const windowCutoffIso = hasValidSince
+        ? new Date(sinceMs).toISOString()
+        : new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
+      const requestedLimit = parseInt(String(req.query?.limit || ''), 10);
+      const safeLimit = Number.isFinite(requestedLimit)
+        ? Math.min(60, Math.max(1, requestedLimit))
+        : hasValidSince
+        ? 30
+        : 35;
+
       const [audCtx, readsRes, notifRes] = await Promise.all([
         loadServerAudienceContext(userId, userRole),
         serverSupabase
@@ -211,12 +187,14 @@ export async function handleNotificationsCloud(req: any, res: any) {
           .select('notification_id')
           .eq('user_id', userId)
           .limit(200),
-        serverSupabase
-          .from('notifications')
-          .select(NOTIF_SELECT_COLS)
-          .gte('created_at', thirtyDaysAgo)
-          .order('created_at', { ascending: false })
-          .limit(60),
+        (() => {
+          const baseNotifQuery = serverSupabase.from('notifications').select(NOTIF_SELECT_COLS);
+          const filteredQuery =
+            hasValidSince && typeof (baseNotifQuery as any).gt === 'function'
+              ? (baseNotifQuery as any).gt('created_at', windowCutoffIso)
+              : baseNotifQuery.gte('created_at', windowCutoffIso);
+          return filteredQuery.order('created_at', { ascending: false }).limit(safeLimit);
+        })(),
       ]);
 
       if (notifRes.error) {
@@ -234,6 +212,9 @@ export async function handleNotificationsCloud(req: any, res: any) {
 
       for (const n of notifRes.data || []) {
         if (n.expires_at && new Date(n.expires_at).getTime() < nowMs) {
+          continue;
+        }
+        if (hasValidSince && n.created_at && Date.parse(String(n.created_at)) <= sinceMs) {
           continue;
         }
         if (!matchesServerNotificationAudience(audCtx, n)) {
@@ -257,6 +238,8 @@ export async function handleNotificationsCloud(req: any, res: any) {
         success: true,
         notifications: filtered,
         readIds: Array.from(dbReadIds),
+        delta: hasValidSince,
+        serverTime: new Date(nowMs).toISOString(),
       });
     }
 
@@ -529,24 +512,11 @@ export async function handleNotificationsCloud(req: any, res: any) {
 
     // ── 7. GET NOTIFICATION & VOICE PREFERENCES ──────────────────────────────────────
     if (req.method === 'GET' && action === 'get_preferences') {
-      const clientObj = serverSupabase as unknown as object;
-      const skipVoiceConfig = missingVoiceConfigColByClient.get(clientObj) === true;
-
-      let queryRes = await serverSupabase
+      const queryRes = await serverSupabase
         .from('notification_preferences')
-        .select(skipVoiceConfig ? PREFS_BASE_COLUMNS : PREFS_EXTENDED_COLUMNS)
+        .select(PREFS_BASE_COLUMNS)
         .eq('user_id', userId)
         .maybeSingle();
-
-      if (!skipVoiceConfig && isMissingVoiceConfigErr(queryRes.error)) {
-        // Remember missing voice_config column per instance to prevent repeated HTTP 400 log spam
-        missingVoiceConfigColByClient.set(clientObj, true);
-        queryRes = await serverSupabase
-          .from('notification_preferences')
-          .select(PREFS_BASE_COLUMNS)
-          .eq('user_id', userId)
-          .maybeSingle();
-      }
 
       if (queryRes.error) {
         return res.status(500).json({
@@ -655,24 +625,11 @@ export async function handleNotificationsCloud(req: any, res: any) {
         }
       });
 
-      if (rawPrefs.voice_config && typeof rawPrefs.voice_config === 'object') {
-        mergedRow.voice_config = rawPrefs.voice_config;
-      }
-
-      let upsertRes = await serverSupabase
+      const upsertRes = await serverSupabase
         .from('notification_preferences')
         .upsert(mergedRow, { onConflict: 'user_id' })
-        .select(PREFS_EXTENDED_COLUMNS)
+        .select(PREFS_BASE_COLUMNS)
         .single();
-
-      if (upsertRes.error && upsertRes.error.code === '42703') {
-        delete mergedRow.voice_config;
-        upsertRes = await serverSupabase
-          .from('notification_preferences')
-          .upsert(mergedRow, { onConflict: 'user_id' })
-          .select(PREFS_BASE_COLUMNS)
-          .single();
-      }
 
       if (upsertRes.error) {
         return res.status(500).json({
