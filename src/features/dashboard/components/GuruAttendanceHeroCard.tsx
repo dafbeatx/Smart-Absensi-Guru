@@ -153,7 +153,7 @@ export const GuruAttendanceHeroCard: React.FC<GuruAttendanceHeroCardProps> = ({
         >
           <CalendarCheck2 className="w-4 h-4 text-[#DEF022] shrink-0" aria-hidden="true" />
           <span className="truncate">
-            Presensi libur dibuka khusus{holidayOpenName ? ` · ${holidayOpenName}` : ''}
+            Presensi dibuka khusus{holidayOpenName ? ` · ${holidayOpenName}` : ''}
           </span>
         </div>
       ) : null}

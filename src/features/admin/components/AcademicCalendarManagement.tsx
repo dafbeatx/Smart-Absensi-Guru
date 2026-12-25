@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   AlertTriangle,
   Ban,
@@ -27,21 +27,30 @@ import {
 import { ProviderFactory } from '../../../providers/provider-factory';
 import { useToastStore } from '../../../store/useToastStore';
 import { useAuthStore } from '../../../store/useAuthStore';
+import { useSettingsStore } from '../../../store/useSettingsStore';
 import { NotificationService } from '../../../services/notification-permission.service';
 import { Modal } from '../../../components/ui/Modal';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import type { HolidayRecord, HolidayType } from '../../../types/database.types';
 import {
+  doesDateRangeIncludeSaturday,
+  doesDateRangeIncludeWeekend,
   formatHolidayDateRange,
+  getIsoDateDayOfWeek,
   getTodayDateInJakarta,
+  getUpcomingSaturdaysWib,
   isHolidayRangeMatch,
   isOfficialHolidayEntry,
 } from '../../../utils/time.utils';
 
+const DAY_NAMES_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'] as const;
+
 export const AcademicCalendarManagement: React.FC = () => {
   const { token } = useAuthStore();
   const { showToast } = useToastStore();
+  const { settings } = useSettingsStore();
+  const saturdayIsHoliday = settings?.saturday_is_holiday !== false;
 
   const [holidays, setHolidays] = useState<HolidayRecord[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -90,6 +99,49 @@ export const AcademicCalendarManagement: React.FC = () => {
   // Delete modal state
   const [deletingHoliday, setDeletingHoliday] = useState<HolidayRecord | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // Exclude-Saturday quick modal state
+  const upcomingSaturdays = useMemo(() => getUpcomingSaturdaysWib(4, todayWib), [todayWib]);
+  const defaultNextSaturday = upcomingSaturdays[0]?.dateIso || todayWib;
+  const [isSaturdayModalOpen, setIsSaturdayModalOpen] = useState(false);
+  const [satExcludeDate, setSatExcludeDate] = useState<string>(defaultNextSaturday);
+  const [satExcludeName, setSatExcludeName] = useState<string>('Masuk Khusus Hari Sabtu');
+  const [satExcludeType, setSatExcludeType] = useState<HolidayType>('OTHER');
+  const [satExcludeDesc, setSatExcludeDesc] = useState<string>('');
+  const [isSavingSatExclude, setIsSavingSatExclude] = useState(false);
+
+  const saturdayExceptions = useMemo(
+    () =>
+      holidays
+        .filter((h) => Boolean(h.allow_attendance) && doesDateRangeIncludeSaturday(h.date, h.end_date))
+        .sort((a, b) => a.date.localeCompare(b.date)),
+    [holidays]
+  );
+
+  const upcomingSaturdayExceptions = useMemo(
+    () =>
+      saturdayExceptions.filter((h) => {
+        const effEnd = h.end_date && h.end_date >= h.date ? h.end_date : h.date;
+        return effEnd >= todayWib;
+      }),
+    [saturdayExceptions, todayWib]
+  );
+
+  const selectedSatDayOfWeek = useMemo(() => getIsoDateDayOfWeek(satExcludeDate), [satExcludeDate]);
+  const isSelectedDateSaturday = selectedSatDayOfWeek === 6;
+
+  const existingEntriesOnSelectedSat = useMemo(
+    () => (satExcludeDate ? holidays.filter((h) => isHolidayRangeMatch(h, satExcludeDate)) : []),
+    [holidays, satExcludeDate]
+  );
+  const activeOpenEntryOnSelectedSat = useMemo(
+    () => existingEntriesOnSelectedSat.find((h) => Boolean(h.allow_attendance)) || null,
+    [existingEntriesOnSelectedSat]
+  );
+  const closedEntryOnSelectedSat = useMemo(
+    () => existingEntriesOnSelectedSat.find((h) => !h.allow_attendance) || null,
+    [existingEntriesOnSelectedSat]
+  );
 
   const dispatchCalendarSyncEvents = () => {
     if (typeof window !== 'undefined') {
@@ -193,7 +245,7 @@ export const AcademicCalendarManagement: React.FC = () => {
         type: formData.type,
         category_type: formData.category_type,
         is_holiday: isHolidayCategory,
-        allow_attendance: isHolidayCategory ? formData.allow_attendance : false,
+        allow_attendance: Boolean(formData.allow_attendance),
         description: formData.description.trim() || undefined,
       };
 
@@ -228,8 +280,14 @@ export const AcademicCalendarManagement: React.FC = () => {
     }
   };
 
+  const canToggleAttendance = (item: HolidayRecord): boolean =>
+    isOfficialHolidayEntry(item) ||
+    doesDateRangeIncludeWeekend(item.date, item.end_date) ||
+    Boolean(item.allow_attendance);
+
   const handleToggleAttendance = async (item: HolidayRecord) => {
-    if (!isOfficialHolidayEntry(item) || togglingId === item.id) return;
+    if (!canToggleAttendance(item) || togglingId === item.id) return;
+    const isOfficial = isOfficialHolidayEntry(item);
     const nextValue = !item.allow_attendance;
     setTogglingId(item.id);
     try {
@@ -247,17 +305,103 @@ export const AcademicCalendarManagement: React.FC = () => {
       setHolidays((prev) => prev.map((h) => (h.id === item.id ? { ...h, ...updated, allow_attendance: nextValue } : h)));
       showToast(
         nextValue ? 'success' : 'info',
-        nextValue ? 'Presensi Saat Libur Dibuka' : 'Presensi Saat Libur Ditutup',
         nextValue
-          ? `Guru diizinkan melakukan presensi selama "${item.name}".`
-          : `Presensi masuk kembali dikunci selama "${item.name}".`
+          ? isOfficial
+            ? 'Presensi Saat Libur Dibuka'
+            : 'Pengecualian Libur Sabtu Aktif'
+          : isOfficial
+            ? 'Presensi Saat Libur Ditutup'
+            : 'Pengecualian Libur Sabtu Dimatikan',
+        nextValue
+          ? `Guru diizinkan melakukan presensi pada "${item.name}".`
+          : `Presensi kembali mengikuti jadwal libur standar untuk "${item.name}".`
       );
       dispatchCalendarSyncEvents();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Gagal mengubah status presensi hari libur.';
+      const msg = err instanceof Error ? err.message : 'Gagal mengubah status presensi kalender.';
       showToast('error', 'Gagal Mengubah Status', msg);
     } finally {
       setTogglingId(null);
+    }
+  };
+
+  const handleOpenSaturdayModal = (prefillDate?: string) => {
+    const target = prefillDate && getIsoDateDayOfWeek(prefillDate) === 6 ? prefillDate : defaultNextSaturday;
+    setSatExcludeDate(target);
+    setSatExcludeName('Masuk Khusus Hari Sabtu');
+    setSatExcludeType('OTHER');
+    setSatExcludeDesc('');
+    setIsSaturdayModalOpen(true);
+  };
+
+  const handleSaveSaturdayExclusion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isSelectedDateSaturday) {
+      showToast('error', 'Tanggal Bukan Hari Sabtu', 'Pilih tanggal yang jatuh pada hari Sabtu.');
+      return;
+    }
+
+    setIsSavingSatExclude(true);
+    try {
+      const provider = ProviderFactory.getProvider();
+
+      if (activeOpenEntryOnSelectedSat) {
+        // Already open -> no duplicate needed
+        showToast(
+          'info',
+          'Sudah Dikecualikan',
+          `Presensi pada ${formatHolidayDateRange(satExcludeDate)} sudah aktif.`
+        );
+        setIsSavingSatExclude(false);
+        return;
+      }
+
+      if (closedEntryOnSelectedSat) {
+        // Upgrade existing entry on that Saturday to allow_attendance = true (no duplicate row)
+        if (provider.toggleHolidayAttendance) {
+          await provider.toggleHolidayAttendance(closedEntryOnSelectedSat.id, true, token || undefined);
+        } else {
+          await provider.updateHoliday(
+            closedEntryOnSelectedSat.id,
+            { allow_attendance: true },
+            token || undefined
+          );
+        }
+        showToast(
+          'success',
+          'Hari Sabtu Dikecualikan',
+          `Presensi dibuka pada ${formatHolidayDateRange(satExcludeDate)} untuk "${closedEntryOnSelectedSat.name}".`
+        );
+      } else {
+        const cleanName = satExcludeName.trim() || 'Masuk Khusus Hari Sabtu';
+        await provider.createHoliday(
+          {
+            date: satExcludeDate,
+            end_date: satExcludeDate,
+            name: cleanName,
+            type: satExcludeType,
+            category_type: 'SCHEDULE',
+            is_holiday: false,
+            allow_attendance: true,
+            description: satExcludeDesc.trim() || 'Pengecualian khusus hari Sabtu (presensi guru dibuka).',
+          },
+          token || undefined
+        );
+        showToast(
+          'success',
+          'Hari Sabtu Dikecualikan',
+          `Presensi guru resmi dibuka khusus pada ${formatHolidayDateRange(satExcludeDate)}.`
+        );
+      }
+
+      await fetchHolidays(true);
+      dispatchCalendarSyncEvents();
+      setIsSaturdayModalOpen(false);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Gagal menyimpan pengecualian hari Sabtu.';
+      showToast('error', 'Gagal Menyimpan', msg);
+    } finally {
+      setIsSavingSatExclude(false);
     }
   };
 
@@ -383,20 +527,31 @@ export const AcademicCalendarManagement: React.FC = () => {
   // Helper formatting for operational attendance impact badge
   const getAttendanceImpactBadge = (item: HolidayRecord) => {
     const isSchedule = !isOfficialHolidayEntry(item);
+    const touchesSaturday = doesDateRangeIncludeSaturday(item.date, item.end_date);
 
-    if (isSchedule) {
-      return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-          <span>Tetap Masuk (Presensi Aktif)</span>
-        </span>
-      );
-    }
     if (item.allow_attendance) {
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
           <CalendarCheck2 className="w-3.5 h-3.5 shrink-0" />
-          <span>Presensi Dibuka Khusus (ON)</span>
+          <span>
+            {isSchedule ? 'Sabtu/Libur Dikecualikan (Presensi ON)' : 'Presensi Dibuka Khusus (ON)'}
+          </span>
+        </span>
+      );
+    }
+    if (isSchedule) {
+      if (touchesSaturday && saturdayIsHoliday) {
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+            <Ban className="w-3.5 h-3.5 shrink-0" />
+            <span>Agenda di Hari Sabtu (Presensi Libur OFF)</span>
+          </span>
+        );
+      }
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+          <span>Tetap Masuk (Presensi Aktif)</span>
         </span>
       );
     }
@@ -510,6 +665,20 @@ export const AcademicCalendarManagement: React.FC = () => {
             <span>Segarkan Kalender</span>
           </button>
 
+          <button
+            type="button"
+            onClick={() => handleOpenSaturdayModal()}
+            className="min-h-11 text-xs sm:text-sm py-2 px-3.5 bg-emerald-50 hover:bg-emerald-100 text-[#0D5C46] font-semibold rounded-xl border border-emerald-200 flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <CalendarCheck2 className="w-4 h-4 shrink-0" />
+            <span>Kecualikan Hari Sabtu</span>
+            {upcomingSaturdayExceptions.length > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-[#0D5C46] text-white text-[11px] font-bold tabular-nums leading-none">
+                {upcomingSaturdayExceptions.length}
+              </span>
+            )}
+          </button>
+
           <Button
             variant="primary"
             onClick={() => handleOpenAdd()}
@@ -519,6 +688,39 @@ export const AcademicCalendarManagement: React.FC = () => {
             <span>Tambah Kalender</span>
           </Button>
         </div>
+      </div>
+
+      {/* Strip Status Sabtu & Pengecualian Aktif */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-3 rounded-2xl bg-emerald-50/60 border border-emerald-200/80">
+        <div className="min-w-0 space-y-0.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-slate-900">
+              Status Hari Sabtu: {saturdayIsHoliday ? 'Libur Rutin' : 'Masuk Normal'}
+            </span>
+            {upcomingSaturdayExceptions.length > 0 && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-[#0D5C46] text-white">
+                {upcomingSaturdayExceptions.length} Sabtu dikecualikan
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            {upcomingSaturdayExceptions.length > 0
+              ? `Presensi dibuka khusus pada: ${upcomingSaturdayExceptions
+                  .slice(0, 3)
+                  .map((ex) => formatHolidayDateRange(ex.date, ex.end_date))
+                  .join(', ')}${upcomingSaturdayExceptions.length > 3 ? ` (+${upcomingSaturdayExceptions.length - 3} lainnya)` : ''}.`
+              : saturdayIsHoliday
+                ? 'Semua hari Sabtu otomatis libur kecuali tanggal Sabtu yang Anda kecualikan di kalender.'
+                : 'Sabtu rutin diset masuk di Pengaturan Sistem.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => handleOpenSaturdayModal()}
+          className="min-h-10 px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-100/70 text-[#0D5C46] border border-emerald-300 text-xs font-semibold shrink-0 transition-colors cursor-pointer"
+        >
+          Kelola Pengecualian Sabtu
+        </button>
       </div>
 
       {/* View Selector & Summary */}
@@ -623,7 +825,8 @@ export const AcademicCalendarManagement: React.FC = () => {
               const isSaturday = (firstDay + idx) % 7 === 5;
               const holiday = pickCellHoliday(dateIso);
               const isSchedule = holiday ? !isOfficialHolidayEntry(holiday) : false;
-              const isOpenHoliday = Boolean(holiday && !isSchedule && holiday.allow_attendance);
+              const isOpenOverride = Boolean(holiday && holiday.allow_attendance);
+              const isSaturdayClosedSchedule = Boolean(holiday && isSchedule && !isOpenOverride && isSaturday && saturdayIsHoliday);
 
               return (
                 <button
@@ -632,16 +835,20 @@ export const AcademicCalendarManagement: React.FC = () => {
                   onClick={() => {
                     if (holiday) {
                       handleOpenEdit(holiday);
+                    } else if (isSaturday && saturdayIsHoliday) {
+                      handleOpenSaturdayModal(dateIso);
                     } else {
                       handleOpenAdd(dateIso);
                     }
                   }}
                   className={`min-h-20 sm:min-h-24 p-1.5 sm:p-2 rounded-xl border transition-all cursor-pointer flex flex-col justify-between text-left group ${
                     holiday
-                      ? isSchedule
-                        ? 'bg-blue-50/80 border-blue-200 hover:border-blue-400'
-                        : isOpenHoliday
+                      ? isOpenOverride
                         ? 'bg-emerald-50/90 border-emerald-300 hover:border-emerald-500'
+                        : isSaturdayClosedSchedule
+                        ? 'bg-amber-50/70 border-amber-200 hover:border-amber-400'
+                        : isSchedule
+                        ? 'bg-blue-50/80 border-blue-200 hover:border-blue-400'
                         : holiday.type === 'CUTI_BERSAMA'
                         ? 'bg-amber-50/80 border-amber-200 hover:border-amber-400'
                         : 'bg-red-50/80 border-red-200 hover:border-red-400'
@@ -656,10 +863,10 @@ export const AcademicCalendarManagement: React.FC = () => {
                     <span
                       className={`text-xs font-bold w-6 h-6 rounded-full flex items-center justify-center ${
                         holiday
-                          ? isSchedule
-                            ? 'bg-blue-600 text-white'
-                            : isOpenHoliday
+                          ? isOpenOverride
                             ? 'bg-[#0D5C46] text-white'
+                            : isSchedule
+                            ? 'bg-blue-600 text-white'
                             : 'bg-white shadow-xs text-slate-900'
                           : isSunday
                           ? 'text-red-600'
@@ -681,10 +888,14 @@ export const AcademicCalendarManagement: React.FC = () => {
                         {holiday.name}
                       </p>
                       <p className="text-[10px] font-semibold hidden sm:block">
-                        {isSchedule ? (
+                        {isOpenOverride ? (
+                          <span className="text-[#0D5C46]">
+                            {isSaturday ? 'Sabtu Masuk ON' : 'Presensi ON'}
+                          </span>
+                        ) : isSaturdayClosedSchedule ? (
+                          <span className="text-amber-800">Sabtu Libur</span>
+                        ) : isSchedule ? (
                           <span className="text-blue-700">Tetap Masuk</span>
-                        ) : isOpenHoliday ? (
-                          <span className="text-[#0D5C46]">Presensi ON</span>
                         ) : (
                           <span className="text-red-600">Libur Resmi</span>
                         )}
@@ -692,7 +903,7 @@ export const AcademicCalendarManagement: React.FC = () => {
                     </div>
                   ) : (
                     <span className="text-[11px] text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity font-medium hidden sm:inline">
-                      + Agenda
+                      {isSaturday && saturdayIsHoliday ? '+ Buka Sabtu' : '+ Agenda'}
                     </span>
                   )}
                 </button>
@@ -743,6 +954,7 @@ export const AcademicCalendarManagement: React.FC = () => {
               <div className="md:hidden space-y-3">
                 {filteredHolidays.map((item) => {
                   const isOfficialHoliday = isOfficialHolidayEntry(item);
+                  const isToggleable = canToggleAttendance(item);
                   const isOpen = Boolean(item.allow_attendance);
                   const isBusy = togglingId === item.id;
                   return (
@@ -768,14 +980,20 @@ export const AcademicCalendarManagement: React.FC = () => {
 
                       <div>{getAttendanceImpactBadge(item)}</div>
 
-                      {isOfficialHoliday && (
+                      {isToggleable && (
                         <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5">
                           <div className="min-w-0">
                             <p className="text-xs font-semibold text-slate-800">
-                              Buka Presensi Saat Libur
+                              {isOfficialHoliday
+                                ? 'Buka Presensi Saat Libur'
+                                : 'Kecualikan Libur Sabtu / Akhir Pekan'}
                             </p>
                             <p className="text-xs text-slate-600">
-                              {isOpen ? 'ON — Guru dapat absen' : 'OFF — Presensi masuk ditutup'}
+                              {isOpen
+                                ? 'ON — Guru dapat absen'
+                                : isOfficialHoliday
+                                  ? 'OFF — Presensi masuk ditutup'
+                                  : 'OFF — Mengikuti libur akhir pekan'}
                             </p>
                           </div>
                           <button
@@ -836,7 +1054,7 @@ export const AcademicCalendarManagement: React.FC = () => {
                   </thead>
                   <tbody className="divide-y divide-slate-100 bg-white font-medium">
                     {filteredHolidays.map((item) => {
-                      const isOfficialHoliday = isOfficialHolidayEntry(item);
+                      const isToggleable = canToggleAttendance(item);
                       const isOpen = Boolean(item.allow_attendance);
                       const isBusy = togglingId === item.id;
                       return (
@@ -853,7 +1071,7 @@ export const AcademicCalendarManagement: React.FC = () => {
                           <td className="py-3 px-4">{getTypeBadge(item)}</td>
                           <td className="py-3 px-4">{getAttendanceImpactBadge(item)}</td>
                           <td className="py-3 px-4 text-center">
-                            {isOfficialHoliday ? (
+                            {isToggleable ? (
                               <div className="inline-flex items-center gap-2">
                                 <button
                                   type="button"
@@ -1075,21 +1293,35 @@ export const AcademicCalendarManagement: React.FC = () => {
             </select>
           </div>
 
-          {formData.category_type === 'HOLIDAY' && (
+          {(formData.category_type === 'HOLIDAY' ||
+            doesDateRangeIncludeWeekend(formData.date, formData.end_date) ||
+            formData.allow_attendance) && (
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 flex items-start justify-between gap-3">
               <div className="space-y-1 min-w-0">
-                <p className="text-sm font-bold text-slate-900">Buka Presensi Saat Libur</p>
+                <p className="text-sm font-bold text-slate-900">
+                  {formData.category_type === 'HOLIDAY'
+                    ? 'Buka Presensi Saat Libur'
+                    : 'Kecualikan Libur Sabtu / Akhir Pekan'}
+                </p>
                 <p className="text-xs text-slate-600 leading-relaxed">
                   {formData.allow_attendance
-                    ? 'Aktif (ON): Guru tetap diizinkan melakukan presensi masuk dan pulang pada rentang tanggal libur ini.'
-                    : 'Nonaktif (OFF): Seluruh presensi masuk guru dikunci selama rentang tanggal libur ini.'}
+                    ? formData.category_type === 'HOLIDAY'
+                      ? 'Aktif (ON): Guru tetap diizinkan melakukan presensi masuk dan pulang pada rentang tanggal libur ini.'
+                      : 'Aktif (ON): Tanggal Sabtu / akhir pekan di rentang agenda ini dikecualikan dari libur rutin sehingga guru tetap bisa presensi.'
+                    : formData.category_type === 'HOLIDAY'
+                      ? 'Nonaktif (OFF): Seluruh presensi masuk guru dikunci selama rentang tanggal libur ini.'
+                      : 'Nonaktif (OFF): Jika agenda jatuh pada hari Sabtu/Minggu yang libur, presensi tetap tertutup mengikuti pengaturan akhir pekan.'}
                 </p>
               </div>
               <button
                 type="button"
                 role="switch"
                 aria-checked={formData.allow_attendance}
-                aria-label="Buka Presensi Saat Libur"
+                aria-label={
+                  formData.category_type === 'HOLIDAY'
+                    ? 'Buka Presensi Saat Libur'
+                    : 'Kecualikan Libur Sabtu atau Akhir Pekan'
+                }
                 onClick={() =>
                   setFormData((prev) => ({
                     ...prev,
@@ -1209,6 +1441,201 @@ export const AcademicCalendarManagement: React.FC = () => {
             </Button>
           </div>
         </div>
+      </Modal>
+
+      {/* Exclude Specific Saturday Modal */}
+      <Modal
+        isOpen={isSaturdayModalOpen}
+        onClose={() => {
+          if (!isSavingSatExclude) setIsSaturdayModalOpen(false);
+        }}
+        title="Kecualikan Khusus Hari Sabtu"
+        mobileFullscreen
+      >
+        <form onSubmit={handleSaveSaturdayExclusion} className="space-y-4">
+          <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5 text-xs text-emerald-950 leading-relaxed">
+            Pilih tanggal hari <strong>Sabtu</strong> tertentu yang tetap mewajibkan presensi (misalnya pembagian rapor, rapat dinas, atau piket). Sabtu minggu lainnya tetap mengikuti status libur rutin.
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-slate-800">
+              Pilihan Cepat Sabtu Terdekat
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {upcomingSaturdays.map((opt) => {
+                const isSelected = satExcludeDate === opt.dateIso;
+                const alreadyOpen = holidays.some(
+                  (h) => Boolean(h.allow_attendance) && isHolidayRangeMatch(h, opt.dateIso)
+                );
+                return (
+                  <button
+                    key={opt.dateIso}
+                    type="button"
+                    onClick={() => setSatExcludeDate(opt.dateIso)}
+                    className={`min-h-11 px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#0D5C46] text-white border-[#0D5C46]'
+                        : 'bg-white text-slate-800 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    {alreadyOpen && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                          isSelected ? 'bg-[#DEF022] text-[#0B291F]' : 'bg-emerald-100 text-emerald-800'
+                        }`}
+                      >
+                        ON
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <Input
+            label="Atau Pilih Tanggal Hari Sabtu Lainnya"
+            type="date"
+            required
+            value={satExcludeDate}
+            onChange={(e) => setSatExcludeDate(e.target.value)}
+          />
+
+          {satExcludeDate && !isSelectedDateSaturday && (
+            <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-xs font-semibold text-red-800">
+              Tanggal yang dipilih adalah hari{' '}
+              {selectedSatDayOfWeek !== null ? DAY_NAMES_ID[selectedSatDayOfWeek] : 'tidak valid'}. Silakan pilih tanggal yang jatuh pada hari Sabtu.
+            </div>
+          )}
+
+          {isSelectedDateSaturday && activeOpenEntryOnSelectedSat && (
+            <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5 space-y-2.5">
+              <div className="flex items-start gap-2">
+                <CalendarCheck2 className="w-4 h-4 text-[#0D5C46] shrink-0 mt-0.5" />
+                <div className="text-xs text-emerald-950 leading-relaxed">
+                  <strong>Presensi Sabtu ini sudah dibuka</strong> melalui:{' '}
+                  <strong>{activeOpenEntryOnSelectedSat.name}</strong>.
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                className="w-full min-h-11"
+                disabled={togglingId === activeOpenEntryOnSelectedSat.id}
+                isLoading={togglingId === activeOpenEntryOnSelectedSat.id}
+                onClick={() => void handleToggleAttendance(activeOpenEntryOnSelectedSat)}
+              >
+                Batalkan Pengecualian (Kunci Kembali)
+              </Button>
+            </div>
+          )}
+
+          {isSelectedDateSaturday && !activeOpenEntryOnSelectedSat && closedEntryOnSelectedSat && (
+            <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-950 leading-relaxed">
+              Sudah terdapat entri kalender pada tanggal ini:{' '}
+              <strong>{closedEntryOnSelectedSat.name}</strong>. Klik{' '}
+              <strong>Aktifkan Presensi Sabtu Ini</strong> untuk langsung membuka presensi pada entri tersebut tanpa membuat data ganda.
+            </div>
+          )}
+
+          {isSelectedDateSaturday && !activeOpenEntryOnSelectedSat && !closedEntryOnSelectedSat && (
+            <div className="space-y-3">
+              <Input
+                label="Nama Kegiatan / Alasan Masuk Sabtu"
+                type="text"
+                required
+                placeholder="Contoh: Pembagian Rapor Semester 1 / Rapat Dinas"
+                value={satExcludeName}
+                onChange={(e) => setSatExcludeName(e.target.value)}
+              />
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Kategori Kegiatan
+                </label>
+                <select
+                  value={satExcludeType}
+                  onChange={(e) => setSatExcludeType(e.target.value as HolidayType)}
+                  className="w-full min-h-11 text-base sm:text-sm font-semibold px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-[#0D5C46] cursor-pointer"
+                >
+                  <option value="OTHER">Kegiatan Sekolah / Pembagian Rapor</option>
+                  <option value="RAPAT">Rapat Dinas / Koordinasi Guru</option>
+                  <option value="UJIAN">Pelaksanaan Ujian Sekolah</option>
+                  <option value="WORKSHOP">Workshop / Pelatihan Guru</option>
+                  <option value="UPACARA">Upacara / Peringatan Hari Besar</option>
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Keterangan Tambahan (Opsional)
+                </label>
+                <textarea
+                  rows={2}
+                  className="w-full text-base sm:text-sm font-medium p-3 rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-[#0D5C46]"
+                  placeholder="Contoh: Kehadiran guru wajib presensi masuk sebelum jam 07.30 WIB..."
+                  value={satExcludeDesc}
+                  onChange={(e) => setSatExcludeDesc(e.target.value)}
+                />
+              </div>
+            </div>
+          )}
+
+          {saturdayExceptions.length > 0 && (
+            <div className="pt-2 border-t border-slate-100 space-y-2">
+              <p className="text-xs font-bold text-slate-800">
+                Daftar Sabtu yang Sedang Dikecualikan ({saturdayExceptions.length})
+              </p>
+              <div className="space-y-2 max-h-48 overflow-y-auto">
+                {saturdayExceptions.map((ex) => (
+                  <div
+                    key={ex.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/50 px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-900 truncate">{ex.name}</p>
+                      <p className="text-xs text-slate-600">
+                        {formatHolidayDateRange(ex.date, ex.end_date)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={togglingId === ex.id}
+                      onClick={() => void handleToggleAttendance(ex)}
+                      className="min-h-9 px-3 rounded-lg bg-white hover:bg-red-50 text-red-700 border border-slate-200 text-xs font-semibold shrink-0 cursor-pointer disabled:opacity-60"
+                    >
+                      {togglingId === ex.id ? 'Menyimpan...' : 'Tutup'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="sticky bottom-0 bg-white pt-3 pb-1 border-t border-slate-100 flex items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              className="flex-1 min-h-11"
+              disabled={isSavingSatExclude}
+              onClick={() => setIsSaturdayModalOpen(false)}
+            >
+              Tutup
+            </Button>
+            {!activeOpenEntryOnSelectedSat && (
+              <Button
+                type="submit"
+                variant="primary"
+                className="flex-1 min-h-11 bg-[#0D5C46] hover:bg-[#094736]"
+                disabled={!isSelectedDateSaturday}
+                isLoading={isSavingSatExclude}
+              >
+                Aktifkan Presensi Sabtu Ini
+              </Button>
+            )}
+          </div>
+        </form>
       </Modal>
     </div>
   );

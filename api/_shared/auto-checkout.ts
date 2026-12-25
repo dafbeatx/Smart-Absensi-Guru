@@ -268,10 +268,9 @@ export async function runAutoCheckout(
       }
 
       const rawRows = Array.isArray(holidayRes?.data) ? holidayRes.data : [];
-      holidayRowsForDate = rawRows.filter(
-        (h: any) => isHolidayRowOffDay(h) && isHolidayRowMatchingDate(h, dateStr)
-      );
-      hasHolidayOverrideOpen = holidayRowsForDate.some((h: any) => h?.allow_attendance === true);
+      const matchingAllRows = rawRows.filter((h: any) => isHolidayRowMatchingDate(h, dateStr));
+      holidayRowsForDate = matchingAllRows.filter((h: any) => isHolidayRowOffDay(h));
+      hasHolidayOverrideOpen = matchingAllRows.some((h: any) => h?.allow_attendance === true);
     } catch (err: any) {
       errors.push(`Warning checking holidays: ${err?.message || String(err)}`);
     }

@@ -63,11 +63,10 @@ export class AttendanceEngine {
       if (!holRaw) return null;
       const cached: HolidayRecord[] = JSON.parse(holRaw);
       if (!Array.isArray(cached)) return null;
-      const matching = cached.filter(
-        (h) => isOfficialHolidayEntry(h) && isHolidayRangeMatch(h, todayWib)
-      );
+      const matchingAll = cached.filter((h) => isHolidayRangeMatch(h, todayWib));
+      if (matchingAll.some((h) => h.allow_attendance === true)) return null;
+      const matching = matchingAll.filter((h) => isOfficialHolidayEntry(h));
       if (matching.length === 0) return null;
-      if (matching.some((h) => h.allow_attendance === true)) return null;
       return `Absensi Ditolak! Hari ini (${todayWib} WIB) adalah Hari Libur: ${matching[0].name}. Presensi masuk diliburkan.`;
     } catch {
       return null;

@@ -122,7 +122,7 @@ export async function handleSaveHoliday(req: any, auth: AuthSuccessContext) {
 
   const categoryType = body.category_type === 'SCHEDULE' || isSchedule ? 'SCHEDULE' : 'HOLIDAY';
   const isHolidayFlag = categoryType === 'HOLIDAY';
-  const allowAttendance = categoryType === 'HOLIDAY' ? Boolean(body.allow_attendance) : false;
+  const allowAttendance = Boolean(body.allow_attendance);
   const description = typeof body.description === 'string' && body.description.trim() ? body.description.trim() : null;
 
   const clientObj = serverSupabase as unknown as object;

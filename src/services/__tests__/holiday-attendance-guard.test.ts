@@ -20,8 +20,11 @@ import { indexedDBService } from '../indexed-db.service';
 import { useAuthStore } from '../../store/useAuthStore';
 import { CONSTANTS } from '../../config/constants';
 import {
+  doesDateRangeIncludeSaturday,
+  doesDateRangeIncludeWeekend,
   formatHolidayDateRange,
   getTodayDateInJakarta,
+  getUpcomingSaturdaysWib,
   isDateOffDay,
   isHolidayRangeMatch,
 } from '../../utils/time.utils';
@@ -692,6 +695,48 @@ export async function runHolidayAttendanceGuardTestSuite(): Promise<TestSuiteRes
       JSON.stringify(autoCheckoutOpened)
     );
 
+    // 7b. Saturday SCHEDULE exclusion (allow_attendance = true) via server proxy & auto-checkout
+    const saveSatSchedReq = createMockReqRes({
+      method: 'POST',
+      headers: { authorization: `Bearer ${tokens.admin}` },
+      body: {
+        action: 'holidays_save',
+        date: '2026-12-26',
+        end_date: '2026-12-26',
+        name: 'Pembagian Rapor Semester 1',
+        type: 'OTHER',
+        category_type: 'SCHEDULE',
+        is_holiday: false,
+        allow_attendance: true,
+      },
+    });
+    await teachingSchedulesHandler(saveSatSchedReq.req, saveSatSchedReq.res);
+    const savedSatSched = saveSatSchedReq.res.getBody()?.data;
+    assert(
+      'Server proxy holidays_save preserves allow_attendance = true for SCHEDULE entries',
+      saveSatSchedReq.res.getStatus() === 201 && savedSatSched?.allow_attendance === true,
+      JSON.stringify(saveSatSchedReq.res.getBody())
+    );
+
+    cloudMock.__attendance.push({
+      id: 'att_usr_hol_guru_2026-12-26',
+      user_id: 'usr_hol_guru',
+      date: '2026-12-26',
+      status: 'HADIR',
+      check_in_time: '07:10:00',
+      check_out_time: null,
+      notes: '',
+    });
+    const autoCheckoutSaturdayOpen = await runAutoCheckout(cloudMock, {
+      targetDateStr: '2026-12-26',
+      forceRun: true,
+    });
+    assert(
+      'runAutoCheckout processes Saturday when SCHEDULE allow_attendance = true',
+      !autoCheckoutSaturdayOpen.skippedReason && autoCheckoutSaturdayOpen.processedCount === 1,
+      JSON.stringify(autoCheckoutSaturdayOpen)
+    );
+
     // 6d. Schema resilience (PGRST204 before sql/87A runs)
     const { client: legacyMock, tokens: legacyTokens } = createHolidayCloudMockSupabase({
       simulateMissingRangeColsOnFirstWrite: true,
@@ -718,7 +763,7 @@ export async function runHolidayAttendanceGuardTestSuite(): Promise<TestSuiteRes
       JSON.stringify(legacySave.res.getBody())
     );
 
-    // 8. Pure helpers & 0 Unicode emoji verification
+    // 8. Pure helpers, Saturday SCHEDULE exclusion & 0 Unicode emoji verification
     assert(
       'formatHolidayDateRange renders single & multi-day ranges cleanly',
       formatHolidayDateRange('2026-12-23', '2026-12-23') === '23 Des 2026' &&
@@ -728,6 +773,56 @@ export async function runHolidayAttendanceGuardTestSuite(): Promise<TestSuiteRes
       'isHolidayRangeMatch matches range inclusively',
       isHolidayRangeMatch({ date: '2026-12-21', end_date: '2026-12-23' }, '2026-12-22') === true &&
         isHolidayRangeMatch({ date: '2026-12-21', end_date: '2026-12-23' }, '2026-12-24') === false
+    );
+    assert(
+      'doesDateRangeIncludeSaturday & Weekend detect Saturday ranges accurately',
+      doesDateRangeIncludeSaturday('2026-12-26', '2026-12-26') === true &&
+        doesDateRangeIncludeSaturday('2026-12-24', '2026-12-25') === false &&
+        doesDateRangeIncludeWeekend('2026-12-27', '2026-12-27') === true &&
+        doesDateRangeIncludeWeekend('2026-12-21', '2026-12-25') === false
+    );
+    const satOptions = getUpcomingSaturdaysWib(2, '2026-12-25');
+    assert(
+      'getUpcomingSaturdaysWib returns tomorrow (2026-12-26) first when reference is Friday',
+      satOptions.length === 2 &&
+        satOptions[0].dateIso === '2026-12-26' &&
+        satOptions[0].isTomorrow === true &&
+        satOptions[1].dateIso === '2027-01-02',
+      JSON.stringify(satOptions)
+    );
+
+    const saturdayScheduleOff: HolidayRecord = {
+      id: 'hol_sat_sched_off',
+      date: '2026-12-26',
+      end_date: '2026-12-26',
+      name: 'Pembagian Rapor',
+      type: 'OTHER',
+      category_type: 'SCHEDULE',
+      is_holiday: false,
+      allow_attendance: false,
+      created_at: new Date().toISOString(),
+    };
+    const satOffEval = isDateOffDay('2026-12-26', baseSettings, [saturdayScheduleOff]);
+    assert(
+      'Saturday SCHEDULE with allow_attendance = false stays blocked by saturday_is_holiday',
+      satOffEval.isOff === true,
+      JSON.stringify(satOffEval)
+    );
+    const saturdayScheduleOpen: HolidayRecord = { ...saturdayScheduleOff, allow_attendance: true };
+    const satOpenEval = isDateOffDay('2026-12-26', baseSettings, [saturdayScheduleOpen]);
+    assert(
+      'Saturday SCHEDULE with allow_attendance = true excludes Saturday from weekend lock',
+      satOpenEval.isOff === false && satOpenEval.isHolidayAttendanceOpen === true,
+      JSON.stringify(satOpenEval)
+    );
+    const satOverlapEval = isDateOffDay('2026-12-26', baseSettings, [
+      { ...overlappingOffHoliday, date: '2026-12-26', end_date: '2026-12-26' },
+      saturdayScheduleOpen,
+    ]);
+    assert(
+      'Saturday SCHEDULE allow_attendance = true also overrides overlapping OFF holiday',
+      satOverlapEval.isOff === false && satOverlapEval.isHolidayAttendanceOpen === true,
+      JSON.stringify(satOverlapEval)
     );
 
     const emojiFiles = [

@@ -1296,10 +1296,9 @@ export class SupabaseProvider implements IDataProvider {
     const hasExistingGenuineCheckIn = Boolean(existing?.check_in_time && !existingIsAutoCheckIn);
     if (!hasExistingGenuineCheckIn) {
       const holidayGuardRows = await this.fetchFreshHolidaysForDateCheck(todayStr);
-      const matchingHolidayRows = holidayGuardRows.filter(
-        (h) => isOfficialHolidayEntry(h) && isHolidayRangeMatch(h, todayStr)
-      );
-      const hasOpenOverride = matchingHolidayRows.some((h) => h.allow_attendance === true);
+      const matchingAllRows = holidayGuardRows.filter((h) => isHolidayRangeMatch(h, todayStr));
+      const hasOpenOverride = matchingAllRows.some((h) => h.allow_attendance === true);
+      const matchingHolidayRows = matchingAllRows.filter((h) => isOfficialHolidayEntry(h));
       if (!hasOpenOverride && matchingHolidayRows.length > 0) {
         const blockingHoliday = matchingHolidayRows[0];
         throw new Error(
@@ -3701,7 +3700,7 @@ export class SupabaseProvider implements IDataProvider {
 
     const effectiveEndDate =
       holiday.end_date && holiday.end_date >= holiday.date ? holiday.end_date : holiday.date;
-    const effectiveAllow = !isSchedule && Boolean(holiday.allow_attendance);
+    const effectiveAllow = Boolean(holiday.allow_attendance);
 
     const proxyRes = await this.callHolidaysCloudProxy(
       'POST',

@@ -191,7 +191,7 @@ export default async function handler(req: any, res: any) {
       return true;
     });
 
-    todayHolidayAllowOverride = holidayEntries.some((h: any) => h.allow_attendance === true);
+    todayHolidayAllowOverride = matchingRows.some((h: any) => h.allow_attendance === true);
     todayHolidayBlocked = !todayHolidayAllowOverride && holidayEntries.length > 0;
 
     for (const row of matchingRows) {

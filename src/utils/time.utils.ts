@@ -627,6 +627,99 @@ export function formatHolidayDateRange(startDate: string, endDate?: string | nul
 }
 
 /**
+ * Mengembalikan true jika rentang tanggal (YYYY-MM-DD WIB) mencakup hari tertentu (0=Minggu .. 6=Sabtu) atau akhir pekan.
+ */
+function parseIsoDateUtc(iso: string): Date | null {
+  const clean = String(iso || '').trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return null;
+  const [y, m, d] = clean.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (Number.isNaN(dt.getTime()) || dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) {
+    return null;
+  }
+  return dt;
+}
+
+export function getIsoDateDayOfWeek(dateIso: string): number | null {
+  const dt = parseIsoDateUtc(dateIso);
+  return dt ? dt.getUTCDay() : null;
+}
+
+export function doesDateRangeIncludeSaturday(startDate: string, endDate?: string | null): boolean {
+  const startDt = parseIsoDateUtc(startDate);
+  if (!startDt) return false;
+  const cleanEnd = endDate ? String(endDate).trim().slice(0, 10) : '';
+  const endDt = cleanEnd && cleanEnd >= String(startDate).trim().slice(0, 10) ? parseIsoDateUtc(cleanEnd) : startDt;
+  if (!endDt) return startDt.getUTCDay() === 6;
+
+  const totalDays = Math.min(370, Math.floor((endDt.getTime() - startDt.getTime()) / 86_400_000));
+  for (let offset = 0; offset <= totalDays; offset += 1) {
+    const check = new Date(startDt.getTime() + offset * 86_400_000);
+    if (check.getUTCDay() === 6) return true;
+  }
+  return false;
+}
+
+export function doesDateRangeIncludeWeekend(startDate: string, endDate?: string | null): boolean {
+  const startDt = parseIsoDateUtc(startDate);
+  if (!startDt) return false;
+  const cleanEnd = endDate ? String(endDate).trim().slice(0, 10) : '';
+  const endDt = cleanEnd && cleanEnd >= String(startDate).trim().slice(0, 10) ? parseIsoDateUtc(cleanEnd) : startDt;
+  if (!endDt) {
+    const dow = startDt.getUTCDay();
+    return dow === 0 || dow === 6;
+  }
+
+  const totalDays = Math.min(370, Math.floor((endDt.getTime() - startDt.getTime()) / 86_400_000));
+  for (let offset = 0; offset <= totalDays; offset += 1) {
+    const check = new Date(startDt.getTime() + offset * 86_400_000);
+    const dow = check.getUTCDay();
+    if (dow === 0 || dow === 6) return true;
+  }
+  return false;
+}
+
+export interface UpcomingSaturdayOption {
+  dateIso: string;
+  label: string;
+  isToday: boolean;
+  isTomorrow: boolean;
+}
+
+export function getUpcomingSaturdaysWib(count = 4, referenceDate?: string): UpcomingSaturdayOption[] {
+  const baseIso = referenceDate && /^\d{4}-\d{2}-\d{2}$/.test(referenceDate)
+    ? referenceDate
+    : getTodayDateInJakarta();
+  const baseDt = parseIsoDateUtc(baseIso);
+  if (!baseDt) return [];
+
+  const shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const dow = baseDt.getUTCDay();
+  const daysUntilSat = (6 - dow + 7) % 7;
+  const safeCount = Math.max(1, Math.min(12, count));
+  const options: UpcomingSaturdayOption[] = [];
+
+  for (let i = 0; i < safeCount; i += 1) {
+    const offset = daysUntilSat + i * 7;
+    const satDt = new Date(baseDt.getTime() + offset * 86_400_000);
+    const y = satDt.getUTCFullYear();
+    const m = satDt.getUTCMonth() + 1;
+    const d = satDt.getUTCDate();
+    const dateIso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const isToday = offset === 0;
+    const isTomorrow = offset === 1;
+    const prefix = isToday ? 'Hari Ini · ' : isTomorrow ? 'Besok · ' : '';
+    options.push({
+      dateIso,
+      label: `${prefix}Sabtu, ${d} ${shortMonths[m - 1]} ${y}`,
+      isToday,
+      isTomorrow,
+    });
+  }
+  return options;
+}
+
+/**
  * Checks if a given date (or date string YYYY-MM-DD / Date object) is a non-working day (Weekend or Holiday)
  * strictly in Asia/Jakarta timezone (WIB), supporting multi-day `end_date` ranges and Admin's
  * `allow_attendance` override toggle (ON takes top priority even over overlapping holidays or weekends).
@@ -676,25 +769,28 @@ export function isDateOffDay(
     } catch {}
   }
 
-  // 1. Evaluasi seluruh entri Hari Libur resmi yang mencakup dateIso (date <= dateIso <= COALESCE(end_date, date)).
-  // Prioritas utama: apabila ada entri Hari Libur aktif dengan allow_attendance === true (ON),
+  // 1. Evaluasi seluruh entri kalender (baik Hari Libur maupun Jadwal Agenda / Pengecualian Sabtu)
+  // yang mencakup dateIso (date <= dateIso <= COALESCE(end_date, date)).
+  // Prioritas utama: apabila ada entri aktif dengan allow_attendance === true (ON),
   // presensi tetap DIBUKA KHUSUS dan mengalahkan entri libur OFF lain maupun kunci akhir pekan bawaan.
   if (effectiveHolidays && effectiveHolidays.length > 0 && dateIso) {
-    const matchingHolidays = effectiveHolidays.filter(
-      (h) => isOfficialHolidayEntry(h) && isHolidayRangeMatch(h, dateIso)
-    );
+    const matchingAll = effectiveHolidays.filter((h) => isHolidayRangeMatch(h, dateIso));
 
-    const openOverrideHoliday = matchingHolidays.find((h) => h.allow_attendance === true);
-    if (openOverrideHoliday) {
+    const openOverride = matchingAll.find((h) => h.allow_attendance === true);
+    if (openOverride) {
+      const reason = isOfficialHolidayEntry(openOverride)
+        ? `Presensi dibuka khusus pada Hari Libur: ${openOverride.name}`
+        : `Presensi dibuka khusus (Pengecualian Libur): ${openOverride.name}`;
       return {
         isOff: false,
-        reason: `Presensi dibuka khusus pada Hari Libur: ${openOverrideHoliday.name}`,
+        reason,
         isHolidayAttendanceOpen: true,
-        holidayName: openOverrideHoliday.name,
-        matchedHoliday: openOverrideHoliday,
+        holidayName: openOverride.name,
+        matchedHoliday: openOverride,
       };
     }
 
+    const matchingHolidays = matchingAll.filter((h) => isOfficialHolidayEntry(h));
     const blockingHoliday = matchingHolidays[0];
     if (blockingHoliday) {
       return {

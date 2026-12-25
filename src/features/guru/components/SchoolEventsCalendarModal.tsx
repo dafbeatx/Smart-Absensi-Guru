@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import type { HolidayRecord } from '../../../types/database.types';
 import { ProviderFactory } from '../../../providers/provider-factory';
+import { useSettingsStore } from '../../../store/useSettingsStore';
 import { SoundService } from '../../../services/audio.service';
 import { SpeechService } from '../../../services/speech.service';
 import {
+  doesDateRangeIncludeSaturday,
   formatHolidayDateRange,
   getTodayDateInJakarta,
   isHolidayRangeMatch,
@@ -44,6 +46,8 @@ export const SchoolEventsCalendarModal: React.FC<SchoolEventsCalendarModalProps>
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<EventCategory>('ALL');
+  const { settings } = useSettingsStore();
+  const saturdayIsHoliday = settings?.saturday_is_holiday !== false;
 
   const todayStr = getTodayDateInJakarta();
 
@@ -412,7 +416,9 @@ export const SchoolEventsCalendarModal: React.FC<SchoolEventsCalendarModalProps>
               const isTodayInEvent = isHolidayRangeMatch(evt, todayStr);
               const effectiveEnd = evt.end_date && evt.end_date >= evt.date ? evt.end_date : evt.date;
               const isSched = isScheduleEvent(evt);
-              const isOpenHoliday = !isSched && Boolean(evt.allow_attendance);
+              const isOpenOverride = Boolean(evt.allow_attendance);
+              const isSatClosedSched =
+                isSched && !isOpenOverride && saturdayIsHoliday && doesDateRangeIncludeSaturday(evt.date, evt.end_date);
 
               return (
                 <div
@@ -444,15 +450,24 @@ export const SchoolEventsCalendarModal: React.FC<SchoolEventsCalendarModalProps>
                   )}
 
                   <div className="bg-slate-50 px-3 py-2 rounded-xl border border-slate-200/80 flex items-center justify-between text-xs font-semibold">
-                    {isSched ? (
+                    {isOpenOverride ? (
+                      <span className="text-[#0D5C46] flex items-center gap-1.5">
+                        <CalendarCheck2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {isSched
+                            ? 'Pengecualian Libur · Presensi Dibuka Khusus'
+                            : 'Presensi Dibuka Khusus oleh Sekolah'}
+                        </span>
+                      </span>
+                    ) : isSatClosedSched ? (
+                      <span className="text-amber-800 flex items-center gap-1.5">
+                        <CalendarOff className="w-3.5 h-3.5 shrink-0" />
+                        <span>Agenda di Hari Sabtu (Mengikuti Libur Sabtu)</span>
+                      </span>
+                    ) : isSched ? (
                       <span className="text-blue-700 flex items-center gap-1.5">
                         <Megaphone className="w-3.5 h-3.5 shrink-0" />
                         <span>Agenda Sekolah (Tetap Masuk &amp; Presensi)</span>
-                      </span>
-                    ) : isOpenHoliday ? (
-                      <span className="text-[#0D5C46] flex items-center gap-1.5">
-                        <CalendarCheck2 className="w-3.5 h-3.5 shrink-0" />
-                        <span>Presensi Dibuka Khusus oleh Sekolah</span>
                       </span>
                     ) : (
                       <span className="text-rose-700 flex items-center gap-1.5">

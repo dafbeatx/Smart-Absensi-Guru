@@ -755,10 +755,9 @@ export class MockProvider implements IDataProvider {
     const hasExistingGenuineCheckIn = Boolean(existingRecord?.check_in_time && !existingIsAutoCheckIn);
     if (!hasExistingGenuineCheckIn) {
       const holidaysList = await this.getHolidays();
-      const matchingHolidayRows = holidaysList.filter(
-        (h) => isOfficialHolidayEntry(h) && isHolidayRangeMatch(h, dateStr)
-      );
-      const hasOpenOverride = matchingHolidayRows.some((h) => h.allow_attendance === true);
+      const matchingAllRows = holidaysList.filter((h) => isHolidayRangeMatch(h, dateStr));
+      const hasOpenOverride = matchingAllRows.some((h) => h.allow_attendance === true);
+      const matchingHolidayRows = matchingAllRows.filter((h) => isOfficialHolidayEntry(h));
       if (!hasOpenOverride && matchingHolidayRows.length > 0) {
         const blockingHoliday = matchingHolidayRows[0];
         throw new Error(
@@ -2744,7 +2743,7 @@ export class MockProvider implements IDataProvider {
       end_date: effectiveEndDate,
       category_type: holiday.category_type || (isSchedule ? 'SCHEDULE' : 'HOLIDAY'),
       is_holiday: holiday.is_holiday !== undefined ? holiday.is_holiday : !isSchedule,
-      allow_attendance: !isSchedule && Boolean(holiday.allow_attendance),
+      allow_attendance: Boolean(holiday.allow_attendance),
       id: 'hol_' + Date.now(),
       created_at: new Date().toISOString(),
     };
@@ -6773,10 +6772,10 @@ export class MockProvider implements IDataProvider {
     const hasGenuineCheckIn = Boolean(existingToday?.check_in_time && !isAutoCheckInRecord(existingToday));
     if (!hasGenuineCheckIn) {
       const holidaysList = await this.getHolidays();
-      const matching = holidaysList.filter(
-        (h) => isOfficialHolidayEntry(h) && isHolidayRangeMatch(h, todayWib)
-      );
-      if (!matching.some((h) => h.allow_attendance === true) && matching.length > 0) {
+      const matchingAll = holidaysList.filter((h) => isHolidayRangeMatch(h, todayWib));
+      const hasOpenOverride = matchingAll.some((h) => h.allow_attendance === true);
+      const matching = matchingAll.filter((h) => isOfficialHolidayEntry(h));
+      if (!hasOpenOverride && matching.length > 0) {
         throw new Error(
           `Pengajuan Ditolak! Hari ini adalah Hari Libur: ${matching[0].name}. Presensi diliburkan. (Kode: HOLIDAY_ATTENDANCE_BLOCKED)`
         );

@@ -756,10 +756,9 @@ export async function handleSubmitSchoolCode(
   // 5. Enforce Holiday Guard for new CHECK_IN (allows CHECK_OUT if already genuinely checked in)
   if (!hasExistingGenuineCheckIn) {
     const holidays = await fetchHolidaysForGuard(todayWib);
-    const matchingHolidays = holidays.filter(
-      (h) => isHolidayEntryOffDay(h) && isHolidayRangeMatch(h, todayWib)
-    );
-    const hasOpenOverride = matchingHolidays.some((h) => h.allow_attendance === true);
+    const matchingAll = holidays.filter((h) => isHolidayRangeMatch(h, todayWib));
+    const hasOpenOverride = matchingAll.some((h) => h.allow_attendance === true);
+    const matchingHolidays = matchingAll.filter((h) => isHolidayEntryOffDay(h));
     if (!hasOpenOverride && matchingHolidays.length > 0) {
       return {
         status: 403,
@@ -1365,10 +1364,9 @@ export async function handleSubmitAttendanceIncident(
 
   if (!hasGenuineCheckIn) {
     const holidays = await fetchHolidaysForGuard(todayWib);
-    const matchingHolidays = holidays.filter(
-      (h) => isHolidayEntryOffDay(h) && isHolidayRangeMatch(h, todayWib)
-    );
-    const hasOpenOverride = matchingHolidays.some((h) => h.allow_attendance === true);
+    const matchingAll = holidays.filter((h) => isHolidayRangeMatch(h, todayWib));
+    const hasOpenOverride = matchingAll.some((h) => h.allow_attendance === true);
+    const matchingHolidays = matchingAll.filter((h) => isHolidayEntryOffDay(h));
     if (!hasOpenOverride && matchingHolidays.length > 0) {
       return {
         status: 403,
